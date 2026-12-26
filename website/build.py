@@ -142,41 +142,30 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    buttons, notes = [], []
-    if mac_url:
-        buttons.append(f'<a class="button primary" href="{ESC(mac_url)}" download>{{{{brand-apple}}}} Download for Mac</a>')
-        notes.append("<strong>Mac</strong> · Apple silicon · macOS 14 or later · signed and notarized DMG. Open the disk image and drag Studio to Applications.")
-    if windows_url:
-        buttons.append(f'<a class="button secondary" href="{ESC(windows_url)}" download>{{{{download}}}} Download for Windows</a>')
-        notes.append("<strong>Windows</strong> · x64 portable ZIP (unsigned preview). Extract the folder, then launch <code>ovp-desktop.exe</code>. Requires WebView2.")
-    if linux_url:
-        deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.2-1_amd64.deb"
-        variables["linux_deb"] = deb
-        buttons.append(f'<a class="button secondary" href="{ESC(linux_url)}" download>{{{{download}}}} Download for Ubuntu</a>')
-        notes.append(f"<strong>Ubuntu</strong> · 24.04 x86_64 <code>.deb</code>. Install with <code>sudo apt install ./{ESC(deb)}</code>.")
-    if "linux_deb" not in variables:
-        variables["linux_deb"] = "ovp-studio_0.1.2-1_amd64.deb"
-    # re.sub does not rescan @chapters@ replacement text, so resolve this nested placeholder up front.
-    variables["chapters"] = variables["chapters"].replace("@linux_deb@", variables["linux_deb"])
-    if buttons:
-        variables["download"] = "".join(buttons)
-        variables["platforms"] = "v0.1.2 multiplatform preview · Mac · Windows · Ubuntu"
-        shared = ("All three share the V5 editor core and Connect Agent — Install buttons for Claude Desktop "
-                  "(where supported), Claude Code, Cursor and Codex, in-app approval, batch media import and "
-                  "Agent Review. The Mac app uses SwiftUI and Metal. The Windows and Linux apps use Tauri with a software preview and an optional native monitor.")
-        releases = f' <a href="{repo}/releases">Release notes</a>' if repo and not args.local_mac else ""
-        if args.local_mac:
-            variables["availability"] = "Local preview · Check the signature of your own build." + releases
-        else:
-            variables["availability"] = "Signed and notarized on Mac · Unsigned preview on Windows" + releases
-        variables["platform_notes"] = "".join(f'<p class="fine">{note}</p>' for note in notes) + f'<p class="fine">{shared}</p>'
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.2-1_amd64.deb"
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
+        raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
+    variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
+    platforms = [
+        (mac_url, "Mac", "Apple silicon · macOS 14+", "DMG · " + ("Local build" if args.local_mac else "Signed and notarized")),
+        (windows_url, "Windows", "x64 · WebView2 required", "Portable ZIP · Unsigned"),
+        (linux_url, "Linux", "Ubuntu 24.04 · x86-64", "Debian package · .deb"),
+    ]
+    downloads = [
+        f'<div><a class="button secondary" href="{ESC(url)}" download>{{{{download}}}} Download for {name}</a>'
+        f'<strong>{requirements}</strong><span>{package}</span></div>'
+        for url, name, requirements, package in platforms if url
+    ]
+    variables["availability"] = (f'<a class="link" href="{repo}/releases">Release notes {{{{arrow-up-right}}}}</a>'
+                                 if repo and not args.local_mac else "")
+    if downloads:
+        variables["download"] = "".join(downloads)
+        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.1.2 · Free and open source · Preview"
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"
         variables["download"] = f'<a class="button primary" href="{location}">{{{{code}}}} {label}</a>'
         variables["platforms"] = "Source preview"
-        variables["availability"] = "Source preview. Public installers are not available yet."
-        variables["platform_notes"] = ""
     variables["repo_more"] = f'<a href="{repo}#readme">Build requirements</a>' if repo else "See the project README for build requirements."
     for kind, (title, description) in PAGES.items():
         root = "" if kind == "home" else "../"

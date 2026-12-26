@@ -155,7 +155,15 @@ details p a,.reading article a:not(.link){color:var(--sky)}
 .get{text-align:center;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;padding:42px 0 120px}
 .get:before{content:"";position:absolute;inset:0 -24%;z-index:-1;background:radial-gradient(ellipse at 43% 50%,#19416c47,transparent 42%),radial-gradient(ellipse at 62% 50%,#601e6440,transparent 40%);pointer-events:none}
 .get>img{margin-bottom:20px}
-.get .actions{justify-content:center}
+.get .downloads{display:flex;flex-wrap:wrap;gap:28px 22px;justify-content:center;width:100%;margin:6px 0 32px}
+.downloads>div{display:grid;justify-items:center;gap:5px;font-size:14px;color:var(--dim)}
+.downloads strong{font-weight:600;color:var(--copy);margin-top:10px}
+.downloads .button{width:260px;max-width:85vw;justify-content:center;border-color:#ffffff40}
+.get .text-links{justify-content:center}
+.get .text-links .link{color:var(--sky)}
+.get .text-links .link:hover{color:white}
+@media(min-width:751px) and (max-width:935px){.downloads .button{width:28vw;font-size:14px;padding-inline:10px}.get .downloads{column-gap:10px}}
+@media(max-width:750px){.get .downloads{flex-direction:column}.downloads>div{gap:2px}}
 .get>p{margin:15px 0 29px}
 .get p.fine{margin:15px 0}
 .get details{max-width:625px;text-align:left;width:100%;border:0}

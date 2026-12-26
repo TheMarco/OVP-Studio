@@ -14,7 +14,7 @@ Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
 | Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.1.2-1_amd64.deb`. Open OVP Studio from Applications. |
 
-The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with a software preview and optional native monitor. The [build checks](.github/workflows/ci.yml) cover the packaged desktop apps and exported footage. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
+The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with a software preview and optional native monitor. The [desktop verification report](reports/desktop-0.1.2.md) covers the packaged apps, approvals and exported footage. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
 ## Create and save a project
 

@@ -76,8 +76,13 @@ def check(folder, tmp):
         catalog = rpc(2, "tools/list", {})
         assert {"media_list", "media_import", "media_import_status", "proposal_stage"} <= {
             item["name"] for item in catalog["tools"]}
-        threading.Thread(target=dismiss, daemon=True).start()
+        keyboard = threading.Thread(target=dismiss, daemon=True)
+        keyboard.start()
         result = rpc(3, "tools/call", {"name": "project_inspect", "arguments": {}})
+        # The app can answer on key-down while xdotool is still sending key-up.
+        # Finish that invocation, without sending any more keys after the reply.
+        done.set()
+        keyboard.join(timeout=3)
         assert pressed.is_set() and result.get("isError") and (
             result["structuredContent"]["code"] == "PERMISSION_DENIED"
         ), (pressed.is_set(), result)
