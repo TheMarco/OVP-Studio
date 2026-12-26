@@ -1,0 +1,10 @@
+PRAGMA foreign_keys=ON;
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=FULL;
+CREATE TABLE IF NOT EXISTS root(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS branches(branch_id TEXT PRIMARY KEY, head_rev INTEGER NOT NULL, base_rev INTEGER NOT NULL, parent_branch TEXT, author TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL CHECK(status IN ('active','merged','abandoned')));
+CREATE TABLE IF NOT EXISTS commits(rev INTEGER PRIMARY KEY, branch_id TEXT NOT NULL, parent_rev INTEGER, actor TEXT NOT NULL, run_id TEXT, tx_id TEXT NOT NULL, patches TEXT NOT NULL, ops TEXT NOT NULL, receipt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS requests(actor TEXT NOT NULL, branch TEXT NOT NULL, tx TEXT NOT NULL, request TEXT NOT NULL, response TEXT NOT NULL, PRIMARY KEY(actor,branch,tx));
+CREATE TABLE IF NOT EXISTS proposals(project_id TEXT NOT NULL, branch_id TEXT NOT NULL, id TEXT NOT NULL, author TEXT NOT NULL, run_id TEXT NOT NULL, request TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','accepted','rejected')), reviewer TEXT, reason TEXT, receipt TEXT, review_digest TEXT, PRIMARY KEY(project_id,branch_id,id));
+CREATE TABLE IF NOT EXISTS notes(namespace TEXT NOT NULL, id TEXT NOT NULL, actor TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(namespace,id));
+CREATE TABLE IF NOT EXISTS claims(id TEXT PRIMARY KEY, actor TEXT NOT NULL, rev INTEGER NOT NULL, seq TEXT NOT NULL, start_frame INTEGER NOT NULL, end_frame INTEGER NOT NULL, expires_utc INTEGER NOT NULL);

@@ -1,0 +1,28 @@
+test_access_and_retry (__main__.Review.test_access_and_retry) ... ok
+test_all_five_intents (__main__.Review.test_all_five_intents) ... ok
+test_canonical (__main__.Review.test_canonical) ... ok
+test_catalog_alignment_and_errors (__main__.Review.test_catalog_alignment_and_errors) ... ok
+test_conflicting_trim (__main__.Review.test_conflicting_trim) ... ok
+test_head_roundtrip (__main__.Review.test_head_roundtrip) ... ok
+test_index_placeholder (__main__.Review.test_index_placeholder) ... ok
+test_linked_trim (__main__.Review.test_linked_trim) ... ok
+test_lock_on_revert (__main__.Review.test_lock_on_revert) ... ok
+test_marker_noop (__main__.Review.test_marker_noop) ... ok
+test_namespaces (__main__.Review.test_namespaces) ... ok
+test_note_namespace_isolation (__main__.Review.test_note_namespace_isolation) ... ok
+test_portable_index (__main__.Review.test_portable_index) ... ok
+test_private_multi_edit_branch (__main__.Review.test_private_multi_edit_branch) ... ok
+test_reject_feedback (__main__.Review.test_reject_feedback) ... ok
+test_restart_rename (__main__.Review.test_restart_rename) ... ok
+test_revert_aba (__main__.Review.test_revert_aba) ... ok
+test_revert_blocks_head_trim_under_later_keyframes (__main__.Review.test_revert_blocks_head_trim_under_later_keyframes) ... ok
+test_revert_idempotent_and_early_tx_reuse (__main__.Review.test_revert_idempotent_and_early_tx_reuse) ... ok
+test_revert_multiple (__main__.Review.test_revert_multiple) ... ok
+test_revert_preserves_later_effect_in_order (__main__.Review.test_revert_preserves_later_effect_in_order) ... ok
+test_safe_extension (__main__.Review.test_safe_extension) ... ok
+test_tail_roundtrip (__main__.Review.test_tail_roundtrip) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.999s
+
+OK

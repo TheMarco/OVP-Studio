@@ -1,0 +1,14 @@
+[package]
+name = "ovp-viewer"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+ovp-format = { path = "../ovp-format" }
+ovp-metal = { path = "../ovp-metal" }
+ovp-audio = { path = "../ovp-audio" }
+serde.workspace = true
+
+[build-dependencies]
+cc.workspace = true

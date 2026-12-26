@@ -1,0 +1,55 @@
+{
+  "host": "Linux x86_64",
+  "python": "3.12.16",
+  "mlt": "melt 7.30.0",
+  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "cuts": [
+    {
+      "revision": 0,
+      "mltIn": 23,
+      "mltOut": 166,
+      "frames": 144,
+      "durationSeconds": "3003/500",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 166,
+      "observedLast": 166,
+      "checkedPTS": 144,
+      "checkedFrameIDs": 144,
+      "checkedExactRGB": 144,
+      "rgb24Sha256": "52f03300b29c53aa5abde282e8ccb331380d92cf36be47a82e863ce2c29a4386"
+    },
+    {
+      "revision": 1,
+      "mltIn": 23,
+      "mltOut": 118,
+      "frames": 96,
+      "durationSeconds": "1001/250",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 118,
+      "observedLast": 118,
+      "checkedPTS": 96,
+      "checkedFrameIDs": 96,
+      "checkedExactRGB": 96,
+      "rgb24Sha256": "86d0e631a09496ccce0f55ce6dd7870d2bea240ecfe9a047fd4f5fe0f8f6be6c"
+    },
+    {
+      "revision": 2,
+      "mltIn": 23,
+      "mltOut": 142,
+      "frames": 120,
+      "durationSeconds": "1001/200",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 142,
+      "observedLast": 142,
+      "checkedPTS": 120,
+      "checkedFrameIDs": 120,
+      "checkedExactRGB": 120,
+      "rgb24Sha256": "b94c119180d5b8b3ee81c02b367c1a23497e04b4d84838151d3c7d07fc58d0c7"
+    }
+  ],
+  "rgb24OptionProbe": "All IDs and PTS correct, but RGB mismatch at output 0, source 23",
+  "status": "PASS"
+}

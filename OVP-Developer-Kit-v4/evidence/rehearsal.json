@@ -1,0 +1,155 @@
+{
+  "change": [
+    {
+      "clipId": "opening",
+      "unit": "frame",
+      "before": 144,
+      "after": 96,
+      "edge": "tail",
+      "action": "trim"
+    }
+  ],
+  "afterRestart": {
+    "projectId": "film",
+    "branchId": "main",
+    "proposalId": "first",
+    "author": "assistant",
+    "runId": "assembly",
+    "baseRevision": 0,
+    "transactionDigest": "f0c6a4db8513c5ca6b39f65cbe0f038e3cb0a70805206888b9f6cdb0fe660c57",
+    "status": "pending"
+  },
+  "firstApproval": {
+    "projectId": "film",
+    "branchId": "main",
+    "proposalId": "first",
+    "author": "assistant",
+    "runId": "assembly",
+    "baseRevision": 0,
+    "transactionDigest": "f0c6a4db8513c5ca6b39f65cbe0f038e3cb0a70805206888b9f6cdb0fe660c57",
+    "status": "accepted",
+    "reviewer": "human",
+    "reason": "Use the shorter opening",
+    "receipt": {
+      "actor": "assistant",
+      "approvedBy": "human",
+      "pathCount": 1,
+      "paths": [
+        "/sequences/main/clips/opening/length"
+      ],
+      "previousRevision": 0,
+      "resultDigest": "23481833be4d243216a8b094bebb3bd1d29fac0bb3661c75dbc59d6e331fa7c2",
+      "revision": 1,
+      "runId": "assembly",
+      "status": "committed",
+      "timestamp": "2026-12-25T07:03:21.222882Z",
+      "transactionId": "opening96"
+    }
+  },
+  "laterEdit": {
+    "status": "committed",
+    "transactionId": "cut120",
+    "previousRevision": 1,
+    "revision": 2,
+    "paths": [
+      "/sequences/main/clips/opening/length"
+    ],
+    "pathCount": 1,
+    "actor": "human",
+    "timestamp": "2026-12-25T07:03:21.233316Z",
+    "resultDigest": "033639e173c7d78e630ae52bbbc59187b6437dd62f7b53ac1ef28626d09967f2"
+  },
+  "oldReview": {
+    "proposalId": "light",
+    "expectedRevision": 1,
+    "requestDigest": "777d65c36d7c76212849c5e08ad8d364b12cba82631980b9346228befed8a723",
+    "resultDigest": "971397aca90d547960500cc7dfda9680bc36ca98d611fc1e46a3a9c741192cf8",
+    "author": "assistant",
+    "runId": "look",
+    "paths": [
+      "/sequences/main/clips/opening/effectOrder",
+      "/sequences/main/clips/opening/effects/light"
+    ],
+    "pathCount": 2,
+    "reviewDigest": "f8ed4662a9c2515f08b69b181c22f506749e45d71868587056b437165b0450bc"
+  },
+  "newReview": {
+    "proposalId": "light",
+    "expectedRevision": 2,
+    "requestDigest": "777d65c36d7c76212849c5e08ad8d364b12cba82631980b9346228befed8a723",
+    "resultDigest": "1d813fe64adb63ceb356f75133cb3c9f46de0315dbd6797306d219adb427b8b5",
+    "author": "assistant",
+    "runId": "look",
+    "paths": [
+      "/sequences/main/clips/opening/effectOrder",
+      "/sequences/main/clips/opening/effects/light"
+    ],
+    "pathCount": 2,
+    "reviewDigest": "0644a5a81ca2d2ac27bce95483979c1200ad11334c1a12950ee86ba13821261e"
+  },
+  "secondApproval": {
+    "projectId": "film",
+    "branchId": "main",
+    "proposalId": "light",
+    "author": "assistant",
+    "runId": "look",
+    "baseRevision": 1,
+    "transactionDigest": "777d65c36d7c76212849c5e08ad8d364b12cba82631980b9346228befed8a723",
+    "status": "accepted",
+    "reviewer": "human",
+    "reason": "Checked the longer shot",
+    "receipt": {
+      "actor": "assistant",
+      "approvedBy": "human",
+      "pathCount": 2,
+      "paths": [
+        "/sequences/main/clips/opening/effectOrder",
+        "/sequences/main/clips/opening/effects/light"
+      ],
+      "previousRevision": 2,
+      "rebasedFrom": 1,
+      "resultDigest": "1d813fe64adb63ceb356f75133cb3c9f46de0315dbd6797306d219adb427b8b5",
+      "revision": 3,
+      "runId": "look",
+      "status": "committed",
+      "timestamp": "2026-12-25T07:03:21.239727Z",
+      "transactionId": "grade"
+    }
+  },
+  "revert": {
+    "actor": "human",
+    "timestamp": "2026-12-25T07:03:21.242818Z",
+    "status": "committed",
+    "transactionId": "revert_look_3",
+    "previousRevision": 3,
+    "revision": 4,
+    "resultDigest": "b379abb777bc69af05363224d9c1bfd3a93ae6f27bebf85433ac981d5d5be954",
+    "paths": [
+      "/sequences/main/clips/opening/effectOrder",
+      "/sequences/main/clips/opening/effects/light"
+    ],
+    "pathCount": 2
+  },
+  "finalShot": {
+    "effectOrder": [],
+    "effects": {},
+    "enabled": true,
+    "length": 120,
+    "name": "Opening",
+    "source": {
+      "assetId": "roll",
+      "kind": "asset",
+      "streamId": "picture"
+    },
+    "sourceIn": {
+      "d": 1,
+      "n": 1
+    },
+    "speed": {
+      "d": 1,
+      "n": 1
+    },
+    "start": 0,
+    "trackId": "v1"
+  }
+}

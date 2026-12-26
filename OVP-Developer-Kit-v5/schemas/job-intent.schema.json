@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ovp:job-intent:4.0.0-draft.1",
+  "type": "object",
+  "properties": {
+    "providerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9_-]*)+$"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          },
+          "hash": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "streamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          }
+        },
+        "required": [
+          "assetId",
+          "hash",
+          "streamId"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100000
+    },
+    "settings": {
+      "type": "object"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "maxCostMicros": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "USD",
+        "EUR"
+      ]
+    },
+    "egress": {
+      "type": "string",
+      "enum": [
+        "local",
+        "remote"
+      ]
+    }
+  },
+  "required": [
+    "providerId",
+    "action",
+    "inputs",
+    "settings",
+    "revision",
+    "maxCostMicros",
+    "currency",
+    "egress"
+  ],
+  "additionalProperties": false
+}

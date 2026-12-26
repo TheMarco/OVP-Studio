@@ -1,0 +1,17 @@
+{
+  "clips" : 10000,
+  "firstClickMs" : 84.663833022117615,
+  "firstClickToFlushMs" : 13.035958051681519,
+  "firstReceiptToDrawMs" : 115.33337509632111,
+  "firstReceiptToFlushMs" : 41.484542012214661,
+  "frames" : 86314,
+  "input" : "NSWindow local ruler events",
+  "scope" : "AppKit offscreen timeline and transcript panel. Receipt to verified clip update and redraw. Excludes media, other inspectors and display scanout.",
+  "transcriptLabels" : 100000,
+  "warmClickBitmapCaptureP95Ms" : 72.887416958808899,
+  "warmClickP95Ms" : 81.241333961486816,
+  "warmClickToFlushP95Ms" : 8.8119579553604126,
+  "warmIterations" : 20,
+  "warmReceiptToDrawP95Ms" : 115.16979098320007,
+  "warmReceiptToFlushP95Ms" : 43.558333039283752
+}

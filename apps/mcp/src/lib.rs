@@ -1,0 +1,916 @@
+//! OVP v4 JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25 compat) serving all 22 unified tools
+//! with per-request grant authorization, compact discovery filtering, real Metal frame previews,
+//! and real BS.1770 audio analysis.
+
+use ovp_format::{
+    canonical_json, digest_json, parse_strict_json, EditorialIntent, ErrorCode, OvpError,
+    OvpResult, Project, TrackKind, Transaction, SCHEMA_VERSION,
+};
+mod contract;
+pub mod ipc;
+use contract::Page;
+use ovp_plan::SceneRenderer;
+use ovp_session::{Capability, Grant, SessionHost};
+use ovp_time::AUDIO_RATE;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/project.schema.json");
+static TRANSACTION_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
+static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/mcp-tools.json");
+static EXPANDED_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/expanded-tools.json");
+static PROJECT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/project.schema.json");
+static TRANSACTION_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json");
+static RECEIPT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/receipt.schema.json");
+static ERROR_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/error.schema.json");
+static INTENT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/intent.schema.json");
+static PROPOSAL_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/proposal.schema.json");
+static INDEX_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/index.schema.json");
+static PLUGIN_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/plugin.schema.json");
+static JOB_INTENT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/job-intent.schema.json");
+static HANDOFF_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/handoff.schema.json");
+static INSPECTOR_JSON: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/inspector.json");
+
+struct PreviewEntry {
+    path: PathBuf,
+    digest: String,
+    bytes: u64,
+    warnings: Vec<String>,
+}
+
+impl PreviewEntry {
+    fn intact(&self) -> bool {
+        !self.path.is_symlink() && fs::metadata(&self.path).is_ok_and(|m| m.is_file() && m.len() == self.bytes)
+            && fs::read(&self.path).is_ok_and(|bytes| ovp_format::sha256_hex(&bytes) == self.digest)
+    }
+}
+
+pub struct McpServer {
+    previews: Mutex<std::collections::VecDeque<PreviewEntry>>,
+    pub session: std::sync::Arc<SessionHost>,
+    pairing: Option<String>,
+    pub project_dir: PathBuf,
+    default_token: Option<String>,
+    renderer: Mutex<Option<SceneRenderer>>,
+    jobs: Mutex<BTreeMap<String, Value>>,
+}
+
+impl McpServer {
+    pub fn open(
+        project_dir: impl AsRef<Path>,
+        db_path: impl AsRef<Path>,
+        default_token: Option<String>,
+    ) -> OvpResult<Self> {
+        let project_dir = project_dir.as_ref().to_path_buf();
+        let proj_file = project_dir.join("project.json");
+        let initial: Option<Project> = if !db_path.as_ref().exists() && proj_file.exists() {
+            let raw = fs::read_to_string(&proj_file)
+                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            Some(ovp_format::parse_dto(&raw)?)
+        } else {
+            None
+        };
+        ovp_plan::plugins::refresh()?;
+        let session = SessionHost::open(db_path, initial.as_ref(), Some(proj_file))?;
+        Ok(Self {
+            session: std::sync::Arc::new(session),
+            pairing: None,
+            project_dir,
+            default_token,
+            previews: Mutex::new(Default::default()),
+            renderer: Mutex::new(None),
+            jobs: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    fn resolve_grant_for_request(&self, params: &Value) -> OvpResult<Grant> {
+        let provided = params.get("_meta").and_then(|m| m.get("io.ovp/grantToken")).and_then(Value::as_str);
+        let token = self.default_token.as_deref().or(provided)
+            .ok_or_else(|| OvpError::new(ErrorCode::PermissionDenied, "missing paired grant"))?;
+        if provided.is_some_and(|p| p != token) {
+            return Err(OvpError::new(ErrorCode::PermissionDenied, "transport identity mismatch"));
+        }
+        self.session.agent_for_request(token)
+    }
+
+    pub fn use_pairing(&mut self, id: &str) -> OvpResult<()> {
+        self.default_token = Some(self.session.paired_agent(id)?.token);
+        self.pairing=Some(id.to_owned());
+        Ok(())
+    }
+
+    pub fn use_ephemeral_agent(&mut self, actor: String) -> OvpResult<()> {
+        if self.session.editor_owned()? {
+            return Err(OvpError::new(ErrorCode::PermissionDenied,"Pair this agent in Studio"));
+        }
+        let id = self.session.project_id();
+        let grant = Grant::agent_default(actor, &id, 120);
+        grant.check_agent(&id)?;
+        self.default_token = Some(self.session.register_grant(grant));
+        Ok(())
+    }
+
+
+    fn preview_path(&self, id: &str) -> OvpResult<PathBuf> {
+        let mut dir = self.project_dir.canonicalize().map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        for part in ["cache", "previews"] {
+            dir.push(part);
+            if dir.is_symlink() { return Err(OvpError::new(ErrorCode::PermissionDenied, "preview directory must be local")); }
+            if !dir.is_dir() { fs::create_dir(&dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?; }
+        }
+        let target = dir.join(format!("{id}.png"));
+        if target.is_symlink() { return Err(OvpError::new(ErrorCode::PermissionDenied, "invalid preview path")); }
+        Ok(target)
+    }
+
+    fn cached_preview(&self, path: &Path, render: impl FnOnce(&Path) -> OvpResult<Vec<String>>) -> OvpResult<Vec<String>> {
+        // One writer per server. Only evict intact artifacts that this server produced.
+        let mut cache = self.previews.lock().unwrap();
+        if let Some(i) = cache.iter().position(|e| e.path == path) {
+            let entry = cache.remove(i).unwrap();
+            if entry.intact() {
+                let warnings = entry.warnings.clone();
+                cache.push_back(entry);
+                return Ok(warnings);
+            }
+        }
+        let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+        let staged = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io)?;
+        let warnings = render(staged.path())?;
+        let bytes = fs::read(staged.path()).map_err(io)?;
+        staged.persist(path).map_err(|e| io(e.error))?;
+        cache.push_back(PreviewEntry { path: path.into(), bytes: bytes.len() as u64,
+            digest: ovp_format::sha256_hex(&bytes), warnings: warnings.clone() });
+        while cache.len() > 1 && (cache.len() > 64 || cache.iter().map(|e| e.bytes).sum::<u64>() > 256 * 1024 * 1024) {
+            let old = cache.pop_front().unwrap();
+            if old.intact() { let _ = fs::remove_file(old.path); }
+        }
+        Ok(warnings)
+    }
+
+    fn with_renderer<T, F: FnOnce(&mut SceneRenderer) -> OvpResult<T>>(&self, f: F) -> OvpResult<T> {
+        let mut guard = self.renderer.lock().unwrap();
+        if guard.is_none() {
+            *guard = Some(SceneRenderer::new(true)?);
+        }
+        f(guard.as_mut().unwrap())
+    }
+
+    pub fn handle_message(&self, raw_line: &str) -> Option<Value> {
+        let req = match parse_strict_json(raw_line) {
+            Ok(v) => v,
+            Err(e) => {
+                return Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": null,
+                    "error": { "code": -32700, "message": e.message, "data": e }
+                }));
+            }
+        };
+        if !req.is_object() || req.get("method").and_then(Value::as_str).is_none() {
+            return Some(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,
+                "message":"Expected one JSON-RPC request object"}}));
+        }
+        let id = req.get("id").cloned();
+        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+        // Notifications have no id -> no response.
+        let id = match id {
+            Some(v) => v,
+            None => return None,
+        };
+
+        let proto = params
+            .get("_meta")
+            .and_then(|m| m.get("io.modelcontextprotocol/protocolVersion"))
+            .and_then(Value::as_str)
+            .unwrap_or("2026-07-28");
+
+        let result = match method {
+            "initialize" => Ok(json!({
+                "protocolVersion": match params["protocolVersion"].as_str() {
+                    Some("2025-11-25") => "2025-11-25",
+                    _ => "2026-07-28",
+                },
+                "capabilities": { "tools": { "listChanged": false } },
+                "serverInfo": { "name": "ovp-mcp", "version": SCHEMA_VERSION }
+            })),
+            "ping" => Ok(json!({})),
+            "tools/list" => self.handle_tools_list(&params),
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                match self.dispatch_tool(&params, name, &args) {
+                    Ok(payload) => {
+                        let text = canonical_json(&payload).unwrap_or_else(|_| payload.to_string());
+                        let mut res = json!({
+                            "isError": false,
+                            "content": [{ "type": "text", "text": text }],
+                            "structuredContent": payload
+                        });
+                        if proto == "2026-07-28" {
+                            res.as_object_mut().unwrap().insert("resultType".into(), json!("complete"));
+                        }
+                        Ok(res)
+                    }
+                    Err(ovp_err) => {
+                        let err_val = serde_json::to_value(&ovp_err).unwrap();
+                        let text = canonical_json(&err_val).unwrap_or_else(|_| err_val.to_string());
+                        let mut res = json!({
+                            "isError": true,
+                            "content": [{ "type": "text", "text": text }]
+                        });
+                        if proto == "2026-07-28" {
+                            res.as_object_mut().unwrap().insert("resultType".into(), json!("complete"));
+                        }
+                        Ok(res)
+                    }
+                }
+            }
+            _ => Err((-32601, format!("unknown method '{method}'"))),
+        };
+
+        Some(match result {
+            Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
+            Err((code, msg)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }),
+        })
+    }
+
+    fn handle_tools_list(&self, params: &Value) -> Result<Value, (i32, String)> {
+        let grant = self
+            .resolve_grant_for_request(params)
+            .map_err(|e| (-32001, e.message))?;
+        let catalog: Value = serde_json::from_str(MCP_TOOLS_JSON).unwrap();
+        let filtered: Vec<Value> = catalog["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| {
+                t.get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|n| grant.allows_tool(n))
+            })
+            .cloned()
+            .collect();
+        Ok(json!({ "tools": filtered }))
+    }
+
+    fn req_str<'a>(args: &'a Value, key: &str) -> OvpResult<&'a str> {
+        args.get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, format!("missing string '{key}'")))
+    }
+
+    fn req_i64(args: &Value, key: &str) -> OvpResult<i64> {
+        args.get(key)
+            .and_then(Value::as_i64)
+            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, format!("missing integer '{key}'")))
+    }
+
+    fn dispatch_tool(&self, params: &Value, name: &str, args: &Value) -> OvpResult<Value> {
+        let grant = self.resolve_grant_for_request(params)?;
+        self.execute(grant, name, args)
+    }
+
+    /// Only called by the local reviewer UI/CLI, never by JSON-RPC dispatch.
+    pub fn review_locally(&self, name: &str, args: &Value) -> OvpResult<Value> {
+        if !matches!(name, "proposal_get" | "proposal_review" | "proposal_decide" | "project_commit" | "run_revert") {
+            return Err(OvpError::new(ErrorCode::PermissionDenied, "unsupported local decision"));
+        }
+        self.execute(self.session.local_reviewer(), name, args)
+    }
+
+    /// Apply a catalog-validated revert only in the local human surface. An
+    /// idempotent retry must reach the store before checking today's head.
+    pub fn apply_revert_locally(&self, args: &Value) -> OvpResult<Value> {
+        contract::validate("run_revert", args, false)?;
+        let grant = self.session.local_reviewer();
+        let br = Self::req_str(args, "branchId")?;
+        grant.check(Self::req_str(args, "projectId")?, Some(br), Capability::Revert)?;
+        if br != "main" { return Err(OvpError::new(ErrorCode::InvalidInput, "revert requires main")); }
+        Ok(json!(self.session.revert_run(&grant, Self::req_str(args,"runId")?,
+            Self::req_i64(args,"expectedRevision")?, true, Some(Self::req_str(args,"transactionId")?))?))
+    }
+
+    fn execute(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
+        contract::validate(name, args, false)?;
+        let tx = args.get("transaction").unwrap_or(args);
+        for field in ["branchId","targetBranchId","fromBranchId"] {
+            if name == "branch_create" && field == "branchId" { continue; }
+            if let Some(br) = tx.get(field).and_then(Value::as_str) {
+                self.session.authorize_branch(&grant, br)?;
+            }
+        }
+        if let Some(ops) = tx.get("operations").and_then(Value::as_array) {
+            for op in ops {
+                if let Some(uri) = op.get("asset").unwrap_or(op).get("uri").and_then(Value::as_str) {
+                    if Path::new(uri).is_absolute() {
+                        return Err(OvpError::new(ErrorCode::PermissionDenied, "agents may only ingest project media"));
+                    }
+                }
+            }
+        }
+        let result = self.call_tool(grant, name, args)?;
+        contract::validate(name, &result, true)?;
+        Ok(result)
+    }
+
+    fn call_tool(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
+        if !grant.allows_tool(name) {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                format!("grant for '{}' does not permit tool '{name}'", grant.actor),
+            ));
+        }
+
+        match name {
+            "project_inspect" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                Ok(serde_json::to_value(self.session.inspect(&grant, br)?).unwrap())
+            }
+            "timeline_query" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let rev = Self::req_i64(args, "revision")?;
+                let seq = Self::req_str(args, "sequenceId")?;
+                let s0 = Self::req_i64(args, "startFrame")?;
+                let s1 = Self::req_i64(args, "endFrame")?;
+                let limit = args.get("limit").and_then(Value::as_u64).map(|v| v as usize);
+                grant.check(pid, Some(br), Capability::Read)?;
+                let page = Page::new(name, args, &grant, &json!(rev))?;
+                let mut result = self.session.timeline_page(&grant, br, rev, seq, s0, s1, limit, page.offset)?;
+                if result.next_cursor.is_some() {
+                    result.next_cursor = Some(page.cursor(page.offset + result.data.clip_order.len()));
+                }
+                Ok(json!(result))
+            }
+            "history_list" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let before = args.get("beforeRevision").and_then(Value::as_i64);
+                grant.check(pid, Some(br), Capability::Read)?;
+                let receipts = self.session.history_list(&grant, br, before, 100)?;
+                let mut result = json!({ "projectId": pid, "branchId": br, "receipts": receipts });
+                if receipts.len() == 100 {
+                    let next = receipts[0].revision;
+                    if !self.session.history_list(&grant, br, Some(next), 1)?.is_empty() {
+                        result["nextBeforeRevision"] = json!(next);
+                    }
+                }
+                Ok(result)
+            }
+            "project_diff" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let from_r = Self::req_i64(args, "fromRevision")?;
+                let to_r = Self::req_i64(args, "toRevision")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                let all = self.session.project_diff(&grant, br, from_r, to_r)?;
+                let count = all.len();
+                Page::new(name, args, &grant, &json!([from_r,to_r]))?.slice(json!({
+                    "projectId": pid, "branchId": br, "fromRevision": from_r, "toRevision": to_r,
+                    "pathCount": count, "changes": all
+                }), "changes", 128)
+            }
+            "edit_compile" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let base_rev = Self::req_i64(args, "baseRevision")?;
+                let tx_id = Self::req_str(args, "transactionId")?;
+                grant.check(pid, Some(br), Capability::Compile)?;
+                let intent_v = args
+                    .get("intent")
+                    .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing intent"))?;
+                let intent: EditorialIntent = serde_json::from_value(intent_v.clone())
+                    .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid intent: {e}")))?;
+                Ok(serde_json::to_value(
+                    self.session.compile_edit(&grant, br, base_rev, tx_id, &intent)?,
+                )
+                .unwrap())
+            }
+            "schema_get" => {
+                let target = Self::req_str(args, "name")?;
+                let br = grant.allowed_branches.iter().find(|s|s.as_str()!="*").map(String::as_str).unwrap_or("main");
+                let version = self.session.preview_head(&grant,br)?.schema_version.clone();
+                let schema_val = schema_for(target,&version)?;
+                let dig = digest_json(&schema_val)?;
+                Ok(json!({
+                    "version": version,
+                    "name": target,
+                    "digest": dig,
+                    "schema": schema_val
+                }))
+            }
+            "project_validate" => {
+                let tx: Transaction = serde_json::from_value(
+                    args.get("transaction")
+                        .cloned()
+                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
+                )
+                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                Ok(serde_json::to_value(self.session.validate_tx(&grant, &tx)?).unwrap())
+            }
+            "project_commit" => {
+                let tx: Transaction = serde_json::from_value(
+                    args.get("transaction")
+                        .cloned()
+                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
+                )
+                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                Ok(serde_json::to_value(self.session.commit_tx(&grant, &tx)?).unwrap())
+            }
+            "proposal_stage" => {
+                let pid = Self::req_str(args, "proposalId")?;
+                let run = Self::req_str(args, "runId")?;
+                let tx: Transaction = serde_json::from_value(
+                    args.get("transaction")
+                        .cloned()
+                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
+                )
+                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                Ok(serde_json::to_value(self.session.stage_proposal(&grant, pid, run, &tx)?).unwrap())
+            }
+            "proposal_get" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let prop_id = Self::req_str(args, "proposalId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                Ok(serde_json::to_value(self.session.get_proposal(&grant, br, prop_id)?).unwrap())
+            }
+            "proposal_list" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                let props = self.session.list_proposals(&grant, br)?;
+                Page::new(name, args, &grant, &json!(props))?.slice(
+                    json!({ "projectId": pid, "branchId": br, "proposals": props }), "proposals", 100)
+            }
+            "proposal_review" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let prop_id = Self::req_str(args, "proposalId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                Ok(serde_json::to_value(self.session.review_proposal(&grant, prop_id)?).unwrap())
+            }
+            "proposal_decide" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let prop_id = Self::req_str(args, "proposalId")?;
+                let rev_dig = Self::req_str(args, "reviewDigest")?;
+                let exp_rev = Self::req_i64(args, "expectedRevision")?;
+                let decision = Self::req_str(args, "decision")?;
+                let reason = Self::req_str(args, "reason")?;
+                grant.check(pid, Some(br), Capability::ReviewDecide)?;
+                Ok(serde_json::to_value(
+                    self.session.decide_proposal(&grant, prop_id, exp_rev, rev_dig, decision, reason)?,
+                )
+                .unwrap())
+            }
+            "run_revert" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let run_id = Self::req_str(args, "runId")?;
+                let exp_rev = Self::req_i64(args, "expectedRevision")?;
+                let tx_id = args.get("transactionId").and_then(Value::as_str);
+                grant.check(pid, Some(br), Capability::Revert)?;
+                // The catalog tool proposes a reversal. A local user explicitly applies it.
+                Ok(serde_json::to_value(
+                    self.session.revert_run(&grant, run_id, exp_rev, false, tx_id)?,
+                )
+                .unwrap())
+            }
+            "branch_create" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let from = Self::req_str(args, "fromBranchId")?;
+                let run = args.get("runId").and_then(Value::as_str);
+                grant.check(pid, Some(from), Capability::BranchWrite)?;
+                Ok(serde_json::to_value(self.session.branch_create(&grant, br, from, run)?).unwrap())
+            }
+            "branch_compare" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let tgt = Self::req_str(args, "targetBranchId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                let diff = self.session.branch_compare(&grant, br, tgt)?;
+                Page::new(name, args, &grant, &json!([diff.branch_head_revision, diff.target_head_revision]))?
+                    .slice(json!(diff), "changes", 128)
+            }
+            "claim_range" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let rev = Self::req_i64(args, "revision")?;
+                let seq = Self::req_str(args, "sequenceId")?;
+                let s0 = Self::req_i64(args, "startFrame")?;
+                let s1 = Self::req_i64(args, "endFrame")?;
+                let ttl = Self::req_i64(args, "ttlSeconds")?;
+                grant.check(pid, Some(br), Capability::ClaimWrite)?;
+                Ok(serde_json::to_value(
+                    self.session.claim_range(&grant, seq, rev, s0, s1, ttl)?,
+                )
+                .unwrap())
+            }
+            "note_put" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let nid = Self::req_str(args, "noteId")?;
+                let text = Self::req_str(args, "text")?;
+                let exp = Self::req_i64(args, "expectedRevision")?;
+                grant.check(pid, Some(br), Capability::NoteWrite)?;
+                Ok(serde_json::to_value(self.session.put_note(&grant, nid, text, exp)?).unwrap())
+            }
+            "audio_summary" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let rev = Self::req_i64(args, "revision")?;
+                let seq_id = Self::req_str(args, "sequenceId")?;
+                let s0 = Self::req_i64(args, "startFrame")?;
+                let s1 = Self::req_i64(args, "endFrame")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                let snap = self.session.snapshot(&grant, Some(rev), br)?;
+                let seq = snap
+                    .sequences
+                    .get(seq_id)
+                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, seq_id))?;
+                let analysis = self.with_renderer(|r| {
+                    r.audio_summary(&snap, seq_id, s0, s1, &self.project_dir)
+                })?;
+                let tracks_map: BTreeMap<String, &str> = seq
+                    .tracks
+                    .iter()
+                    .map(|(k, t)| (k.clone(), if t.kind == TrackKind::Audio { "sample" } else { "frame" }))
+                    .collect();
+                Ok(json!({
+                    "revision": rev,
+                    "units": {
+                        "fps": seq.fps,
+                        "audioRate": AUDIO_RATE,
+                        "tracks": tracks_map,
+                        "sourceIn": "rational_seconds",
+                        "speed": "ratio"
+                    },
+                    "data": {
+                        "projectId": pid, "branchId": br, "revision": rev, "sequenceId": seq_id,
+                        "startSample": analysis.start_sample, "endSample": analysis.end_sample,
+                        "source": "post-mix",
+                        "analysisVersion": analysis.analysis_version,
+                        "integratedLufs": analysis.integrated_lufs,
+                        "truePeakDbtp": analysis.true_peak_dbtp,
+                        "silence": analysis.silence,
+                        "speech": analysis.speech
+                    }
+                }))
+            }
+            "preview_get_frame" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let rev = Self::req_i64(args, "revision")?;
+                let seq_id = Self::req_str(args, "sequenceId")?;
+                let frame = Self::req_i64(args, "frame")?;
+                let max_w = Self::req_i64(args, "maxWidth")?;
+                grant.check(pid, Some(br), Capability::PreviewRead)?;
+                let snap = self.session.snapshot(&grant, Some(rev), br)?;
+                let art_id = format!("frame_{}", digest_json(&json!([ovp_format::digest_serialize(&snap)?,pid,br,rev,seq_id,frame,max_w]))?);
+                let rel = format!("cache/previews/{art_id}.png");
+                let out_path = self.preview_path(&art_id)?;
+                let warnings = self.cached_preview(&out_path, |tmp| self.with_renderer(|r| {
+                    r.write_preview_png(&snap, seq_id, &[frame], &self.project_dir, tmp, max_w as u32)
+                }))?;
+                Ok(json!({
+                    "projectId": pid, "branchId": br, "revision": rev,
+                    "sequenceId": seq_id, "frame": frame,
+                    "artifactId": art_id, "uri": rel,
+                    "color": "srgb/rgb/full",
+                    "quality": "original",
+                    "warnings": warnings
+                }))
+            }
+            "preview_contact_sheet" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let rev = Self::req_i64(args, "revision")?;
+                let seq_id = Self::req_str(args, "sequenceId")?;
+                let frames: Vec<i64> = args
+                    .get("frames")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing frames array"))?
+                    .iter()
+                    .map(|v| v.as_i64().ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "non-int frame")))
+                    .collect::<OvpResult<Vec<_>>>()?;
+                grant.check(pid, Some(br), Capability::PreviewRead)?;
+                let snap = self.session.snapshot(&grant, Some(rev), br)?;
+                let art_id = format!("sheet_{}", digest_json(&json!([ovp_format::digest_serialize(&snap)?,pid,br,rev,seq_id,frames]))?);
+                let rel = format!("cache/previews/{art_id}.png");
+                let out_path = self.preview_path(&art_id)?;
+                let warnings = self.cached_preview(&out_path, |tmp| self.with_renderer(|r| {
+                    r.write_contact_sheet_png(&snap, seq_id, &frames, &self.project_dir, tmp)
+                }))?;
+                Ok(json!({
+                    "projectId": pid, "branchId": br, "revision": rev,
+                    "sequenceId": seq_id, "frames": frames,
+                    "artifactId": art_id, "uri": rel,
+                    "color": "srgb/rgb/full",
+                    "quality": "original",
+                    "warnings": warnings
+                }))
+            }
+            "job_status" => {
+                let pid = Self::req_str(args, "projectId")?;
+                let br = Self::req_str(args, "branchId")?;
+                let jid = Self::req_str(args, "jobId")?;
+                grant.check(pid, Some(br), Capability::JobRead)?;
+                if let Ok(ledger) = ovp_suite::JobLedger::open(&self.project_dir, 5_000_000) {
+                    if let Some(rec) = ledger.list().into_iter().find(|r| r.job_id == jid) {
+                        return Ok(rec.mcp_status());
+                    }
+                }
+                self.jobs
+                    .lock()
+                    .unwrap()
+                    .get(jid)
+                    .cloned()
+                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("job {jid} not found")))
+            }
+            _ => Err(OvpError::new(ErrorCode::NotFound, format!("unknown tool '{name}'"))),
+        }
+    }
+
+    pub fn serve_stdio<R: BufRead, W: Write>(&self, reader: R, mut writer: W) -> std::io::Result<()> {
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let response=if let Some(id)=&self.pairing {
+                ipc::forward(self,id,trimmed).unwrap_or_else(|_| ipc::rejected(trimmed))
+            } else if self.session.editor_owned().unwrap_or(true) {
+                ipc::rejected(trimmed)
+            } else {
+                self.handle_message(trimmed)
+            };
+            if let Some(resp) = response {
+                writeln!(writer, "{}", serde_json::to_string(&resp).unwrap())?;
+                writer.flush()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn lookup_schema(name: &str) -> OvpResult<Value> {
+    schema_for(name,SCHEMA_VERSION)
+}
+fn schema_for(name:&str,version:&str)->OvpResult<Value> {
+    let v5=version==ovp_format::V5_SCHEMA_VERSION;
+    let tx=if v5 {TRANSACTION_V5} else {TRANSACTION_SCHEMA};
+    let raw = match name {
+        "project" => Some(if v5 {PROJECT_V5} else {PROJECT_SCHEMA}),
+        "transaction" => Some(tx),
+        "receipt" => Some(RECEIPT_SCHEMA),
+        "error" => Some(ERROR_SCHEMA),
+        "intent" => Some(INTENT_SCHEMA),
+        "proposal" => Some(PROPOSAL_SCHEMA),
+        "index" => Some(INDEX_SCHEMA),
+        "plugin" => Some(PLUGIN_SCHEMA),
+        "job-intent" => Some(JOB_INTENT_SCHEMA),
+        "handoff" => Some(HANDOFF_SCHEMA),
+        "inspector" => Some(INSPECTOR_JSON),
+        _ => None,
+    };
+    if let Some(s) = raw {
+        return Ok(serde_json::from_str(s).unwrap());
+    }
+    let exp: Value = serde_json::from_str(EXPANDED_TOOLS_JSON).unwrap();
+    if let Some(tool) = exp["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"].as_str() == Some(name))
+    {
+        return Ok(tool.clone());
+    }
+    // Also support fetching individual operation schema by op name (e.g. "clip.trim")!
+    let tx_schema: Value = serde_json::from_str(tx).unwrap();
+    if let Some(ops) = tx_schema["$defs"]["operation"]["oneOf"].as_array() {
+        for op in ops {
+            let matches_direct = op["properties"]["op"]["const"].as_str() == Some(name);
+            let matches_oneof = op["oneOf"]
+                .as_array()
+                .is_some_and(|subs| subs.iter().any(|sub| sub["properties"]["op"]["const"].as_str() == Some(name)));
+            if matches_direct || matches_oneof {
+                let mut standalone = op.clone();
+                standalone["$defs"] = tx_schema["$defs"].clone();
+                standalone["$schema"] = tx_schema["$schema"].clone();
+                return Ok(standalone);
+            }
+        }
+    }
+    Err(OvpError::new(ErrorCode::NotFound, format!("unknown schema or operation '{name}'")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn kit_fixture_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture")
+    }
+
+    #[test]
+    fn desktop_ipc_rechecks_interleaved_clients_and_reconnects() {
+        let tmp=TempDir::new().unwrap();
+        let dir=tmp.path();
+        fs::copy(kit_fixture_dir().join("project.json"),dir.join("project.json")).unwrap();
+        let db=ovp_session::journal_path(dir).unwrap();
+        let mut editor=McpServer::open(dir,&db,None).unwrap();
+        std::sync::Arc::get_mut(&mut editor.session).unwrap().enable_editor().unwrap();
+        let _host=ipc::DesktopHost::start(dir,&db,&editor.session).unwrap();
+        let pair=|name:&str|{
+            let info=editor.session.begin_pairing(Grant::agent_default(name,"film",5)).unwrap();
+            let id=info["pairingId"].as_str().unwrap();
+            editor.session.confirm_pairing(id,info["challenge"].as_str().unwrap()).unwrap();
+            id.to_string()
+        };
+        let a=pair("editor_a");
+        let b=pair("editor_b");
+        let s=McpServer::open(dir,&db,None).unwrap();
+        let req=r#"{"jsonrpc":"2.0","method":"tools/list","id":1,"params":{}}"#;
+        for id in [&a,&b,&a] {
+            let reply=ipc::forward(&s,id,req).unwrap().unwrap();
+            assert!(reply["result"]["tools"].is_array(),"{reply}");
+        }
+        editor.session.unpair_id(&a).unwrap();
+        assert!(ipc::forward(&s,&a,req).is_err());
+        let reopened=McpServer::open(dir,&db,None).unwrap();
+        assert!(ipc::forward(&reopened,&b,req).is_ok());
+        editor.session.unpair_id(&b).unwrap();
+    }
+
+    #[test]
+    fn mcp_server_end_to_end_two_actors_restart_preview_and_revocation() {
+        let tmp = TempDir::new().unwrap();
+        let proj_dir = tmp.path().join("film");
+        fs::create_dir_all(proj_dir.join("media")).unwrap();
+        fs::copy(kit_fixture_dir().join("project.json"), proj_dir.join("project.json")).unwrap();
+        fs::copy(
+            kit_fixture_dir().join("media/numbered.mov"),
+            proj_dir.join("media/numbered.mov"),
+        )
+        .unwrap();
+        let db = tmp.path().join("journal.sqlite");
+
+
+        let agent = Grant::agent_default("assistant", "film", 60);
+        let human = Grant::human_local("film");
+        let agent_tok = agent.token.clone();
+        let human_tok = human.token.clone();
+
+
+        let call = |srv: &McpServer, tok: &str, method: &str, name: Option<&str>, args: Value| -> Value {
+            let req = if let Some(tname) = name {
+                json!({
+                    "jsonrpc": "2.0", "id": 1, "method": method,
+                    "params": {
+                        "_meta": {
+                            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                            "io.ovp/grantToken": tok
+                        },
+                        "name": tname,
+                        "arguments": args
+                    }
+                })
+            } else {
+                json!({
+                    "jsonrpc": "2.0", "id": 1, "method": method,
+                    "params": { "_meta": { "io.ovp/grantToken": tok } }
+                })
+            };
+            srv.handle_message(&serde_json::to_string(&req).unwrap()).unwrap()
+        };
+
+        let srv = McpServer::open(&proj_dir, &db, Some(agent_tok.clone())).unwrap();
+        srv.session.register_grant(agent.clone());
+
+        // 1. Grant-filtered tools/list: agent MUST NOT see proposal_decide or run_revert!
+        let agent_tools = call(&srv, &agent_tok, "tools/list", None, json!({}));
+        let names: Vec<&str> = agent_tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"proposal_stage"));
+        assert!(names.contains(&"branch_create"));
+        assert!(!names.contains(&"proposal_decide"));
+        assert!(!names.contains(&"run_revert"));
+
+        // 2. schema_get works for both tools ("timeline_query") and operations ("clip.trim")
+        let sg = call(&srv, &agent_tok, "tools/call", Some("schema_get"), json!({"name": "clip.trim"}));
+        assert_eq!(sg["result"]["isError"], false);
+        assert_eq!(sg["result"]["resultType"], "complete");
+
+        // 3. timeline_query returns unified envelope { revision, units, data }
+        let tq = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("timeline_query"),
+            json!({"projectId": "film", "branchId": "main", "revision": 0, "sequenceId": "main", "startFrame": 0, "endFrame": 144}),
+        );
+        assert_eq!(tq["result"]["isError"], false);
+        assert_eq!(tq["result"]["structuredContent"]["units"]["audioRate"], 48000);
+        assert_eq!(tq["result"]["structuredContent"]["data"]["clips"]["opening"]["length"], 144);
+
+        // 4. edit_compile -> proposal_stage by assistant
+        let comp = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("edit_compile"),
+            json!({
+                "projectId": "film", "branchId": "main", "baseRevision": 0, "transactionId": "opening96",
+                "intent": {"kind": "trim.linked", "sequenceId": "main", "clipId": "opening", "edge": "tail", "toFrame": 96}
+            }),
+        );
+        let tx = comp["result"]["structuredContent"]["transaction"].clone();
+        let st = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("proposal_stage"),
+            json!({"proposalId": "first", "runId": "assembly", "transaction": tx}),
+        );
+        assert_eq!(st["result"]["structuredContent"]["status"], "pending");
+
+        // 5. Simulate restart: drop and reopen McpServer!
+        drop(srv);
+        let srv = McpServer::open(&proj_dir, &db, Some(agent_tok.clone())).unwrap();
+        srv.session.register_grant(agent.clone());
+
+        assert!(call(&srv, &human_tok, "tools/list", None, json!({})).get("error").is_some());
+        assert!(srv.session.agent_for_request("local-human").is_err());
+        let rv = srv.review_locally("proposal_review", &json!({"projectId":"film","branchId":"main","proposalId":"first"})).unwrap();
+        let dec = srv.review_locally("proposal_decide", &json!({
+            "projectId":"film", "branchId":"main","proposalId":"first",
+            "reviewDigest":rv["reviewDigest"], "expectedRevision":0,
+            "decision":"accept", "reason":"Ship tighter opening"
+        })).unwrap();
+        assert_eq!(dec["status"], "accepted");
+        let invalid = json!({"projectId":"film","branchId":"main","runId":"assembly","expectedRevision":1,"apply":true});
+        assert!(contract::validate("run_revert", &invalid, false).is_err());
+
+        // 6. Real Metal frame preview via preview_get_frame!
+        let pf = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("preview_get_frame"),
+            json!({"projectId": "film", "branchId": "main", "revision": 1, "sequenceId": "main", "frame": 95, "maxWidth": 320}),
+        );
+        assert_eq!(pf["result"]["isError"], false, "{pf}");
+        let rel_uri = pf["result"]["structuredContent"]["uri"].as_str().unwrap();
+        assert!(proj_dir.join(rel_uri).exists(), "Metal preview PNG must be created on disk");
+        let path = proj_dir.join(rel_uri).canonicalize().unwrap();
+        srv.cached_preview(&path, |_| panic!("identical frame should hit the cache")).unwrap();
+        fs::write(&path, b"partial").unwrap();
+        srv.cached_preview(&path, |tmp| {
+            fs::write(tmp, b"new").unwrap();
+            Ok(vec![])
+        }).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        let small = call(&srv,&agent_tok,"tools/call",Some("preview_get_frame"),
+            json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frame":95,"maxWidth":80}));
+        let png = fs::read(proj_dir.join(small["result"]["structuredContent"]["uri"].as_str().unwrap())).unwrap();
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()),80);
+        let mut sheets = Vec::new();
+        for frames in [[10,12],[12,10]] {
+            let sheet = call(&srv,&agent_tok,"tools/call",Some("preview_contact_sheet"),
+                json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frames":frames}));
+            assert_eq!(sheet["result"]["isError"],false,"{sheet}");
+            sheets.push(sheet["result"]["structuredContent"]["artifactId"].clone());
+        }
+        assert_ne!(sheets[0],sheets[1]);
+
+        assert!(srv.session.revoke_token(&agent_tok));
+        let denied = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("project_inspect"),
+            json!({"projectId": "film", "branchId": "main"}),
+        );
+        assert_eq!(denied["result"]["isError"], true);
+        assert!(denied["result"].get("structuredContent").is_none());
+        let error: Value = serde_json::from_str(denied["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(error["code"], "PERMISSION_DENIED");
+    }
+}

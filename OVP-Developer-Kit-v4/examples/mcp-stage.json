@@ -1,0 +1,60 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      },
+      "name": "proposal_stage",
+      "arguments": {
+        "proposalId": "first",
+        "runId": "assembly",
+        "transaction": {
+          "apiVersion": "4.0.0-draft.1",
+          "projectId": "film",
+          "branchId": "main",
+          "baseRevision": 0,
+          "transactionId": "opening96",
+          "description": "Trim linked tail",
+          "operations": [
+            {
+              "op": "clip.trim",
+              "sequenceId": "main",
+              "clipId": "opening",
+              "edge": "tail",
+              "to": 96,
+              "mode": "place"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {
+      "resultType": "complete",
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"author\":\"assistant\",\"baseRevision\":0,\"branchId\":\"main\",\"projectId\":\"film\",\"proposalId\":\"first\",\"runId\":\"assembly\",\"status\":\"pending\",\"transactionDigest\":\"f0c6a4db8513c5ca6b39f65cbe0f038e3cb0a70805206888b9f6cdb0fe660c57\"}"
+        }
+      ],
+      "structuredContent": {
+        "projectId": "film",
+        "branchId": "main",
+        "proposalId": "first",
+        "author": "assistant",
+        "runId": "assembly",
+        "baseRevision": 0,
+        "transactionDigest": "f0c6a4db8513c5ca6b39f65cbe0f038e3cb0a70805206888b9f6cdb0fe660c57",
+        "status": "pending"
+      }
+    }
+  }
+]

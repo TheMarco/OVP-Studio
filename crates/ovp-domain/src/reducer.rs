@@ -1,0 +1,811 @@
+//! Pure atomic 34-operation OVP v4 reducer.
+
+use crate::diff::changed_paths;
+use crate::validate::{clip_end, clip_handle, validate_snapshot};
+use ovp_format::{
+    digest_serialize, is_valid_id, now_utc_iso, Clip, ClipFades, ClipSource, EditEdge, EditMode,
+    ErrorCode, Operation, OvpError, OvpResult, ParamValue, Project, Receipt, ReceiptStatus,
+    RemoveMode, Sequence, Stream, TimeMode, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
+};
+use ovp_time::{frame_sample, Rational, MAX_SAFE_INT};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+fn ensure_unlocked(seq: &Sequence, track_id: &str) -> OvpResult<TrackKind> {
+    let tr = seq
+        .tracks
+        .get(track_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("track {track_id} not found")))?;
+    if tr.locked {
+        return Err(OvpError::new(ErrorCode::TrackLocked, format!("track {track_id} is locked")).with_path(track_id));
+    }
+    Ok(tr.kind)
+}
+
+fn shift_clips(seq: &mut Sequence, track_id: &str, at: i64, delta: i64, ignore: &str) -> OvpResult<()> {
+    for (cid, c) in &mut seq.clips {
+        if cid != ignore && c.track_id == track_id && c.start >= at {
+            let moved = (c.start as i128) + (delta as i128);
+            if moved < 0 || moved > MAX_SAFE_INT as i128 {
+                return Err(OvpError::new(ErrorCode::NumberRange, format!("shift overflow on {cid}")).with_path(cid));
+            }
+            c.start = moved as i64;
+        }
+    }
+    Ok(())
+}
+
+/// Shift clip-local keyframe coordinates on head trim/split without ever clamping or discarding keys.
+fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
+    if offset != 0 {
+        for fx in clip.effects.values_mut() {
+            for val in fx.params.values_mut() {
+                if let Some(keys) = val.get_mut("keys").and_then(Value::as_array_mut) {
+                    for k in keys {
+                        let at = k
+                            .get("at")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "keyframe missing integer at"))?;
+                        let moved = (at as i128) - (offset as i128);
+                        if moved.abs() > MAX_SAFE_INT as i128 {
+                            return Err(OvpError::new(ErrorCode::NumberRange, "keyframe coordinate overflow"));
+                        }
+                        k.as_object_mut().unwrap().insert("at".into(), Value::from(moved as i64));
+                    }
+                }
+            }
+        }
+    }
+    clip.length = count;
+    Ok(())
+}
+
+fn advance_source_in(p: &Project, seq: &Sequence, clip: &mut Clip, offset: i64) -> OvpResult<()> {
+    if let ClipSource::Asset { asset_id, stream_id } = &clip.source {
+        if let Some(Stream::Still { .. }) = p.assets.get(asset_id).and_then(|a| a.streams.get(stream_id)) {
+            return Ok(());
+        }
+    }
+    let next = clip_handle(seq, clip, offset)?;
+    clip.source_in = next.to_wire_nonneg()?;
+    Ok(())
+}
+
+fn apply_sequence_time(seq: &mut Sequence, mode: TimeMode, at_frame: i64, frame_count: i64) -> OvpResult<()> {
+    if at_frame < 0 || frame_count < 1 {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid sequence.time range"));
+    }
+    let b = (at_frame as i128) + (frame_count as i128);
+    if b > MAX_SAFE_INT as i128 {
+        return Err(OvpError::new(ErrorCode::NumberRange, "sequence.time overflow"));
+    }
+    let b = b as i64;
+    let fps = Rational::from_wire_positive(seq.fps)?;
+    let (alo, ahi) = (frame_sample(at_frame, fps)?, frame_sample(b, fps)?);
+    let insert = mode == TimeMode::Insert;
+
+    let mut shifts: BTreeMap<String, i64> = BTreeMap::new();
+    let mut drops: BTreeSet<String> = BTreeSet::new();
+
+    for (cid, clip) in &seq.clips {
+        let track_kind = seq
+            .tracks
+            .get(&clip.track_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("track {}", clip.track_id)))?
+            .kind;
+        let (lo, hi) = if track_kind == TrackKind::Audio { (alo, ahi) } else { (at_frame, b) };
+        let c_end = clip_end(clip)?;
+        if c_end <= lo || hi == lo {
+            continue;
+        }
+        ensure_unlocked(seq, &clip.track_id)?;
+        if clip.start < lo {
+            return Err(OvpError::new(ErrorCode::TimeCrossing, format!("clip {cid} crosses boundary")).with_path(cid));
+        }
+        if insert {
+            shifts.insert(cid.clone(), hi - lo);
+        } else if clip.start >= hi {
+            shifts.insert(cid.clone(), lo - hi);
+        } else {
+            if c_end > hi {
+                return Err(OvpError::new(ErrorCode::TimeCrossing, format!("clip {cid} crosses removal end")).with_path(cid));
+            }
+            drops.insert(cid.clone());
+        }
+    }
+
+    for (tid, tr) in &seq.transitions {
+        if drops.contains(&tr.left)
+            || drops.contains(&tr.right)
+            || shifts.get(&tr.left).copied().unwrap_or(0) != shifts.get(&tr.right).copied().unwrap_or(0)
+        {
+            return Err(OvpError::new(ErrorCode::DetachTransition, format!("detach transition {tid} first")).with_path(tid));
+        }
+    }
+
+    for cid in drops {
+        seq.clips.remove(&cid);
+    }
+    for (cid, delta) in shifts {
+        let clip = seq.clips.get_mut(&cid).unwrap();
+        let moved = (clip.start as i128) + (delta as i128);
+        if moved < 0 || moved > MAX_SAFE_INT as i128 {
+            return Err(OvpError::new(ErrorCode::NumberRange, format!("shift overflow on {cid}")));
+        }
+        clip.start = moved as i64;
+    }
+    Ok(())
+}
+
+pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
+    match op {
+        Operation::ProjectRename { name } => {
+            if name.is_empty() || name.chars().count() > 4096 {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid project name"));
+            }
+            p.name = name.clone();
+            Ok(())
+        }
+        Operation::AssetAdd { asset_id, asset } => {
+            if !is_valid_id(asset_id) {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid assetId"));
+            }
+            if p.assets.contains_key(asset_id) {
+                return Err(OvpError::new(ErrorCode::IdReuse, format!("asset {asset_id} already exists")));
+            }
+            p.assets.insert(asset_id.clone(), asset.clone());
+            Ok(())
+        }
+        Operation::AssetRelink { asset_id, expected_hash, uri } => {
+            let asset = p.assets.get_mut(asset_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("asset {asset_id} not found"))
+            })?;
+            if &asset.sha256 != expected_hash {
+                return Err(OvpError::new(ErrorCode::HashMismatch, "expectedHash does not match asset sha256"));
+            }
+            if uri.is_empty() {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "empty uri"));
+            }
+            asset.uri = uri.clone();
+            Ok(())
+        }
+        Operation::AssetRemove { asset_id } => {
+            if !p.assets.contains_key(asset_id) {
+                return Err(OvpError::new(ErrorCode::NotFound, format!("asset {asset_id} not found")));
+            }
+            for seq in p.sequences.values() {
+                for clip in seq.clips.values() {
+                    if let ClipSource::Asset { asset_id: used, .. } = &clip.source {
+                        if used == asset_id {
+                            return Err(OvpError::new(ErrorCode::InUse, format!("asset {asset_id} is referenced by clip")));
+                        }
+                    }
+                }
+            }
+            for asset in p.assets.values() {
+                if asset.provenance.parents.iter().any(|pid| pid == asset_id) {
+                    return Err(OvpError::new(ErrorCode::InUse, format!("asset {asset_id} is referenced by provenance")));
+                }
+            }
+            p.assets.remove(asset_id);
+            Ok(())
+        }
+        Operation::SequenceAdd { sequence_id, sequence } => {
+            if !is_valid_id(sequence_id) {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid sequenceId"));
+            }
+            if p.sequences.contains_key(sequence_id) {
+                return Err(OvpError::new(ErrorCode::IdReuse, format!("sequence {sequence_id} already exists")));
+            }
+            p.sequences.insert(sequence_id.clone(), sequence.clone());
+            Ok(())
+        }
+        Operation::SequenceRemove { sequence_id } => {
+            let seq = p.sequences.get(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            if sequence_id == &p.main_sequence_id {
+                return Err(OvpError::new(ErrorCode::InUse, "cannot remove mainSequenceId"));
+            }
+            if seq.tracks.values().any(|t| t.locked) {
+                return Err(OvpError::new(ErrorCode::TrackLocked, "sequence contains a locked track"));
+            }
+            for other in p.sequences.values() {
+                for clip in other.clips.values() {
+                    if let ClipSource::Sequence { sequence_id: used } = &clip.source {
+                        if used == sequence_id {
+                            return Err(OvpError::new(ErrorCode::InUse, format!("sequence {sequence_id} is nested")));
+                        }
+                    }
+                }
+            }
+            p.sequences.remove(sequence_id);
+            Ok(())
+        }
+        Operation::StylePut { style_id, style } => {
+            if !is_valid_id(style_id) {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid styleId"));
+            }
+            p.styles.insert(style_id.clone(), style.clone());
+            Ok(())
+        }
+        Operation::StyleRemove { style_id } => {
+            if !p.styles.contains_key(style_id) {
+                return Err(OvpError::new(ErrorCode::NotFound, format!("style {style_id} not found")));
+            }
+            for seq in p.sequences.values() {
+                for clip in seq.clips.values() {
+                    if let ClipSource::Text { style_id: used, .. } = &clip.source {
+                        if used == style_id {
+                            return Err(OvpError::new(ErrorCode::InUse, format!("style {style_id} is in use")));
+                        }
+                    }
+                }
+            }
+            p.styles.remove(style_id);
+            Ok(())
+        }
+        Operation::SequenceRouting { sequence_id, routing } => {
+            if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+                return Err(OvpError::new(ErrorCode::UnsupportedFeature, "audio routing requires V5"));
+            }
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound,sequence_id))?;
+            for (id,t) in &seq.tracks {
+                if t.kind == TrackKind::Audio { ensure_unlocked(seq,id)?; }
+            }
+            if routing.is_empty() {
+                if let Some(e) = &mut seq.extensions {
+                    e.remove("ovp.routing");
+                    if e.is_empty() { seq.extensions = None; }
+                }
+            } else {
+                seq.extensions.get_or_insert_with(Default::default).insert("ovp.routing".into(),routing.clone());
+            }
+            Ok(())
+        }
+        Operation::ClipPlayback { sequence_id, clip_id, source_in, speed } => {
+            if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+                return Err(OvpError::new(ErrorCode::UnsupportedFeature, "clip.playback requires V5"));
+            }
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound,sequence_id))?;
+            let c = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound,clip_id))?;
+            ensure_unlocked(seq,&c.track_id)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            c.source_in = *source_in;
+            c.speed = *speed;
+            Ok(())
+        }
+        Operation::SequenceTime { sequence_id, mode, at_frame, frame_count } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            apply_sequence_time(seq, *mode, *at_frame, *frame_count)
+        }
+        Operation::TrackAdd { sequence_id, track_id, track, index } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            if *index < 0 || (*index as usize) > seq.tracks.len() {
+                return Err(OvpError::new(ErrorCode::InvalidOrder, "track insert index out of bounds"));
+            }
+            if seq.tracks.contains_key(track_id) {
+                return Err(OvpError::new(ErrorCode::IdReuse, format!("track {track_id} already exists")));
+            }
+            seq.tracks.insert(track_id.clone(), track.clone());
+            seq.track_order.insert(*index as usize, track_id.clone());
+            Ok(())
+        }
+        Operation::TrackRemove { sequence_id, track_id } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            ensure_unlocked(seq, track_id)?;
+            if seq.clips.values().any(|c| &c.track_id == track_id) {
+                return Err(OvpError::new(ErrorCode::InUse, format!("track {track_id} is not empty")));
+            }
+            seq.track_order.retain(|t| t != track_id);
+            seq.tracks.remove(track_id);
+            Ok(())
+        }
+        Operation::TrackLock { sequence_id, track_id, locked } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            let tr = seq.tracks.get_mut(track_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("track {track_id} not found"))
+            })?;
+            tr.locked = *locked;
+            Ok(())
+        }
+        Operation::TrackOrder { sequence_id, order } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            let existing: BTreeSet<&String> = seq.tracks.keys().collect();
+            let next: BTreeSet<&String> = order.iter().collect();
+            if order.len() != seq.tracks.len() || existing != next {
+                return Err(OvpError::new(ErrorCode::InvalidOrder, "trackOrder is not a permutation"));
+            }
+            seq.track_order = order.clone();
+            Ok(())
+        }
+        Operation::TrackMix { sequence_id, track_id, gain_db, pan } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            ensure_unlocked(seq, track_id)?;
+            seq.tracks.get_mut(track_id).unwrap().mix = Some(TrackMix { gain_db: *gain_db, pan: *pan });
+            Ok(())
+        }
+        Operation::TrackEnable { sequence_id, track_id, enabled } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            ensure_unlocked(seq, track_id)?;
+            seq.tracks.get_mut(track_id).unwrap().enabled = *enabled;
+            Ok(())
+        }
+        Operation::MarkerPut { sequence_id, marker_id, marker } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            seq.markers.insert(marker_id.clone(), marker.clone());
+            Ok(())
+        }
+        Operation::MarkerRemove { sequence_id, marker_id } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            if seq.markers.remove(marker_id).is_none() {
+                return Err(OvpError::new(ErrorCode::NotFound, format!("marker {marker_id} not found")));
+            }
+            Ok(())
+        }
+        Operation::TransitionPut { sequence_id, transition_id, transition } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            if let Some(old) = seq.transitions.get(transition_id).cloned() {
+                for cid in [&old.left, &old.right] {
+                    let lane = seq.clips.get(cid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, cid))?.track_id.clone();
+                    ensure_unlocked(seq, &lane)?;
+                }
+            }
+            for cid in [&transition.left, &transition.right] {
+                let lane = seq.clips.get(cid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, cid))?.track_id.clone();
+                ensure_unlocked(seq, &lane)?;
+            }
+            seq.transitions.insert(transition_id.clone(), transition.clone());
+            Ok(())
+        }
+        Operation::TransitionRemove { sequence_id, transition_id } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            let old = seq.transitions.get(transition_id).cloned().ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("transition {transition_id} not found"))
+            })?;
+            for cid in [&old.left, &old.right] {
+                let lane = seq.clips.get(cid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, cid))?.track_id.clone();
+                ensure_unlocked(seq, &lane)?;
+            }
+            seq.transitions.remove(transition_id);
+            Ok(())
+        }
+        Operation::ClipInsert { sequence_id, clip_id, clip, mode } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            ensure_unlocked(seq, &clip.track_id)?;
+            if seq.clips.contains_key(clip_id) {
+                return Err(OvpError::new(ErrorCode::IdReuse, format!("clip {clip_id} already exists")));
+            }
+            if *mode == EditMode::Ripple {
+                shift_clips(seq, &clip.track_id, clip.start, clip.length, clip_id)?;
+            }
+            seq.clips.insert(clip_id.clone(), clip.clone());
+            Ok(())
+        }
+        Operation::ClipMove { sequence_id, clip_id, track_id, start } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
+                OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+            })?;
+            let src_track = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            let src_kind = ensure_unlocked(seq, &src_track)?;
+            let dst_kind = ensure_unlocked(seq, track_id)?;
+            if src_kind != dst_kind {
+                return Err(OvpError::new(ErrorCode::TrackKind, "cannot move clip across different track kinds"));
+            }
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            c.track_id = track_id.clone();
+            c.start = *start;
+            Ok(())
+        }
+        Operation::ClipEnable { sequence_id, clip_id, enabled } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            seq.clips.get_mut(clip_id).unwrap().enabled = *enabled;
+            Ok(())
+        }
+        Operation::ClipSlip { sequence_id, clip_id, source_in } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            seq.clips.get_mut(clip_id).unwrap().source_in = *source_in;
+            Ok(())
+        }
+        Operation::ClipReplace { sequence_id, clip_id, source, source_in } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            c.source = source.clone();
+            c.source_in = *source_in;
+            Ok(())
+        }
+        Operation::ClipRename { sequence_id, clip_id, name } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            seq.clips.get_mut(clip_id).unwrap().name = name.clone();
+            Ok(())
+        }
+        Operation::ClipSpeed { sequence_id, clip_id, speed } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            seq.clips.get_mut(clip_id).unwrap().speed = *speed;
+            Ok(())
+        }
+        Operation::ClipLink { sequence_id, clip_id, link_group } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            seq.clips.get_mut(clip_id).unwrap().link_group = link_group.clone();
+            Ok(())
+        }
+        Operation::ClipFade { sequence_id, clip_id, edge, length } => {
+            if *length < 0 {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "negative fade length"));
+            }
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            let mut fades = c.fades.clone().unwrap_or(ClipFades { head: None, tail: None });
+            let slot = match edge {
+                EditEdge::Head => &mut fades.head,
+                EditEdge::Tail => &mut fades.tail,
+            };
+            *slot = if *length > 0 { Some(*length) } else { None };
+            c.fades = if fades.head.is_none() && fades.tail.is_none() { None } else { Some(fades) };
+            Ok(())
+        }
+        Operation::ClipTrim { sequence_id, clip_id, edge, to, delta, mode } => {
+            // Mutually exclusive `to` vs `delta`.
+            if to.is_some() == delta.is_some() {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "clip.trim requires exactly one of 'to' or 'delta'"));
+            }
+            if let Some(t) = to {
+                if *t < 0 {
+                    return Err(OvpError::new(ErrorCode::SchemaInvalid, "clip.trim 'to' must be nonnegative"));
+                }
+            }
+            let seq_ro = p.sequences.get(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?.clone();
+            let orig = seq_ro.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
+            ensure_unlocked(&seq_ro, &orig.track_id)?;
+            let old = clip_end(orig)?;
+            let head = *edge == EditEdge::Head;
+            let ripple = *mode == EditMode::Ripple;
+
+            let (off, count, new_start) = if let Some(d) = *delta {
+                let off = if head { d } else { 0 };
+                let count = if head { (orig.length as i128) - (d as i128) } else { (orig.length as i128) + (d as i128) };
+                let ns = if head && !ripple { (orig.start as i128) + (d as i128) } else { orig.start as i128 };
+                (off, count, ns)
+            } else {
+                let target = to.unwrap();
+                let off = if head { target - orig.start } else { 0 };
+                let count = if head { (old as i128) - (target as i128) } else { (target as i128) - (orig.start as i128) };
+                let ns = if head && !ripple { target as i128 } else { orig.start as i128 };
+                (off, count, ns)
+            };
+
+            if count <= 0 {
+                return Err(OvpError::new(ErrorCode::EmptyClip, "trim leaves empty clip"));
+            }
+            if count > MAX_SAFE_INT as i128 || new_start < 0 || new_start > MAX_SAFE_INT as i128 {
+                return Err(OvpError::new(ErrorCode::NumberRange, "trim result out of safe range"));
+            }
+            let mut updated = orig.clone();
+            advance_source_in(p, &seq_ro, &mut updated, off)?;
+            updated.start = new_start as i64;
+            window_clip(&mut updated, off, count as i64)?;
+            let new_end = clip_end(&updated)?;
+            let lane = updated.track_id.clone();
+
+            let seq = p.sequences.get_mut(sequence_id).unwrap();
+            seq.clips.insert(clip_id.clone(), updated);
+            if ripple {
+                shift_clips(seq, &lane, old, new_end - old, clip_id)?;
+            }
+            Ok(())
+        }
+        Operation::ClipSplit { sequence_id, clip_id, at, right_id } => {
+            if !is_valid_id(right_id) {
+                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid rightId"));
+            }
+            let seq_ro = p.sequences.get(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?.clone();
+            let orig = seq_ro.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
+            ensure_unlocked(&seq_ro, &orig.track_id)?;
+            let n = *at - orig.start;
+            if n <= 0 || n >= orig.length {
+                return Err(OvpError::new(ErrorCode::EmptyClip, "split point outside clip interior"));
+            }
+            if seq_ro.transitions.values().any(|x| x.left == *clip_id || x.right == *clip_id) {
+                return Err(OvpError::new(ErrorCode::DetachTransition, "detach transitions before splitting clip"));
+            }
+            if seq_ro.clips.contains_key(right_id) {
+                return Err(OvpError::new(ErrorCode::IdReuse, format!("rightId {right_id} already exists")));
+            }
+
+            let mut left = orig.clone();
+            let mut right = orig.clone();
+            left.fades = left.fades.and_then(|f| f.head.map(|h| ClipFades { head: Some(h), tail: None }));
+            right.fades = right.fades.and_then(|f| f.tail.map(|t| ClipFades { head: None, tail: Some(t) }));
+            advance_source_in(p, &seq_ro, &mut right, n)?;
+            right.start = *at;
+            window_clip(&mut right, n, orig.length - n)?;
+            window_clip(&mut left, 0, n)?;
+
+            let seq = p.sequences.get_mut(sequence_id).unwrap();
+            seq.clips.insert(clip_id.clone(), left);
+            seq.clips.insert(right_id.clone(), right);
+            Ok(())
+        }
+        Operation::ClipRemove { sequence_id, clip_id, mode } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let c = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.clone();
+            ensure_unlocked(seq, &c.track_id)?;
+            if *mode == RemoveMode::Ripple {
+                shift_clips(seq, &c.track_id, clip_end(&c)?, -c.length, clip_id)?;
+            }
+            seq.transitions.retain(|_, x| x.left != *clip_id && x.right != *clip_id);
+            seq.clips.remove(clip_id);
+            Ok(())
+        }
+        Operation::EffectPut { sequence_id, clip_id, effect_id, effect, index } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            c.effect_order.retain(|id| id != effect_id);
+            if *index < 0 || (*index as usize) > c.effect_order.len() {
+                return Err(OvpError::new(ErrorCode::InvalidOrder, "effect index out of bounds"));
+            }
+            c.effects.insert(effect_id.clone(), effect.clone());
+            c.effect_order.insert(*index as usize, effect_id.clone());
+            Ok(())
+        }
+        Operation::EffectRemove { sequence_id, clip_id, effect_id } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            if c.effects.remove(effect_id).is_none() {
+                return Err(OvpError::new(ErrorCode::NotFound, format!("effect {effect_id} not found")));
+            }
+            c.effect_order.retain(|id| id != effect_id);
+            Ok(())
+        }
+        Operation::EffectParam { sequence_id, clip_id, effect_id, param, value } => {
+            let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
+            ensure_unlocked(seq, &lane)?;
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            let fx = c.effects.get_mut(effect_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, effect_id))?;
+            if !fx.params.contains_key(param) {
+                return Err(OvpError::new(ErrorCode::NotFound, format!("param {param} not found")));
+            }
+            let encoded = match value {
+                ParamValue::Scalar(v) => {
+                    if !v.is_finite() || *v < -3600.0 || *v > 3600.0 {
+                        return Err(OvpError::new(ErrorCode::SchemaInvalid, "param scalar out of bounds"));
+                    }
+                    serde_json::to_value(v).unwrap()
+                }
+                ParamValue::Curve(cv) => serde_json::to_value(cv).unwrap(),
+            };
+            fx.params.insert(param.clone(), encoded);
+            Ok(())
+        }
+    }
+}
+
+pub fn validate_transaction_header(tx: &Transaction) -> OvpResult<()> {
+    // Check the entire batch before revision or entity lookup. A later malformed
+    // operation must not be hidden by an earlier semantic error.
+    static TRANSACTION: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
+        let schema = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json"))
+            .expect("bundled V4 transaction schema");
+        jsonschema::validator_for(&schema).expect("valid V4 transaction schema")
+    });
+    static V5_TRANSACTION: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
+        let schema = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json"))
+            .expect("bundled V5 transaction schema");
+        jsonschema::validator_for(&schema).expect("valid V5 transaction schema")
+    });
+    let validator = if tx.api_version==ovp_format::V5_SCHEMA_VERSION {&*V5_TRANSACTION} else {&*TRANSACTION};
+    let value = serde_json::to_value(tx).map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()))?;
+    if let Err(e) = validator.validate(&value) {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("Invalid transaction at {}", e.instance_path)));
+    }
+    if tx.api_version != SCHEMA_VERSION && tx.api_version != ovp_format::V5_SCHEMA_VERSION {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "unsupported transaction apiVersion"));
+    }
+    if !is_valid_id(&tx.project_id) || !is_valid_id(&tx.branch_id) || !is_valid_id(&tx.transaction_id) {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid transaction identifier"));
+    }
+    if tx.base_revision < 0 || tx.base_revision > MAX_SAFE_INT {
+        return Err(OvpError::new(ErrorCode::NumberRange, "baseRevision out of range"));
+    }
+    if tx.description.is_empty() || tx.description.chars().count() > 500 {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "description must be 1..500 chars"));
+    }
+    if tx.operations.is_empty() || tx.operations.len() > 1000 {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "operations must have 1..1000 items"));
+    }
+    Ok(())
+}
+
+/// Pure single-writer in-memory reducer matching `tools/reference.py::Project`.
+#[derive(Debug, Clone)]
+pub struct ProjectReducer {
+    pub project: Project,
+    pub branch: String,
+    log: HashMap<(String, String, String), (Transaction, Receipt)>,
+    undo: Vec<Project>,
+}
+
+impl ProjectReducer {
+    pub fn new(project: Project, branch: impl Into<String>) -> OvpResult<Self> {
+        validate_snapshot(&project)?;
+        Ok(Self {
+            project,
+            branch: branch.into(),
+            log: HashMap::new(),
+            undo: Vec::new(),
+        })
+    }
+
+    pub fn submit(
+        &mut self,
+        tx: &Transaction,
+        actor: &str,
+        dry: bool,
+        next_rev: Option<i64>,
+    ) -> OvpResult<Receipt> {
+        validate_transaction_header(tx)?;
+        if tx.project_id != self.project.project_id || tx.branch_id != self.branch {
+            return Err(OvpError::new(ErrorCode::Scope, "projectId or branchId mismatch"));
+        }
+        let ledger_key = (actor.to_string(), tx.branch_id.clone(), tx.transaction_id.clone());
+        if let Some((prev_tx, prev_receipt)) = self.log.get(&ledger_key) {
+            if prev_tx != tx {
+                return Err(OvpError::new(ErrorCode::IdReuse, "transactionId reused with different payload"));
+            }
+            return Ok(prev_receipt.clone());
+        }
+        let (draft,receipt)=Self::reduce_snapshot(&self.project,&self.branch,tx,actor,dry,next_rev)?;
+        if !dry {
+            if receipt.status == ReceiptStatus::Committed {
+                self.undo.push(std::mem::replace(&mut self.project, draft));
+            }
+            self.log.insert(ledger_key, (tx.clone(), receipt.clone()));
+        }
+        Ok(receipt)
+    }
+
+    /// Apply one transaction to a validated, immutable head. The persistent
+    /// store owns its idempotency log and undo history, so needs only the draft.
+    pub fn reduce_snapshot(project: &Project, branch: &str, tx:&Transaction, actor:&str,
+                           dry:bool, next_rev:Option<i64>) -> OvpResult<(Project, Receipt)> {
+        validate_transaction_header(tx)?;
+        if tx.project_id != project.project_id || tx.branch_id != branch {
+            return Err(OvpError::new(ErrorCode::Scope, "projectId or branchId mismatch"));
+        }
+        if tx.base_revision != project.revision {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                format!("expected revision {}, got {}", project.revision, tx.base_revision),
+            )
+            .with_current_revision(project.revision));
+        }
+
+        let mut draft = project.clone();
+        for (idx, op) in tx.operations.iter().enumerate() {
+            apply_operation(&mut draft, op).map_err(|e| e.with_op_index(idx))?;
+        }
+        // A reader that does not implement variable speed must never silently
+        // render this clip at constant speed. Maintain the feature on edits.
+        let warp = crate::validate::uses_timewarp(&draft);
+        if warp && !draft.required_features.iter().any(|id| id == "core.timewarp") {
+            draft.required_features.push("core.timewarp".into());
+        } else if !warp && crate::validate::uses_timewarp(project) {
+            draft.required_features.retain(|id| id != "core.timewarp");
+        }
+        // Renaming cannot change timing, dependencies or rendering. Validate
+        // only final names on a previously validated V5 head. All topology,
+        // external, mixed or unsupported edits use the full validator.
+        if project.schema_version == ovp_format::V5_SCHEMA_VERSION
+            && crate::validate::missing_features(project).is_empty()
+            && tx.operations.iter().all(|op| matches!(op,Operation::ClipRename {..})) {
+            for op in &tx.operations {
+                if let Operation::ClipRename{sequence_id,clip_id,..}=op {
+                    if !crate::validate::valid_text(&draft.sequences[sequence_id].clips[clip_id].name,4096) {
+                        return Err(OvpError::new(ErrorCode::SchemaInvalid,format!("invalid clip {clip_id}")));
+                    }
+                }
+            }
+        } else {
+            crate::validate::validate_reduced(&draft, project)?;
+        }
+
+        let (old_val, new_val) = crate::diff::project_delta_inputs(project, &draft)?;
+        let delta = changed_paths(&old_val, &new_val);
+        let changed = !delta.is_empty();
+        if !changed {
+            draft = project.clone();
+        }
+        let target_rev = if changed {
+            next_rev.unwrap_or(project.revision + 1)
+        } else {
+            project.revision
+        };
+        if target_rev > MAX_SAFE_INT {
+            return Err(OvpError::new(ErrorCode::NumberRange, "revision overflow"));
+        }
+        draft.revision = target_rev;
+
+        let status = if !changed {
+            ReceiptStatus::Unchanged
+        } else if dry {
+            ReceiptStatus::Valid
+        } else {
+            ReceiptStatus::Committed
+        };
+
+        let receipt = Receipt {
+            actor: actor.to_string(),
+            timestamp: now_utc_iso(),
+            result_digest: digest_serialize(&draft)?,
+            status,
+            transaction_id: tx.transaction_id.clone(),
+            previous_revision: project.revision,
+            revision: draft.revision,
+            paths: delta.iter().take(128).cloned().collect(),
+            rebased_from: None,
+            run_id: None,
+            approved_by: None,
+            path_count: Some(delta.len()),
+            branch_id: if branch != "main" { Some(branch.to_owned()) } else { None },
+        };
+
+        Ok((draft,receipt))
+    }
+
+    pub fn restore(&mut self, expected: i64) -> OvpResult<()> {
+        if self.project.revision != expected {
+            return Err(OvpError::new(ErrorCode::RevisionConflict, "revision mismatch on restore")
+                .with_current_revision(self.project.revision));
+        }
+        if self.undo.is_empty() || expected >= MAX_SAFE_INT {
+            return Err(OvpError::new(ErrorCode::NoUndo, "nothing to undo"));
+        }
+        let mut prev = self.undo.pop().unwrap();
+        prev.revision = expected + 1;
+        self.project = prev;
+        Ok(())
+    }
+}

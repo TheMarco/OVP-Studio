@@ -1,0 +1,10 @@
+{
+  "source": "FLAC",
+  "fps": 24,
+  "seconds": 3600,
+  "sampleRate": 48000,
+  "stereoFramesCompared": 172800000,
+  "exactFloat32": true,
+  "bounceSeconds": 8.550644708913751,
+  "pythonAndEnginePeakRSSBytes": 72974336
+}

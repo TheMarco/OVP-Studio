@@ -1,0 +1,18 @@
+{
+  "mode": "isolated-local-stdio",
+  "modelTurns": 0,
+  "codex": {
+    "version": "codex-cli 0.178.0",
+    "visibleTools": 20,
+    "localInspect": true,
+    "humanApprovalHidden": true,
+    "passed": true
+  },
+  "claude": {
+    "version": "2.1.358 (Claude Code)",
+    "connected": true,
+    "visibleTools": 20,
+    "humanApprovalHidden": true,
+    "passed": true
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "python": "3.12.16",
+  "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "fps": "24000/1001",
+  "generatedSource": {
+    "frames": 240,
+    "durationSeconds": "1001/100",
+    "expectedFirst": 0,
+    "observedFirst": 0,
+    "expectedLast": 239,
+    "observedLast": 239,
+    "checkedPTS": 240,
+    "checkedFrameIDs": 240,
+    "checkedExactRGB": 240,
+    "rgb24Sha256": "2f42495e3b3726edf62683f5e48865bec1725a292fd05edaf9018f9b510757b3"
+  },
+  "bundledSource": {
+    "frames": 240,
+    "durationSeconds": "1001/100",
+    "expectedFirst": 0,
+    "observedFirst": 0,
+    "expectedLast": 239,
+    "observedLast": 239,
+    "checkedPTS": 240,
+    "checkedFrameIDs": 240,
+    "checkedExactRGB": 240,
+    "rgb24Sha256": "2f42495e3b3726edf62683f5e48865bec1725a292fd05edaf9018f9b510757b3"
+  },
+  "bundledFileSha256": "1cf298cebc3f55de73df10af03c8dea1c16941c63aa375fb352670f8f53aa9f5",
+  "cuts": [
+    {
+      "frames": 144,
+      "durationSeconds": "3003/500",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 166,
+      "observedLast": 166,
+      "checkedPTS": 144,
+      "checkedFrameIDs": 144,
+      "checkedExactRGB": 144,
+      "rgb24Sha256": "52f03300b29c53aa5abde282e8ccb331380d92cf36be47a82e863ce2c29a4386"
+    },
+    {
+      "frames": 96,
+      "durationSeconds": "1001/250",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 118,
+      "observedLast": 118,
+      "checkedPTS": 96,
+      "checkedFrameIDs": 96,
+      "checkedExactRGB": 96,
+      "rgb24Sha256": "86d0e631a09496ccce0f55ce6dd7870d2bea240ecfe9a047fd4f5fe0f8f6be6c"
+    },
+    {
+      "frames": 120,
+      "durationSeconds": "1001/200",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 142,
+      "observedLast": 142,
+      "checkedPTS": 120,
+      "checkedFrameIDs": 120,
+      "checkedExactRGB": 120,
+      "rgb24Sha256": "b94c119180d5b8b3ee81c02b367c1a23497e04b4d84838151d3c7d07fc58d0c7"
+    }
+  ],
+  "negativeControlRejected": "Output frame 0 has source ID 24, expected 23",
+  "status": "PASS"
+}

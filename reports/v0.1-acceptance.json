@@ -1,0 +1,119 @@
+{
+  "testedBuild": "macOS bundle",
+  "stdioAdapter": "ovp mcp serve",
+  "steps": [
+    {
+      "step": "project_init",
+      "ok": true,
+      "schemaVersion": "5.0.0-draft.1"
+    },
+    {
+      "step": "media_import_video_and_48k_audio",
+      "ok": true,
+      "revisions": [
+        1,
+        2
+      ]
+    },
+    {
+      "step": "place_linked_video_audio",
+      "ok": true,
+      "revision": 3
+    },
+    {
+      "step": "mcp_stage_restart_and_linked_trim_approve",
+      "ok": true,
+      "revision": 4
+    },
+    {
+      "step": "stale_review_rejected_and_rebase_accepted",
+      "ok": true,
+      "revision": 6
+    },
+    {
+      "step": "mcp_metal_preview_and_bs1770",
+      "ok": true,
+      "previewPngBytes": 22650,
+      "integratedLufs": -33.92,
+      "silenceSpans": 1
+    },
+    {
+      "step": "selective_run_revert_preserves_human_edit",
+      "ok": true,
+      "c2Length": 102,
+      "revision": 7
+    },
+    {
+      "step": "live_grant_revocation",
+      "ok": true
+    },
+    {
+      "step": "checked_master_exports_ffprobe_verified",
+      "ok": true,
+      "exports": {
+        "masterSdr": {
+          "pixelFormat": "yuv420p",
+          "transfer": "bt709",
+          "primaries": "bt709",
+          "matrix": "bt709",
+          "audioDurationSamples": 2880878,
+          "expectedSamples": 2880878,
+          "codecVideo": "h264",
+          "codecAudio": "aac",
+          "decodedFrames": 1439,
+          "audioSampleRate": 48000,
+          "fileBytes": 1411023,
+          "elapsedMs": 3575
+        },
+        "proresMezzanine": {
+          "pixelFormat": "yuv422p10le",
+          "transfer": "bt709",
+          "primaries": "bt709",
+          "matrix": "bt709",
+          "audioDurationSamples": 2880878,
+          "expectedSamples": 2880878,
+          "codecVideo": "prores",
+          "codecAudio": "pcm_s24le",
+          "decodedFrames": 1439,
+          "audioSampleRate": 48000,
+          "fileBytes": 33973104,
+          "elapsedMs": 1129
+        },
+        "masterHdrPq10": {
+          "pixelFormat": "yuv420p10le",
+          "transfer": "smpte2084",
+          "primaries": "bt2020",
+          "matrix": "bt2020nc",
+          "audioDurationSamples": 2880878,
+          "expectedSamples": 2880878,
+          "codecVideo": "hevc",
+          "codecAudio": "aac",
+          "decodedFrames": 1439,
+          "audioSampleRate": 48000,
+          "fileBytes": 1415120,
+          "elapsedMs": 3860
+        },
+        "masterHdrHlg10": {
+          "pixelFormat": "yuv420p10le",
+          "transfer": "arib-std-b67",
+          "primaries": "bt2020",
+          "matrix": "bt2020nc",
+          "audioDurationSamples": 2880878,
+          "expectedSamples": 2880878,
+          "codecVideo": "hevc",
+          "codecAudio": "aac",
+          "decodedFrames": 1439,
+          "audioSampleRate": 48000,
+          "fileBytes": 1471142,
+          "elapsedMs": 3827
+        }
+      }
+    },
+    {
+      "step": "v5_project_json_schema_validation",
+      "ok": true
+    }
+  ],
+  "passed": true,
+  "totalElapsedSec": 17.71
+}

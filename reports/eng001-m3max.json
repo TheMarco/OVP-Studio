@@ -1,0 +1,34 @@
+{
+  "gpuDevice": "Apple M3 Max",
+  "transferVectorsExact": true,
+  "metalStats": {
+    "deviceName": "Apple M3 Max",
+    "framesRendered": 220,
+    "zeroCopyCvFrames": 340,
+    "cpuUploadFrames": 0,
+    "pooledTextures": 3,
+    "lastGpuMs": 1.4159679412841797
+  },
+  "singleLayer4k30": {
+    "frames": 60,
+    "sustainedFps": 96.8,
+    "p50Ms": 7.64,
+    "p95Ms": 9.63,
+    "meets30fpsBudget": true,
+    "zeroCopyHwFrames": 1478,
+    "hwToCpuTransfers": 0,
+    "codec": "h264"
+  },
+  "rapidSeeks4k100": {
+    "seeks": 100,
+    "p50Ms": 65.44,
+    "p95Ms": 328.24
+  },
+  "threeLayer1080p30": {
+    "frames": 60,
+    "sustainedFps": 70.9,
+    "p50Ms": 13.32,
+    "p95Ms": 16.36,
+    "meets30fpsBudget": true
+  }
+}

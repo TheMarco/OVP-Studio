@@ -1,0 +1,4 @@
+# Match the Swift target. The macOS 11 legacy fixup layout can produce a
+# misaligned LINKEDIT string pool with Xcode 27 when loading Rust cdylibs.
+[env]
+MACOSX_DEPLOYMENT_TARGET = { value = "14.0", force = false }

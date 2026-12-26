@@ -1,0 +1,357 @@
+//! Pure OVP v4 domain engine: validation, 34-operation atomic reducer,
+//! RFC 6901 patch diffing, and 5-intent editorial compiler.
+
+pub mod diff;
+pub mod intent;
+pub mod reducer;
+pub mod validate;
+pub mod routing;
+pub mod semantic;
+
+pub use diff::{changed_paths, json_equal, json_patches, read_pointer, write_pointer, PatchEntry};
+pub use intent::{compile_intent, CompiledChange, CompiledIntent};
+pub use reducer::{apply_operation, validate_transaction_header, ProjectReducer};
+pub use validate::{
+    builtin_param_keys, clip_end, clip_handle, eval_param, param_spec, parse_param_value,
+    sample_curve, sequence_duration, track_rate, validate_project, validate_project_with_plugins,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovp_format::*;
+    use ovp_time::{Rational, WireRational};
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    fn kit_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
+    }
+
+    fn base_project() -> Project {
+        parse_dto(&std::fs::read_to_string(kit_root().join("fixture/project.json")).unwrap()).unwrap()
+    }
+
+    fn load_tx(rel: &str) -> Transaction {
+        parse_dto(&std::fs::read_to_string(kit_root().join(rel)).unwrap()).unwrap()
+    }
+
+    fn tx(id: &str, rev: i64, ops: Vec<Operation>) -> Transaction {
+        Transaction {
+            api_version: SCHEMA_VERSION.into(),
+            project_id: "film".into(),
+            branch_id: "main".into(),
+            base_revision: rev,
+            transaction_id: id.into(),
+            description: "test edit".into(),
+            operations: ops,
+        }
+    }
+
+    #[test]
+    fn schema_limits_count_characters_and_malformed_batches_fail_first() {
+        let mut base = base_project();
+        base.name = "é".repeat(4096);
+        validate_project(&base).unwrap();
+        let mut invalid = base.clone();
+        invalid.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().name = "a".repeat(4097);
+        assert_eq!(validate_project(&invalid).unwrap_err().code, ErrorCode::SchemaInvalid);
+        let mut op = serde_json::json!({"op":"clip.link","clipId":"opening","sequenceId":"main"});
+        assert!(serde_json::from_value::<Operation>(op.clone()).is_err());
+        op["linkGroup"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<Operation>(op).is_ok());
+        let bad = tx("schema_first", 99, vec![Operation::ClipRename {
+            sequence_id: "main".into(), clip_id: "missing".into(), name: "x".repeat(4097),
+        }]);
+        let mut reducer = ProjectReducer::new(base, "main").unwrap();
+        assert_eq!(reducer.submit(&bad, "human", false, None).unwrap_err().code, ErrorCode::SchemaInvalid);
+    }
+
+    #[test]
+    fn rehearsal_sequence_digests_match_python_oracle_exactly() {
+        let reh: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(kit_root().join("evidence/rehearsal.json")).unwrap(),
+        )
+        .unwrap();
+
+        let mut model = ProjectReducer::new(base_project(), "main").unwrap();
+        let trim = load_tx("fixture/trim.json");
+        let r1 = model.submit(&trim, "assistant", false, None).unwrap();
+        assert_eq!(r1.result_digest, reh["firstApproval"]["receipt"]["resultDigest"].as_str().unwrap());
+        assert_eq!(r1.paths, vec!["/sequences/main/clips/opening/length"]);
+
+        let extend = load_tx("fixture/extend.json");
+        let r2 = model.submit(&extend, "human", false, None).unwrap();
+        assert_eq!(r2.result_digest, reh["laterEdit"]["resultDigest"].as_str().unwrap());
+
+        let mut grade = load_tx("examples/grade.json");
+        grade.base_revision = 2;
+        let r3 = model.submit(&grade, "assistant", false, None).unwrap();
+        assert_eq!(r3.result_digest, reh["secondApproval"]["receipt"]["resultDigest"].as_str().unwrap());
+    }
+
+    #[test]
+    fn non_destructive_curves_head_ripple_at_zero_and_crop() {
+        let mut m = ProjectReducer::new(base_project(), "main").unwrap();
+        m.submit(&load_tx("fixture/trim.json"), "human", false, None).unwrap();
+        m.submit(&load_tx("examples/grade.json"), "human", false, None).unwrap();
+        m.submit(
+            &tx("sp", 2, vec![Operation::ClipSplit {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                at: 48,
+                right_id: "second".into(),
+            }]),
+            "human",
+            false,
+            None,
+        )
+        .unwrap();
+        // Pull 10 frames of unused head handle at frame 0 in ripple mode!
+        m.submit(
+            &tx("hr", 3, vec![Operation::ClipTrim {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                edge: EditEdge::Head,
+                to: None,
+                delta: Some(-10),
+                mode: EditMode::Ripple,
+            }]),
+            "human",
+            false,
+            None,
+        )
+        .unwrap();
+        let s = &m.project.sequences["main"];
+        assert_eq!(s.clips["opening"].start, 0);
+        assert_eq!(s.clips["opening"].length, 58);
+        assert_eq!(s.clips["second"].start, 58);
+        let keys = &s.clips["opening"].effects["light"].params["stops"]["keys"];
+        assert_eq!(keys[0]["at"], 10);
+        assert_eq!(keys[1]["at"], 58);
+
+        // Place mode cannot move start below 0
+        let err = m
+            .submit(
+                &tx("bad_place", 4, vec![Operation::ClipTrim {
+                    sequence_id: "main".into(),
+                    clip_id: "opening".into(),
+                    edge: EditEdge::Head,
+                    to: None,
+                    delta: Some(-1),
+                    mode: EditMode::Place,
+                }]),
+                "human",
+                false,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::NumberRange);
+
+        // Core crop rejects overlapping animated left+right >= 1
+        let bad_crop = Effect {
+            effect_type: "core.crop".into(),
+            version: "1.0.0".into(),
+            enabled: true,
+            params: BTreeMap::from([
+                ("left".into(), serde_json::json!({"keys": [{"at": 0, "value": 0.2, "toNext": "linear"}, {"at": 20, "value": 0.7, "toNext": "hold"}]})),
+                ("right".into(), serde_json::json!(0.35)),
+                ("top".into(), serde_json::json!(0.0)),
+                ("bottom".into(), serde_json::json!(0.0)),
+            ]),
+            package_hash: None,
+        };
+        let err = m
+            .submit(
+                &tx("bad_crop", 4, vec![Operation::EffectPut {
+                    sequence_id: "main".into(),
+                    clip_id: "opening".into(),
+                    effect_id: "c1".into(),
+                    effect: bad_crop,
+                    index: 1,
+                }]),
+                "human",
+                false,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidCurve);
+    }
+
+    #[test]
+    fn sequence_time_10000_clips_fast_and_bounded_receipt() {
+        let mut p = base_project();
+        let s = p.sequences.get_mut("main").unwrap();
+        let src = s.clips.remove("opening").unwrap();
+        let v2 = s.tracks["v1"].clone();
+        s.tracks.insert("v2".into(), v2);
+        s.track_order.push("v2".into());
+        for i in 0..10_000_i64 {
+            let mut c = src.clone();
+            c.length = 1;
+            c.track_id = if i % 2 == 0 { "v1".into() } else { "v2".into() };
+            c.start = i / 2;
+            s.clips.insert(format!("shot{i}"), c);
+        }
+        let mut m = ProjectReducer::new(p, "main").unwrap();
+        let start = std::time::Instant::now();
+        let rc = m
+            .submit(
+                &tx("rm0", 0, vec![Operation::SequenceTime {
+                    sequence_id: "main".into(),
+                    mode: TimeMode::Remove,
+                    at_frame: 0,
+                    frame_count: 1,
+                }]),
+                "human",
+                false,
+                None,
+            )
+            .unwrap();
+        let elapsed_ms = start.elapsed().as_millis();
+        assert_eq!(m.project.sequences["main"].clips.len(), 9998);
+        assert_eq!(rc.path_count, Some(10_000));
+        assert_eq!(rc.paths.len(), 128);
+        // Should easily run well under 2 seconds even in unoptimized debug mode!
+        assert!(elapsed_ms < 5000, "10k clip sequence.time took {elapsed_ms} ms");
+    }
+
+    #[test]
+    fn all_five_intents_compile_and_commit_cleanly() {
+        let mut p = base_project();
+        let s = p.sequences.get_mut("main").unwrap();
+        s.fps = WireRational::from_reduced(30000, 1001);
+        s.tracks.insert(
+            "a".into(),
+            Track {
+                name: "A".into(),
+                kind: TrackKind::Audio,
+                locked: false,
+                enabled: true,
+                mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                extensions: None,
+            },
+        );
+        s.track_order.push("a".into());
+        p.assets.get_mut("roll").unwrap().streams.insert(
+            "a".into(),
+            Stream::Audio {
+                index: 1,
+                time_base: WireRational::from_reduced(1, 48000),
+                duration: WireRational::from_reduced(1001, 100),
+                sample_rate: 48000,
+                channels: 2,
+                layout: "stereo".into(),
+                start_offset: None,
+                sample_count: Some(480_480),
+            },
+        );
+        let s = p.sequences.get_mut("main").unwrap();
+        let c = s.clips.get_mut("opening").unwrap();
+        c.link_group = Some("g".into());
+        c.length = 10;
+        let mut line = c.clone();
+        line.track_id = "a".into();
+        line.source = ClipSource::Asset { asset_id: "roll".into(), stream_id: "a".into() };
+        line.length = 16016;
+        s.clips.insert("line".into(), line);
+
+        // 1. trim.linked (deltaFrames at frame 0)
+        let c1 = compile_intent(
+            &p,
+            "i1",
+            &EditorialIntent::TrimLinked {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                edge: EditEdge::Head,
+                to_frame: None,
+                delta_frames: Some(-2),
+                mode: Some(EditMode::Ripple),
+            },
+            "main",
+        )
+        .unwrap();
+        assert_eq!(c1.preview.status, ReceiptStatus::Valid);
+
+        // 2. move.linked
+        let c2 = compile_intent(
+            &p,
+            "i2",
+            &EditorialIntent::MoveLinked {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                to_start_frame: 5,
+                target_track_id: None,
+            },
+            "main",
+        )
+        .unwrap();
+        assert_eq!(c2.changes[0].after, 8008);
+        assert_eq!(c2.changes[1].after, 5);
+
+        // 3. split.linked -> commit
+        let mut m = ProjectReducer::new(p, "main").unwrap();
+        let c3 = compile_intent(
+            &m.project,
+            "i3",
+            &EditorialIntent::SplitLinked {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                at_frame: 5,
+                right_ids: BTreeMap::from([("opening".into(), "opening_r".into()), ("line".into(), "line_r".into())]),
+            },
+            "main",
+        )
+        .unwrap();
+        m.submit(&c3.transaction, "human", false, None).unwrap();
+        assert_eq!(m.project.sequences["main"].clips["line_r"].start, 8008);
+
+        // 4. roll.cut with linked audio
+        m.submit(
+            &tx(
+                "relink",
+                1,
+                vec![
+                    Operation::ClipLink { sequence_id: "main".into(), clip_id: "opening_r".into(), link_group: Some("g2".into()) },
+                    Operation::ClipLink { sequence_id: "main".into(), clip_id: "line_r".into(), link_group: Some("g2".into()) },
+                ],
+            ),
+            "human",
+            false,
+            None,
+        )
+        .unwrap();
+        let c4 = compile_intent(
+            &m.project,
+            "i4",
+            &EditorialIntent::RollCut {
+                sequence_id: "main".into(),
+                left_clip_id: "opening".into(),
+                right_clip_id: "opening_r".into(),
+                to_frame: 7,
+                include_linked: Some(true),
+            },
+            "main",
+        )
+        .unwrap();
+        m.submit(&c4.transaction, "human", false, None).unwrap();
+        assert_eq!(m.project.sequences["main"].clips["line"].length, 11211);
+
+        // 5. remove.linked (ripple)
+        let c5 = compile_intent(
+            &m.project,
+            "i5",
+            &EditorialIntent::RemoveLinked {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                mode: RemoveMode::Ripple,
+            },
+            "main",
+        )
+        .unwrap();
+        m.submit(&c5.transaction, "human", false, None).unwrap();
+        assert_eq!(m.project.sequences["main"].clips["opening_r"].start, 0);
+        assert_eq!(m.project.sequences["main"].clips["line_r"].start, 0);
+        assert_eq!(Rational::new(1, 1), Ok(Rational::ONE));
+    }
+}

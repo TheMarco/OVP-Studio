@@ -1,0 +1,197 @@
+{
+  "TheMarco/Audacity-Studio": {
+    "commit": "611369c5a250a241319c8824aeb285368db9f59b",
+    "files": [
+      {
+        "path": "README.md",
+        "blob": "876ade201e7a03d55c1cd1d6247a1d0bec240cfc",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/README.md"
+      },
+      {
+        "path": "LICENSE.txt",
+        "blob": "da463be6f109f2b2ba8540b84694c59cfe8d2c9f",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/LICENSE.txt"
+      },
+      {
+        "path": "desktop/README.md",
+        "blob": "c632e5e9caae4cf803a57209123f7d19d1520144",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/README.md"
+      },
+      {
+        "path": "desktop/package.json",
+        "blob": "d81885476d433432f31fd467916eb98000bafd3b",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/package.json"
+      },
+      {
+        "path": "desktop/src-tauri/Cargo.toml",
+        "blob": "9c418b9424fb2b74d869d0b7c9959094a6e6938a",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/Cargo.toml"
+      },
+      {
+        "path": "desktop/src-tauri/src/main.rs",
+        "blob": "ab46d26d52a09f01403b2ef8c5558e108fd146e2",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/main.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/audio/mod.rs",
+        "blob": "5f3d64cdd3dc2c4ca07aaeeb36324e0278c84763",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/audio/mod.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/audio/mix.rs",
+        "blob": "0f415514e4a44f28e01a0f54196d7ecc910f694d",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/audio/mix.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/audio/bounce.rs",
+        "blob": "461ae47aca2e9e1c9f5000c18df92c2c653b0246",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/audio/bounce.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/audio/resample.rs",
+        "blob": "1908a2ed3e43f857ccdec6d0f1db498328851c6e",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/audio/resample.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/engine.rs",
+        "blob": "df15b1359a85654c8cb33b4f244ab989510cbebc",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/engine.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/stems.rs",
+        "blob": "5aee45a95195f4c218ab35bd132e280b6fe8df23",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/stems.rs"
+      },
+      {
+        "path": "desktop/src-tauri/src/document.rs",
+        "blob": "fb9c652a7004eeea93ba299f64df7de94f1142ab",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/src-tauri/src/document.rs"
+      },
+      {
+        "path": "desktop/ui/mcp.js",
+        "blob": "472aa6a624703e94af97b944080d79f10036a2bb",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/desktop/ui/mcp.js"
+      },
+      {
+        "path": "swiftui/README.md",
+        "blob": "6415c0fd484effdda07494d2e629082f112ef386",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/README.md"
+      },
+      {
+        "path": "swiftui/engine/CMakeLists.txt",
+        "blob": "13c1fde37f303a620e5e17e10e7ff863626209d7",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/engine/CMakeLists.txt"
+      },
+      {
+        "path": "swiftui/engine/include/audacity_engine.h",
+        "blob": "985b80626767aded936f550916fe5b076e77359d",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/engine/include/audacity_engine.h"
+      },
+      {
+        "path": "swiftui/engine/src/engine_core.cpp",
+        "blob": "ecf9cae6062c386e11a9a7710003c66cc65ea31a",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/engine/src/engine_core.cpp"
+      },
+      {
+        "path": "swiftui/engine/src/engine_effects.cpp",
+        "blob": "b16b2c429edd180d5616dfc0b38d45fbef5374f2",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/engine/src/engine_effects.cpp"
+      },
+      {
+        "path": "swiftui/engine/src/engine_waveform.cpp",
+        "blob": "8a02f74dd7f5a70c592a7b49c174a325526776fa",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/engine/src/engine_waveform.cpp"
+      },
+      {
+        "path": "swiftui/app/Sources/AudacityStudio/Shaders/AudioShaders.metal",
+        "blob": "3627e1472e93e9b15b1c9617d2d71f7771dd1eea",
+        "url": "https://github.com/TheMarco/Audacity-Studio/blob/611369c5a250a241319c8824aeb285368db9f59b/swiftui/app/Sources/AudacityStudio/Shaders/AudioShaders.metal"
+      }
+    ]
+  },
+  "TheMarco/NeuralChroma": {
+    "commit": "22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29",
+    "files": [
+      {
+        "path": "README.md",
+        "blob": "9d124ba5a0427d9c725612b6f0815d94bead6744",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/README.md"
+      },
+      {
+        "path": "LICENSE",
+        "blob": "eb43828b995bd169913e2032aed4201194562d70",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/LICENSE"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/Cargo.toml",
+        "blob": "e4271f0ab5a86c21ad94da2944d55814bacae121",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/Cargo.toml"
+      },
+      {
+        "path": "modernization/desktop/package.json",
+        "blob": "0cc52b55fcf11844d7d05b64db25e8a3804a3f48",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/package.json"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/main.rs",
+        "blob": "8b39d426f37a2eee7b758daeacfd2145e356f951",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/main.rs"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/mcp_auth.rs",
+        "blob": "cf5fa38b3a92d40e2f15234b67208b50d5594f3d",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/mcp_auth.rs"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/worker.rs",
+        "blob": "985e542c07d5d06f5a88b7f82ef8f3dbddb7ccc6",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/worker.rs"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/agent_server.rs",
+        "blob": "db259fb635582c6bcff33ea49169c8d52a42bd88",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/agent_server.rs"
+      },
+      {
+        "path": "modernization/desktop/src/utils/mcpIntelligence.ts",
+        "blob": "ae6c17e22297bc5b7f925316c6d2e70c17c3bc4e",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/utils/mcpIntelligence.ts"
+      },
+      {
+        "path": "modernization/desktop/src/components/CreativeFxPluginDialog.tsx",
+        "blob": "75c132a683fc768aefa6e043c147930ded4f3b19",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/components/CreativeFxPluginDialog.tsx"
+      },
+      {
+        "path": "modernization/desktop/src/__tests__/v130.ecosystem_and_dx.test.ts",
+        "blob": "ee2409e3c0394292cee61a99f585513c0aa3e8f5",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/__tests__/v130.ecosystem_and_dx.test.ts"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/mcp.rs",
+        "blob": "b254e2b9a91ed8643306ed5638f7cd9e152b458e",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/mcp.rs"
+      },
+      {
+        "path": "modernization/desktop/src-tauri/src/lib.rs",
+        "blob": "671084250dd67c480b070ef9343f2fd7a9c1c806",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src-tauri/src/lib.rs"
+      },
+      {
+        "path": "modernization/desktop/src/utils/safeKernel.ts",
+        "blob": "36fe743c5d3bcdc8699767baa0cd02a31ccbbbb3",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/utils/safeKernel.ts"
+      },
+      {
+        "path": "modernization/desktop/src/protocol.ts",
+        "blob": "706757a9e1d1ce0e782a0b5b7e033d49098baa15",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/protocol.ts"
+      },
+      {
+        "path": "modernization/desktop/src/components/McpStudioDialog.tsx",
+        "blob": "9b22db1b30586f03bcb430e9f91f3fe852b5c92e",
+        "url": "https://github.com/TheMarco/NeuralChroma/blob/22bbb5a20c04aa1759e91bf9fdb2b0eabe1eef29/modernization/desktop/src/components/McpStudioDialog.tsx"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+/target
+/node_modules
+/apps/desktop/node_modules
+/apps/desktop/dist
+/apps/desktop/src-tauri/target
+/apps/macos/.build
+/apps/macos/dist
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
+.ovp-local/
+__pycache__/
+/apps/desktop/dist-packages/

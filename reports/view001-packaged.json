@@ -1,0 +1,41 @@
+{
+  "gpuDevice": "Apple M3 Max",
+  "hostArchitecture": {
+    "primaryMode": "underlay-behind-transparent-wkwebview",
+    "supportedModes": [
+      "underlay",
+      "front-child",
+      "detached",
+      "offscreen-layer"
+    ],
+    "popoverClippingRisk": "none-in-underlay-mode"
+  },
+  "presentToCaMetalLayer": {
+    "frames": 60,
+    "p50Ms": 4.71,
+    "p95Ms": 5.97,
+    "zeroCopyCvFrames": 60,
+    "pooledTextures": 3
+  },
+  "dynamicResize1080p4k": {
+    "resizes": 2,
+    "resizeMs": [
+      0.07091599999999999,
+      0.081792
+    ]
+  },
+  "generationCancellation": {
+    "rapidSeeks": 100,
+    "staleTicketsDropped": 99,
+    "latestTicketPresented": true,
+    "telemetryDroppedStale": 99
+  },
+  "audioMasterClock": {
+    "sampleRate": 48000,
+    "hardwareStreamActive": true,
+    "wallElapsedMs": 255.03,
+    "playedSamples": 12288,
+    "underruns": 0,
+    "measuredDriftMs": 0.98
+  }
+}

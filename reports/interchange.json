@@ -1,0 +1,36 @@
+{
+  "scope": "OVP export, import and explicit relink of the numbered fixture",
+  "schemaVersion": "5.0.0-draft.1",
+  "formats": {
+    "otio": {
+      "validBeforeAndAfter": true,
+      "trimRestored": true,
+      "lossCount": 1,
+      "matchedFrames": [
+        0,
+        73,
+        143
+      ]
+    },
+    "fcpxml": {
+      "validBeforeAndAfter": true,
+      "trimRestored": true,
+      "lossCount": 1,
+      "matchedFrames": [
+        0,
+        73,
+        143
+      ]
+    },
+    "aaf": {
+      "validBeforeAndAfter": true,
+      "trimRestored": true,
+      "lossCount": 1,
+      "matchedFrames": [
+        0,
+        73,
+        143
+      ]
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "mlt": "melt 7.30.0",
+  "renders": [
+    {
+      "revision": 0,
+      "receipt": null,
+      "frames": 144,
+      "durationSeconds": "3003/500",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 166,
+      "observedLast": 166,
+      "checkedPTS": 144,
+      "checkedFrameIDs": 144,
+      "checkedExactRGB": 144,
+      "rgb24Sha256": "52f03300b29c53aa5abde282e8ccb331380d92cf36be47a82e863ce2c29a4386"
+    },
+    {
+      "revision": 1,
+      "receipt": {
+        "status": "committed",
+        "transactionId": "cut96",
+        "previousRevision": 0,
+        "revision": 1,
+        "paths": [
+          "/sequences/main/clips/opening/length"
+        ],
+        "pathCount": 1,
+        "actor": "agent",
+        "timestamp": "2026-12-24T19:51:08.118313Z",
+        "resultDigest": "512726abc3fc24d5a109c2d9537840887fc236e76066d7502e7d0773d7c53c1e"
+      },
+      "frames": 96,
+      "durationSeconds": "1001/250",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 118,
+      "observedLast": 118,
+      "checkedPTS": 96,
+      "checkedFrameIDs": 96,
+      "checkedExactRGB": 96,
+      "rgb24Sha256": "86d0e631a09496ccce0f55ce6dd7870d2bea240ecfe9a047fd4f5fe0f8f6be6c"
+    },
+    {
+      "revision": 2,
+      "receipt": {
+        "status": "committed",
+        "transactionId": "cut120",
+        "previousRevision": 1,
+        "revision": 2,
+        "paths": [
+          "/sequences/main/clips/opening/length"
+        ],
+        "pathCount": 1,
+        "actor": "human",
+        "timestamp": "2026-12-24T19:51:08.639486Z",
+        "resultDigest": "9f31a524fd142f94924a8c97e5dd2dea8b743221a99b170f193b9cbbfe79da58"
+      },
+      "frames": 120,
+      "durationSeconds": "1001/200",
+      "expectedFirst": 23,
+      "observedFirst": 23,
+      "expectedLast": 142,
+      "observedLast": 142,
+      "checkedPTS": 120,
+      "checkedFrameIDs": 120,
+      "checkedExactRGB": 120,
+      "rgb24Sha256": "b94c119180d5b8b3ee81c02b367c1a23497e04b4d84838151d3c7d07fc58d0c7"
+    }
+  ],
+  "staleEdit": "REVISION_CONFLICT",
+  "revisedProposal": {
+    "status": "committed",
+    "transactionId": "reviewMarker",
+    "previousRevision": 2,
+    "revision": 3,
+    "paths": [
+      "/sequences/main/markers/check"
+    ],
+    "pathCount": 1,
+    "actor": "agent",
+    "timestamp": "2026-12-24T19:51:09.209998Z",
+    "resultDigest": "a0f4f475f8210f08864132c9a283cf592212eef0a3d435759c0433e3d93b0680"
+  },
+  "status": "PASS"
+}

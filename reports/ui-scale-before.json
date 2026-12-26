@@ -1,0 +1,12 @@
+{
+  "clips" : 10000,
+  "firstClickMs" : 114.94437491893768,
+  "firstReceiptToDrawMs" : 281.0066249370575,
+  "frames" : 86314,
+  "input" : "NSWindow local ruler events",
+  "scope" : "AppKit offscreen timeline and transcript panel. Receipt to snapshot decode and redraw. Excludes media, other inspectors and display scanout.",
+  "transcriptLabels" : 100000,
+  "warmClickP95Ms" : 114.56704199314117,
+  "warmIterations" : 20,
+  "warmReceiptToDrawP95Ms" : 283.1640419960022
+}

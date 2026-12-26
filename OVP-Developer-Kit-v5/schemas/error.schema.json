@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ovp:error:4.0.0-draft.1",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "APPROVAL_REQUIRED",
+        "CANCELLED",
+        "CLAIM_CONFLICT",
+        "CYCLE_OR_DEPTH",
+        "DETACH_TRANSITION",
+        "DUPLICATE_KEY",
+        "DUPLICATE_STREAM",
+        "EFFECT_TARGET",
+        "EFFECT_UNAVAILABLE",
+        "EMPTY_CLIP",
+        "HASH_MISMATCH",
+        "ID_REUSE",
+        "INVALID_CURVE",
+        "INVALID_FADE",
+        "INVALID_INPUT",
+        "INVALID_MIX",
+        "INVALID_ORDER",
+        "INVALID_TRANSITION",
+        "IN_USE",
+        "IO_FAILURE",
+        "LINK_AMBIGUOUS",
+        "MEDIA_MISSING",
+        "MISSING_DURATION",
+        "MISSING_INDEX",
+        "NESTED_RATE",
+        "NONCANONICAL_RATIONAL",
+        "NOT_FOUND",
+        "NO_HANDLES",
+        "NO_UNDO",
+        "NUMBER_RANGE",
+        "OVERLAP",
+        "PERMISSION_DENIED",
+        "PLACEHOLDER_UNRESOLVED",
+        "REVERT_CONFLICT",
+        "REVISION_CONFLICT",
+        "SCHEMA_INVALID",
+        "SCOPE",
+        "SOURCE_OUT_OF_RANGE",
+        "STALE_REVIEW",
+        "STATIC_TIME",
+        "STREAM_TYPE",
+        "TIME_CROSSING",
+        "TRACK_KIND",
+        "TRACK_LOCKED",
+        "TRANSITION_OVERLAP",
+        "UNSUPPORTED_FEATURE",
+        "WORKER_CRASH"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "currentRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "operationIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "minItems": 0,
+      "maxItems": 100000
+    },
+    "ranges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "frame",
+              "sample"
+            ]
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "trackId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          }
+        },
+        "required": [
+          "sequenceId",
+          "unit",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100000
+    },
+    "moreChanges": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "retryable"
+  ],
+  "additionalProperties": false
+}

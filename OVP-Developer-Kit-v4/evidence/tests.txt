@@ -1,0 +1,33 @@
+test_01_schema (__main__.TestFormat.test_01_schema) ... ok
+test_02_fixture (__main__.TestFormat.test_02_fixture) ... ok
+test_03_duplicate (__main__.TestFormat.test_03_duplicate) ... ok
+test_04_stable_ids_and_shape (__main__.TestFormat.test_04_stable_ids_and_shape) ... ok
+test_05_extension_roundtrip (__main__.TestFormat.test_05_extension_roundtrip) ... ok
+test_06_equivalence (__main__.TestFormat.test_06_equivalence) ... ok
+test_07_atomic_failure (__main__.TestFormat.test_07_atomic_failure) ... ok
+test_08_retry (__main__.TestFormat.test_08_retry) ... ok
+test_09_conflict (__main__.TestFormat.test_09_conflict) ... ok
+test_10_lock_and_invalid_range (__main__.TestFormat.test_10_lock_and_invalid_range) ... ok
+test_11_head_place (__main__.TestFormat.test_11_head_place) ... ok
+test_12_ripple_and_overlap (__main__.TestFormat.test_12_ripple_and_overlap) ... ok
+test_13_curves (__main__.TestFormat.test_13_curves) ... ok
+test_14_transitions (__main__.TestFormat.test_14_transitions) ... ok
+test_15_exact_audio (__main__.TestFormat.test_15_exact_audio) ... ok
+test_16_nested (__main__.TestFormat.test_16_nested) ... ok
+test_17_random_splits (__main__.TestFormat.test_17_random_splits) ... ok
+test_18_marker_and_insert (__main__.TestFormat.test_18_marker_and_insert) ... ok
+test_19_asset_operations (__main__.TestFormat.test_19_asset_operations) ... ok
+test_20_unknown_and_non_mutation (__main__.TestFormat.test_20_unknown_and_non_mutation) ... ok
+test_21_one_sample (__main__.TestFormat.test_21_one_sample) ... ok
+test_22_local_identity (__main__.TestFormat.test_22_local_identity) ... ok
+test_23_late_edit_and_curve (__main__.TestFormat.test_23_late_edit_and_curve) ... ok
+test_24_two_clips_swap (__main__.TestFormat.test_24_two_clips_swap) ... ok
+test_25_per_stream_duration_offset_and_sample_count (__main__.TestFormat.test_25_per_stream_duration_offset_and_sample_count) ... ok
+test_26_head_ripple_delta_at_frame_zero (__main__.TestFormat.test_26_head_ripple_delta_at_frame_zero) ... ok
+test_27_core_crop_validation (__main__.TestFormat.test_27_core_crop_validation) ... ok
+test_28_migrate_v3_to_v4 (__main__.TestFormat.test_28_migrate_v3_to_v4) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 0.971s
+
+OK

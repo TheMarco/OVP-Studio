@@ -1,0 +1,20 @@
+[package]
+name = "ovp-mcp"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+ring = "0.17.14"
+ovp-time = { path = "../../crates/ovp-time" }
+ovp-format = { path = "../../crates/ovp-format" }
+ovp-domain = { path = "../../crates/ovp-domain" }
+ovp-store = { path = "../../crates/ovp-store" }
+ovp-session = { path = "../../crates/ovp-session" }
+ovp-plan = { path = "../../crates/ovp-plan" }
+ovp-suite = { path = "../../crates/ovp-suite" }
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+jsonschema.workspace = true
+tempfile.workspace = true

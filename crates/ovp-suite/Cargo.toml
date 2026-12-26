@@ -1,0 +1,22 @@
+[package]
+name = "ovp-suite"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+ovp-time = { path = "../ovp-time" }
+ovp-format = { path = "../ovp-format" }
+ovp-domain = { path = "../ovp-domain" }
+ovp-audio = { path = "../ovp-audio" }
+ovp-metal = { path = "../ovp-metal" }
+ovp-media = { path = "../ovp-media" }
+ovp-plan = { path = "../ovp-plan" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+
+ovp-session = { path = "../ovp-session" }
+tempfile.workspace = true

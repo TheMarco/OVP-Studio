@@ -1,0 +1,12 @@
+{
+  "clips": 10000,
+  "frames": 86314,
+  "fps": "24000/1001",
+  "coldOpenMs": 396.9971250044182,
+  "firstCommitMs": 719.4682090776041,
+  "firstSnapshotMs": 57.134625036269426,
+  "warmIterations": 20,
+  "warmCommitP95Ms": 2025.9067919105291,
+  "warmSnapshotP95Ms": 525.4567080410197,
+  "scope": "Packaged ABI through response bytes. Excludes UI scheduling, JSON decoding and drawing."
+}

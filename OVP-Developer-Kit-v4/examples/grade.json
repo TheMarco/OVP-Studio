@@ -1,0 +1,38 @@
+{
+  "apiVersion": "4.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 1,
+  "transactionId": "grade",
+  "description": "Animate exposure over the first two seconds",
+  "operations": [
+    {
+      "op": "effect.put",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "effectId": "light",
+      "index": 0,
+      "effect": {
+        "type": "color.exposure",
+        "version": "1.0.0",
+        "enabled": true,
+        "params": {
+          "stops": {
+            "keys": [
+              {
+                "at": 0,
+                "value": -1,
+                "toNext": "linear"
+              },
+              {
+                "at": 48,
+                "value": 0,
+                "toNext": "hold"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

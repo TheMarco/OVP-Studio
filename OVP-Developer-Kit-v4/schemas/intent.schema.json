@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ovp:intent:4.0.0-draft.1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "trim.linked"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "clipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "head",
+            "tail"
+          ]
+        },
+        "toFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "place",
+            "ripple"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "clipId",
+        "edge",
+        "toFrame"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "trim.linked"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "clipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "head",
+            "tail"
+          ]
+        },
+        "deltaFrames": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "place",
+            "ripple"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "clipId",
+        "edge",
+        "deltaFrames"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "move.linked"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "clipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "toStartFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "targetTrackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "clipId",
+        "toStartFrame"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "split.linked"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "clipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "atFrame": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "rightIds": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+          },
+          "minProperties": 1,
+          "maxProperties": 1000
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "clipId",
+        "atFrame",
+        "rightIds"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "remove.linked"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "clipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "lift",
+            "ripple"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "clipId",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "roll.cut"
+        },
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "leftClipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "rightClipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "toFrame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "includeLinked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "sequenceId",
+        "leftClipId",
+        "rightClipId",
+        "toFrame"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

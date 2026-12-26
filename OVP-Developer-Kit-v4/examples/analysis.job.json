@@ -1,0 +1,18 @@
+{
+  "providerId": "local",
+  "action": "video.index",
+  "inputs": [
+    {
+      "assetId": "roll",
+      "hash": "1cf298cebc3f55de73df10af03c8dea1c16941c63aa375fb352670f8f53aa9f5",
+      "streamId": "picture"
+    }
+  ],
+  "settings": {
+    "intervalFrames": 24
+  },
+  "revision": 0,
+  "maxCostMicros": 0,
+  "currency": "USD",
+  "egress": "local"
+}

@@ -1,0 +1,56 @@
+[workspace]
+resolver = "2"
+members = [
+    "OVP-Developer-Kit-v5",
+    "crates/ovp-time",
+    "crates/ovp-format",
+    "crates/ovp-domain",
+    "crates/ovp-store",
+    "crates/ovp-session",
+    "crates/ovp-audio",
+    "crates/ovp-metal",
+    "crates/ovp-media",
+    "crates/ovp-plan",
+    "crates/ovp-viewer",
+    "crates/ovp-suite",
+    "crates/ovp-io",
+    "crates/ovp-ffi",
+    "apps/mcp",
+    "apps/cli",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+license = "GPL-3.0-or-later"
+authors = ["Marco van Hylckama Vlieg"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+cpal = "0.15"
+ringbuf = "0.4"
+clap = { version = "4", features = ["derive", "env"] }
+png = "0.17"
+cc = "1"
+pkg-config = "0.3"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+dirs = "7"
+jsonschema = { version = "0.33", default-features = false }
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-build = { version = "2" }
+tauri-plugin-dialog = "2.2"
+
+# Xcode 27 can misalign the LINKEDIT string table while stripping this
+# build-time macro. It is loaded by rustc and never shipped in the app.
+[profile.release.package.ref-cast-impl]
+strip = "none"

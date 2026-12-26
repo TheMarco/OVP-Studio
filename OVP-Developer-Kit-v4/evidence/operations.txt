@@ -1,0 +1,13 @@
+test_10000_clips_one_command (__main__.MoreOperations.test_10000_clips_one_command) ... ok
+test_clip_fields_and_validation (__main__.MoreOperations.test_clip_fields_and_validation) ... ok
+test_delete_guards (__main__.MoreOperations.test_delete_guards) ... ok
+test_fades (__main__.MoreOperations.test_fades) ... ok
+test_one_parameter_only (__main__.MoreOperations.test_one_parameter_only) ... ok
+test_reference_guards (__main__.MoreOperations.test_reference_guards) ... ok
+test_splice_safety (__main__.MoreOperations.test_splice_safety) ... ok
+test_whole_sequence (__main__.MoreOperations.test_whole_sequence) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.435s
+
+OK

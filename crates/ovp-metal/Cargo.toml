@@ -1,0 +1,22 @@
+[package]
+name = "ovp-metal"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[features]
+default = []
+wgpu-gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+ovp-format = { path = "../ovp-format" }
+serde.workspace = true
+wgpu = { version = "24", optional = true }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1", features = ["derive"], optional = true }
+
+[build-dependencies]
+cc.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,18 @@
+{
+  "apiVersion": "4.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 1,
+  "transactionId": "cut120",
+  "description": "Give the opening 24 more frames",
+  "operations": [
+    {
+      "op": "clip.trim",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "edge": "tail",
+      "to": 120,
+      "mode": "place"
+    }
+  ]
+}

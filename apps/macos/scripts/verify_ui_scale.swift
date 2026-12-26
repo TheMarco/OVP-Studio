@@ -1,0 +1,487 @@
+import AppKit
+import QuartzCore
+import SwiftUI
+import COvpEngine
+
+// Uses the production timeline and transcript panel. No real mouse movements,
+// screen capture or user project. A borderless test window lives outside the displays.
+@main
+struct StudioUIBench {
+    static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
+    static func check<T: Decodable>(_ p: UnsafeMutablePointer<CChar>?, _ type: T.Type) throws -> T {
+        guard let p else { throw StudioError(message: "Missing response") }
+        defer { ovp_string_free(p) }
+        let result = try JSONDecoder().decode(FfiEnvelope<T>.self, from: Data(bytes: p, count: strlen(p)))
+        guard result.ok, let value = result.data else {
+            throw StudioError(message: result.error?.message ?? "Missing data")
+        }
+        return value
+    }
+
+    @MainActor
+    static func main() {
+        do { try run() }
+        catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    /// Exercise the actual store actions with a locked paired sound track.
+    @MainActor
+    static func verifyEditing() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = URL(fileURLWithPath: "OVP-Developer-Kit-v4/fixture/project.json")
+        var doc = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var sequence = (doc["sequences"] as! [String: [String: Any]])["main"]!
+        var video = (sequence["clips"] as! [String: [String: Any]])["opening"]!
+        video["linkGroup"] = "paired"
+        var sound = video
+        sound["trackId"] = "a1"
+        sound["length"] = 144 * 2002
+        sound["source"] = ["kind":"asset", "assetId":"roll", "streamId":"audio"]
+        sequence["clips"] = ["opening":video, "voice":sound]
+        var tracks = sequence["tracks"] as! [String: Any]
+        tracks["a1"] = ["name":"Sound", "kind":"audio","locked":true,"enabled":true,
+                        "mix":["gainDb":0,"pan":0]] as [String: Any]
+        sequence["tracks"] = tracks
+        sequence["trackOrder"] = ["v1","a1"]
+        doc["sequences"] = ["main":sequence]
+        var asset = (doc["assets"] as! [String: [String: Any]])["roll"]!
+        var streams = asset["streams"] as! [String: Any]
+        streams["audio"] = ["kind":"audio","index":1,"sampleRate":48000,"channels":2,
+                            "layout":"stereo","timeBase":["n":1,"d":48000],
+                            "duration":["n":10,"d":1]] as [String: Any]
+        asset["streams"] = streams
+        doc["assets"] = ["roll":asset]
+        try JSONSerialization.data(withJSONObject: doc).write(to: dir.appendingPathComponent("project.json"))
+        guard let eng = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        let store = StudioStore(engine: eng)
+        defer { store.shutdownEngine() }
+        let initial = try check(ovp_open_project_json(eng, dir.path), OpenProjectPayload.self)
+        store.project = initial.project
+        store.projectDir = dir.path
+        store.rippleMode = false
+        let actions: [() -> Void] = [
+            { store.moveClip(clipId:"opening", targetTrackId:"v1", startFrame:8) },
+            { store.trimClip(clipId:"opening", edge:"tail", deltaFrames:-8) },
+            { store.splitClip(clipId:"opening", atFrame:48) },
+            { store.removeClip(clipId:"opening") }
+        ]
+        for action in actions {
+            store.errorMessage = nil
+            action()
+            let full = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+            guard store.errorMessage != nil, full == initial.project else {
+                throw StudioError(message:"A blocked linked edit changed the project or failed silently")
+            }
+        }
+        store.selectClip("opening", extending: false)
+        store.selectClip("voice", extending: true)
+        store.errorMessage = nil
+        store.removeSelection()
+        let unchanged = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+        guard unchanged == initial.project, store.errorMessage != nil,
+              store.isClipSelected("opening"), store.isClipSelected("voice") else {
+            throw StudioError(message: "Blocked multi-selection must retain both clips and selection")
+        }
+        store.selectClip("opening", extending: false)
+        for i in 1...4 {
+            guard store.commitOperations(description:"Rename", operations:[[
+                "op":"clip.rename", "sequenceId":"main","clipId":"opening","name":"Cut \(i)"
+            ]]) else { throw StudioError(message: store.errorMessage ?? "Rename failed") }
+        }
+        for (redo, index) in [(false,3), (false,2), (true,3), (true,4)] {
+            store.undoLast(redo: redo)
+            guard store.sequence?.clips["opening"]?.name == "Cut \(index)" else {
+                throw StudioError(message: store.errorMessage ?? "Unexpected Undo/Redo target")
+            }
+        }
+        guard store.commitOperations(description:"Unlock sound", operations:[[
+            "op":"track.lock", "sequenceId":"main","trackId":"a1","locked":false
+        ]]) else { throw StudioError(message: store.errorMessage ?? "Unlock failed") }
+        store.selectClip("opening", extending: false)
+        store.selectClip("voice", extending: true)
+        let rev = store.project!.revision
+        store.removeSelection()
+        guard store.sequence?.clips.isEmpty == true, store.project!.revision == rev + 1 else {
+            throw StudioError(message: "Selection removal must be one transaction")
+        }
+        store.undoLast()
+        guard store.sequence?.clips.count == 2 else {
+            throw StudioError(message: "One Undo must restore the full selection")
+        }
+        // Exercise the same four intents on tracks that can be edited.
+        for (index, action) in actions.enumerated() {
+            store.errorMessage = nil
+            let before = store.project!.revision
+            action()
+            let full = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+            guard full.revision == before + 1, let clips = store.sequence?.clips,
+                  full == store.project, store.errorMessage == nil else {
+                throw StudioError(message: store.errorMessage ?? "Linked intent \(index) failed")
+            }
+            if index <= 2 {
+                let length = [144, 136, 40][index]
+                guard clips["opening"]?.start == 8, clips["voice"]?.start == 8 * 2002,
+                      clips["opening"]?.length == Int64(length),
+                      clips["voice"]?.length == Int64(length * 2002),
+                      clips.count == (index == 2 ? 4 : 2) else {
+                    throw StudioError(message: "Linked intent \(index) changed sync")
+                }
+            } else if !clips.isEmpty { // V4 split retains the link group on both sides.
+                throw StudioError(message: "Linked remove changed the wrong clips")
+            }
+        }
+    }
+
+    /// Focused grouped-selection checks: one-transaction move/trim with link sync,
+    /// sample-exact audio edges, lock refusal, single-undo restore, mixed-value flow.
+    @MainActor
+    static func verifyGroupedSelection() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = URL(fileURLWithPath: "OVP-Developer-Kit-v5/examples/project.json")
+        var doc = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var sequence = (doc["sequences"] as! [String: [String: Any]])["main"]!
+        var video = (sequence["clips"] as! [String: [String: Any]])["opening"]!
+        video["linkGroup"] = "paired"
+        var sound = video
+        sound["trackId"] = "a1"
+        sound["length"] = 144 * 2002
+        sound["source"] = ["kind":"asset", "assetId":"roll", "streamId":"audio"]
+        sequence["clips"] = ["opening":video, "voice":sound]
+        var tracks = sequence["tracks"] as! [String: Any]
+        tracks["a1"] = ["name":"Sound", "kind":"audio","locked":false,"enabled":true,
+                        "mix":["gainDb":0,"pan":0]] as [String: Any]
+        sequence["tracks"] = tracks
+        sequence["trackOrder"] = ["v1","a1"]
+        doc["sequences"] = ["main":sequence]
+        var asset = (doc["assets"] as! [String: [String: Any]])["roll"]!
+        var streams = asset["streams"] as! [String: Any]
+        streams["audio"] = ["kind":"audio","index":1,"sampleRate":48000,"channels":2,
+                            "layout":"stereo","timeBase":["n":1,"d":48000],
+                            "duration":["n":10,"d":1]] as [String: Any]
+        asset["streams"] = streams
+        doc["assets"] = ["roll":asset]
+        try JSONSerialization.data(withJSONObject: doc).write(to: dir.appendingPathComponent("project.json"))
+        guard let eng = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        let store = StudioStore(engine: eng)
+        defer { store.shutdownEngine() }
+        let initial = try check(ovp_open_project_json(eng, dir.path), OpenProjectPayload.self)
+        store.project = initial.project
+        store.projectDir = dir.path
+        store.rippleMode = false
+
+        func snapshot() throws -> ProjectModel {
+            try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+        }
+        func frameSeq(_ full: ProjectModel) -> SequenceModel { full.sequences["main"]! }
+        let source = frameSeq(initial.project).clips["opening"]!
+        store.setClipPlayback("opening", freeze: false)
+        let reversed = try snapshot()
+        guard frameSeq(reversed).clips["opening"]?.speed.n == -1 else {
+            throw StudioError(message: store.errorMessage ?? "Reverse direction failed")
+        }
+        store.setClipPlayback("opening", freeze: false)
+        store.currentFrame = 12
+        store.setClipPlayback("opening", freeze: true)
+        let frozen = try snapshot()
+        guard frameSeq(frozen).clips["opening"]?.speed.n == 0 else {
+            throw StudioError(message: store.errorMessage ?? "Freeze failed")
+        }
+        _ = store.commitOperations(description:"Restore source timing", operations:[[
+            "op":"clip.playback", "sequenceId":"main", "clipId":"opening",
+            "sourceIn":["n":source.sourceIn.n,"d":source.sourceIn.d], "speed":["n":1,"d":1]
+        ]])
+        store.routeAudio("a1", bus: "dialogue")
+        store.routeAudio("a1", layout: "mono")
+        let routed = try snapshot()
+        guard case .object(let graph) = frameSeq(routed).extensions?["ovp.routing"],
+              case .object(let routes) = graph["tracks"], case .object(let a1) = routes["a1"],
+              a1["output"] == .string("dialogue"), a1["layout"] == .string("mono") else {
+            throw StudioError(message: store.errorMessage ?? "V5 routing failed")
+        }
+        fputs("Verified V5 reverse, freeze and audio routing through the native store.\n", stderr)
+        // Multi-select picture + linked sound, then one grouped move.
+        store.selectClip("opening", extending: false)
+        store.selectClip("voice", extending: true)
+        var rev = store.project!.revision
+        store.moveSelectedClips(primaryClipId: "opening", targetTrackId: "v1", newStartFrame: 8)
+        var full = try snapshot()
+        guard full.revision == rev + 1, store.errorMessage == nil,
+              full == store.project else {
+            throw StudioError(message: store.errorMessage ?? "Grouped move was not one transaction")
+        }
+        guard let v = frameSeq(full).clips["opening"], let a = frameSeq(full).clips["voice"],
+              clipFrameBounds(v, in: frameSeq(full)).start == 8,
+              a.start == frameSample(8, fps: frameSeq(full).fps) else {
+            throw StudioError(message: "Grouped move lost picture/sound sync")
+        }
+        store.undoLast()
+        full = try snapshot()
+        guard frameSeq(full).clips.count == 2,
+              clipFrameBounds(frameSeq(full).clips["opening"]!, in: frameSeq(full)).start == 0 else {
+            throw StudioError(message: "One Undo must restore the full grouped move")
+        }
+        // One grouped tail trim keeps both sides in sync at sample-exact edges.
+        store.selectClip("opening", extending: false)
+        store.selectClip("voice", extending: true)
+        rev = store.project!.revision
+        store.trimSelectedClips(primaryClipId: "opening", edge: "tail", deltaFrames: -8)
+        full = try snapshot()
+        guard full.revision == rev + 1, store.errorMessage == nil else {
+            throw StudioError(message: store.errorMessage ?? "Grouped trim was not one transaction")
+        }
+        guard let v2 = frameSeq(full).clips["opening"], let a2 = frameSeq(full).clips["voice"],
+              v2.length == 136, a2.length == 136 * 2002 else {
+            throw StudioError(message: "Grouped trim broke sound sync")
+        }
+        store.undoLast()
+        full = try snapshot()
+        guard frameSeq(full).clips["voice"]?.length == 144 * 2002 else {
+            throw StudioError(message: "One Undo must restore the full grouped trim")
+        }
+        // A locked partner blocks the whole grouped edit: no rev change, selection kept.
+        guard store.commitOperations(description: "Lock sound", operations: [[
+            "op": "track.lock", "sequenceId": "main", "trackId": "a1", "locked": true
+        ]]) else { throw StudioError(message: store.errorMessage ?? "Lock failed") }
+        store.selectClip("opening", extending: false)
+        store.selectClip("voice", extending: true)
+        rev = store.project!.revision
+        store.errorMessage = nil
+        store.moveSelectedClips(primaryClipId: "opening", targetTrackId: "v1", newStartFrame: 16)
+        full = try snapshot()
+        guard full.revision == rev, store.errorMessage != nil,
+              store.isClipSelected("opening"), store.isClipSelected("voice") else {
+            throw StudioError(message: "Locked grouped move must refuse atomically and keep selection")
+        }
+        guard store.commitOperations(description: "Unlock sound", operations: [[
+            "op": "track.lock", "sequenceId": "main", "trackId": "a1", "locked": false
+        ]]) else { throw StudioError(message: store.errorMessage ?? "Unlock failed") }
+        // Mixed-value inspector: split picture into two video halves, diverge one
+        // param, see Mixed, apply once across both (engine rejects video FX on audio).
+        let splitRev = store.project!.revision
+        let rightId = "opening_r\(splitRev + 1)"
+        store.selectClip("opening", extending: false)
+        store.splitClip(clipId: "opening", atFrame: 48)
+        guard store.errorMessage == nil, store.sequence?.clips[rightId] != nil else {
+            throw StudioError(message: store.errorMessage ?? "Split for mixed test failed")
+        }
+        func putExposure(_ clipId: String, stops: Double) throws {
+            guard store.commitOperations(description: "Grade \(clipId)", operations: [[
+                "op": "effect.put", "sequenceId": "main", "clipId": clipId, "effectId": "fx_\(clipId)",
+                "effect": ["type": "color.exposure", "version": "1.0.0", "enabled": true, "params": ["stops": stops]],
+                "index": 0
+            ]]) else { throw StudioError(message: store.errorMessage ?? "effect.put failed for \(clipId)") }
+        }
+        try putExposure("opening", stops: 0.5)
+        try putExposure(rightId, stops: 1.5)
+        store.selectClip("opening", extending: false)
+        store.selectClip(rightId, extending: true)
+        var state = store.selectionEffectParamState(effectType: "color.exposure", param: "stops")
+        guard state.uniform == nil, state.carriers == 2 else {
+            throw StudioError(message: "Diverged stops must read Mixed across 2 carriers")
+        }
+        rev = store.project!.revision
+        store.applyEffectParamAcrossSelection(effectType: "color.exposure", param: "stops", value: 0.75)
+        state = store.selectionEffectParamState(effectType: "color.exposure", param: "stops")
+        full = try snapshot()
+        guard full.revision == rev + 1, state.uniform == 0.75, store.errorMessage == nil else {
+            throw StudioError(message: store.errorMessage ?? "Across-selection apply was not one atomic edit")
+        }
+        fputs("Grouped selection checks passed (move/trim/lock/mixed each one transaction).\n", stderr)
+    }
+
+    /// Scale probe for the new selection helpers: 3000 linked clips, half selected,
+    /// expansion + shared-effect scan over the real store code must stay interactive.
+    @MainActor
+    static func verifyGroupedSelectionScale() throws {
+        let fps = WireRational(n: 48000, d: 2002)
+        let order = ["v0", "v1", "a0", "a1"]
+        var tracks: [String: TrackModel] = [:]
+        for tid in order {
+            tracks[tid] = TrackModel(name: tid, kind: tid.hasPrefix("a") ? "audio" : "video",
+                                     locked: false, enabled: true, mix: nil)
+        }
+        var clips: [String: ClipModel] = [:]
+        for i in 0..<3000 {
+            let tid = order[i % 4]
+            let isAudio = tid.hasPrefix("a")
+            clips["c\(i)"] = ClipModel(
+                name: "c\(i)", trackId: tid,
+                source: ClipSourceModel(kind: "asset", assetId: "roll",
+                                        streamId: isAudio ? "audio" : "video",
+                                        brief: nil, text: nil, styleId: nil),
+                start: isAudio ? Int64(i) * 2002 : Int64(i), length: isAudio ? 2002 : 1,
+                sourceIn: WireRational(n: 0, d: 1), speed: WireRational(n: 1, d: 1),
+                enabled: true, effects: [:], effectOrder: [],
+                linkGroup: "g\(i / 2)", fades: nil)
+        }
+        let store = StudioStore()
+        store.project = ProjectModel(
+            format: "ovp.project", schemaVersion: "4", projectId: "scale", revision: 0,
+            name: "scale", blendSpace: "linear", audioRate: 48000, mainSequenceId: "main",
+            assets: [:],
+            sequences: ["main": SequenceModel(name: "main", fps: fps, width: 1920, height: 1080,
+                                              trackOrder: order, tracks: tracks, clips: clips,
+                                              transitions: [:])],
+            styles: nil)
+        store.selectedClipId = "c0"
+        store.otherSelectedClips = Set((0..<3000).filter { $0 % 2 == 0 }.map { "c\($0)" })
+        let t0 = now()
+        let expanded = store.expandedSelectionIds(store.allSelectedClipIds())
+        let shared = store.selectionEffectTypes()
+        let ms = now() - t0
+        guard expanded.count == 3000 else {
+            throw StudioError(message: "Link expansion covered \(expanded.count)/3000 clips")
+        }
+        guard shared.isEmpty else {
+            throw StudioError(message: "Effect scan found phantom carriers")
+        }
+        guard ms < 500 else {
+            throw StudioError(message: "Selection helpers too slow at scale (\(ms)ms)")
+        }
+        fputs("Grouped selection scale probe passed (3000 clips, \(String(format: "%.2f", ms))ms).\n", stderr)
+    }
+
+    @MainActor
+    static func run() throws {
+        try verifyEditing()
+        try verifyGroupedSelection()
+        try verifyGroupedSelectionScale()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = URL(fileURLWithPath: "OVP-Developer-Kit-v5/examples/project.json")
+        var doc = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var seq = (doc["sequences"] as! [String: [String: Any]])["main"]!
+        var clip = (seq["clips"] as! [String: [String: Any]])["opening"]!
+        var clips: [String: Any] = [:]
+        let frames = 86314
+        for i in 0..<10000 {
+            let start = i == 0 ? 0 : 144 + (i-1) * (frames-144) / 9999
+            let end = 144 + i * (frames-144) / 9999
+            clip["start"] = start
+            clip["length"] = end - start
+            clips["c\(i)"] = clip
+        }
+        seq["clips"] = clips
+        doc["sequences"] = ["main": seq]
+        try JSONSerialization.data(withJSONObject: doc).write(to: root.appendingPathComponent("project.json"))
+        guard let eng = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        defer { ovp_engine_destroy(eng) }
+        let initial = try check(ovp_open_project_json(eng, root.path), OpenProjectPayload.self)
+        struct CreatedBranch: Decodable { let branchId: String }
+        let branch = try check(ovp_branch_create_json(eng, "alternate", "main"), CreatedBranch.self)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        let store = StudioStore()
+        store.project = initial.project
+        store.selectedClipId = "c0"
+        store.activeSidebarTab = .transcript
+        var words = [TranscriptWord]()
+        for i in Int64(0)..<100000 {
+            let first = i * 1728, last = first + 1728
+            words.append(TranscriptWord(id: "w\(i)", text: i % 30 == 0 ? "um" : "label",
+                startSec: Double(first)/48000, endSec: Double(last)/48000,
+                startSample: first, endSample: last, startFrame: i*86314/100000,
+                endFrame: (i+1)*86314/100000, confidence: 1))
+        }
+        store.transcriptWords = words
+        let size = NSRect(x: 0, y: 0, width: 1440, height: 640)
+        let window = NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: HStack(spacing: 0) {
+            SidebarPanelsView(store: store).frame(width: 320)
+            MultitrackTimelineView(store: store)
+        }.frame(width: 1440, height: 640))
+        host.frame = size
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: (NSScreen.screens.map { $0.frame.minX }.min() ?? 0) - 2000, y: 0))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: size) else {
+            throw StudioError(message: "AppKit offscreen rendering unavailable")
+        }
+        @discardableResult
+        func draw() -> Double {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.001))
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            CATransaction.flush()
+            let submitted = now()
+            // Preserve the full bitmap timing as well as the cost before readback.
+            host.cacheDisplay(in: size, to: bitmap)
+            return submitted
+        }
+        draw()
+        let before = bitmap.tiffRepresentation
+        var clicks = [Double](), commits = [Double]()
+        var clickFlush = [Double](), receiptFlush = [Double](), capture = [Double]()
+        for i in 0..<21 {
+            try autoreleasepool {
+                let candidate = Int64(42 + (i * 47) % 163)
+                let expected = store.snapFrame(candidate).frame
+                let point = NSPoint(x: 320+216+CGFloat(candidate)*store.pixelsPerFrame, y: size.height-14)
+                let t = now()
+                for event in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+                    guard let mouse = NSEvent.mouseEvent(with: event, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: i+1, clickCount: 1, pressure: 1) else {
+                        throw StudioError(message: "Could not create mouse event")
+                    }
+                    window.sendEvent(mouse)
+                }
+                let submitted = draw()
+                clickFlush.append(submitted - t)
+                capture.append(now() - submitted)
+                guard store.currentFrame == expected else {
+                    throw StudioError(message: "Ruler expected frame \(expected), received \(store.currentFrame)")
+                }
+                clicks.append(now()-t)
+                if i == 0 && before == bitmap.tiffRepresentation {
+                    throw StudioError(message: "Playhead did not redraw")
+                }
+                let name = "Updated \(i)"
+                let op = ["op":"clip.rename","clipId":"c0","sequenceId":"main","name":name]
+                let tx: [String: Any] = ["apiVersion":initial.project.schemaVersion,"projectId":"film",
+                    "branchId":"main","baseRevision":i,"transactionId":"uibench\(i)",
+                    "description":name,"operations":[op]]
+                let json = String(decoding: try JSONSerialization.data(withJSONObject:tx), as:UTF8.self)
+                let receipt = try check(ovp_commit_tx_json(eng, json), ReceiptModel.self)
+                if i == 0 || i == 20 {
+                    let history = try check(ovp_history_list_json(eng, "main", 50), [ReceiptModel].self)
+                    guard history.last == receipt else { throw StudioError(message: "Receipt missing from history") }
+                }
+                let t2 = now()
+                guard store.updateClips(receipt, engine: eng) else {
+                    throw StudioError(message: "Missing change set for adjacent clip rename")
+                }
+                receiptFlush.append(draw() - t2)
+                commits.append(now()-t2)
+                guard store.project?.revision == receipt.revision, store.selectedClip?.name == name else {
+                    throw StudioError(message: "Stale linked model")
+                }
+            }
+        }
+        let full = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+        guard full == store.project else { throw StudioError(message: "Incremental view diverged from snapshot") }
+        let comparison = try check(ovp_branch_compare_json(eng, branch.branchId, "main"), BranchCompareModel.self)
+        guard comparison.pathCount == 1, comparison.branchHeadRevision == 0,
+              comparison.changes.first?.path == "/sequences/main/clips/c0/name",
+              comparison.targetHeadRevision == 21 else { throw StudioError(message: "Branch model mismatch") }
+        let report: [String: Any] = ["clips":10000,"transcriptLabels":words.count,"frames":frames,
+            "input":"NSWindow local ruler events",
+            "scope":"AppKit offscreen timeline and transcript panel. Receipt to verified clip update and redraw. Excludes media, other inspectors and display scanout.",
+            "firstClickMs":clicks[0],"warmClickP95Ms":clicks.dropFirst().sorted()[18],
+            "firstReceiptToDrawMs":commits[0],"warmReceiptToDrawP95Ms":commits.dropFirst().sorted()[18],
+            "warmClickToFlushP95Ms":clickFlush.dropFirst().sorted()[18],
+            "warmReceiptToFlushP95Ms":receiptFlush.dropFirst().sorted()[18],
+            "firstClickToFlushMs":clickFlush[0],"firstReceiptToFlushMs":receiptFlush[0],
+            "warmClickBitmapCaptureP95Ms":capture.dropFirst().sorted()[18],
+            "warmIterations":20]
+        print(String(decoding: try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+    }
+}

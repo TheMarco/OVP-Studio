@@ -1,0 +1,585 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { clipFrameBounds, formatSmpte, sampleToFrame } from '../timecode';
+import type { Sequence, Transaction, WaveformTile } from '../types';
+
+interface TimelineProps {
+  sequence: Sequence;
+  offlineAssets?: string[];
+  frame: number;
+  totalFrames: number;
+  inFrame: number | null;
+  outFrame: number | null;
+  selection: string[];
+  selectedClipId: string | null;
+  waveforms: Record<string, WaveformTile>;
+  editMode: 'ripple' | 'place';
+  snapEnabled: boolean;
+  showDraftOverlay: boolean;
+  activeProposalTx: Transaction | null;
+  onSelectClip: (clipId: string, extend?: boolean) => void;
+  onSeek: (frame: number) => void;
+  onToggleEditMode: () => void;
+  onToggleSnap: () => void;
+  onToggleDraftOverlay: () => void;
+  onSplitAtPlayhead: () => void;
+  onMoveClip: (clipId: string, deltaFrames: number) => void;
+  onTrimClip: (clipId: string, edge: 'head' | 'tail', deltaFrames: number) => void;
+  onDeleteClip: (clipId: string) => void;
+  onToggleTrackState: (trackId: string, field: 'enabled' | 'locked') => void;
+}
+
+export function Timeline({
+  offlineAssets = [],
+  sequence,
+  frame,
+  totalFrames,
+  inFrame,
+  outFrame,
+  selection,
+  selectedClipId,
+  waveforms,
+  editMode,
+  snapEnabled,
+  showDraftOverlay,
+  activeProposalTx,
+  onSelectClip,
+  onSeek,
+  onToggleEditMode,
+  onToggleSnap,
+  onToggleDraftOverlay,
+  onSplitAtPlayhead,
+  onTrimClip,
+  onMoveClip,
+  onDeleteClip,
+  onToggleTrackState,
+}: TimelineProps) {
+  const [pxPerFrame, setPxPerFrame] = useState(3.2);
+  const [viewMode, setViewMode] = useState<'canvas' | 'list'>('canvas');
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const [drag, setDrag] = useState<{ id: string; x: number; delta: number; group?: string } | null>(null);
+  useEffect(() => {
+    if (!drag) return;
+    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrag(null); };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [drag?.id]);
+  useEffect(() => { setDrag(null); }, [sequence]);
+
+  const canvasWidth = Math.max(960, Math.ceil((totalFrames + 48) * pxPerFrame));
+
+  // Extract proposed trim overlays (diagonal hatching for removed frames + solid amber proposed edge)
+  const proposedOverlays = useMemo(() => {
+    const out: Array<{
+      trackId: string;
+      clipId: string;
+      hatchStartFrame: number;
+      hatchEndFrame: number;
+      proposedEdgeFrame: number;
+    }> = [];
+    if (!showDraftOverlay || !activeProposalTx) return out;
+    for (const raw of activeProposalTx.operations) {
+      const op = raw as Record<string, unknown>;
+      if (op.op === 'clip.trim') {
+        const cid = String(op.clipId);
+        const clip = sequence.clips[cid];
+        if (!clip) continue;
+        const tr = sequence.tracks[clip.trackId];
+        if (!tr) continue;
+        const bounds = clipFrameBounds(clip, sequence);
+        const deltaRaw = Number(op.delta);
+        const deltaF = tr.kind === 'audio' ? sampleToFrame(deltaRaw, sequence.fps) : deltaRaw;
+        if (op.edge === 'tail' && deltaF < 0) {
+          out.push({
+            trackId: clip.trackId,
+            clipId: cid,
+            hatchStartFrame: bounds.endFrame + deltaF,
+            hatchEndFrame: bounds.endFrame,
+            proposedEdgeFrame: bounds.endFrame + deltaF,
+          });
+        } else if (op.edge === 'head' && deltaF > 0) {
+          out.push({
+            trackId: clip.trackId,
+            clipId: cid,
+            hatchStartFrame: bounds.startFrame,
+            hatchEndFrame: bounds.startFrame + deltaF,
+            proposedEdgeFrame: bounds.startFrame + deltaF,
+          });
+        }
+      }
+    }
+    return out;
+  }, [showDraftOverlay, activeProposalTx, sequence]);
+
+  // Viewport culling window in frames so large sequences stay responsive
+  const viewportWidth = scrollRef.current?.clientWidth ?? 1280;
+  const visibleMinFrame = Math.max(0, Math.floor(scrollLeft / pxPerFrame) - 48);
+  const visibleMaxFrame = Math.ceil((scrollLeft + viewportWidth) / pxPerFrame) + 48;
+
+  // All clips sorted chronologically for accessible list view
+  const sortedClips = useMemo(() => {
+    return Object.entries(sequence.clips)
+      .map(([id, clip]) => ({ id, clip, bounds: clipFrameBounds(clip, sequence) }))
+      .sort((a, b) => a.bounds.startFrame - b.bounds.startFrame || a.id.localeCompare(b.id));
+  }, [sequence]);
+
+  const handleRulerPointer = (clientX: number, bypass = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = clientX - rect.left + el.scrollLeft;
+    let target = Math.max(0, Math.min(totalFrames, Math.round(x / pxPerFrame)));
+    if (snapEnabled && !bypass) {
+      let best = 6;
+      for (const item of sortedClips) {
+        for (const edge of [item.bounds.startFrame, item.bounds.endFrame]) {
+          const distance = Math.abs(edge * pxPerFrame - x);
+          if (distance <= best) { best = distance; target = edge; }
+        }
+      }
+    }
+    onSeek(target);
+  };
+
+  const tickStep = pxPerFrame >= 5 ? 12 : 24;
+  const ticks: number[] = [];
+  for (let f = 0; f <= totalFrames + 24; f += tickStep) {
+    ticks.push(f);
+  }
+
+  return (
+    <section className="timeline-region" aria-label="Sequence Timeline">
+      <div className="timeline-toolbar">
+        <div className="toolbar-group">
+          <h2 className="panel-title">Timeline • {sequence.name}</h2>
+          <button
+            type="button"
+            className={`btn btn-sm ${editMode === 'ripple' ? 'btn-primary' : ''}`}
+            onClick={onToggleEditMode}
+            title="Toggle Ripple vs Place edit mode"
+          >
+            Mode: {editMode === 'ripple' ? 'Ripple' : 'Place'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${snapEnabled ? 'btn-active' : ''}`}
+            onClick={onToggleSnap}
+            title="Toggle cut snapping (S)"
+          >
+            Snap: {snapEnabled ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!selectedClipId}
+            onClick={onSplitAtPlayhead}
+            title="Split selected clip at playhead (B)"
+          >
+            Split at Playhead (B)
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!selectedClipId}
+            onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', -12)}
+          >
+            Trim Tail -12f
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!selectedClipId}
+            onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', 12)}
+          >
+            Extend Tail +12f
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            disabled={!selectedClipId}
+            onClick={() => selectedClipId && onDeleteClip(selectedClipId)}
+          >
+            Remove
+          </button>
+        </div>
+
+        <div className="toolbar-group">
+          {activeProposalTx && (
+            <button
+              type="button"
+              className={`btn btn-sm ${showDraftOverlay ? 'btn-pending' : ''}`}
+              onClick={onToggleDraftOverlay}
+            >
+              Draft Overlay: {showDraftOverlay ? 'Visible' : 'Hidden'}
+            </button>
+          )}
+
+          {viewMode === 'canvas' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <label htmlFor="timeline-zoom" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                Zoom
+              </label>
+              <input
+                id="timeline-zoom"
+                type="range"
+                min={1.5}
+                max={12}
+                step={0.5}
+                value={pxPerFrame}
+                onChange={(e) => setPxPerFrame(Number(e.target.value))}
+                style={{ width: '90px' }}
+              />
+            </div>
+          )}
+
+          <div role="group" aria-label="Timeline view mode" style={{ display: 'flex', gap: '4px' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${viewMode === 'canvas' ? 'btn-active' : ''}`}
+              onClick={() => setViewMode('canvas')}
+            >
+              Tracks
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${viewMode === 'list' ? 'btn-active' : ''}`}
+              onClick={() => setViewMode('list')}
+            >
+              Accessible List
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {viewMode === 'list' ? (
+        <div className="list-view-wrap">
+          <table className="a11y-table">
+            <caption className="sr-only">
+              Accessible keyboard list of all sequence clips sorted by start time
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Clip ID</th>
+                <th scope="col">Name</th>
+                <th scope="col">Track</th>
+                <th scope="col">Start (TC)</th>
+                <th scope="col">End (TC)</th>
+                <th scope="col">Native Units</th>
+                <th scope="col">Effects</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedClips.map(({ id, clip, bounds }) => {
+                const tr = sequence.tracks[clip.trackId];
+                const isSelected = selection.includes(id);
+                return (
+                  <tr
+                    key={id}
+                    aria-selected={isSelected}
+                    tabIndex={0}
+                    onClick={(e) => {
+                      onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey);
+                      onSeek(bounds.startFrame);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey);
+                        onSeek(bounds.startFrame);
+                      }
+                    }}
+                  >
+                    <td className="mono">{id}</td>
+                    <td>{clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}{clip.name}</td>
+                    <td>
+                      <span className={`pill ${tr?.kind === 'audio' ? 'pill-audio' : 'pill-committed'}`}>
+                        {clip.trackId} • {tr?.name}
+                      </span>
+                    </td>
+                    <td className="mono">{formatSmpte(bounds.startFrame, sequence.fps)}</td>
+                    <td className="mono">{formatSmpte(bounds.endFrame, sequence.fps)}</td>
+                    <td className="mono">
+                      {clip.start.toLocaleString()} + {clip.length.toLocaleString()}{' '}
+                      {tr?.kind === 'audio' ? 'samples' : 'frames'}
+                    </td>
+                    <td className="mono">
+                      {clip.effectOrder.map((eid) => clip.effects[eid]?.type).join(', ') || '—'}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onTrimClip(id, 'tail', -12);
+                          }}
+                        >
+                          -12f
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onTrimClip(id, 'tail', 12);
+                          }}
+                        >
+                          +12f
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="timeline-body">
+          <div className="track-headers">
+            <div className="ruler-corner">
+              <span>TRACK</span>
+              <span>UNITS</span>
+            </div>
+            {sequence.trackOrder.map((tid) => {
+              const tr = sequence.tracks[tid];
+              if (!tr) return null;
+              return (
+                <div key={tid} className="track-header-row">
+                  <div className="card-title-row">
+                    <strong style={{ fontSize: '12px' }}>
+                      {tid.toUpperCase()} {tr.name}
+                    </strong>
+                    <span className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                      {tr.kind === 'audio' ? '48k' : 'fps'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${tr.enabled ? 'btn-active' : ''}`}
+                      onClick={() => onToggleTrackState(tid, 'enabled')}
+                    >
+                      {tr.enabled ? 'On' : 'Mute'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${tr.locked ? 'btn-danger' : ''}`}
+                      onClick={() => onToggleTrackState(tid, 'locked')}
+                    >
+                      {tr.locked ? 'Locked' : 'Unlock'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div
+            ref={scrollRef}
+            className="timeline-scroll"
+            onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
+          >
+            <div style={{ width: `${canvasWidth}px`, position: 'relative', minHeight: '100%' }}>
+              {/* Ruler */}
+              <div
+                className="timeline-ruler"
+                onMouseDown={(e) => {
+                  handleRulerPointer(e.clientX, e.altKey);
+                  const onMove = (ev: MouseEvent) => handleRulerPointer(ev.clientX, ev.altKey);
+                  const onUp = () => {
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                  };
+                  window.addEventListener('mousemove', onMove);
+                  window.addEventListener('mouseup', onUp);
+                }}
+              >
+                {inFrame !== null && outFrame !== null && outFrame > inFrame && (
+                  <div
+                    className="inout-span"
+                    style={{
+                      left: `${inFrame * pxPerFrame}px`,
+                      width: `${(outFrame - inFrame) * pxPerFrame}px`,
+                    }}
+                  />
+                )}
+                {ticks.map((f) => (
+                  <div key={f} className="ruler-tick" style={{ left: `${f * pxPerFrame}px` }}>
+                    {formatSmpte(f, sequence.fps)}
+                  </div>
+                ))}
+              </div>
+
+              {/* Lanes */}
+              {sequence.trackOrder.map((tid) => {
+                const tr = sequence.tracks[tid];
+                if (!tr) return null;
+                const laneClips = sortedClips.filter(
+                  ({ clip, bounds }) =>
+                    clip.trackId === tid &&
+                    bounds.endFrame >= visibleMinFrame &&
+                    bounds.startFrame <= visibleMaxFrame
+                );
+                const laneOverlays = proposedOverlays.filter((o) => o.trackId === tid);
+
+                return (
+                  <div key={tid} className="track-lane">
+                    {laneClips.map(({ id, clip, bounds }) => {
+                      const moving = drag && (drag.id === id || (selection.includes(drag.id) && selection.includes(id)) || (drag.group && drag.group === clip.linkGroup));
+                      const leftPx = (bounds.startFrame + (moving ? drag.delta : 0)) * pxPerFrame;
+                      const widthPx = Math.max(14, (bounds.endFrame - bounds.startFrame) * pxPerFrame);
+                      const isSelected = selection.includes(id);
+                      const isAudio = tr.kind === 'audio';
+                      const wfKey =
+                        clip.source.kind === 'asset'
+                          ? `${clip.source.assetId}:${clip.source.streamId}`
+                          : '';
+                      const wf = isAudio ? waveforms[wfKey] : undefined;
+
+                      return (
+                        <div
+                          key={id}
+                          className={`clip-block ${isAudio ? 'clip-audio' : ''} ${
+                            isSelected ? 'clip-selected' : ''
+                          } ${!clip.enabled || !tr.enabled ? 'clip-disabled' : ''}`}
+                          style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isSelected}
+                          aria-label={`${clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}${clip.name} on ${tr.name}, ${bounds.endFrame - bounds.startFrame} frames`}
+                          onPointerDown={(e) => {
+                            if (tr.locked || e.button !== 0) return;
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            setDrag({ id, group: clip.linkGroup, x: e.clientX, delta: 0 });
+                          }}
+                          onPointerMove={(e) => {
+                            if (drag?.id !== id || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                            const offset = e.clientX - drag.x;
+                            let delta = Math.abs(offset) < 3 ? 0 : Math.round(offset / pxPerFrame);
+                            if (delta && snapEnabled && !e.altKey) {
+                              let distance = Infinity, correction = 0;
+                              const test = (edge: number) => {
+                                for (const at of [bounds.startFrame, bounds.endFrame]) {
+                                  const adjust = edge - (at + delta);
+                                  const pixels = Math.abs(adjust * pxPerFrame);
+                                  if (pixels <= 6 && pixels < distance) {
+                                    distance = pixels;
+                                    correction = adjust;
+                                  }
+                                }
+                              };
+                              test(frame);
+                              for (const other of sortedClips) {
+                                if (other.id === id || (drag.group && drag.group === other.clip.linkGroup)) continue;
+                                test(other.bounds.startFrame);
+                                test(other.bounds.endFrame);
+                              }
+                              delta += correction;
+                            }
+                            setDrag({ ...drag, delta: Math.max(-bounds.startFrame, delta) });
+                          }}
+                          onPointerCancel={() => setDrag(null)}
+                          onLostPointerCapture={() => setDrag(null)}
+                          onPointerUp={() => {
+                            if (drag?.id === id && drag.delta) onMoveClip(id, drag.delta);
+                            setDrag(null);
+                          }}
+                          onClick={(e) => onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey);
+                            }
+                          }}
+                        >
+                          <div className="clip-top-row">
+                            <span className="clip-name">
+                              {clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}{clip.name}
+                            </span>
+                            <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                              {clip.linkGroup && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    fontSize: '9px',
+                                    padding: '0 4px',
+                                    borderRadius: '3px',
+                                    background: 'rgba(118,224,195,0.16)',
+                                    color: 'var(--accent-committed)',
+                                  }}
+                                >
+                                  {clip.linkGroup}
+                                </span>
+                              )}
+                              {clip.effectOrder.length > 0 && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    fontSize: '9px',
+                                    padding: '0 4px',
+                                    borderRadius: '3px',
+                                    background: 'rgba(246,180,108,0.2)',
+                                    color: 'var(--accent-pending)',
+                                  }}
+                                >
+                                  FX×{clip.effectOrder.length}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {wf && (
+                            <div className="waveform-bars" aria-hidden="true">
+                              {wf.peaks.slice(0, 48).map((pk, idx) => (
+                                <div
+                                  key={idx}
+                                  className="waveform-bar"
+                                  style={{ height: `${Math.max(8, Math.round(pk * 100))}%` }}
+                                />
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="clip-meta">
+                            {id} • {bounds.endFrame - bounds.startFrame}f
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Proposed removed-frame hatching + solid amber boundary edge */}
+                    {laneOverlays.map((ov) => (
+                      <div key={`${ov.clipId}:${ov.proposedEdgeFrame}`}>
+                        <div
+                          className="proposal-removed-hatch"
+                          title={`Pending proposal removes frames ${ov.hatchStartFrame}..${ov.hatchEndFrame}`}
+                          style={{
+                            left: `${ov.hatchStartFrame * pxPerFrame}px`,
+                            width: `${Math.max(4, (ov.hatchEndFrame - ov.hatchStartFrame) * pxPerFrame)}px`,
+                          }}
+                        />
+                        <div
+                          className="proposal-edge-line"
+                          style={{ left: `${ov.proposedEdgeFrame * pxPerFrame}px` }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+
+              {/* Playhead */}
+              <div className="playhead-line" style={{ left: `${frame * pxPerFrame}px` }}>
+                <div className="playhead-cap" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,23 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "reverse",
+  "description": "Start at 7 seconds and play backwards",
+  "operations": [
+    {
+      "op": "clip.playback",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "speed": {
+        "n": -1,
+        "d": 1
+      },
+      "sourceIn": {
+        "n": 7,
+        "d": 1
+      }
+    }
+  ]
+}

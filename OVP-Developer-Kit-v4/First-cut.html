@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<title>First cut · OVP editing harness</title>
+<style>
+:root{color-scheme:dark;--bg:#101216;--panel:#191c21;--edge:#33383f;--soft:#262a30;--fg:#edf1f4;--mute:#a6b1c1;--accent:#76e0c3;--gold:#ffbb74;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:32px;background:var(--soft);border:1px solid #393e45;border-radius:6px;padding:5px 11px;font-size:13px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover:not(:disabled){background:#373c44}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:1520px;margin:0 auto;padding:0 22px 16px}
+header,.bar,.row,.line,.transport,.tabs,.buttons,.stats{display:flex;align-items:center;gap:10px}
+header{padding:16px 0;gap:15px;flex-wrap:wrap}
+header svg.logo{width:31px;height:31px;color:var(--accent)}
+h1,h2,p{margin:0}h1{font-size:18px;letter-spacing:-.45px;font-weight:650}h2{font-size:14px;font-weight:600}
+.meta,small,footer{font-size:12px;color:var(--mute)}
+.mono,output{font:12px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+.sep{height:20px;width:1px;background:var(--edge)}
+.spacer{flex:1}
+.actions{display:flex;gap:6px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(390px,1fr);gap:12px}
+.left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;min-width:0}
+.bar{padding:11px 15px;min-height:43px}
+.viewer{background:#090b0e;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);place-items:center;min-height:188px;height:clamp(230px,40vh,510px);overflow:hidden}
+#program{display:block;max-width:100%;max-height:100%;height:100%;width:100%;aspect-ratio:16/9;object-fit:contain;image-rendering:pixelated}
+.transport{justify-content:space-between;padding:10px 15px;gap:12px;flex-wrap:wrap}
+.transport output{min-width:69px}
+#play{color:var(--accent)}
+.control{display:flex;gap:2px}
+.control button{border-color:transparent;background:none;width:32px;padding:0}
+.range{flex:1;min-width:70px;accent-color:var(--accent);cursor:ew-resize}
+#source{color:var(--accent)}
+#mode{color:var(--gold);font-size:12px;font-weight:600}
+#tail{background:#0e1014;border:1px solid #4c535d;border-radius:5px;text-align:right;padding:5px 7px;width:72px;font:14px var(--mono);color:var(--gold)}
+.timeline{padding:0 15px 14px;flex:1;display:flex;flex-direction:column;justify-content:center}
+.timeline>.bar{padding:10px 0;flex-wrap:wrap}
+.line{position:relative;padding:0 8px 0 0}
+.trackname{height:72px;margin-top:28px;display:flex;align-items:center;color:#dbe6f1;font-size:12px;font-weight:600}
+#lane{min-width:0;position:relative;flex:1;height:100px;cursor:crosshair;touch-action:none;background:#111418;border-radius:4px;user-select:none}
+#strip{display:block;width:100%;height:100%}
+#handle{position:absolute;height:72px;bottom:0;transform:translateX(-50%);width:16px;border-radius:4px;background:var(--gold);border:2px solid #453323;cursor:ew-resize;touch-action:none;padding:0;min-height:0}
+#handle:after{content:"";width:3px;height:18px;border:1px solid #7a542e;border-width:0 1px}
+#handle:hover{background:#ffcf91}
+.stats{gap:18px;flex-wrap:wrap;margin-top:13px;color:var(--mute);font-size:12px}
+.stats output{color:var(--fg);padding-left:4px}
+.dot{width:8px;height:8px;border-radius:2px;background:var(--gold);display:inline-block;margin-right:5px}
+aside{display:flex;flex-direction:column;min-width:0;padding:0 15px 15px}
+.tabs{border-bottom:1px solid var(--edge);gap:15px;margin-bottom:13px}
+.tabs button{padding:13px 0 11px;background:none!important;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute);font-size:13px}
+.tabs button[aria-pressed=true]{color:var(--fg);border-bottom-color:var(--accent)}
+#copy{padding:4px 5px;color:var(--mute)}
+.buttons{gap:6px;flex-wrap:wrap}
+.buttons button{font-size:12px}
+textarea{display:block;resize:vertical;min-height:305px;flex:1;width:100%;font:13px/1.47 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;color:#dae5ee;background:#101318;outline:none;border:1px solid var(--edge);border-radius:6px;padding:12px;margin:10px 0;overflow:auto;caret-color:var(--accent)}
+#summary{font-size:12px;color:var(--mute);min-height:19px}
+#diff{padding:8px 0 12px}
+#diff strong{font-size:15px;line-height:1.4;font-weight:600;letter-spacing:-.2px}
+#diff strong.bad{color:var(--gold)}
+#detail{font-size:12px;color:var(--mute);margin-top:3px;min-height:18px;overflow-wrap:anywhere}
+#apply{background:var(--accent);color:#102a24;border-color:transparent;min-height:38px;font-weight:650;flex:1}
+#apply:hover:not(:disabled){background:#a2eed9}
+#rebase{white-space:normal}
+footer{padding:15px 2px 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#receipt{color:#b7c4d3}
+[hidden]{display:none!important}
+@media(max-width:950px){main{padding:0 12px 16px}.workspace{grid-template-columns:1fr 360px}.transport{gap:6px;padding:7px}.stats{gap:10px}.viewer{height:300px}.meta{font-size:11px}textarea{font-size:12px}.transport .meta{display:none}}
+@media(max-width:810px){.workspace{grid-template-columns:1fr}.viewer{height:auto;aspect-ratio:16/9;max-height:340px}#program{width:100%}header{gap:9px;padding:12px 0}aside{min-height:590px}.transport{padding:7px 12px}.transport .meta{display:inline}.meta{font-size:12px}.stats{justify-content:space-between}header .actions{margin-left:auto}}
+@media(max-width:520px){header .spacer,.sep,.skip-label{display:none}header .actions button{padding:6px 8px}header{gap:7px}header .meta{font-size:11px}.timeline>.bar{gap:8px}.stats{gap:6px}.stats output{padding-left:0;margin-left:3px}.stats,.stats output{font-size:11px}.timeline{padding:0 12px 12px}.transport{padding:7px 9px}.transport .meta{display:none}.transport output{min-width:auto}.bar{padding:10px}.buttons button{padding:5px 8px}.buttons{gap:4px}h1{font-size:16px}header svg.logo{width:23px}.trackname{font-size:11px}#summary{font-size:11px}aside{min-height:575px;padding:0 12px 12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg class="logo" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="4" width="24" height="9" rx="2"/><rect x="3" y="17" width="12" height="9" rx="2"/><path d="M20 18l7 4-7 4z" fill="currentColor"/></svg>
+<h1>First cut</h1><div class="sep"></div><span class="meta mono">main · <output id="rev">r0</output></span>
+<div class="spacer"></div>
+<div class="actions"><button id="undo" title="Undo as a new revision" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg><span class="skip-label">Undo</span></button><button id="redo" aria-label="Redo" title="Redo as a new revision" disabled><svg viewBox="0 0 24 24"><path d="M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+<button id="save" aria-label="Save project JSON" title="Save committed project JSON"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Project JSON</button></div>
+</header>
+<div class="workspace">
+<div class="left">
+<section class="panel">
+<div class="bar"><h2>Program</h2><span id="mode">Draft</span><span class="spacer"></span><span class="meta mono">320 × 180 · 24000/1001 fps</span></div>
+<div class="viewer"><canvas id="program" width="320" height="180" role="img" aria-label="Numbered source test frame"></canvas></div>
+<div class="transport">
+<div class="control"><button id="prev" aria-label="Previous frame" title="Previous frame"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5v14L8 12z" fill="currentColor"/></svg></button><button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="glyph" d="M6 4v16l14-8z" fill="currentColor"/></svg></button><button id="next" aria-label="Next frame" title="Next frame"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5v14l11-7z" fill="currentColor"/></svg></button></div>
+<output id="position" title="Sequence frame"></output><input id="scrub" aria-label="Sequence frame" class="range" type="range" min="0" max="95" value="0"><output id="source"></output>
+</div>
+</section>
+<section class="panel timeline">
+<div class="bar"><h2>Main cut</h2><span class="spacer"></span><label for="tail" class="meta">Tail frame</label><input id="tail" type="number" min="1" max="216" step="1" value="96"><button id="clear">Revert draft</button></div>
+<div class="line"><div class="trackname">V1</div><div id="lane" title="Scrub the timeline"><canvas id="strip" aria-hidden="true"></canvas><button id="handle" type="button" role="slider" aria-orientation="horizontal" aria-label="Drag tail frame" aria-valuemin="1" aria-valuemax="216" aria-valuenow="96" title="Drag to trim. Arrow keys move by one frame."></button></div></div>
+<div class="stats"><span>Saved<output id="saved"></output></span><span><i class="dot"></i>Draft<output id="pending"></output></span><span>Length<output id="duration"></output></span><span>Source<output id="range"></output></span></div>
+</section>
+</div>
+<aside class="panel">
+<div class="tabs"><button id="tabTx" aria-pressed="true">Transaction</button><button id="tabProj" aria-pressed="false">Project</button><span class="spacer"></span><button id="copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/></svg>Copy</button></div>
+<div class="buttons" id="examples"><button id="load96">Load trim · 96</button><button id="load120">Load extend · 120</button></div>
+<textarea id="json" spellcheck="false" aria-label="Editable transaction JSON" autocapitalize="off" autocomplete="off"></textarea>
+<div id="summary">Edit the JSON or drag the amber handle to stage a trim.</div>
+<div id="diff" aria-live="polite"><strong id="title"></strong><p id="detail"></p></div>
+<div class="row"><button id="rebase" hidden>Refresh base</button><button id="apply">Apply transaction</button></div>
+</aside>
+</div>
+<footer><span id="receipt" role="status">Revision 0 loaded · No edits applied</span><span>Offline OVP harness · Simulated input · No model or media engine</span></footer>
+</main>
+<script>
+"use strict";
+const project = {
+  "format": "ovp",
+  "schemaVersion": "4.0.0-draft.1",
+  "projectId": "film",
+  "revision": 0,
+  "name": "First cut",
+  "blendSpace": "linear",
+  "audioRate": 48000,
+  "color": {
+    "kind": "sdr",
+    "working": "linear-rec709",
+    "view": "rec709-bt1886"
+  },
+  "mainSequenceId": "main",
+  "assets": {
+    "roll": {
+      "name": "Numbered frames",
+      "uri": "media/numbered.mov",
+      "sha256": "1cf298cebc3f55de73df10af03c8dea1c16941c63aa375fb352670f8f53aa9f5",
+      "streams": {
+        "picture": {
+          "kind": "video",
+          "index": 0,
+          "timeBase": {
+            "n": 1,
+            "d": 24000
+          },
+          "duration": {
+            "n": 1001,
+            "d": 100
+          },
+          "nominalFps": {
+            "n": 24000,
+            "d": 1001
+          },
+          "width": 320,
+          "height": 180,
+          "cadence": "cfr",
+          "color": "bt709/rgb/full"
+        }
+      },
+      "provenance": {
+        "origin": "import",
+        "parents": []
+      }
+    }
+  },
+  "sequences": {
+    "main": {
+      "name": "Main cut",
+      "fps": {
+        "n": 24000,
+        "d": 1001
+      },
+      "width": 320,
+      "height": 180,
+      "trackOrder": [
+        "v1"
+      ],
+      "tracks": {
+        "v1": {
+          "name": "Picture",
+          "kind": "video",
+          "locked": false,
+          "enabled": true
+        }
+      },
+      "clips": {
+        "opening": {
+          "name": "Opening",
+          "trackId": "v1",
+          "source": {
+            "kind": "asset",
+            "assetId": "roll",
+            "streamId": "picture"
+          },
+          "start": 0,
+          "length": 144,
+          "sourceIn": {
+            "n": 1,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effects": {},
+          "effectOrder": []
+        }
+      },
+      "markers": {},
+      "transitions": {}
+    }
+  },
+  "styles": {},
+  "requiredFeatures": []
+};
+const trim = {
+  "apiVersion": "4.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "cut96",
+  "description": "End the opening at frame 96",
+  "operations": [
+    {
+      "op": "clip.trim",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "edge": "tail",
+      "to": 96,
+      "mode": "place"
+    }
+  ]
+};
+const extend = {
+  "apiVersion": "4.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 1,
+  "transactionId": "cut120",
+  "description": "Give the opening 24 more frames",
+  "operations": [
+    {
+      "op": "clip.trim",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "edge": "tail",
+      "to": 120,
+      "mode": "place"
+    }
+  ]
+};
+const $ = id=>document.getElementById(id), clip=project.sequences.main.clips.opening;
+const json = $('json'), lane=$('lane'), handle=$('handle'), tail=$('tail');
+const fps=24000/1001, maxFrames=216, past=[], future=[], receipts=new Map();
+const digits=["111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111"];
+const program=$('program'), ctx=program.getContext('2d'), thumbs=new Map();
+function card(c,i) {
+  const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+  rect(0,0,320,180,'#121824'); rect(16,15,288,3,'#2e3949');rect(16,15,Math.floor((i+1)*288/240),3,'#4bd9b5');
+  Array.from(String(i).padStart(3,'0')).forEach((digit,p)=>Array.from(digits[+digit]).forEach((b,k)=>{
+    if(b==='1')rect(61+72*p+18*(k%3),32+18*Math.floor(k/3),18,18,'#f4f7ff');
+  }));
+  for(let k=0;k<8;k++)rect(16+36*k,138,32,26,(i&(128>>k))?'#e8e8e8':'#202020');
+}
+function thumb(i){
+  if(!thumbs.has(i)){const c=document.createElement('canvas');c.width=320;c.height=180;card(c.getContext('2d'),i);thumbs.set(i,c)}
+  return thumbs.get(i);
+}
+let draft=JSON.stringify(trim,null,2), projectTab=false, serial=0, frame=0, proposed=96, playing=false, startTime=0, startFrame=0, raf=0;
+function drawLane(){
+  const w=lane.clientWidth, h=lane.clientHeight,dpr=window.devicePixelRatio||1, canvas=$('strip'), c=canvas.getContext('2d');
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  const px=x=>x*w/maxFrames, end=px(proposed), saved=px(clip.length), step=w<450?48:24;
+  c.font='11px monospace';c.fillStyle='#adb9c6';
+  for(let i=0;i<216;i+=12){let x=Math.floor(px(i))+.5;c.fillStyle='#414954';c.fillRect(x,i%step===0?17:22,1,6);if(i%step===0&&x<w-25){c.fillStyle='#adb9c6';c.fillText(i,x+2,13)}}
+  c.fillStyle='#232a32';c.fillRect(0,28,w,72);
+  const limit=Math.max(end,saved); c.save();c.beginPath();c.rect(0,28,limit,72);c.clip();
+  for(let x=0;x<limit;x+=66)c.drawImage(thumb(23+Math.floor(x*216/w)),x,29,66,37);
+  c.fillStyle='#23574e';c.fillRect(0,67,limit,33);
+  c.font='bold 12px system-ui';c.fillStyle='#d1f7e9';c.fillText('Opening',10,87);
+  if(end!==saved){const a=Math.min(saved,end);c.save();c.beginPath();c.rect(a,28,limit-a,72);c.clip();
+    c.fillStyle=end<saved?'rgba(13,16,20,.75)':'rgba(226,151,67,.28)';c.fillRect(a,28,limit-a,72);
+    c.strokeStyle='rgba(255,188,117,.30)';c.lineWidth=1;
+    for(let x=a-75;x<limit;x+=10){c.beginPath();c.moveTo(x,99);c.lineTo(x+60,28);c.stroke()}
+    c.restore();
+  }c.restore();
+  c.strokeStyle='#76e0c3';c.strokeRect(.5,28.5,Math.max(0,saved-1),71);
+  let x=px(frame)+.5;c.fillStyle='#fbfcff';c.fillRect(x,20,1.4,80);c.beginPath();c.moveTo(x-5,17);c.lineTo(x+5,17);c.lineTo(x,25);c.fill();
+  handle.style.left=(proposed/maxFrames*100)+'%';handle.setAttribute('aria-valuenow',proposed);
+}
+function renderFrame(){
+  frame=Math.max(0,Math.min(frame,proposed-1));card(ctx,frame+23);drawLane();
+  $('position').textContent='F '+String(frame).padStart(3,'0');$('source').textContent='SRC '+String(frame+23).padStart(3,'0');
+  $('scrub').max=proposed-1;$('scrub').value=frame;
+  program.setAttribute('aria-label','Output frame '+frame+' shows source frame '+(23+frame));
+}
+function pause(){playing=false;cancelAnimationFrame(raf);$('play').setAttribute('aria-label','Play');$('play').title='Play';$('glyph').setAttribute('d','M6 4v16l14-8z')}
+function tick(now){if(!playing)return;const f=startFrame+Math.floor(Math.max(0,now-startTime)*fps/1000);if(f!==frame){frame=Math.min(f,proposed-1);renderFrame()}if(f>=proposed){pause();return}raf=requestAnimationFrame(tick)}
+function play(){if(playing){pause();return}if(frame>=proposed-1)frame=0;renderFrame();startFrame=frame;startTime=performance.now();playing=true;$('play').setAttribute('aria-label','Pause');$('play').title='Pause';$('glyph').setAttribute('d','M6 4h4v16H6zM14 4h4v16h-4z');raf=requestAnimationFrame(tick)}
+function seek(n){pause();frame=n;renderFrame()}
+$('play').onclick=play;$('prev').onclick=()=>seek(frame-1);$('next').onclick=()=>seek(frame+1);$('scrub').oninput=e=>seek(+e.target.value);
+function parse(text){
+  if(text.length>8192)throw Error('Trim requests are limited to 8,192 characters.');
+  const value=JSON.parse(text);
+  const stack=[];
+  for(const match of text.matchAll(/"(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|[{}]/g)){
+    const tok=match[0];
+    if(tok==='{')stack.push(new Set());
+    else if(tok==='}')stack.pop();
+    else if(tok.endsWith(':')){const key=JSON.parse(tok.slice(0,-1)), keys=stack[stack.length-1];if(keys.has(key))throw Error('Duplicate key '+key);keys.add(key)}
+  }
+  return value;
+}
+const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===Object.keys(keys).length&&Object.keys(keys).every(key=>Object.prototype.hasOwnProperty.call(value,key));
+function check(t){
+  if(!exact(t,trim))throw Error('Use the exact transaction fields from a fixture.');
+  if(t.apiVersion!==trim.apiVersion||t.projectId!==project.projectId||t.branchId!=='main')throw Error('Expected the draft API for film on main.');
+  if(!Number.isSafeInteger(t.baseRevision)||t.baseRevision<0)throw Error('Use a nonnegative integer baseRevision.');
+  if(typeof t.transactionId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(t.transactionId))throw Error('Choose a valid transaction ID.');
+  if(typeof t.description!=='string'||Array.from(t.description).length<1||Array.from(t.description).length>500)throw Error('Use a description of 1–500 characters.');
+  if(!Array.isArray(t.operations)||t.operations.length!==1)throw Error('This harness accepts one tail trim per transaction.');
+  const op=t.operations[0], ref=trim.operations[0];
+  if(!exact(op,ref)||Object.keys(ref).some(k=>k!=='to'&&op[k]!==ref[k]))throw Error('Only clip.trim of main/opening with tail and place is supported.');
+  if(!Number.isSafeInteger(op.to)||op.to<1||op.to>216)throw Error('The source supports a tail from 1 to 216 frames.');
+  const key=JSON.stringify([t.baseRevision,t.description,op.to]),stored=receipts.get(t.transactionId);
+  if(stored){if(stored.key!==key)return {t,to:op.to,problem:'ID_REUSE',message:'This ID already identifies a different edit.'};
+             return {t,to:op.to,problem:'REPLAY',message:'Already applied at r'+stored.revision+'. The current cut stays at r'+project.revision+'.'}}
+  if(t.baseRevision!==project.revision)return {t,to:op.to,problem:'REVISION_CONFLICT',message:'Draft targets r'+t.baseRevision+'. Current revision is r'+project.revision+'.'};
+  if(op.to===clip.length)return {t,to:op.to,problem:'No change',message:'Choose another tail frame or load an example.'};
+  return {t,to:op.to,key};
+}
+function inspect(){try{return check(parse(draft))}catch(e){return{problem:'Invalid transaction',message:e.message}}}
+function serialId(){let id;do{id='edit_'+project.revision+'_'+(++serial)}while(receipts.has(id));return id}
+function manual(n){const t=JSON.parse(JSON.stringify(trim));t.baseRevision=project.revision;t.transactionId=serialId();t.description='Set the tail to '+n+' frames';t.operations[0].to=n;return t}
+function setTx(t){draft=JSON.stringify(t,null,2);showTab(false)}
+function showTab(isProject){projectTab=isProject;json.readOnly=projectTab;json.setAttribute('aria-label',projectTab?'Committed project JSON':'Editable transaction JSON');json.value=projectTab?JSON.stringify(project,null,2):draft;$('tabTx').setAttribute('aria-pressed',String(!projectTab));$('tabProj').setAttribute('aria-pressed',String(projectTab));$('examples').hidden=projectTab;refresh()}
+function refresh(){
+  pause();const result=inspect(),valid=!result.problem;
+  proposed=valid?result.to:clip.length;
+  if(document.activeElement!==tail)tail.value=proposed;
+  $('saved').textContent=clip.length+'f';$('pending').textContent=valid?proposed+'f':'—';$('duration').textContent=(proposed*1001/24000).toFixed(3)+' s';$('range').textContent='23–'+(22+proposed);
+  $('rev').textContent='r'+project.revision;$('mode').textContent=valid?'Draft':'Committed';
+  $('title').classList.toggle('bad',!valid&&result.problem!=='No change');
+  $('title').textContent=valid?'Opening   '+clip.length+' → '+proposed+' frames':result.problem;
+  const diff=proposed-clip.length;
+  $('detail').textContent=valid?(diff>0?'+':'')+diff+' frames · '+(diff>0?'+':'')+(diff*1001/24000).toFixed(3)+' s · r'+project.revision+' → r'+(project.revision+1):result.message;
+  $('summary').textContent=projectTab?'Read-only snapshot of the committed project.':'Edit the JSON or drag the amber handle to stage a trim.';
+  $('apply').disabled=!valid||projectTab;$('apply').textContent='Apply transaction';$('undo').disabled=!past.length;$('redo').disabled=!future.length;
+  $('rebase').hidden=projectTab||!['REVISION_CONFLICT','ID_REUSE','REPLAY'].includes(result.problem);
+  $('clear').disabled=result.problem==='No change';renderFrame();
+}
+function commit(){
+  const result=inspect();if(result.problem||projectTab){refresh();return}
+  past.push(clip.length);future.length=0;clip.length=result.to;project.revision++;
+  receipts.set(result.t.transactionId,{key:result.key,revision:project.revision});
+  $('receipt').textContent='r'+project.revision+' · '+result.t.transactionId+' applied · '+clip.length+' frames';
+  setTx(manual(clip.length));
+}
+function restore(from,to,action){if(!from.length)return;const fresh=inspect().problem==='No change';pause();to.push(clip.length);clip.length=from.pop();project.revision++;if(fresh)draft=JSON.stringify(manual(clip.length),null,2);$('receipt').textContent='r'+project.revision+' · '+action+' · '+clip.length+' frames';showTab(projectTab)}
+$('tabTx').onclick=()=>showTab(false);$('tabProj').onclick=()=>showTab(true);
+$('load96').onclick=()=>setTx(trim);$('load120').onclick=()=>setTx(extend);
+$('rebase').onclick=()=>{const q=inspect();if(q.t)setTx({...q.t,transactionId:serialId(),baseRevision:project.revision})};
+$('apply').onclick=commit;$('clear').onclick=()=>setTx(manual(clip.length));
+$('undo').onclick=()=>restore(past,future,'Undo');$('redo').onclick=()=>restore(future,past,'Redo');
+json.oninput=()=>{if(!projectTab){draft=json.value;refresh()}};
+tail.oninput=()=>setTx(manual(tail.value===''?null:Number(tail.value)));tail.onblur=()=>{if(!inspect().problem||inspect().problem==='No change')tail.value=proposed};
+let drag=null;
+function move(event){if(!drag)return;const box=lane.getBoundingClientRect(),n=(event.clientX-box.left)*maxFrames/box.width;
+  if(drag==='tail'){const target=Math.max(1,Math.min(216,Math.round(n)));setTx(manual(target));seek(target-1)}else seek(Math.floor(n))}
+lane.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag=e.target===handle?'tail':'seek';lane.setPointerCapture(e.pointerId);move(e)});
+lane.addEventListener('pointermove',move);['pointerup','pointercancel','lostpointercapture'].forEach(t=>lane.addEventListener(t,()=>drag=null));
+handle.onkeydown=e=>{const jump=e.shiftKey?10:1;let target=({ArrowLeft:proposed-jump,ArrowDown:proposed-jump,ArrowRight:proposed+jump,ArrowUp:proposed+jump,Home:1,End:216})[e.key];if(typeof target==='number'){e.preventDefault();target=Math.max(1,Math.min(216,target));setTx(manual(target));seek(target-1)}};
+$('copy').onclick=async()=>{const message=projectTab?'Project':'Draft';try{await navigator.clipboard.writeText(json.value);$('receipt').textContent=message+' JSON copied'}catch{json.focus();json.select();$('receipt').textContent=document.execCommand('copy')?message+' JSON copied':'Copy the selected JSON with Ctrl/Cmd+C'}};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)+'\n'],{type:'application/json'}));a.download='film-r'+project.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+new ResizeObserver(drawLane).observe(lane);showTab(false);
+</script>
+</body>
+</html>

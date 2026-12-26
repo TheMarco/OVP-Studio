@@ -1,0 +1,106 @@
+//! OVP editing core, deliberately independent of the player, GPU and desktop.
+pub use ovp_domain::{
+    compile_intent, routing, semantic, validate_transaction_header, ProjectReducer,
+};
+pub use ovp_format::{
+    self as format, segments, ErrorCode, OvpError, OvpResult, Project, Transaction,
+};
+pub use ovp_time as time;
+use serde_json::Value;
+use std::{fs, path::Path, sync::LazyLock};
+
+fn invalid(e: impl ToString) -> OvpError {
+    OvpError::new(ErrorCode::SchemaInvalid, e.to_string())
+}
+fn io(e: impl ToString) -> OvpError {
+    OvpError::new(ErrorCode::IoFailure, e.to_string())
+}
+fn compile(source: &str) -> jsonschema::Validator {
+    jsonschema::validator_for(&serde_json::from_str(source).expect("shipped project schema"))
+        .expect("invalid shipped project schema")
+}
+/// Reject duplicate keys and malformed documents, then validate timeline semantics.
+/// No third-party code is executed and no media is opened by this operation.
+pub fn parse(text: &str) -> OvpResult<Project> {
+    static V4: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
+        compile(include_str!(
+            "../../OVP-Developer-Kit-v4/schemas/project.schema.json"
+        ))
+    });
+    static V5: LazyLock<jsonschema::Validator> =
+        LazyLock::new(|| compile(include_str!("../schemas/project.schema.json")));
+    let value = format::parse_strict_json(text)?;
+    let schema = match value.get("schemaVersion").and_then(Value::as_str) {
+        Some(format::SCHEMA_VERSION) => &*V4,
+        Some(format::V5_SCHEMA_VERSION) => &*V5,
+        _ => return Err(invalid("unknown project schemaVersion")),
+    };
+    schema
+        .validate(&value)
+        .map_err(|e| invalid(&e).with_path(e.instance_path.to_string()))?;
+    let p: Project = serde_json::from_value(value).map_err(invalid)?;
+    ovp_domain::validate::validate_snapshot(&p)?;
+    Ok(p)
+}
+
+pub fn read(path: &Path) -> OvpResult<Project> {
+    let file = if path.is_dir() {
+        path.join("project.json")
+    } else {
+        path.to_owned()
+    };
+    parse(&fs::read_to_string(file).map_err(io)?)
+}
+pub fn upgrade(p: &Project) -> OvpResult<Project> {
+    ovp_domain::validate::validate_snapshot(p)?;
+    let v5 = format::migrate::migrate_v4_to_v5(p)?;
+    ovp_domain::validate::validate_snapshot(&v5)?;
+    Ok(v5)
+}
+pub fn edit(p: &Project, tx: &Transaction) -> OvpResult<Project> {
+    let mut reducer = ProjectReducer::new(p.clone(), &tx.branch_id)?;
+    reducer.submit(tx, "human", false, None)?;
+    Ok(reducer.project)
+}
+
+/// Publish a validated portable JSON snapshot without clobbering any file.
+pub fn write_new(path: &Path, p: &Project) -> OvpResult<()> {
+    use std::io::Write;
+    let text = format::to_pretty_json(p)?;
+    parse(&text)?;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut f = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
+    f.write_all(text.as_bytes()).map_err(io)?;
+    f.as_file().sync_all().map_err(io)?;
+    f.persist_noclobber(path).map_err(|e| io(e.error))?;
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validate_retime_and_edit() {
+        let p = parse(include_str!("../examples/project.json")).unwrap();
+        let tx = format::parse_dto(include_str!("../examples/reverse.json")).unwrap();
+        let q = edit(&p, &tx).unwrap();
+        assert_eq!(q.sequences["main"].clips["opening"].speed.n, -1);
+        assert_eq!(parse(&format::to_pretty_json(&q).unwrap()).unwrap(), q);
+        assert!(edit(&q, &tx).is_err());
+    }
+    #[test]
+    fn unsupported_features_and_unknown_metadata() {
+        let mut p = parse(include_str!("../examples/project.json")).unwrap();
+        p.extensions = Some(format::parse_dto(r#"{"example.future":{"label":"keep"}}"#).unwrap());
+        assert_eq!(parse(&format::to_pretty_json(&p).unwrap()).unwrap(), p);
+        p.required_features.push("example.future".into());
+        assert_eq!(
+            parse(&format::to_pretty_json(&p).unwrap())
+                .unwrap_err()
+                .code,
+            ErrorCode::UnsupportedFeature
+        );
+    }
+}

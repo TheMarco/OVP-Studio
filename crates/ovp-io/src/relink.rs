@@ -1,0 +1,288 @@
+//! Explicit local relinking. Never search a directory on behalf of an imported locator.
+use ovp_format::{
+    ClipSource, ErrorCode, Operation, OvpError, OvpResult, Project, Stream, TrackKind, Transaction,
+    SCHEMA_VERSION,
+};
+use std::{fs, path::Path};
+
+use ovp_time::WireRational;
+use std::collections::BTreeMap;
+
+// A placeholder has static timing. Keep the requested trim in a namespaced
+// extension until the matching stream has been selected and validated.
+pub(crate) fn offline_info(
+    source_in: WireRational,
+    hash: Option<&str>,
+) -> Option<ovp_format::Extensions> {
+    let mut info = BTreeMap::from([("sourceIn".into(), serde_json::json!(source_in))]);
+    if let Some(hash) = hash {
+        info.insert("sha256".into(), serde_json::json!(hash));
+    }
+    Some(BTreeMap::from([("studio.relink".into(), info)]))
+}
+
+pub fn relink_transaction(
+    project: &Project,
+    branch: &str,
+    sequence: &str,
+    clip_id: &str,
+    root: &Path,
+    file: &Path,
+) -> OvpResult<Transaction> {
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let seq = project
+        .sequences
+        .get(sequence)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence))?;
+    let clip = seq
+        .clips
+        .get(clip_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
+    let root = root.canonicalize().map_err(io)?;
+    let file = file.canonicalize().map_err(io)?;
+    let uri = file
+        .strip_prefix(&root)
+        .unwrap_or(&file)
+        .to_str()
+        .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "media path is not UTF-8"))?
+        .replace('%', "%25")
+        .replace(' ', "%20");
+    let mut ops = vec![];
+    let hash = match &clip.source {
+        ClipSource::Asset { asset_id, .. } => {
+            let hash = ovp_media::sha256_file(&file)?;
+            if hash != project.assets[asset_id].sha256 {
+                return Err(OvpError::new(
+                    ErrorCode::HashMismatch,
+                    "The selected file does not match the original asset",
+                ));
+            }
+            ops.push(Operation::AssetRelink {
+                asset_id: asset_id.clone(),
+                expected_hash: hash.clone(),
+                uri,
+            });
+            hash
+        }
+        ClipSource::Placeholder { .. } => {
+            let media = ovp_media::probe_media_asset(&file, &uri, None)?;
+            let hash = media.asset.sha256.clone();
+            let info = clip
+                .extensions
+                .as_ref()
+                .and_then(|ext| ext.get("studio.relink"));
+            if info
+                .and_then(|m| m.get("sha256"))
+                .and_then(|v| v.as_str())
+                .is_some_and(|h| h != hash)
+            {
+                return Err(OvpError::new(
+                    ErrorCode::HashMismatch,
+                    "Selected file differs from the imported media checksum",
+                ));
+            }
+            let source_in = info
+                .and_then(|m| m.get("sourceIn"))
+                .map(|v| serde_json::from_value::<WireRational>(v.clone()))
+                .transpose()
+                .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))?
+                .unwrap_or(clip.source_in);
+            let kind = seq.tracks[&clip.track_id].kind;
+            let sid = media
+                .asset
+                .streams
+                .iter()
+                .find(|(_, s)| {
+                    matches!(
+                        (kind, s),
+                        (
+                            TrackKind::Video,
+                            Stream::Video { .. } | Stream::Still { .. }
+                        ) | (TrackKind::Audio, Stream::Audio { .. })
+                    )
+                })
+                .map(|(k, _)| k.clone())
+                .ok_or_else(|| {
+                    OvpError::new(ErrorCode::StreamType, "No matching stream in this file")
+                })?;
+            let aid = format!("linked_{}", hash);
+            if let Some(existing) = project.assets.get(&aid) {
+                if existing.sha256 != hash {
+                    return Err(OvpError::new(
+                        ErrorCode::HashMismatch,
+                        "Existing asset ID conflict",
+                    ));
+                }
+                if existing.uri != uri {
+                    ops.push(Operation::AssetRelink {
+                        asset_id: aid.clone(),
+                        expected_hash: hash.clone(),
+                        uri,
+                    });
+                }
+            } else {
+                ops.push(Operation::AssetAdd {
+                    asset_id: aid.clone(),
+                    asset: media.asset,
+                });
+            }
+            for (_, (key, index)) in media.vfr_indices {
+                let dir = root.join("timing");
+                fs::create_dir_all(&dir).map_err(io)?;
+                if !dir.canonicalize().map_err(io)?.starts_with(&root) {
+                    return Err(OvpError::new(
+                        ErrorCode::PermissionDenied,
+                        "Invalid timing directory",
+                    ));
+                }
+                let tmp = tempfile::NamedTempFile::new_in(&dir).map_err(io)?;
+                fs::write(tmp.path(), ovp_format::to_pretty_json(&index)?).map_err(io)?;
+                tmp.persist(dir.join(format!("{key}.json")))
+                    .map_err(|e| io(e.error))?;
+            }
+            ops.push(Operation::ClipReplace {
+                sequence_id: sequence.into(),
+                clip_id: clip_id.into(),
+                source: ClipSource::Asset {
+                    asset_id: aid,
+                    stream_id: sid,
+                },
+                source_in,
+            });
+            if let Some(speed) = info.and_then(|m| m.get("speed")) {
+                let speed = serde_json::from_value(speed.clone())
+                    .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))?;
+                ops.push(Operation::ClipSpeed {
+                    sequence_id: sequence.into(),
+                    clip_id: clip_id.into(),
+                    speed,
+                });
+            }
+            hash
+        }
+        _ => {
+            return Err(OvpError::new(
+                ErrorCode::StreamType,
+                "Select a media clip or offline placeholder",
+            ))
+        }
+    };
+    let tx = Transaction {
+        api_version: SCHEMA_VERSION.into(),
+        project_id: project.project_id.clone(),
+        branch_id: branch.into(),
+        base_revision: project.revision,
+        transaction_id: format!(
+            "relink_{}",
+            ovp_format::digest_serialize(&(project.revision, &ops))?
+        ),
+        description: format!("Relink {clip_id}"),
+        operations: ops,
+    };
+    let mut reducer = ovp_domain::ProjectReducer::new(project.clone(), branch)?;
+    reducer.submit(&tx, "human", false, None)?;
+    ovp_format::media_path::approve_import(&root, &file, &hash)?;
+    Ok(tx)
+}
+
+/// Only search the folder explicitly chosen by the editor. Never follow
+/// symlinks or accept a name or fast fingerprint as proof of identity.
+pub fn recover_folder(project:&Project, branch:&str, root:&Path, folder:&Path)->OvpResult<Transaction>{
+    let io=|e:std::io::Error|OvpError::new(ErrorCode::IoFailure,e.to_string());
+    let mut missing:Vec<_>=project.assets.iter().filter(|(_,asset)|
+        ovp_format::media_path::verified(root,&asset.uri,&asset.sha256).is_err()).collect();
+    let mut dirs=vec![folder.canonicalize().map_err(io)?];
+    let mut operations=Vec::new();
+    while let Some(dir)=dirs.pop(){
+        if missing.is_empty(){break;}
+        for entry in fs::read_dir(dir).map_err(io)? {
+            let entry=entry.map_err(io)?;
+            let kind=entry.file_type().map_err(io)?;
+            let path=entry.path();
+            if kind.is_dir(){dirs.push(path);continue;}
+            if !kind.is_file(){continue;}
+            let Ok(fp)=ovp_media::fingerprint_ovp_fp1(&path) else {continue;};
+            if !missing.iter().any(|(_,a)|a.fingerprint.as_ref().is_none_or(|f|f==&fp)){continue;}
+            let Ok(hash)=ovp_media::sha256_file(&path) else {continue;};
+            if missing.iter().any(|(_,a)|a.sha256==hash){
+                let (target,uri)=ovp_format::media_path::prepare_import(root,&path,false)?;
+                ovp_format::media_path::approve_import(root,&target,&hash)?;
+                missing.retain(|(id,a)|{
+                    if a.sha256!=hash {return true;}
+                    operations.push(Operation::AssetRelink{asset_id:(*id).clone(),expected_hash:hash.clone(),uri:uri.clone()});
+                    false
+                });
+            }
+            if missing.is_empty(){break;}
+        }
+    }
+    if operations.is_empty(){return Err(OvpError::new(ErrorCode::MediaMissing,"No matching offline media found in this folder"));}
+    Ok(Transaction{
+        api_version:SCHEMA_VERSION.into(),project_id:project.project_id.clone(),branch_id:branch.into(),
+        base_revision:project.revision,transaction_id:format!("recover_{}",ovp_format::digest_serialize(&(project.revision,&operations))?),
+        description:format!("Recover {} offline assets",operations.len()),operations
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn folder_recovery_matches_renamed_media_by_content() {
+        let fixture=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let tmp=tempfile::tempdir().unwrap();
+        let dir=tmp.path().join("replacement");
+        fs::create_dir_all(dir.join("camera")).unwrap();
+        let p:Project=ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap()).unwrap();
+        fs::write(dir.join("numbered.mov"),b"wrong namesake").unwrap();
+        assert!(recover_folder(&p,"main",tmp.path(),&dir).is_err());
+        fs::copy(fixture.join("media/numbered.mov"),dir.join("camera/renamed file.mov")).unwrap();
+        let tx=recover_folder(&p,"main",tmp.path(),&dir).unwrap();
+        assert!(matches!(&tx.operations[0],Operation::AssetRelink{uri,..} if uri=="replacement/camera/renamed%20file.mov"));
+        let mut reducer=ovp_domain::ProjectReducer::new(p.clone(),"main").unwrap();
+        reducer.submit(&tx,"human",false,None).unwrap();
+        assert_eq!(reducer.project.sequences,p.sequences);
+    }
+
+    #[test]
+    fn explicit_relink_preserves_source_time_and_checks_known_assets() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("new location.mov");
+        fs::copy(fixture.join("media/numbered.mov"), &file).unwrap();
+        let mut p: Project =
+            ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap())
+                .unwrap();
+        let tx = |p: &Project| relink_transaction(p, "main", "main", "opening", tmp.path(), &file);
+        assert!(matches!(
+            tx(&p).unwrap().operations[0],
+            Operation::AssetRelink { .. }
+        ));
+        let clip = p
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
+        let trim = clip.source_in;
+        clip.extensions = offline_info(trim, None);
+        clip.source_in = WireRational::from_reduced(0, 1);
+        clip.source = ClipSource::Placeholder {
+            brief: "camera A".into(),
+            media_kind: ovp_format::PlaceholderKind::Video,
+        };
+        let ops = tx(&p).unwrap().operations;
+        assert!(matches!(ops[1],Operation::ClipReplace{source_in,..} if source_in==trim));
+        let mut editor = ovp_domain::ProjectReducer::new(p.clone(), "main").unwrap();
+        editor
+            .submit(&tx(&p).unwrap(), "human", false, None)
+            .unwrap();
+        fs::write(file.as_path(), b"changed bytes").unwrap();
+        assert_eq!(
+            tx(&editor.project).unwrap_err().code,
+            ErrorCode::HashMismatch
+        );
+    }
+}

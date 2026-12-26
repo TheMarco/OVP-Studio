@@ -1,0 +1,915 @@
+{
+  "tools": [
+    {
+      "name": "project_inspect",
+      "description": "Read head, branches and capabilities.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "timeline_query",
+      "description": "Read clips with explicit frame or sample units.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "startFrame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "endFrame": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "sequenceId",
+          "startFrame",
+          "endFrame"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "history_list",
+      "description": "Recent commits, actors and run IDs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "beforeRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "project_diff",
+      "description": "Read changes between two revisions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "fromRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "fromRevision",
+          "toRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "edit_compile",
+      "description": "Expand an editorial intent into typed operations for review.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "intent": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "trim.linked",
+                  "move.linked",
+                  "split.linked",
+                  "remove.linked",
+                  "roll.cut"
+                ]
+              },
+              "sequenceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "clipId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "leftClipId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "rightClipId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "edge": {
+                "type": "string",
+                "enum": [
+                  "head",
+                  "tail"
+                ]
+              },
+              "toFrame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "deltaFrames": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "toStartFrame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "targetTrackId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "atFrame": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "rightIds": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "place",
+                  "ripple",
+                  "lift"
+                ]
+              },
+              "includeLinked": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "sequenceId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "baseRevision",
+          "transactionId",
+          "intent"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "schema_get",
+      "description": "Fetch one operation or contract by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "project_validate",
+      "description": "Dry-run one full transaction without writing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "type": "object",
+            "required": [
+              "apiVersion",
+              "projectId",
+              "branchId",
+              "transactionId",
+              "baseRevision",
+              "operations",
+              "description"
+            ]
+          }
+        },
+        "required": [
+          "transaction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "project_commit",
+      "description": "Direct authorized branch write only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "type": "object",
+            "required": [
+              "apiVersion",
+              "projectId",
+              "branchId",
+              "transactionId",
+              "baseRevision",
+              "operations",
+              "description"
+            ]
+          }
+        },
+        "required": [
+          "transaction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "proposal_stage",
+      "description": "Save an immutable proposal from an agent run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "type": "object",
+            "required": [
+              "apiVersion",
+              "projectId",
+              "branchId",
+              "transactionId",
+              "baseRevision",
+              "operations",
+              "description"
+            ]
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "transaction",
+          "runId",
+          "proposalId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "proposal_get",
+      "description": "Poll proposal status and reviewer feedback.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "proposalId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "proposal_list",
+      "description": "List proposals by target branch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "proposal_review",
+      "description": "Revalidate and return a fresh review digest.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "proposalId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "proposal_decide",
+      "description": "Reviewer only. Bind approval or rejection to current review.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "reviewDigest": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "reject"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "proposalId",
+          "reviewDigest",
+          "expectedRevision",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_revert",
+      "description": "Propose selective reversal preserving independent edits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transactionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "runId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "branch_create",
+      "description": "Create a private multi-edit branch from an existing branch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "fromBranchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "fromBranchId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "branch_compare",
+      "description": "Compare a private branch against a target branch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "targetBranchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "targetBranchId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "claim_range",
+      "description": "Reserve an advisory range for at most five minutes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "startFrame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "endFrame": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "sequenceId",
+          "startFrame",
+          "endFrame",
+          "ttlSeconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "note_put",
+      "description": "Save a scoped editorial note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "noteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "noteId",
+          "text",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "audio_summary",
+      "description": "Return measured loudness, silence and speech ranges.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "startFrame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "endFrame": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "sequenceId",
+          "startFrame",
+          "endFrame"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "preview_contact_sheet",
+      "description": "Sample up to 24 immutable frames.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "minItems": 1,
+            "maxItems": 24
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "sequenceId",
+          "frames"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "preview_get_frame",
+      "description": "Get one immutable frame artifact.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sequenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxWidth": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 1920
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "sequenceId",
+          "frame",
+          "maxWidth"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "job_status",
+      "description": "Get project-scoped job state and artifact IDs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "jobId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

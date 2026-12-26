@@ -1,0 +1,592 @@
+import SwiftUI
+
+struct SidebarPanelsView: View {
+    @Bindable var store: StudioStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top Audacity-Studio-style Icon + Label Tab Strip
+            HStack(spacing: 2) {
+                ForEach(SidebarTab.allCases) { tab in
+                    let active = store.activeSidebarTab == tab
+                    Button {
+                        store.activeSidebarTab = tab
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(tab.rawValue)
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(active ? StudioTheme.studioCyan : StudioTheme.textSecondary)
+                        .background(active ? StudioTheme.bgPanel : Color.clear)
+                        .overlay(alignment: .top) {
+                            if active { Rectangle().fill(StudioTheme.studioCyan).frame(height: 2) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(StudioTheme.bgVoid)
+            .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
+
+            Group {
+                switch store.activeSidebarTab {
+                case .media:      mediaPoolPanel
+                case .transcript: transcriptPanel
+                case .effects:    effectsBrowserPanel
+                case .history:    historyPanel
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(StudioTheme.bgPanel)
+        .overlay(alignment: .trailing) { Rectangle().fill(StudioTheme.border).frame(width: 1) }
+    }
+
+    // MARK: - 1. Media Pool + BS.1770 Loudness Card
+
+    private var mediaPoolPanel: some View {
+        VStack(spacing: 0) {
+            if store.inspect?.storageRequired == true {
+                Button("Choose history storage (2 GiB)") { store.chooseHistoryStorage() }.padding(6)
+            }
+            if let offline = store.inspect?.offlineAssets, !offline.isEmpty {
+                Button("Locate \(offline.count) offline assets…") { store.recoverFolder() }.padding(6)
+            }
+            HStack {
+                Text("MEDIA POOL (\(store.project?.assets.count ?? 0))")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(StudioTheme.textMuted)
+                    .tracking(0.8)
+                Spacer()
+                Button { store.importMediaPanel() } label: {
+                    Label("Import", systemImage: "plus")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            .padding(8)
+            .background(StudioTheme.bgElevated)
+
+            ScrollView {
+                VStack(spacing: 8) {
+                    if let proj = store.project {
+                        ForEach(proj.assets.keys.sorted(), id: \.self) { aid in
+                            if let asset = proj.assets[aid] {
+                                assetCard(assetId: aid, asset: asset)
+                            }
+                        }
+                    }
+
+                    // BS.1770-4 Loudness Analysis Card
+                    if let aud = store.audioAnalysis {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("AUDIO LOUDNESS (BS.1770-4)")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(StudioTheme.studioCyan)
+                                Spacer()
+                                Text("48 kHz")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(StudioTheme.studioBlue)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(StudioTheme.studioBlue.opacity(0.16), in: Capsule())
+                            }
+                            HStack {
+                                metricBox("INTEGRATED", aud.integratedLufs.map { String(format: "%.1f LUFS", $0) } ?? "Silence")
+                                metricBox("TRUE PEAK", aud.truePeakDbtp.map { String(format: "%.1f dBTP", $0) } ?? "—")
+                            }
+                            Text("Silence intervals (≥250 ms): \(aud.silence.count)")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(StudioTheme.textSecondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Audio loudness: integrated \(aud.integratedLufs.map { String(format: "%.1f LUFS", $0) } ?? "silence"), true peak \(aud.truePeakDbtp.map { String(format: "%.1f dBTP", $0) } ?? "unknown"), \(aud.silence.count) silence intervals")
+                        .padding(9)
+                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.border, lineWidth: 0.75))
+                    }
+
+                    Button {
+                        store.openDemo(reset: true)
+                    } label: {
+                        Label("Reset Demo Workspace (r0)", systemImage: "arrow.counterclockwise")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .padding(.top, 4)
+                }
+                .padding(8)
+            }
+        }
+    }
+
+    private func assetCard(assetId: String, asset: AssetModel) -> some View {
+        let videoStream = asset.streams.first(where: { $0.value.kind == "video" })
+        let thumbKey = videoStream.map { "\(assetId):\($0.key)" } ?? ""
+        let thumb = store.thumbnails[thumbKey]
+
+        return VStack(alignment: .leading, spacing: 6) {
+            if let img = thumb {
+                Image(nsImage: img)
+                    .resizable()
+                    .aspectRatio(16 / 9, contentMode: .fill)
+                    .frame(height: 82)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(alignment: .topTrailing) {
+                        Text(asset.provenance.origin.uppercased())
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(StudioTheme.textPrimary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 3))
+                            .padding(4)
+                    }
+            }
+
+            HStack {
+                Image(systemName: videoStream != nil ? "film.fill" : "waveform")
+                    .font(.system(size: 11))
+                    .foregroundStyle(videoStream != nil ? StudioTheme.studioBlue : StudioTheme.studioCyan)
+                Text(asset.name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(StudioTheme.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    store.appendAssetToTimeline(assetId: assetId)
+                } label: {
+                    Image(systemName: "plus.square.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(StudioTheme.studioCyan)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Append \(asset.name) to timeline")
+                .accessibilityHint("Adds this asset to the end of a compatible track")
+                .help("Append Asset to Timeline")
+            }
+
+            if asset.assumedColor {
+                Label("Color assumed from incomplete tags", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(StudioTheme.pendingAmber)
+            }
+            ForEach(asset.streams.keys.sorted(), id: \.self) { sid in
+                if let st = asset.streams[sid] {
+                    Text(
+                        st.kind == "still" ? "\(st.width ?? 0)×\(st.height ?? 0) • Still • \(st.color ?? "")" : st.kind == "video"
+                            ? "\(st.width ?? 0)×\(st.height ?? 0) • \((st.cadence ?? "cfr").uppercased()) • \(st.color ?? "")"
+                            : "\(st.sampleRate ?? 48000) Hz • \(st.layout ?? "stereo") • \(String(format: "%.1fs", st.duration?.seconds ?? 0))"
+                    )
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .lineLimit(1)
+                }
+            }
+
+            HStack {
+                Text("sha256: \(asset.sha256.prefix(14))…")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(StudioTheme.textMuted)
+                Spacer()
+                if videoStream != nil {
+                    if store.generatingProxyAssets.contains(assetId) {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("ProRes…")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(StudioTheme.pendingAmber)
+                        }
+                    } else if store.proxyReadyByAsset[assetId] == true {
+                        Text("PRORES PROXY")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundStyle(StudioTheme.studioCyan)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(StudioTheme.studioCyan.opacity(0.14), in: Capsule())
+                    } else {
+                        Button("Gen Proxy") {
+                            store.generateProxy(assetId: assetId)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help("Generate background VideoToolbox Apple ProRes 422 Proxy")
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.border, lineWidth: 0.75))
+    }
+
+    private func metricBox(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(StudioTheme.textMuted)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(StudioTheme.timecodeGreen)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(6)
+        .background(StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    // MARK: - 1B. On-Device Transcript & Silence Editor (Track #2)
+
+    private var transcriptPanel: some View {
+        let fps = store.sequence?.fps ?? WireRational(n: 24000, d: 1001)
+        let filtered = store.filteredWords
+        let fillerCount = store.transcriptIndex.fillers
+
+        return VStack(spacing: 0) {
+            VStack(spacing: 6) {
+                HStack {
+                    Text("SCRIPT & SILENCE EDITOR")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(StudioTheme.textMuted)
+                        .tracking(0.8)
+                    Spacer()
+                    if store.isTranscribing {
+                        ProgressView().controlSize(.mini)
+                    } else if !store.transcriptWords.isEmpty {
+                        Text("\(store.transcriptWords.count)w")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(StudioTheme.studioCyan)
+                    }
+                }
+
+                HStack(spacing: 5) {
+                    Button {
+                        store.transcribeCurrentSequence()
+                    } label: {
+                        Label("Transcribe", systemImage: "waveform.badge.mic")
+                            .font(.system(size: 10, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(StudioTheme.studioBlue)
+                    .controlSize(.small)
+                    .disabled(store.isTranscribing)
+
+                    Button {
+                        store.importTranscriptPanel()
+                    } label: {
+                        Label(".SRT/.VTT", systemImage: "doc.text")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                Button {
+                    store.stageTightenSilences(minDurationMs: 350)
+                } label: {
+                    let count = store.audioAnalysis?.silence.filter { ($0.endSample - $0.startSample) >= 350 * 48 }.count ?? 0
+                    Label("Stage Tighten Silences (≥350 ms • \(count))", systemImage: "scissors.badge.ellipsis")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(StudioTheme.pendingAmber)
+                .controlSize(.small)
+
+                if !store.transcriptWords.isEmpty {
+                    TextField("Filter words…", text: $store.transcriptSearch)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 10.5))
+                }
+            }
+            .padding(8)
+            .background(StudioTheme.bgElevated)
+            .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.borderSubtle).frame(height: 1) }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if store.transcriptWords.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Click Transcribe to bounce the 48 kHz sequence mix through macOS on-device Speech Recognition, or import an .SRT / .VTT subtitle file.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(StudioTheme.textSecondary)
+                            Text("Click any word to jump the playhead. Click Cut on any word or filler ('um', 'uh', 'like') to stage a linked ripple removal proposal for human approval.")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(StudioTheme.textMuted)
+                        }
+                        .padding(10)
+                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                    } else {
+                        if fillerCount > 0 {
+                            HStack {
+                                Image(systemName: "exclamationmark.bubble.fill")
+                                    .foregroundStyle(StudioTheme.pendingAmber)
+                                    .font(.system(size: 10))
+                                Text("\(fillerCount) filler word(s) highlighted in amber")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(StudioTheme.pendingAmber)
+                            }
+                            .padding(.horizontal, 4)
+                        }
+
+                        // Bound SwiftUI identity work to small lazy batches, even for long transcripts.
+                        ForEach(0..<((filtered.count + 31) / 32), id: \.self) { batch in
+                            let first = batch * 32
+                            TranscriptRows(store: store, fps: fps,
+                                words: filtered[first..<min(first + 32, filtered.count)])
+                        }
+                    }
+                }
+                .padding(8)
+            }
+        }
+    }
+
+    // MARK: - 2. Effects Browser (from schemas/inspector.json)
+
+    private var effectsBrowserPanel: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("BUILT-IN LINEAR & AUDIO FX")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(StudioTheme.textMuted)
+                    .tracking(0.8)
+                Spacer()
+            }
+            .padding(8)
+            .background(StudioTheme.bgElevated)
+
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(store.registry.keys.sorted(), id: \.self) { fxType in
+                        if let spec = store.registry[fxType] {
+                            HStack(spacing: 8) {
+                                Image(systemName: spec.target == "audio" ? "speaker.wave.3.fill" : "sparkles")
+                                    .foregroundStyle(spec.target == "audio" ? StudioTheme.studioCyan : StudioTheme.studioBlue)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(fxType)
+                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(StudioTheme.textPrimary)
+                                    Text("\(spec.target.uppercased()) • v\(spec.version) • \(spec.controls.keys.sorted().joined(separator: ", "))")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(StudioTheme.textMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Button("Apply") {
+                                    if let cid = store.selectedClipId {
+                                        store.addEffect(clipId: cid, effectType: fxType)
+                                        store.activeRightTab = .inspector
+                                        store.showRightSidebar = true
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .disabled(store.selectedClipId == nil)
+                            }
+                            .padding(8)
+                            .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.borderSubtle, lineWidth: 1))
+                        }
+                    }
+                }
+                .padding(8)
+            }
+        }
+    }
+
+    // MARK: - 3. Revision History & Branches
+
+    private var historyPanel: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("SQLITE WAL HISTORY (\(store.history.count))")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(StudioTheme.textMuted)
+                    .tracking(0.8)
+                Spacer()
+                Button("+ Branch") { store.showNewBranchSheet = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+            }
+            .padding(8)
+            .background(StudioTheme.bgElevated)
+
+            ScrollView {
+                VStack(spacing: 6) {
+                    if let branches = store.inspect?.branches, branches.count > 1 {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("BRANCHES")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(StudioTheme.textMuted)
+                            ForEach(branches, id: \.self) { b in
+                                HStack {
+                                    Button {
+                                        store.activeBranch = b
+                                        store.refreshAll()
+                                        store.presentCurrentFrame()
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "arrow.triangle.branch")
+                                                .font(.system(size: 9.5))
+                                            Text(b)
+                                                .font(.system(size: 11, weight: b == store.activeBranch ? .bold : .medium, design: .monospaced))
+                                        }
+                                        .foregroundStyle(b == store.activeBranch ? StudioTheme.studioCyan : StudioTheme.textPrimary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Spacer()
+                                    if b != "main" {
+                                        Button("Diff") { store.compareBranch(b) }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.mini)
+                                        Button("Squash → main") { store.stageBranchSquashMerge(b) }
+                                            .buttonStyle(.bordered)
+                                            .tint(StudioTheme.studioCyan)
+                                            .controlSize(.mini)
+                                            .help("Stage multi-commit squash merge of '\(b)' into main for review")
+                                    }
+                                }
+                            }
+                            if let cmp = store.branchCompare {
+                                Text("\(cmp.branchId) (r\(cmp.branchHeadRevision)) vs \(cmp.targetBranchId) (r\(cmp.targetHeadRevision)): \(cmp.pathCount) change(s)")
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(StudioTheme.pendingAmber)
+                            }
+                        }
+                        .padding(8)
+                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                    }
+
+                    if store.history.isEmpty {
+                        Text("Clean initial revision r0. Make an edit or approve a proposal to record immutable SQLite WAL commits.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(StudioTheme.textMuted)
+                            .padding(12)
+                    } else {
+                        ForEach(store.history) { rc in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text("r\(rc.revision) • \(rc.actor)")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(rc.runId != nil ? StudioTheme.pendingAmber : StudioTheme.studioCyan)
+                                    Spacer()
+                                    if let rid = rc.runId {
+                                        Button("Revert \(rid)") { store.revertRun(rid) }
+                                            .buttonStyle(.bordered)
+                                            .tint(StudioTheme.dangerRed)
+                                            .controlSize(.mini)
+                                            .accessibilityHint("Selectively reverts this run, keeping later human edits")
+                                    }
+                                    Button("Restore r\(rc.previousRevision)") { store.restoreRevision(rc.previousRevision) }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                        .accessibilityHint("Restores the revision before this commit")
+                                }
+                                Text(rc.transactionId)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(StudioTheme.textSecondary)
+                                    .lineLimit(1)
+                                if !rc.paths.isEmpty {
+                                    Text(rc.paths.prefix(3).joined(separator: ", "))
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(StudioTheme.textMuted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(8)
+                            .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.borderSubtle, lineWidth: 1))
+                        }
+                    }
+                }
+                .padding(8)
+            }
+        }
+    }
+}
+
+// Only visible batches observe the changing playhead.
+private struct TranscriptRows: View {
+    let store: StudioStore
+    let fps: WireRational
+    let words: ArraySlice<TranscriptWord>
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(words) { w in
+                let isAtPlayhead = store.currentFrame >= w.startFrame && store.currentFrame <= w.endFrame
+                HStack(spacing: 6) {
+                    Button {
+                        store.seek(to: w.startFrame)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(formatSmpte(w.startFrame, fps: fps, format: .smpte))
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(isAtPlayhead ? StudioTheme.timecodeGreen : StudioTheme.textMuted)
+                            Text(w.text)
+                                .font(.system(size: 11.5, weight: isAtPlayhead ? .bold : .medium))
+                                .foregroundStyle(w.isFiller ? StudioTheme.pendingAmber : StudioTheme.textPrimary)
+                                .lineLimit(1)
+                            if w.isFiller {
+                                Text("FILLER")
+                                    .font(.system(size: 7.5, weight: .black))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(StudioTheme.pendingAmber, in: Capsule())
+                            }
+                            if isAtPlayhead && differentiateWithoutColor {
+                                Text("NOW")
+                                    .font(.system(size: 7.5, weight: .black))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color.white, in: Capsule())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("\(w.text), starts at \(formatSmpte(w.startFrame, fps: fps, format: .smpte))")
+                        .accessibilityHint("Jumps the playhead to this word")
+                    }
+                    .buttonStyle(.plain)
+
+                    Button("Cut") {
+                        store.stageRemoveTranscriptRange(
+                            startFrame: w.startFrame,
+                            endFrame: w.endFrame,
+                            label: "Cut word '\(w.text)'"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(w.isFiller ? StudioTheme.pendingAmber : StudioTheme.dangerRed)
+                    .controlSize(.mini)
+                    .accessibilityLabel("Cut word \(w.text)")
+                    .accessibilityHint("Stages a linked ripple cut proposal for review")
+                    .help("Stage linked ripple cut proposal for '\(w.text)'")
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .background(
+                    isAtPlayhead
+                        ? StudioTheme.studioCyan.opacity(0.16)
+                        : (w.isFiller ? StudioTheme.pendingAmber.opacity(0.08) : StudioTheme.bgElevated),
+                    in: RoundedRectangle(cornerRadius: 5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(isAtPlayhead ? StudioTheme.studioCyan.opacity(0.6) : StudioTheme.borderSubtle, lineWidth: 0.75)
+                )
+            }
+        }
+    }
+}

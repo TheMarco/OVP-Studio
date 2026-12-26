@@ -1,0 +1,18 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "cut96",
+  "description": "End the opening at frame 96",
+  "operations": [
+    {
+      "op": "clip.trim",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "edge": "tail",
+      "to": 96,
+      "mode": "place"
+    }
+  ]
+}

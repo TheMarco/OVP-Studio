@@ -1,0 +1,198 @@
+[
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/framework/mlt_producer.c",
+    "blob": "64f1de746272cd83294de623afd6a99801a6c64a",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/framework/mlt_producer.c"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/modules/avformat/consumer_avformat.c",
+    "blob": "de358b98c0031301093be83d2c76bb4040fd6ddc",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/modules/avformat/consumer_avformat.c"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/modules/avformat/producer_avformat.c",
+    "blob": "9b3e8cbda1498fe33c1f216df957d5967348b998",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/modules/avformat/producer_avformat.c"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/framework/mlt_playlist.c",
+    "blob": "a21707ab3f6859e861ad4f6f6ae34ed945d285b1",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/framework/mlt_playlist.c"
+  },
+  {
+    "repo": "FFmpeg/FFmpeg",
+    "path": "libavutil/hwcontext_videotoolbox.c",
+    "blob": "5add4096c620e9543b5e75680f1b4a0bdb459a32",
+    "ref": "be264a6faeff209d9492a767c0969e88e78baa40",
+    "url": "https://github.com/FFmpeg/FFmpeg/blob/be264a6faeff209d9492a767c0969e88e78baa40/libavutil/hwcontext_videotoolbox.c"
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenTimelineIO",
+    "path": "src/opentimelineio/track.cpp",
+    "blob": "2da7514e60e8003b88b1f4cf070002420211c9b1",
+    "ref": "8d601ce3c8591942306ffb65d46acddec9c6fb7b",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/track.cpp"
+  },
+  {
+    "repo": "blender/blender",
+    "path": "source/creator/creator_args.cc",
+    "blob": "ddb01eca022045ae97e374704697939f8a135930",
+    "ref": "198e0f583f3b55feb315929cad67cc8ce539c6b3",
+    "url": "https://github.com/blender/blender/blob/198e0f583f3b55feb315929cad67cc8ce539c6b3/source/creator/creator_args.cc"
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenColorIO",
+    "path": "include/OpenColorIO/OpenColorIO.h",
+    "blob": "17205cdba01e615a72966cfdd6447aca376d9d6b",
+    "ref": "3bbdb9a5771cd6003a5fc0224a8c4564351b93db",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenColorIO/blob/3bbdb9a5771cd6003a5fc0224a8c4564351b93db/include/OpenColorIO/OpenColorIO.h"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/FFmpegReader.cpp",
+    "blob": "75c2f7295628ddb49d8fa5d493a6f09d4efcc34b",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/FFmpegReader.cpp"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/Frame.cpp",
+    "blob": "6447326b2372e0dd9ae0222dc61c22a3ab8e065a",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/Frame.cpp"
+  },
+  {
+    "repo": "haasn/libplacebo",
+    "path": "src/include/libplacebo/renderer.h",
+    "blob": "825f6042792a33e0a22c18f6be6fcfb5a3da832e",
+    "ref": "aaafef9d3f42daadb89511a04a83f6355443abae",
+    "url": "https://github.com/haasn/libplacebo/blob/aaafef9d3f42daadb89511a04a83f6355443abae/src/include/libplacebo/renderer.h"
+  },
+  {
+    "repo": "haasn/libplacebo",
+    "path": "meson.build",
+    "blob": "2b8f57522946c8d5d4b2b82e359a99c1702ea7c5",
+    "ref": "aaafef9d3f42daadb89511a04a83f6355443abae",
+    "url": "https://github.com/haasn/libplacebo/blob/aaafef9d3f42daadb89511a04a83f6355443abae/meson.build"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/CMakeLists.txt",
+    "blob": "673f05bf7a28930fd8703a9058d844829784955a",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/CMakeLists.txt"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/Timeline.cpp",
+    "blob": "7a7e902d3b5193f164c4d3af7f399d6b6aa4b081",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/Timeline.cpp"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "CMakeLists.txt",
+    "blob": "3df86788d03608eaca4bb82230608222e55fbf22",
+    "ref": "v7.30.0",
+    "url": "https://github.com/mltframework/mlt/blob/v7.30.0/CMakeLists.txt"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/modules/placebo/CMakeLists.txt",
+    "blob": "617dc2dc8e7a9ad6ae898d3bef3998815406bea3",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/modules/placebo/CMakeLists.txt"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/modules/avformat/videotoolbox_vulkan.h",
+    "blob": "64d6469769ac101c55d22abe30ade3cab77390a4",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/modules/avformat/videotoolbox_vulkan.h"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/MacVulkanInterop.mm",
+    "blob": "ed7e6a594482f6c3f95772426edadb651a022f51",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/MacVulkanInterop.mm"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "src/Qt/VulkanOpenGLPresenterMac.mm",
+    "blob": "f85ed0945d4ee178afd77e70fc8fb0c5b77037c7",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/src/Qt/VulkanOpenGLPresenterMac.mm"
+  },
+  {
+    "repo": "OpenShot/libopenshot",
+    "path": "README.md",
+    "blob": "eabc32fe16f3b2291e41d1cdbc1b3a9756fbe188",
+    "ref": "v1.3.0",
+    "url": "https://github.com/OpenShot/libopenshot/blob/v1.3.0/README.md"
+  },
+  {
+    "repo": "blender/blender",
+    "path": "COPYING",
+    "blob": "3be7c91320a650eb99fc4ebda1f5fab48c7dbea2",
+    "ref": "198e0f583f3b55feb315929cad67cc8ce539c6b3",
+    "url": "https://github.com/blender/blender/blob/198e0f583f3b55feb315929cad67cc8ce539c6b3/COPYING"
+  },
+  {
+    "repo": "FFmpeg/FFmpeg",
+    "path": "LICENSE.md",
+    "blob": "0e75dd3030844784ae339fb51300bd1a3b1e6207",
+    "ref": "be264a6faeff209d9492a767c0969e88e78baa40",
+    "url": "https://github.com/FFmpeg/FFmpeg/blob/be264a6faeff209d9492a767c0969e88e78baa40/LICENSE.md"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "README.md",
+    "blob": "ed8f36a553dc2f1f4530a86a5c0e26394bf5dcf0",
+    "ref": "v7.30.0",
+    "url": "https://github.com/mltframework/mlt/blob/v7.30.0/README.md"
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenTimelineIO",
+    "path": "LICENSE.txt",
+    "blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+    "ref": "8d601ce3c8591942306ffb65d46acddec9c6fb7b",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/LICENSE.txt"
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenTimelineIO",
+    "path": "src/opentime/rationalTime.h",
+    "blob": "5551ed3fb02d01a11d330d2cfe960478381ddc41",
+    "ref": "8d601ce3c8591942306ffb65d46acddec9c6fb7b",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentime/rationalTime.h"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/framework/mlt_producer.c",
+    "blob": "904c9e0296407fcc11be9800962fde9a3965b376",
+    "ref": "v7.30.0",
+    "url": "https://github.com/mltframework/mlt/blob/v7.30.0/src/framework/mlt_producer.c"
+  },
+  {
+    "repo": "AcademySoftwareFoundation/OpenColorIO",
+    "path": "LICENSE",
+    "blob": "a934d463c1526d2dfe3ba72fb18f1e455d416995",
+    "ref": "3bbdb9a5771cd6003a5fc0224a8c4564351b93db",
+    "url": "https://github.com/AcademySoftwareFoundation/OpenColorIO/blob/3bbdb9a5771cd6003a5fc0224a8c4564351b93db/LICENSE"
+  },
+  {
+    "repo": "mltframework/mlt",
+    "path": "src/framework/mlt_vulkan_metal.h",
+    "blob": "c61c9c0d4741bcd32871c5cd13cb13c322d90891",
+    "ref": "e414c537e33b979a705c2df06e611e7b28dd9d10",
+    "url": "https://github.com/mltframework/mlt/blob/e414c537e33b979a705c2df06e611e7b28dd9d10/src/framework/mlt_vulkan_metal.h"
+  }
+]

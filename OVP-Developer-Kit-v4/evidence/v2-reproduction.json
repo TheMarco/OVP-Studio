@@ -1,0 +1,65 @@
+{
+  "before": [
+    {
+      "at": 0,
+      "value": -1,
+      "toNext": "linear"
+    },
+    {
+      "at": 48,
+      "value": 0,
+      "toNext": "hold"
+    }
+  ],
+  "shorten": {
+    "status": "committed",
+    "transactionId": "shorten",
+    "previousRevision": 2,
+    "revision": 3,
+    "paths": [
+      "/sequences/main/clips/opening/effects/light/params/stops/keys",
+      "/sequences/main/clips/opening/length"
+    ]
+  },
+  "extend": {
+    "status": "committed",
+    "transactionId": "lengthen",
+    "previousRevision": 3,
+    "revision": 4,
+    "paths": [
+      "/sequences/main/clips/opening/effects/light/params/stops/keys",
+      "/sequences/main/clips/opening/length"
+    ]
+  },
+  "after": [
+    {
+      "at": 0,
+      "value": -1.0,
+      "toNext": "linear"
+    },
+    {
+      "at": 29,
+      "value": -0.39583333333333337,
+      "toNext": "hold"
+    },
+    {
+      "at": 95,
+      "value": -0.39583333333333337,
+      "toNext": "hold"
+    }
+  ],
+  "gradedTrim": {
+    "status": "committed",
+    "transactionId": "cut96",
+    "previousRevision": 1,
+    "revision": 2,
+    "paths": [
+      "/sequences/main/clips/opening/effects/light/params/stops/keys",
+      "/sequences/main/clips/opening/length"
+    ]
+  },
+  "afterRename": "REVISION_CONFLICT",
+  "noop": "NO_CHANGE",
+  "markerTrim": "MARKER_RANGE",
+  "catalogBytes": 76759
+}

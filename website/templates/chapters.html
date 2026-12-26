@@ -1,0 +1,76 @@
+<section id="start">
+<h2>Start a project</h2>
+<p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first.</p>
+<ol>
+<li>Choose <strong>File → New Project…</strong> and set a name and location such as <code>Film.ovp</code>.</li>
+<li>Studio records edits in local history as you work and saves the project automatically.</li>
+<li>Press <kbd>Command-S</kbd> to write the current state immediately.</li>
+<li>Reopen the same document later to resume exactly where you left off.</li>
+</ol>
+<p>Automatic saves happen after 750 milliseconds of inactivity or five seconds of continuous editing.</p>
+</section>
+<section id="media">
+<h2>Bring in media</h2>
+<p>Keep the original footage available. Studio uses the contents of each file to identify missing media, so another clip with the same name cannot replace a shot by mistake.</p>
+<ol>
+<li>Choose <strong>File → Import Media Files…</strong> and select footage or sound.</li>
+<li>In the media pool, use the plus button on a shot to append it to the timeline.</li>
+<li>After a move, approve external files again when Studio asks.</li>
+<li>When shots go offline, open <strong>Locate offline assets</strong> in the Mac media pool and select the enclosing folder.</li>
+<li>Let Studio match each candidate against its original SHA-256 and commit the matching relinks together.</li>
+<li>For one missing shot, select it and choose <strong>File → Relink Selected Clip…</strong>.</li>
+</ol>
+
+</section>
+<section id="editing">
+<h2>Edit the cut</h2>
+<img class="guide-shot" src="../assets/edit.webp" alt="The edit workspace showing three clips on the picture track" loading="lazy">
+<p>Build the sequence in the timeline and use the inspector for fine adjustments. When clips carry different values for one control, the inspector shows <strong>Mixed</strong> and your edit applies to clips carrying that effect.</p>
+<ol>
+<li>Select a clip, then drag an edge to trim it. For an exact edit, set the head, tail or length in the inspector. In the sample, the first cut is at frame 96.</li>
+<li><kbd>Command-click</kbd> clips to add or remove them from a selection, then move, trim or delete the group as one edit.</li>
+<li>Press <kbd>Delete</kbd> to remove the selection in one edit, including linked members when link selection is enabled.</li>
+<li><kbd>Option-drag</kbd> to suppress snapping and place a clip freely. Press <kbd>Escape</kbd> to cancel a drag.</li>
+<li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
+<li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
+</ol>
+<p>Picture supports reverse, freeze and variable speed, and a direction change leaves linked audio moving forward. Open <strong>Sequence → Editing Shortcuts</strong> to reassign single letter commands and <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
+</section>
+<section id="review">
+<h2>Work with an agent</h2>
+<p>Use an external agent such as Claude Code or Codex for AI-assisted editing. The agent handles model selection, provider credentials, external generation and billing. Studio imports the resulting media and preserves its provenance.</p>
+<ol>
+<li>In <strong>Pair MCP</strong>, check the project, client identity and expiry, then choose <strong>Start Pairing</strong>.</li>
+<li>Choose <strong>Copy MCP Config</strong> and run its local command with the same arguments plus <code>--confirm-pairing</code>. Enter the displayed challenge on standard input within five minutes. Each challenge works once.</li>
+<li>Add the copied configuration to your MCP client. It identifies the project and the pairing. The grant remains in the operating system’s credential vault.</li>
+<li>Keep Studio open and let the agent inspect the project and stage edits.</li>
+<li>Inspect staged changes in <strong>Agent Review</strong>. Approve, reject, refresh a stale review or selectively reverse a run.</li>
+</ol>
+<img class="guide-shot" src="../assets/review.webp" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
+<p>Revoke a pending or active grant in the pairing window when access should end.</p>
+</section>
+<section id="export">
+<h2>Share and export</h2>
+<h3>Export a finished film</h3>
+<p>Choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Check the sequence and preflight results, select the preset and destination, then choose <strong>Render Checked Master</strong>. Wait for the frame verification result before sharing the movie.</p>
+<h3>Share an editable project</h3>
+<p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>
+<ol>
+<li>Choose <strong>File → Collect Project and Media…</strong> and pick a destination for the copy.</li>
+<li>Confirm the copy holds the current cut with verified media, timing data and portable color resources.</li>
+<li>On the receiving system, install required fonts and effect implementations and register collected OCIO profiles there.</li>
+<li>Choose <strong>Restore History</strong> on first open when you want the imported undo history kept.</li>
+</ol>
+<p>By default the copy contains the current cut. <strong>Including history shares every branch, including private drafts and their media.</strong> Collect a fresh package after editing to share an updated snapshot. Check that the file is current before sharing it.</p>
+</section>
+<section id="recovery">
+<h2>Recover when things go wrong</h2>
+<p>If the cut looks different after you reopen a project, check the source files and the local history before replacing anything.</p>
+<ol>
+<li>For missing shots, open <strong>Locate offline assets</strong> and point Studio at the enclosing folder to find matching files.</li>
+<li>When a file changed outside Studio, choose <strong>File → Review Project File…</strong> and inspect the changes before you import into main, create a branch, restore the journal version or retry a pending save.</li>
+<li>At 1 GiB Studio warns about growing history. At 2 GiB it pauses new commits until you choose <strong>Keep here</strong> or <strong>Archive a copy</strong>.</li>
+<li>Choose <strong>Archive a copy</strong> to write and verify a separate SQLite archive beside the local journal. Both choices keep the complete working history.</li>
+</ol>
+<p><strong>Inspect only</strong> leaves the decision pending. A committed edit can have a pending portable save, so confirm the file is current before you share it.</p>
+</section>

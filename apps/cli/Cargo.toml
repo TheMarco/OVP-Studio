@@ -1,0 +1,29 @@
+[package]
+name = "ovp-cli"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "ovp"
+path = "src/main.rs"
+
+[dependencies]
+uuid.workspace = true
+ovp-time = { path = "../../crates/ovp-time" }
+ovp-format = { path = "../../crates/ovp-format" }
+ovp-domain = { path = "../../crates/ovp-domain" }
+ovp-store = { path = "../../crates/ovp-store" }
+ovp-session = { path = "../../crates/ovp-session" }
+ovp-media = { path = "../../crates/ovp-media" }
+ovp-metal = { path = "../../crates/ovp-metal" }
+ovp-audio = { path = "../../crates/ovp-audio" }
+ovp-plan = { path = "../../crates/ovp-plan" }
+ovp-viewer = { path = "../../crates/ovp-viewer" }
+ovp-suite = { path = "../../crates/ovp-suite" }
+ovp-io = { path = "../../crates/ovp-io" }
+ovp-mcp = { path = "../mcp" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

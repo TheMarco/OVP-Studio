@@ -1,0 +1,295 @@
+// Complete Portable Cross-Platform WGSL Compute Shaders for OVP Linear RGBA16F Compositor
+// (Windows D3D12 / Vulkan, Linux Vulkan, macOS Metal via wgpu) — 1:1 math parity with ovp_metal.metal!
+
+const TRANSFER_SRGB: u32    = 0u;
+const TRANSFER_REC709: u32  = 1u;
+const TRANSFER_BT1886: u32  = 2u;
+const TRANSFER_LINEAR: u32  = 3u;
+const TRANSFER_PQ_2084: u32 = 4u;
+const TRANSFER_HLG: u32     = 5u;
+
+fn srgb_to_linear(x_in: f32) -> f32 {
+    let x = clamp(x_in, 0.0, 1.0);
+    if (x <= 0.04045) { return x / 12.92; }
+    return pow((x + 0.055) / 1.055, 2.4);
+}
+
+fn linear_to_srgb(x_in: f32) -> f32 {
+    let x = clamp(x_in, 0.0, 1.0);
+    if (x <= 0.0031308) { return 12.92 * x; }
+    return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+}
+
+fn rec709_to_linear(x_in: f32) -> f32 {
+    let x = clamp(x_in, 0.0, 1.0);
+    if (x < 0.081) { return x / 4.5; }
+    return pow((x + 0.099) / 1.099, 1.0 / 0.45);
+}
+
+fn linear_to_rec709(x_in: f32) -> f32 {
+    let x = clamp(x_in, 0.0, 1.0);
+    if (x < 0.018) { return 4.5 * x; }
+    return 1.099 * pow(x, 0.45) - 0.099;
+}
+
+fn bt1886_to_linear(x_in: f32) -> f32 {
+    return pow(clamp(x_in, 0.0, 1.0), 2.4);
+}
+
+fn linear_to_bt1886(x_in: f32) -> f32 {
+    return pow(clamp(x_in, 0.0, 1.0), 1.0 / 2.4);
+}
+
+fn pq_to_linear(e_in: f32) -> f32 {
+    let e = clamp(e_in, 0.0, 1.0);
+    let m1 = 2610.0 / 16384.0;
+    let m2 = 2523.0 / 32.0;
+    let c1 = 3424.0 / 4096.0;
+    let c2 = 2413.0 / 128.0;
+    let c3 = 2392.0 / 128.0;
+    let p = pow(e, 1.0 / m2);
+    let num = max(p - c1, 0.0);
+    let den = max(c2 - c3 * p, 1e-6);
+    return pow(num / den, 1.0 / m1) * 100.0;
+}
+
+fn linear_to_pq(y: f32) -> f32 {
+    let l = clamp(y / 100.0, 0.0, 1.0);
+    let m1 = 2610.0 / 16384.0;
+    let m2 = 2523.0 / 32.0;
+    let c1 = 3424.0 / 4096.0;
+    let c2 = 2413.0 / 128.0;
+    let c3 = 2392.0 / 128.0;
+    let ym1 = pow(l, m1);
+    return pow((c1 + c2 * ym1) / (1.0 + c3 * ym1), m2);
+}
+
+fn hlg_to_linear(e_in: f32) -> f32 {
+    let e = clamp(e_in, 0.0, 1.0);
+    if (e <= 0.5) { return (e * e) / 3.0; }
+    return (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0;
+}
+
+fn linear_to_hlg(y: f32) -> f32 {
+    let l = clamp(y, 0.0, 1.0);
+    if (l <= (1.0 / 12.0)) { return sqrt(3.0 * l); }
+    return 0.17883277 * log(12.0 * l - 0.28466892) + 0.55991073;
+}
+
+    // Linear D65 primaries conversion between the working space and HDR masters.
+fn to_bt2020(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        dot(c, vec3<f32>(0.627404, 0.329283, 0.043313)),
+        dot(c, vec3<f32>(0.069097, 0.919540, 0.011363)),
+        dot(c, vec3<f32>(0.016391, 0.088013, 0.895596)));
+}
+fn to_bt709(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        dot(c, vec3<f32>(1.660491, -0.587641, -0.072850)),
+        dot(c, vec3<f32>(-0.124550, 1.132900, -0.008350)),
+        dot(c, vec3<f32>(-0.018151, -0.100579, 1.118730)));
+}
+fn decode_transfer(c: vec3<f32>, mode: u32) -> vec3<f32> {
+    if (mode == TRANSFER_SRGB) {
+        return vec3<f32>(srgb_to_linear(c.r), srgb_to_linear(c.g), srgb_to_linear(c.b));
+    } else if (mode == TRANSFER_REC709) {
+        return vec3<f32>(rec709_to_linear(c.r), rec709_to_linear(c.g), rec709_to_linear(c.b));
+    } else if (mode == TRANSFER_BT1886) {
+        return vec3<f32>(bt1886_to_linear(c.r), bt1886_to_linear(c.g), bt1886_to_linear(c.b));
+    } else if (mode == TRANSFER_PQ_2084) {
+        return to_bt709(vec3<f32>(pq_to_linear(c.r), pq_to_linear(c.g), pq_to_linear(c.b)));
+    } else if (mode == TRANSFER_HLG) {
+        return to_bt709(vec3<f32>(hlg_to_linear(c.r), hlg_to_linear(c.g), hlg_to_linear(c.b)));
+    }
+    return c;
+}
+
+fn encode_transfer(c: vec3<f32>, mode: u32) -> vec3<f32> {
+    if (mode == TRANSFER_SRGB) {
+        return vec3<f32>(linear_to_srgb(c.r), linear_to_srgb(c.g), linear_to_srgb(c.b));
+    } else if (mode == TRANSFER_REC709) {
+        return vec3<f32>(linear_to_rec709(c.r), linear_to_rec709(c.g), linear_to_rec709(c.b));
+    } else if (mode == TRANSFER_BT1886) {
+        return vec3<f32>(linear_to_bt1886(c.r), linear_to_bt1886(c.g), linear_to_bt1886(c.b));
+    } else if (mode == TRANSFER_PQ_2084) {
+        let hdr = to_bt2020(c);
+        return vec3<f32>(linear_to_pq(hdr.r), linear_to_pq(hdr.g), linear_to_pq(hdr.b));
+    } else if (mode == TRANSFER_HLG) {
+        let hdr = to_bt2020(c);
+        return vec3<f32>(linear_to_hlg(hdr.r), linear_to_hlg(hdr.g), linear_to_hlg(hdr.b));
+    }
+    return clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+struct LayerUniforms {
+    dst_w: u32,
+    dst_h: u32,
+    src_w: u32,
+    src_h: u32,
+    transfer_in: u32,
+    _pad0: u32,
+    exposure_stops: f32,
+    opacity: f32,
+    fade_gain: f32,
+    tx: f32,
+    ty: f32,
+    scale: f32,
+    cos_rot: f32,
+    sin_rot: f32,
+    crop_left: f32,
+    crop_right: f32,
+    crop_top: f32,
+    crop_bottom: f32,
+    lift_r: f32,
+    lift_g: f32,
+    lift_b: f32,
+    gamma_r: f32,
+    gamma_g: f32,
+    gamma_b: f32,
+    gain_r: f32,
+    gain_g: f32,
+    gain_b: f32,
+    temp: f32,
+    tint: f32,
+    saturation: f32,
+    contrast: f32,
+    _pad1: f32,
+};
+
+@group(0) @binding(0) var src_tex: texture_2d<f32>;
+@group(0) @binding(1) var src_smp: sampler;
+@group(0) @binding(2) var dst_tex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var<uniform> u: LayerUniforms;
+
+@compute @workgroup_size(16, 16, 1)
+fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= u.dst_w || gid.y >= u.dst_h) { return; }
+    let cw = f32(u.dst_w);
+    let ch = f32(u.dst_h);
+    let sw = f32(u.src_w);
+    let sh = f32(u.src_h);
+    let px = (f32(gid.x) + 0.5) - (0.5 + u.tx) * cw;
+    let py = (f32(gid.y) + 0.5) - (0.5 + u.ty) * ch;
+    let inv_s = 1.0 / max(u.scale, 0.0001);
+    let rx = ( px * u.cos_rot + py * u.sin_rot) * inv_s;
+    let ry = (-px * u.sin_rot + py * u.cos_rot) * inv_s;
+    let fit = min(cw / sw, ch / sh);
+    let uv = vec2<f32>((rx / fit + 0.5 * sw) / sw, (ry / fit + 0.5 * sh) / sh);
+    if (uv.x < u.crop_left || uv.x > (1.0 - u.crop_right) ||
+        uv.y < u.crop_top  || uv.y > (1.0 - u.crop_bottom) ||
+        uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        textureStore(dst_tex, vec2<i32>(gid.xy), vec4<f32>(0.0));
+        return;
+    }
+    let s = textureSampleLevel(src_tex, src_smp, uv, 0.0);
+    var lin = decode_transfer(s.rgb, u.transfer_in) * exp2(u.exposure_stops);
+
+    let is_id =
+        abs(u.lift_r) < 1e-6 && abs(u.lift_g) < 1e-6 && abs(u.lift_b) < 1e-6 &&
+        abs(u.gamma_r - 1.0) < 1e-6 && abs(u.gamma_g - 1.0) < 1e-6 && abs(u.gamma_b - 1.0) < 1e-6 &&
+        abs(u.gain_r - 1.0) < 1e-6 && abs(u.gain_g - 1.0) < 1e-6 && abs(u.gain_b - 1.0) < 1e-6 &&
+        abs(u.temp) < 1e-6 && abs(u.tint) < 1e-6 &&
+        abs(u.saturation - 1.0) < 1e-6 && abs(u.contrast - 1.0) < 1e-6;
+    if (!is_id) {
+        let wb = vec3<f32>(
+            max(0.1, 1.0 + 0.28 * u.temp + 0.12 * u.tint),
+            max(0.1, 1.0 - 0.16 * u.tint),
+            max(0.1, 1.0 - 0.28 * u.temp + 0.12 * u.tint)
+        );
+        var c = max(lin * wb, vec3<f32>(0.0));
+        c = max(c * vec3<f32>(u.gain_r, u.gain_g, u.gain_b) + vec3<f32>(u.lift_r, u.lift_g, u.lift_b) * 0.22, vec3<f32>(0.0));
+        c = pow(c, 1.0 / clamp(vec3<f32>(u.gamma_r, u.gamma_g, u.gamma_b), vec3<f32>(0.1), vec3<f32>(4.0)));
+        if (abs(u.contrast - 1.0) > 1e-5) {
+            c = max(0.18 * pow(max(c, vec3<f32>(1e-5)) / 0.18, vec3<f32>(u.contrast)), vec3<f32>(0.0));
+        }
+        if (abs(u.saturation - 1.0) > 1e-5) {
+            let luma = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+            c = max(mix(vec3<f32>(luma), c, u.saturation), vec3<f32>(0.0));
+        }
+        lin = c;
+    }
+
+    let mul = clamp(u.opacity, 0.0, 1.0) * clamp(u.fade_gain, 0.0, 1.0);
+    let a = clamp(s.a, 0.0, 1.0);
+    textureStore(dst_tex, vec2<i32>(gid.xy), vec4<f32>(lin * a * mul, a * mul));
+}
+
+struct BlendUniforms {
+    width: u32,
+    height: u32,
+    weight: f32,
+    mode: u32, // 0 = source-over, 1 = dissolve
+};
+
+@group(0) @binding(0) var blend_a: texture_2d<f32>;
+@group(0) @binding(1) var blend_b: texture_2d<f32>;
+@group(0) @binding(2) var blend_dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var<uniform> bu: BlendUniforms;
+
+@compute @workgroup_size(16, 16, 1)
+fn ovp_blend_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= bu.width || gid.y >= bu.height) { return; }
+    let coord = vec2<i32>(gid.xy);
+    let a = textureLoad(blend_a, coord, 0);
+    let b = textureLoad(blend_b, coord, 0);
+    var out_px: vec4<f32>;
+    if (bu.mode == 1u) {
+        out_px = mix(a, b, bu.weight);
+    } else {
+        out_px = b + a * (1.0 - clamp(b.a, 0.0, 1.0));
+    }
+    textureStore(blend_dst, coord, out_px);
+}
+
+struct EncodeUniforms {
+    width: u32,
+    height: u32,
+    transfer_out: u32,
+    opaque_black_bg: u32,
+};
+
+@group(0) @binding(0) var enc_src: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> enc_out: array<u32>;
+@group(0) @binding(2) var<uniform> eu: EncodeUniforms;
+
+@compute @workgroup_size(16, 16, 1)
+fn ovp_encode_8bit_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= eu.width || gid.y >= eu.height) { return; }
+    let pm = textureLoad(enc_src, vec2<i32>(gid.xy), 0);
+    var a = clamp(pm.a, 0.0, 1.0);
+    var straight = vec3<f32>(0.0);
+    if (eu.opaque_black_bg != 0u) {
+        straight = pm.rgb;
+        a = 1.0;
+    } else if (a > 1e-6) {
+        straight = pm.rgb / a;
+    }
+    let enc = encode_transfer(straight, eu.transfer_out);
+    let r = u32(clamp(floor(255.0 * enc.r + 0.5), 0.0, 255.0));
+    let g = u32(clamp(floor(255.0 * enc.g + 0.5), 0.0, 255.0));
+    let b = u32(clamp(floor(255.0 * enc.b + 0.5), 0.0, 255.0));
+    let al = u32(clamp(floor(255.0 * a + 0.5), 0.0, 255.0));
+    let idx = gid.y * eu.width + gid.x;
+    enc_out[idx] = r | (g << 8u) | (b << 16u) | (al << 24u);
+}
+
+struct ProbeUniforms {
+    count: u32,
+    _p0: u32,
+    _p1: u32,
+    _p2: u32,
+};
+
+@group(0) @binding(0) var<storage, read> probe_in: array<f32>;
+@group(0) @binding(1) var<storage, read_write> probe_out: array<u32>;
+@group(0) @binding(2) var<uniform> pu: ProbeUniforms;
+
+@compute @workgroup_size(64, 1, 1)
+fn ovp_transfer_probe_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    if (i >= pu.count) { return; }
+    let x = probe_in[i];
+    probe_out[i * 3u + 0u] = u32(clamp(floor(255.0 * linear_to_srgb(x) + 0.5), 0.0, 255.0));
+    probe_out[i * 3u + 1u] = u32(clamp(floor(255.0 * linear_to_rec709(x) + 0.5), 0.0, 255.0));
+    probe_out[i * 3u + 2u] = u32(clamp(floor(255.0 * linear_to_bt1886(x) + 0.5), 0.0, 255.0));
+}

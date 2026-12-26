@@ -1,0 +1,20 @@
+[package]
+name = "ovp-sdk"
+version = "5.0.0-draft.1"
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+description = "Open Video Project reference SDK and standalone V4/V5 validator"
+
+[dependencies]
+ovp-domain = { path = "../crates/ovp-domain" }
+ovp-format = { path = "../crates/ovp-format" }
+ovp-time = { path = "../crates/ovp-time" }
+serde_json.workspace = true
+jsonschema.workspace = true
+clap.workspace = true
+tempfile.workspace = true
+
+[[bin]]
+name = "ovp-check"
+path = "src/main.rs"

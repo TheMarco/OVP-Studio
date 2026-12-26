@@ -1,0 +1,25 @@
+{
+  "apiVersion": "4.0.0-draft.1",
+  "id": "org.ovp.exposure",
+  "version": "1.0.0",
+  "name": "Exposure preset",
+  "license": "Apache-2.0",
+  "kind": "macro",
+  "permissions": [
+    "proposal.write"
+  ],
+  "entry": {
+    "runtime": "declarative",
+    "component": "exposurePreset"
+  },
+  "controls": {
+    "stops": {
+      "label": "Exposure",
+      "type": "slider",
+      "unit": "EV",
+      "min": -10,
+      "max": 10,
+      "step": 0.1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "buildTimelineMs" : 2.857667088508606,
+  "buildTranscriptMs" : 8.8466249704360962,
+  "clips" : 10000,
+  "filterTranscriptMs" : 19.269667029380798,
+  "firstVisibleRangeAndSnapMs" : 0.0044170618057250977,
+  "frames" : 86314,
+  "queries" : 10000,
+  "scope" : "Swift model index only, excluding UI scheduling, layout and draw",
+  "transcriptLabels" : 100000,
+  "warmP95VisibleRangeAndSnapMs" : 0.00054097175598144531
+}

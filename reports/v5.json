@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "schemaVersion": "5.0.0-draft.1",
+  "build": "bundle",
+  "nativeCreateSaveReopenAndNoOverwrite": true,
+  "upgradePreservedOriginal": true,
+  "movedPackageWithHistory": true,
+  "reverseFrames": [
+    0,
+    143
+  ],
+  "frozenFrame": 100,
+  "nestedParentFrame": 50,
+  "nestedChildFrame": 40,
+  "mergedDisjointEdits": true,
+  "refusedConflictingMerge": true,
+  "refusedStaleIndex": true
+}

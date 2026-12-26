@@ -1,0 +1,20 @@
+[package]
+name = "ovp-session"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+hex.workspace = true
+ovp-time = { path = "../ovp-time" }
+ovp-format = { path = "../ovp-format" }
+ovp-domain = { path = "../ovp-domain" }
+ovp-store = { path = "../ovp-store" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+keyring.workspace = true
+dirs.workspace = true
+
+tempfile.workspace = true

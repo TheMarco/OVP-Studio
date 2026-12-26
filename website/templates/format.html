@@ -1,0 +1,113 @@
+<section class="doc-hero shell">
+  <img class="format-art" src="../assets/folder.webp" alt="">
+  <div class="kicker">The OVP format</div>
+  <h1>Open Video<br><span class="spectrum">Project.</span></h1>
+  <p>An editing timeline you can open in a text editor. Read a cut, propose a change, or build a tool that works without Studio.</p>
+  <div class="actions"><a class="button primary" href="../spec/index.html">{{book-2}} Read the spec</a>
+    <a class="button secondary" href="../files/OVP-Developer-Kit-v5.zip" download>{{download}} Developer kit</a></div>
+</section>
+<div class="reading shell">
+  <aside class="contents"><b>Format guide</b>
+    <a href="#package">Inside a package</a><a href="#example">Follow an edit</a><a href="#timing">Frames and samples</a>
+    <a href="#playback">Playback and effects</a><a href="#audio">Audio routing</a><a href="#history">History and merge</a>
+    <a href="#tools">Validator and SDK</a><a href="#schemas">Schema library</a>
+    <a class="external" href="../spec/index.html">Full specification {{arrow-up-right}}</a>
+  </aside>
+  <article>
+    <section id="package">
+      <h2>Inside a package</h2>
+      <p>On a Mac, <code>North Atlantic.ovp</code> looks like one document. Choose <strong>Show Package Contents</strong> in Finder and you’ll see a folder. On other systems, open the directory directly.</p>
+      <p>The timeline lives in <code>project.json</code>. It describes what to play and when. The pictures and sound stay in their own files, so changing a cut leaves the original footage intact.</p>
+      <div class="explorer">
+        <div class="file-list" role="group" aria-label="Inspect a package component">
+          <b>{{folder}} North Atlantic.ovp</b>
+          <button data-part="snapshot" aria-pressed="true">{{file-code}} project.json</button>
+          <button data-part="media" aria-pressed="false">{{folder}} media/</button>
+          <button data-part="segments" aria-pressed="false">{{folder}} segments/</button>
+          <button data-part="timing" aria-pressed="false">{{folder}} timing/</button>
+          <button data-part="color" aria-pressed="false">{{folder}} color/</button>
+          <button data-part="collection" aria-pressed="false">{{file-code}} collection.json</button>
+          <button data-part="history" aria-pressed="false">{{file-code}} history.json</button>
+        </div>
+        <div class="part-detail" aria-live="polite">
+          <div id="part-snapshot"><b>Project snapshot</b><p>Required. This UTF-8 JSON file contains the project ID, revision, color settings, media inventory and sequences. Each sequence owns tracks, clips, markers and transitions.</p><a class="link" href="../files/north-atlantic.json">View the sample JSON {{arrow-up-right}}</a></div>
+          <div id="part-media" hidden><b>Media originals</b><p>Video, images and sound. The sample has two movies and a stereo WAV. A working document can also reference external originals. Collection copies the verified files into the package and updates their paths.</p></div>
+          <div id="part-segments" hidden><b>Selective loading</b><p>The index points to content-addressed JSON chunks. Clips are divided into 16 buckets per sequence. A reader can verify and load one sequence. A stale index can be rebuilt from the snapshot.</p></div>
+          <div id="part-timing" hidden><b>Presentation timestamps</b><p>Variable-frame-rate sources need indexes of actual presentation times. The sample uses constant-rate footage, so it needs no timing folder.</p></div>
+          <div id="part-color" hidden><b>Color resources</b><p>Collected packages can contain cube LUTs and portable OpenColorIO configurations. Register an imported profile on the receiving system before rendering.</p></div>
+          <div id="part-collection" hidden><b>Collection manifest</b><p>A collected copy records the source revision, file count, history choice and required runtime dependencies. Fonts and executable effects must be installed separately.</p></div>
+          <div id="part-history" hidden><b>Optional history</b><p>Opting in at collection time includes every branch and its media, even private drafts. Credentials, pairing grants and approvals stay on the original computer.</p></div>
+        </div>
+      </div>
+      <p class="fine">The example above includes optional entries. The sample download contains the snapshot, media and segments.</p>
+      <a class="link" href="../assets/north-atlantic.zip" download>{{download}} Download North Atlantic.ovp as a ZIP</a>
+    </section>
+    <section id="example">
+      <h2>Follow an edit</h2>
+      <p>In North Atlantic, <code>main</code> identifies a sequence, <code>v1</code> a picture track and <code>c1</code> the opening clip. The clip refers to the <code>picture</code> stream of the <code>coast</code> asset. The clip ID stays the same if you move or rename the shot.</p>
+      <div class="snippet"><pre><code id="example-clip">@clip@</code></pre><button class="icon copy" data-copy="example-clip" aria-label="Copy the opening clip">{{copy}}</button></div>
+      <p>At 24 frames per second, <code>start: 0</code> and <code>length: 96</code> put the shot on screen for four seconds. <code>sourceIn</code> is the first source time in seconds. Both source time and speed use exact fractions, with <code>n</code> as numerator and <code>d</code> as denominator.</p>
+      <h3>Take one second off the opening</h3>
+      <p>A transaction names the branch and the revision it was prepared against. This one requests a ripple trim. Its <code>to</code> value is the new end boundary, measured in frames.</p>
+      <div class="snippet"><pre><code id="example-trim">@trim@</code></pre><button class="icon copy" data-copy="example-trim" aria-label="Copy the trim transaction">{{copy}}</button></div>
+      <table><caption>Picture track at 24 fps</caption><thead><tr><th>Clip</th><th>Original frames</th><th>After trim</th></tr></thead><tbody>
+        <tr><td>Black sand</td><td>0–95</td><td>0–71</td></tr>
+        <tr><td>The crossing</td><td>96–167</td><td>72–143</td></tr>
+        <tr><td>Last light</td><td>168–287</td><td>144–263</td></tr>
+      </tbody></table>
+      <p>The audio on the independent sound track stays in place. The whole transaction must pass validation. On success the project advances to revision 1. A receipt records which paths changed. A stale revision or a locked track prevents the change.</p>
+      <div class="text-links"><a class="link" href="../index.html#try">Try this trim {{arrow-right}}</a><a class="link" download href="../files/trim.json">{{download}} trim.json</a></div>
+    </section>
+    <section id="timing">
+      <h2>Frames and samples</h2>
+      <p>Picture and caption positions use whole frames. Audio positions use whole samples at 48 kHz. An interval includes its start and excludes its end. A shot ending at frame 72 displays frame 71 last.</p>
+      <p>At a rate of N/D frames per second, the sample boundary of frame f is <code>floor(f × 48000 × D / N)</code>. Convert the two boundaries independently to avoid accumulating rounding errors.</p>
+      <div class="calculator">
+        <div><label for="rate">Frame rate</label><select id="rate">
+          <option value="24/1">24</option><option value="24000/1001">23.976 (24000/1001)</option>
+          <option value="25/1">25</option><option value="30000/1001">29.97 (30000/1001)</option><option value="60000/1001">59.94 (60000/1001)</option>
+        </select></div>
+        <div><label for="frame">Frame boundary</label><input id="frame" type="number" inputmode="numeric" min="0" max="99999999" value="72"></div>
+        <output id="sample" for="frame rate">144,000 samples · 3.000000 s</output>
+      </div>
+    </section>
+    <section id="playback">
+      <h2>Playback and effects</h2>
+      <p>At ordinary speed, frame <em>k</em> inside a clip reads source time <code>sourceIn + k / fps</code>. Multiply the elapsed time by signed speed to slow down, speed up, freeze or reverse.</p>
+      <ul><li><strong>Reverse.</strong> To play the first 48 source frames backwards at 24 fps, start at <code>47/24</code> seconds, use speed <code>−1/1</code> and length <code>48</code>.</li>
+      <li><strong>Freeze.</strong> Speed <code>0/1</code> keeps reading the source time. Linked audio continues forward.</li>
+      <li><strong>Ramps.</strong> The <code>core.timewarp</code> effect varies the positive rate multiplier over time. Trims and splits preserve the mapping.</li>
+      <li><strong>Nesting.</strong> Map the parent’s source time to seconds, multiply by the child frame rate and round down. At 30000/1001 fps, frame 50 selects frame 40 of a 24000/1001 fps child starting at zero.</li></ul>
+      <p>Video transitions can carry an envelope of 2 to 256 weights. A value of 0 shows the outgoing picture and 10000 shows the incoming picture. Effects carry type, version, parameters and package identity. Unavailable effects survive unrelated edits. A fidelity export stops if a required implementation is missing.</p>
+    </section>
+    <section id="audio">
+      <h2>Audio routing</h2>
+      <p>By default, each enabled audio track feeds the stereo master. The sequence extension <code>ovp.routing</code> can route tracks through up to 64 named buses. Here the first audio track folds to mono and passes through a dialogue bus at −3 dB.</p>
+      <div class="snippet"><pre><code id="route">@route@</code></pre><button class="icon copy" data-copy="route" aria-label="Copy routing graph">{{copy}}</button></div>
+      <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. Studio delivers stereo and supports constant, pitch-preserving audio speeds from 0.25× to 4×.</p>
+    </section>
+    <section id="history">
+      <h2>History and merge</h2>
+      <p>Studio keeps a local SQLite journal so an editor can undo an operation without rewriting the footage. A collected snapshot carries the main cut by default. For a full transfer, include history, then choose <strong>Restore History</strong> on the receiving computer before making edits.</p>
+      <p><strong>Including history shares every branch, including private drafts and the media they reference.</strong> It captures one moment in time. Collect a fresh copy to share subsequent edits.</p>
+      <p>A semantic diff identifies changes by stable paths. A three-way merge compares two snapshots against a common base. A rename and an independent trim can combine. Two different names for the same shot produce a conflict. Ordered arrays and rational pairs are indivisible, and the combined result must pass timeline validation.</p>
+    </section>
+    <section id="tools">
+      <h2>Validator and SDK</h2>
+      <p>The Rust SDK runs independently of Studio, FFmpeg and the GPU. Download and unpack the developer kit. From the <code>OVP-SDK-5</code> folder, use Rust 1.93 or newer to build the command-line validator.</p>
+      <a class="link" href="../files/OVP-Developer-Kit-v5.zip" download>{{download}} Download the developer kit</a>
+      <div class="snippet"><pre><code id="compile">cargo build --locked --release -p ovp-sdk
+target/release/ovp-check validate OVP-Developer-Kit-v5/examples</code></pre><button class="icon copy" data-copy="compile" aria-label="Copy build and validation commands">{{copy}}</button></div>
+      <p>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> beside the kit’s Cargo.toml and save <a href="../files/trim.json" download>trim.json</a> there too. Apply the trim to a new file and inspect the differences.</p>
+      <div class="snippet"><pre><code id="run">target/release/ovp-check validate "North Atlantic.ovp"
+target/release/ovp-check apply "North Atlantic.ovp" trim.json cut.json
+target/release/ovp-check diff "North Atlantic.ovp" cut.json</code></pre><button class="icon copy" data-copy="run" aria-label="Copy the sample edit commands">{{copy}}</button></div>
+      <p>The validator checks JSON, schema and editorial rules. It leaves the media untouched. Keep relative media paths intact when moving a snapshot. In Studio’s CLI, <code>ovp project verify-package</code> additionally verifies collected material.</p>
+    </section>
+    <section id="schemas">
+      <h2>Schema library</h2>
+      <p>Draft <code>@version@</code>. Use the schemas to check structure and the <a href="../spec/index.html">full specification</a> for timing, media, history and validation rules.</p>
+      <div class="resources">@schemas@</div>
+    </section>
+  </article>
+</div>

@@ -1,0 +1,134 @@
+<section class="hero shell" aria-labelledby="headline">
+  <picture class="hero-art"><source media="(max-width: 720px)" srcset="assets/reel-small.webp">
+    <img src="assets/reel.webp" width="1536" height="1024" fetchpriority="high" alt="">
+  </picture>
+  <div class="hero-copy">
+    <h1 id="headline">Video editing,<br><span class="spectrum">wide open.</span></h1>
+    <p>A free, open-source video editor for Mac. Cut by hand or let your AI agent propose the next edit.</p>
+    <div class="actions">
+      <a href="#get" class="button primary">{{brand-apple}} Get OVP Studio</a>
+      <a href="#try" class="button secondary">{{player-play}} Try an edit</a>
+    </div>
+  </div>
+</section>
+
+<section class="shell tour" id="studio" aria-label="Explore the Studio workspace">
+  <div class="window">
+    <div class="titlebar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>North Atlantic.ovp <span class="muted">— OVP Studio</span></span>
+      <button class="icon" data-expand aria-label="Expand screenshot">{{maximize}}</button>
+    </div>
+    <button class="screen" data-expand aria-label="Open full size screenshot">
+      <img id="workspace" src="assets/edit.webp" width="2368" height="1472" alt="OVP Studio showing a coastal film, two shots in the media pool, a three-clip timeline and the inspector">
+    </button>
+  </div>
+  <div class="tour-nav" role="group" aria-label="Choose a workspace">
+    <button data-mode="edit" aria-pressed="true">{{scissors}} Edit</button>
+    <button data-mode="color" aria-pressed="false">{{color-swatch}} Color</button>
+    <button data-mode="review" aria-pressed="false">{{git-branch}} Agent Review</button>
+  </div>
+  <p id="tour-note" aria-live="polite">Trim a shot, keep linked audio in sync, and move a whole selection in one edit.</p>
+  <dialog id="zoom" aria-label="Expanded workspace screenshot">
+    <form method="dialog"><button class="icon" aria-label="Close screenshot">{{x}}</button></form>
+    <div><img alt="" width="2368" height="1472"></div>
+  </dialog>
+</section>
+
+<section class="shell lab block" id="try" aria-labelledby="demo-title">
+  <div class="lab-copy">
+    <p class="kicker">Interactive timeline</p>
+    <h2 id="demo-title">Change the cut.<br><span class="cool">Feel the pace.</span></h2>
+    <p>Two shots, one decision. How long do you hold the wide shot before cutting to the close-up?</p>
+    <div class="trim-control">
+      <label for="length">Opening shot <output id="seconds" for="length">3.00 s</output></label>
+      <input type="range" id="length" min="48" max="95" value="72" step="1">
+      <p id="trim-note">A ripple trim moves the next shot 24 frames earlier.</p>
+    </div>
+    <div class="text-links"><a class="link" href="assets/north-atlantic.zip" download>{{download}} Sample project</a>
+    <button class="link" id="save-trim">{{download}} Edit JSON</button></div>
+  </div>
+  <div class="player">
+    <div class="shot">
+      <img src="assets/coast.webp" width="1280" height="720" loading="lazy" alt="A lone figure in orange on the black sand">
+      <img id="closeup" src="assets/portrait.webp" width="1280" height="720" loading="lazy" hidden alt="A close-up of the traveler at sunset">
+    </div>
+    <div class="transport">
+      <button class="icon" id="play" aria-label="Play cut">{{player-play}}{{player-pause}}</button>
+      <output id="tc">00:00:00:00</output><span class="divider">/</span><span id="duration">00:00:06:00</span>
+      <span>24 fps</span>
+      <button class="icon" id="restart" aria-label="Return to start">{{refresh}}</button>
+    </div>
+    <div class="track">
+      <div class="frames" aria-hidden="true"><div>Black sand</div><div>The crossing</div></div>
+      <div class="cursor"></div>
+      <input aria-label="Preview frame" type="range" min="0" max="143" value="0" id="scrub">
+    </div>
+    <div class="player-note">North Atlantic <span>First two shots · Silent preview</span></div>
+  </div>
+</section>
+
+<section class="agent-band" id="agents" aria-labelledby="agents-heading">
+  <div class="shell agent">
+    <div class="agent-visual">
+      <img src="assets/detail.webp" loading="lazy" alt="The close-up from North Atlantic" width="1280" height="720">
+      <div class="proposal">
+        <div><span>{{git-branch}} Edit proposal</span><span id="decision">Original</span></div>
+        <p>“Bring up the exposure on the close-up by 0.8 stops.”</p>
+        <div class="compare" role="group" aria-label="Preview the example exposure change">
+          <button data-light="off" aria-pressed="true">Original</button><button data-light="on" aria-pressed="false">Proposed</button>
+        </div>
+      </div>
+    </div>
+    <div class="agent-copy">
+      <h2 id="agents-heading">You get<br>the <span class="warm">final cut.</span></h2>
+      <p>Pair Claude Code or Codex over MCP. Ask for a trim, a dissolve or a grade. Preview the proposed changes in Studio before you approve them.</p>
+      <p>Try the exposure comparison here. In Studio, you can also reject a proposal or undo an agent’s changes while keeping your own.</p>
+      <a class="link" href="manual/index.html#review">Pair your agent {{arrow-right}}</a>
+    </div>
+  </div>
+</section>
+
+<section class="shell format-block block">
+  <div class="format-copy">
+    <p class="kicker">Open Video Project</p>
+    <h2>A timeline<br>you can <span class="cool">read.</span></h2>
+    <p>Open an <code>.ovp</code> package and you’ll find the cut in plain JSON. Every clip has an ID. Every edit can be reviewed, compared and replayed.</p>
+    <div class="actions"><a class="button secondary" href="format/index.html">Explore OVP {{arrow-right}}</a><a class="link" href="spec/index.html">Read the spec</a></div>
+  </div>
+  <div class="code-window">
+    <div class="file-tabs" role="group" aria-label="Open a file from the example">
+      <button data-file="clip" aria-pressed="true">{{braces}} Clip</button>
+      <button data-file="trim" aria-pressed="false">{{file-code}} Edit</button>
+      <button class="icon copy" aria-label="Copy JSON" data-copy="example">{{copy}}</button>
+    </div>
+    <pre><code id="example">@clip@</code></pre>
+    <template id="clip">@clip@</template><template id="trim">@trim@</template>
+    <div class="code-foot">North Atlantic.ovp <a href="format/index.html#example">Follow the edit {{arrow-up-right}}</a></div>
+  </div>
+</section>
+
+<section class="shell faqs block" id="faq">
+  <h2>Good to know.</h2>
+  <div>
+    <details><summary>Is OVP Studio free? {{plus}}</summary><p>Yes. The editor is free and open source under the GPL. You can edit, grade and export offline without signing in. Any external services you choose to use with your agent have their own terms.</p></details>
+    <details><summary>Which computers can run it? {{plus}}</summary><p>The native preview runs on Apple silicon with macOS 14 or later. Windows and Linux are in development. The current Mac test build uses a local signature and has yet to be notarized.</p></details>
+    <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, pair an external client through the Model Context Protocol (MCP). The client manages its own account and credentials.</p></details>
+    <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong>. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
+    <details><summary>What can I export? {{plus}}</summary><p>Render an H.264, ProRes or HEVC master. Studio checks the result with FFprobe. For another editor, export a timeline in OTIO, FCPXML, EDL or linked AAF and review the loss report for unsupported details.</p></details>
+    <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>
+  </div>
+</section>
+
+<section class="get shell" id="get" aria-labelledby="get-title">
+  <img src="assets/icon.png" alt="" loading="lazy" width="108" height="108">
+  <h2 id="get-title">Get <span class="spectrum">OVP Studio.</span></h2>
+  <p>Mac preview &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; macOS 14 or later</p>
+  <div class="actions">@download@<a href="manual/index.html" class="button secondary">{{book-2}} Read the manual</a></div>
+  <p class="fine">@availability@</p>
+  <details id="source"><summary>Build from source {{chevron-down}}</summary>
+    <p>Use a Mac with Xcode and the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer and Homebrew. Run these commands at the root of the project.</p>
+    <div class="snippet"><pre><code id="build-code">brew install ffmpeg pkg-config opencolorio
+apps/macos/scripts/package_dmg.sh</code></pre><button class="icon copy" data-copy="build-code" aria-label="Copy build commands">{{copy}}</button></div>
+    <p>The app and disk image appear in <code>apps/macos/dist/</code>. @repo_more@</p>
+  </details>
+</section>

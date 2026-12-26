@@ -1,0 +1,215 @@
+//! Portable media locators and device-only, file-specific import approvals.
+use crate::{sha256_hex, ErrorCode, OvpError, OvpResult};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+fn denied() -> OvpError {
+    OvpError::new(
+        ErrorCode::PermissionDenied,
+        "media location requires an explicit local import",
+    )
+}
+
+fn io(e: std::io::Error) -> OvpError {
+    OvpError::new(ErrorCode::IoFailure, e.to_string())
+}
+
+fn permission(project: &Path, file: &Path, hash: &str) -> OvpResult<PathBuf> {
+    let binding = [
+        project.as_os_str().as_encoded_bytes(),
+        file.as_os_str().as_encoded_bytes(),
+        hash.as_bytes(),
+    ]
+    .join(&0u8);
+    let dir = dirs::data_local_dir()
+        .ok_or_else(denied)?
+        .join("OVP Studio/media-grants");
+    if dir.starts_with(project) {
+        return Err(denied());
+    }
+    Ok(dir.join(sha256_hex(&binding)))
+}
+
+/// Stage a complete copy before publishing it without clobbering any file.
+/// Canonicalize both sides so a relative project or a symlink stays portable.
+pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(PathBuf, String)> {
+    let root = project.canonicalize().map_err(io)?;
+    let mut path = source.canonicalize().map_err(io)?;
+    if !path.is_file() {
+        return Err(OvpError::new(
+            ErrorCode::MediaMissing,
+            "Select a media file",
+        ));
+    }
+    if copy {
+        let dir = root.join("media");
+        fs::create_dir_all(&dir).map_err(io)?;
+        let dir = dir.canonicalize().map_err(io)?;
+        if !dir.starts_with(&root) {
+            return Err(denied());
+        }
+        if path.parent() != Some(dir.as_path()) {
+            let mut staged = tempfile::NamedTempFile::new_in(&dir).map_err(io)?;
+            std::io::copy(&mut fs::File::open(&path).map_err(io)?, &mut staged).map_err(io)?;
+            staged.as_file().sync_all().map_err(io)?;
+            let mut dst = dir.join(path.file_name().ok_or_else(denied)?);
+            for i in 2u64.. {
+                match staged.persist_noclobber(&dst) {
+                    Ok(_) => break,
+                    Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        staged = e.file;
+                        let mut name = path.file_stem().ok_or_else(denied)?.to_owned();
+                        name.push(format!("-{i}"));
+                        if let Some(ext) = path.extension() {
+                            name.push(".");
+                            name.push(ext);
+                        }
+                        dst = dir.join(name);
+                    }
+                    Err(e) => return Err(io(e.error)),
+                }
+            }
+            path = dst;
+        }
+    }
+    let locator = path
+        .strip_prefix(&root)
+        .unwrap_or(&path)
+        .to_str()
+        .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "Media filename must be UTF-8"))?;
+    #[cfg(windows)]
+    let locator = locator.replace('\\', "/");
+    const SAFE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+        .remove(b'/')
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'~')
+        .remove(b':');
+    let uri = percent_encoding::utf8_percent_encode(&locator, SAFE).to_string();
+    Ok((path, uri))
+}
+
+#[test]
+fn copied_media_never_overwrites_a_namesake() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("a #?%é.mov");
+    fs::write(&file, "first").unwrap();
+    let (first, uri) = prepare_import(root.path(), &file, true).unwrap();
+    assert_eq!(uri, "media/a%20%23%3F%25%C3%A9.mov");
+    fs::write(&file, "second").unwrap();
+    let (second, other) = prepare_import(root.path(), &file, true).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(fs::read_to_string(&first).unwrap(), "first");
+    assert_eq!(fs::read_to_string(&second).unwrap(), "second");
+    assert_eq!(resolve(root.path(), &other, None).unwrap(), second);
+    assert_eq!(
+        prepare_import(root.path(), &first, true).unwrap(),
+        (first, uri)
+    );
+}
+
+/// Called exclusively after the user selects a file for import.
+pub fn approve_import(project: &Path, file: &Path, hash: &str) -> OvpResult<()> {
+    let root = project.canonicalize().map_err(io)?;
+    let target = file.canonicalize().map_err(io)?;
+    if target.starts_with(&root) {
+        return Ok(());
+    }
+    let marker = permission(&root, &target, hash)?;
+    fs::create_dir_all(marker.parent().unwrap()).map_err(io)?;
+    if !marker.exists() {
+        fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(marker)
+            .map_err(io)?;
+    }
+    Ok(())
+}
+
+pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<PathBuf> {
+    let root = project.canonicalize().map_err(io)?;
+    let locator = percent_encoding::percent_decode_str(uri)
+        .decode_utf8()
+        .map_err(|_| denied())?;
+    let path = Path::new(locator.as_ref());
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(denied());
+    }
+    let file = root
+        .join(path)
+        .canonicalize()
+        .map_err(|_| OvpError::new(ErrorCode::MediaMissing, "media offline"))?;
+    if !file.is_file() {
+        return Err(denied());
+    }
+    if !file.starts_with(&root) {
+        if !path.is_absolute() || !permission(&root, &file, expected.ok_or_else(denied)?)?.is_file()
+        {
+            return Err(denied());
+        }
+    }
+    Ok(file)
+}
+
+// A cache entry is valid only for the same file generation. Platforms without
+// a reliable change time take the full hash path. Explicit identity checks
+// (import, relink and export) always read all bytes and seed this cache.
+#[cfg(unix)]
+fn stamp(meta:&fs::Metadata)->(u64,u64,u64,i64,i64,i64,i64) {
+    use std::os::unix::fs::MetadataExt;
+    (meta.dev(),meta.ino(),meta.len(),meta.mtime(),meta.mtime_nsec(),meta.ctime(),meta.ctime_nsec())
+}
+
+pub fn content_hash(file:&Path, reuse:bool, mut progress:impl FnMut(u64,u64))->OvpResult<String>{
+    use std::io::Read;
+    let mut stream=fs::File::open(file).map_err(io)?;
+    let meta=stream.metadata().map_err(io)?;
+    let total=meta.len();
+    #[cfg(unix)]
+    type HashCache=std::collections::BTreeMap<(u64,u64,u64,i64,i64,i64,i64),String>;
+    #[cfg(unix)]
+    static CACHE:std::sync::LazyLock<std::sync::Mutex<HashCache>>=std::sync::LazyLock::new(Default::default);
+    #[cfg(unix)]
+    if reuse {
+        if let Some(hit)=CACHE.lock().unwrap().get(&stamp(&meta)).cloned(){return Ok(hit);}
+    }
+    #[cfg(not(unix))]
+    let _=reuse;
+    let mut hash=Sha256::new();
+    let mut buf=vec![0;1024*1024];
+    let mut read=0u64;
+    progress(read,total);
+    loop {
+        let n=stream.read(&mut buf).map_err(io)?;
+        if n==0 {break;}
+        read+=n as u64;
+        hash.update(&buf[..n]);
+        progress(read,total);
+    }
+    let digest=hex::encode(hash.finalize());
+    let changed=|| OvpError::new(ErrorCode::HashMismatch,"Media changed while being read");
+    if read!=total {return Err(changed());}
+    #[cfg(unix)] {
+        if stamp(&meta)!=stamp(&fs::metadata(file).map_err(io)?) || stamp(&meta)!=stamp(&stream.metadata().map_err(io)?) {
+            return Err(changed());
+        }
+        let mut cache=CACHE.lock().unwrap();
+        if cache.len()>=512 {cache.pop_first();}
+        cache.insert(stamp(&meta),digest.clone());
+    }
+    Ok(digest)
+}
+
+pub fn verified(project: &Path, uri: &str, expected: &str) -> OvpResult<PathBuf> {
+    let file = resolve(project, uri, Some(expected))?;
+    if content_hash(&file,true,|_,_|{})? != expected {
+        return Err(OvpError::new(
+            ErrorCode::HashMismatch,
+            "selected media has changed",
+        ));
+    }
+    Ok(file)
+}

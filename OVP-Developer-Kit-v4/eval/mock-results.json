@@ -1,0 +1,59 @@
+{
+  "mode": "offline-mock",
+  "model": null,
+  "passed": 6,
+  "attempted": 6,
+  "successRate": 1.0,
+  "tasksReportingTotalTokens": 0,
+  "meanTokensPerTask": null,
+  "results": [
+    {
+      "task": "exclusive",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 1974,
+      "promptDigest": "a1accd940ca625fd43864020c64cab71b5266e7ca17dfb35672fb3ca0a28d4dd"
+    },
+    {
+      "task": "inclusive",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 2007,
+      "promptDigest": "ab0896e944250e2f09cc6d48f43aa809b98cec96b8f1cd4bd26efda4a28ea21d"
+    },
+    {
+      "task": "identity",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 1992,
+      "promptDigest": "b0f6ce58899608651f6133628d028776e37111dc55338d6d49e86a78f30c398b"
+    },
+    {
+      "task": "twoEdits",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 1997,
+      "promptDigest": "ea0e6872235f6364686aebcc924eebe5d62d6bf811a72bbeefba7f8e5ea64923"
+    },
+    {
+      "task": "lock",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 1985,
+      "promptDigest": "25fec5387309d75be7a697e65756fc61e7d0863c4a8d1914f3c35bdd5ee2ec6f"
+    },
+    {
+      "task": "stale",
+      "result": "PASS",
+      "usage": null,
+      "elapsedMs": null,
+      "promptBytes": 2015,
+      "promptDigest": "3f428aab9152aabb620ed7ac006eb2aea1e5c8f75d72cb5653f14c67e339b2fc"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+[package]
+name = "ovp-ffi"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "ovp_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ovp-mcp = { path = "../../apps/mcp" }
+ovp-time = { path = "../ovp-time" }
+ovp-format = { path = "../ovp-format" }
+ovp-domain = { path = "../ovp-domain" }
+ovp-store = { path = "../ovp-store" }
+ovp-session = { path = "../ovp-session" }
+ovp-media = { path = "../ovp-media" }
+ovp-metal = { path = "../ovp-metal" }
+ovp-audio = { path = "../ovp-audio" }
+ovp-plan = { path = "../ovp-plan" }
+ovp-suite = { path = "../ovp-suite" }
+ovp-io = { path = "../ovp-io" }
+serde.workspace = true
+serde_json.workspace = true
+png.workspace = true
+tempfile.workspace = true
+uuid.workspace = true

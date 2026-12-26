@@ -1,0 +1,48 @@
+[package]
+name = "ovp-desktop"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[lib]
+name = "ovp_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "ovp-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ovp-mcp = { path = "../../mcp" }
+ovp-time = { path = "../../../crates/ovp-time" }
+ovp-format = { path = "../../../crates/ovp-format" }
+ovp-domain = { path = "../../../crates/ovp-domain" }
+ovp-store = { path = "../../../crates/ovp-store" }
+ovp-session = { path = "../../../crates/ovp-session" }
+ovp-media = { path = "../../../crates/ovp-media" }
+ovp-metal = { path = "../../../crates/ovp-metal" }
+ovp-audio = { path = "../../../crates/ovp-audio" }
+ovp-plan = { path = "../../../crates/ovp-plan" }
+ovp-viewer = { path = "../../../crates/ovp-viewer" }
+ovp-suite = { path = "../../../crates/ovp-suite" }
+ovp-io = { path = "../../../crates/ovp-io" }
+tauri = { workspace = true, features = ["unstable"] }
+tauri-plugin-dialog.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+png.workspace = true
+tempfile.workspace = true
+uuid.workspace = true
+
+[target.'cfg(any(windows, target_os="macos"))'.dependencies]
+softbuffer = { version = "0.4.8", default-features = false }
+
+[target.'cfg(target_os="linux")'.dependencies]
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }

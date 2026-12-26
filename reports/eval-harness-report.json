@@ -1,0 +1,121 @@
+{
+  "testedBuild": "macOS bundle",
+  "passed": true,
+  "elapsedMs": 5506,
+  "kitEvalScorerUnitTests": {
+    "passed": true
+  },
+  "kitOfflineBenchmark": {
+    "mode": "offline-mock",
+    "model": null,
+    "passed": 6,
+    "attempted": 6,
+    "successRate": 1.0,
+    "tasksReportingTotalTokens": 0,
+    "meanTokensPerTask": null,
+    "results": [
+      {
+        "task": "exclusive",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 1974,
+        "promptDigest": "a1accd940ca625fd43864020c64cab71b5266e7ca17dfb35672fb3ca0a28d4dd"
+      },
+      {
+        "task": "inclusive",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 2007,
+        "promptDigest": "ab0896e944250e2f09cc6d48f43aa809b98cec96b8f1cd4bd26efda4a28ea21d"
+      },
+      {
+        "task": "identity",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 1992,
+        "promptDigest": "b0f6ce58899608651f6133628d028776e37111dc55338d6d49e86a78f30c398b"
+      },
+      {
+        "task": "twoEdits",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 1997,
+        "promptDigest": "ea0e6872235f6364686aebcc924eebe5d62d6bf811a72bbeefba7f8e5ea64923"
+      },
+      {
+        "task": "lock",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 1985,
+        "promptDigest": "25fec5387309d75be7a697e65756fc61e7d0863c4a8d1914f3c35bdd5ee2ec6f"
+      },
+      {
+        "task": "stale",
+        "result": "PASS",
+        "usage": null,
+        "elapsedMs": null,
+        "promptBytes": 2015,
+        "promptDigest": "3f428aab9152aabb620ed7ac006eb2aea1e5c8f75d72cb5653f14c67e339b2fc"
+      }
+    ]
+  },
+  "liveMcpEvalTasks": {
+    "passed": 6,
+    "attempted": 6,
+    "successRate": 1.0,
+    "results": [
+      {
+        "task": "exclusive",
+        "result": "PASS",
+        "resultDigest": "23481833be4d243216a8b094bebb3bd1d29fac0bb3661c75dbc59d6e331fa7c2",
+        "expectedDigest": "23481833be4d243216a8b094bebb3bd1d29fac0bb3661c75dbc59d6e331fa7c2"
+      },
+      {
+        "task": "inclusive",
+        "result": "PASS",
+        "resultDigest": "ac033ecb502ecf7cbd5061ba50440ae35f930919b3e6984aad1f5a399e44844a",
+        "expectedDigest": "ac033ecb502ecf7cbd5061ba50440ae35f930919b3e6984aad1f5a399e44844a"
+      },
+      {
+        "task": "identity",
+        "result": "PASS",
+        "resultDigest": "10288ead9e5566fa4d4d9264c3241087c176d9b50cb62218857701c95ba23923",
+        "expectedDigest": "10288ead9e5566fa4d4d9264c3241087c176d9b50cb62218857701c95ba23923"
+      },
+      {
+        "task": "twoEdits",
+        "result": "PASS",
+        "resultDigest": "20e674cb7e5e37dc65b82a413005efdf7210df9db639753d9547eee1acc8db98",
+        "expectedDigest": "20e674cb7e5e37dc65b82a413005efdf7210df9db639753d9547eee1acc8db98"
+      },
+      {
+        "task": "lock",
+        "result": "PASS",
+        "enforcedCode": "TRACK_LOCKED"
+      },
+      {
+        "task": "stale",
+        "result": "PASS",
+        "enforcedCode": "REVISION_CONFLICT"
+      }
+    ]
+  },
+  "editEquivalenceGate": {
+    "passed": true,
+    "resultDigest": "23481833be4d243216a8b094bebb3bd1d29fac0bb3661c75dbc59d6e331fa7c2",
+    "paths": [
+      "/sequences/main/clips/opening/length"
+    ],
+    "surfacesVerified": [
+      "kit-python-reference",
+      "rust-cli",
+      "rust-mcp",
+      "rust-c-ffi"
+    ]
+  }
+}

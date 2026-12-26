@@ -1,0 +1,98 @@
+{
+  "format": "ovp",
+  "schemaVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "revision": 0,
+  "name": "First cut",
+  "blendSpace": "linear",
+  "audioRate": 48000,
+  "color": {
+    "kind": "sdr",
+    "working": "linear-rec709",
+    "view": "rec709-bt1886"
+  },
+  "mainSequenceId": "main",
+  "assets": {
+    "roll": {
+      "name": "Numbered frames",
+      "uri": "media/numbered.mov",
+      "sha256": "1cf298cebc3f55de73df10af03c8dea1c16941c63aa375fb352670f8f53aa9f5",
+      "streams": {
+        "picture": {
+          "kind": "video",
+          "index": 0,
+          "timeBase": {
+            "n": 1,
+            "d": 24000
+          },
+          "duration": {
+            "n": 1001,
+            "d": 100
+          },
+          "nominalFps": {
+            "n": 24000,
+            "d": 1001
+          },
+          "width": 320,
+          "height": 180,
+          "cadence": "cfr",
+          "color": "bt709/rgb/full"
+        }
+      },
+      "provenance": {
+        "origin": "import",
+        "parents": []
+      }
+    }
+  },
+  "sequences": {
+    "main": {
+      "name": "Main cut",
+      "fps": {
+        "n": 24000,
+        "d": 1001
+      },
+      "width": 320,
+      "height": 180,
+      "trackOrder": [
+        "v1"
+      ],
+      "tracks": {
+        "v1": {
+          "name": "Picture",
+          "kind": "video",
+          "locked": false,
+          "enabled": true
+        }
+      },
+      "clips": {
+        "opening": {
+          "name": "Opening",
+          "trackId": "v1",
+          "source": {
+            "kind": "asset",
+            "assetId": "roll",
+            "streamId": "picture"
+          },
+          "start": 0,
+          "length": 144,
+          "sourceIn": {
+            "n": 1,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effects": {},
+          "effectOrder": []
+        }
+      },
+      "markers": {},
+      "transitions": {}
+    }
+  },
+  "styles": {},
+  "requiredFeatures": []
+}
