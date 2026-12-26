@@ -108,8 +108,6 @@ export function ExportDialog(props: {
             >
               <option value="master-sdr">Master SDR (H.264 Rec.709 1-1-1 + 48 kHz AAC/PCM)</option>
               <option value="prores-mezzanine">Apple ProRes 422 HQ Mezzanine (.mov + 48 kHz PCM)</option>
-              <option value="master-hdr-pq10">HDR10 PQ (HEVC 10-bit BT.2020 ST 2084 + 48 kHz AAC)</option>
-              <option value="master-hdr-hlg10">HDR HLG (HEVC 10-bit BT.2020 ARIB STD-B67 + 48 kHz AAC)</option>
               <option value="lossless-png-mov">Lossless PNG-in-MOV (Bit-Exact Verification Oracle)</option>
             </select>
           </div>

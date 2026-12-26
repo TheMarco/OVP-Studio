@@ -16,23 +16,24 @@ struct Args {
 enum Command {
     /// Check JSON schema and timeline semantics. Media isn't required.
     Validate {
-        project: PathBuf,
+        /// Project file or directory containing project.json.
+        #[arg(required_unless_present = "package")]
+        project: Option<PathBuf>,
+        /// Verify a collected package directory: index binding, chunks,
+        /// snapshot equality and media hashes.
+        #[arg(long, value_name = "DIRECTORY", conflicts_with = "project")]
+        package: Option<PathBuf>,
     },
     /// Write a new V5 snapshot, retaining V4 source and media locators.
-    Upgrade {
-        project: PathBuf,
-        out: PathBuf,
-    },
+    Upgrade { project: PathBuf, out: PathBuf },
     /// Apply a transaction in memory, writing a new document only if valid.
     Apply {
         project: PathBuf,
         transaction: PathBuf,
         out: PathBuf,
     },
-    Diff {
-        base: PathBuf,
-        other: PathBuf,
-    },
+    /// Compare two projects and report semantic changes as JSON without writing files.
+    Diff { base: PathBuf, other: PathBuf },
     /// Exit 2 with structured conflicts, leaving the output path untouched.
     Merge {
         base: PathBuf,
@@ -41,18 +42,28 @@ enum Command {
         out: PathBuf,
     },
     /// Build or refresh content-addressed sequence indexes for a V5 project.
-    Index {
-        directory: PathBuf,
-    },
+    Index { directory: PathBuf },
     /// Read one sequence from a current, verified segment index.
-    Sequence {
-        directory: PathBuf,
-        id: String,
-    },
+    Sequence { directory: PathBuf, id: String },
 }
 fn run(cmd: Command) -> OvpResult<Value> {
     let p = match cmd {
-        Command::Validate { project } => read(&project)?,
+        Command::Validate { project, package } => match (project, package) {
+            (Some(_), Some(_)) => {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "pass a project or --package, not both",
+                ))
+            }
+            (None, Some(dir)) => return Ok(validate_package(&dir)?),
+            (Some(project), None) => read(&project)?,
+            (None, None) => {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "pass a project path or --package <directory>",
+                ))
+            }
+        },
         Command::Upgrade { project, out } => {
             let p = upgrade(&read(&project)?)?;
             write_new(&out, &p)?;
@@ -63,10 +74,12 @@ fn run(cmd: Command) -> OvpResult<Value> {
             transaction,
             out,
         } => {
-            let tx = format::parse_dto(
-                &fs::read_to_string(transaction)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?,
-            )?;
+            let text = fs::read_to_string(transaction)
+                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            let raw = format::parse_strict_json(&text)?;
+            ovp_domain::reducer::validate_transaction_value(&raw)?;
+            let tx = serde_json::from_value(raw)
+                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()))?;
             let p = edit(&read(&project)?, &tx)?;
             write_new(&out, &p)?;
             p
@@ -88,18 +101,7 @@ fn run(cmd: Command) -> OvpResult<Value> {
                 return Ok(json!({"conflicts":result.conflicts}));
             }
         }
-        Command::Index { directory } => {
-            let p = read(&directory)?;
-            if p.schema_version != format::V5_SCHEMA_VERSION {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "index requires V5"));
-            }
-            let hash = format::media_path::content_hash(
-                &directory.join("project.json"),
-                false,
-                |_, _| {},
-            )?;
-            return Ok(json!(segments::save_bound(&directory, &p, &hash)?));
-        }
+        Command::Index { directory } => return Ok(index_segments(&directory)?),
         Command::Sequence { directory, id } => {
             return Ok(json!(segments::load_current_sequence(&directory, &id)?))
         }
@@ -120,5 +122,21 @@ fn main() {
             eprintln!("{}", json!({"error":err}));
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validate_package_flag_parses() {
+        let args = Args::try_parse_from(["ovp-check", "validate", "--package", "Pkg.ovp"]).unwrap();
+        assert!(matches!(
+            args.command,
+            Command::Validate {
+                package: Some(_),
+                project: None
+            }
+        ));
     }
 }

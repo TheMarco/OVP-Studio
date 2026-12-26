@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const INSPECTOR_REGISTRY_JSON: &str =
-    include_str!("../../../OVP-Developer-Kit-v4/schemas/inspector.json");
+    include_str!("../../../OVP-Developer-Kit-v5/schemas/inspector.json");
 
 #[derive(Clone)]
 struct ActiveWorkspace {
@@ -376,16 +376,6 @@ pub extern "C" fn ovp_inspector_registry_json() -> *mut c_char {
                         "target": "video",
                         "controls": {
                             "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.01, "unit": "" }
-                        }
-                    }),
-                );
-                obj.insert(
-                    "core.timewarp".into(),
-                    json!({
-                        "version": "1.0.0",
-                        "target": "video",
-                        "controls": {
-                            "rate": { "min": 0.05, "max": 16.0, "default": 1.0, "step": 0.05, "unit": "×" }
                         }
                     }),
                 );

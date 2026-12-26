@@ -4,7 +4,7 @@ OVP Studio saves Open Video Project documents as `.ovp` packages. The native App
 
 The [project website](website/README.md) includes an editor tour, a hands-on ripple trim, the Mac manual and a guide to the OVP format. Download the [North Atlantic sample project](website/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp` in Studio to follow along.
 
-**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. It is signed locally for testing. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification and Apple notarization remain open.
+**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. It is signed locally for testing. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification and Apple notarization remain open.
 
 ## Create and save a project
 
@@ -19,10 +19,10 @@ By default the copy contains the current cut. **Including history shares every b
 ```sh
 ovp project package /path/to/project --out Film.ovp
 ovp project verify-package Film.ovp
-ovp-check validate Film.ovp
+ovp-check validate --package Film.ovp
 ```
 
-For a history transfer, add `--history` to the package command. On the receiving system, run `ovp project restore-package-history Film.ovp` before opening the copy. The [standalone SDK guide](OVP-Developer-Kit-v5/README.md) also covers semantic diff, three-way merge and loading a sequence by ID. The segment index reuses unchanged chunks. A full `project.json` remains available for interchange.
+For a history transfer, add `--history` to the package command. On the receiving system, run `ovp project restore-package-history Film.ovp` before opening the copy. The [standalone SDK guide](OVP-Developer-Kit-v5/README.md) also covers semantic diff, three-way merge and loading a sequence by ID. A successful save reuses unchanged chunks and removes obsolete chunks after publishing the index. The journal keeps the edit history independently. A full `project.json` remains available for interchange.
 
 ## AI and agent scope
 
@@ -55,9 +55,11 @@ Use Command-Z and Shift-Command-Z for history. Command-click adds or removes cli
 
 Studio records each edit immediately in local history. The project file updates after 750 ms idle or five seconds of continuous editing. A manual save writes it immediately.
 
-Studio supports reverse and freeze for picture, variable picture speed, mixed-rate nested sequences and custom transition curves. Changing picture direction leaves linked audio forward. Audio tracks can feed named buses with gain, mono folding and stereo channel mapping. Studio outputs stereo.
+Studio supports reverse and freeze for picture, variable picture speed, mixed-rate nested sequences and custom transition curves. Reversing a clip mirrors its active speed ramp and leaves linked audio playing forward. Audio tracks can feed named buses with gain, mono folding and stereo channel mapping. Studio outputs stereo.
 
 At 1 GiB the editor warns about growing history. At 2 GiB it pauses new commits until the owner chooses **Keep here** or **Archive a copy**. The second choice writes and verifies a separate SQLite archive beside the local journal. Both keep the complete working history. **Inspect only** leaves the decision pending.
+
+The export picker offers H.264 SDR and ProRes 422 HQ. The two experimental HDR encoders remain available to the command-line test tools. When transferring a timeline, review the loss report. FCPXML carries speed maps. Dense ramps can require a point per frame, and the exporter refuses a ramp that would exceed its one-million-point budget. EDL lists the sampled source interval and requires manual retiming. OTIO stores custom transition envelopes in OVP metadata.
 
 ## Open an existing workspace
 

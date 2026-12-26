@@ -1,0 +1,39 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "ramp",
+  "description": "Ease the opening to half speed over 48 frames",
+  "operations": [
+    {
+      "op": "effect.put",
+      "sequenceId": "main",
+      "clipId": "opening",
+      "effectId": "ramp",
+      "index": 0,
+      "effect": {
+        "type": "core.timewarp",
+        "version": "1.0.0",
+        "enabled": true,
+        "packageHash": "7d390c6934ec4635cac38227891123c3cccebbe712309575c489a22d41b4f75b",
+        "params": {
+          "rate": {
+            "keys": [
+              {
+                "at": 0,
+                "value": 1,
+                "toNext": "linear"
+              },
+              {
+                "at": 48,
+                "value": 0.5,
+                "toNext": "hold"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

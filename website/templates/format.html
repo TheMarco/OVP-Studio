@@ -75,8 +75,8 @@
       <h2>Playback and effects</h2>
       <p>At ordinary speed, frame <em>k</em> inside a clip reads source time <code>sourceIn + k / fps</code>. Multiply the elapsed time by signed speed to slow down, speed up, freeze or reverse.</p>
       <ul><li><strong>Reverse.</strong> To play the first 48 source frames backwards at 24 fps, start at <code>47/24</code> seconds, use speed <code>−1/1</code> and length <code>48</code>.</li>
-      <li><strong>Freeze.</strong> Speed <code>0/1</code> keeps reading the source time. Linked audio continues forward.</li>
-      <li><strong>Ramps.</strong> The <code>core.timewarp</code> effect varies the positive rate multiplier over time. Trims and splits preserve the mapping.</li>
+      <li><strong>Freeze.</strong> Speed <code>0/1</code> keeps reading the same source time. Linked audio continues forward.</li>
+      <li><strong>Ramps.</strong> The <code>core.timewarp</code> effect varies the positive rate multiplier over time. Trims and splits preserve the mapping. Reverse mirrors the active curve. See the <a href="../spec/index.html#section-4">rate keys and descriptor hash</a> or try the <a href="../spec/examples/timewarp.json">sample SDK transaction</a>.</li>
       <li><strong>Nesting.</strong> Map the parent’s source time to seconds, multiply by the child frame rate and round down. At 30000/1001 fps, frame 50 selects frame 40 of a 24000/1001 fps child starting at zero.</li></ul>
       <p>Video transitions can carry an envelope of 2 to 256 weights. A value of 0 shows the outgoing picture and 10000 shows the incoming picture. Effects carry type, version, parameters and package identity. Unavailable effects survive unrelated edits. A fidelity export stops if a required implementation is missing.</p>
     </section>
@@ -84,13 +84,13 @@
       <h2>Audio routing</h2>
       <p>By default, each enabled audio track feeds the stereo master. The sequence extension <code>ovp.routing</code> can route tracks through up to 64 named buses. Here the first audio track folds to mono and passes through a dialogue bus at −3 dB.</p>
       <div class="snippet"><pre><code id="route">@route@</code></pre><button class="icon copy" data-copy="route" aria-label="Copy routing graph">{{copy}}</button></div>
-      <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. Studio delivers stereo and supports constant, pitch-preserving audio speeds from 0.25× to 4×.</p>
+      <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. The format accepts any positive rational audio speed. Studio’s stereo mixer renders constant speeds from 0.25× to 4× while preserving pitch.</p>
     </section>
     <section id="history">
       <h2>History and merge</h2>
       <p>Studio keeps a local SQLite journal so an editor can undo an operation without rewriting the footage. A collected snapshot carries the main cut by default. For a full transfer, include history, then choose <strong>Restore History</strong> on the receiving computer before making edits.</p>
       <p><strong>Including history shares every branch, including private drafts and the media they reference.</strong> It captures one moment in time. Collect a fresh copy to share subsequent edits.</p>
-      <p>A semantic diff identifies changes by stable paths. A three-way merge compares two snapshots against a common base. A rename and an independent trim can combine. Two different names for the same shot produce a conflict. Ordered arrays and rational pairs are indivisible, and the combined result must pass timeline validation.</p>
+      <p>A semantic diff identifies changes by stable paths. A three-way merge compares two snapshots against a common base. A rename and an independent trim can combine. Two different names for the same shot produce a conflict. So does locking a track on one branch while editing its clips on the other. Ordered arrays and rational pairs are indivisible, and the combined result must pass timeline validation.</p>
     </section>
     <section id="tools">
       <h2>Validator and SDK</h2>
@@ -98,15 +98,16 @@
       <a class="link" href="../files/OVP-Developer-Kit-v5.zip" download>{{download}} Download the developer kit</a>
       <div class="snippet"><pre><code id="compile">cargo build --locked --release -p ovp-sdk
 target/release/ovp-check validate OVP-Developer-Kit-v5/examples</code></pre><button class="icon copy" data-copy="compile" aria-label="Copy build and validation commands">{{copy}}</button></div>
-      <p>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> beside the kit’s Cargo.toml and save <a href="../files/trim.json" download>trim.json</a> there too. Apply the trim to a new file and inspect the differences.</p>
-      <div class="snippet"><pre><code id="run">target/release/ovp-check validate "North Atlantic.ovp"
+      <p>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> in the <code>OVP-SDK-5</code> folder and save <a href="../files/trim.json" download>trim.json</a> there too. Apply the trim to a new file and inspect the differences. Each time you repeat the edit, use a fresh filename in place of <code>cut.json</code> in both commands.</p>
+      <div class="snippet"><pre><code id="run">target/release/ovp-check validate --package "North Atlantic.ovp"
 target/release/ovp-check apply "North Atlantic.ovp" trim.json cut.json
 target/release/ovp-check diff "North Atlantic.ovp" cut.json</code></pre><button class="icon copy" data-copy="run" aria-label="Copy the sample edit commands">{{copy}}</button></div>
-      <p>The validator checks JSON, schema and editorial rules. It leaves the media untouched. Keep relative media paths intact when moving a snapshot. In Studio’s CLI, <code>ovp project verify-package</code> additionally verifies collected material.</p>
+      <p>Use <code>validate</code> for a snapshot, even when media is offline. Add <code>--package</code> to verify the current index, referenced chunks, media, timing, LUTs and optional package records. A history restore also checks each archived revision. Keep relative media paths intact when moving a snapshot.</p>
     </section>
     <section id="schemas">
       <h2>Schema library</h2>
-      <p>Draft <code>@version@</code>. Use the schemas to check structure and the <a href="../spec/index.html">full specification</a> for timing, media, history and validation rules.</p>
+      <p>Project and transaction schemas target <code>@version@</code>. Expanded tools span both draft generations. Collection, history and segment index records each use version 1. The inspector lists supported controls.</p>
+      <p>Shared contracts keep their own versions, including the earlier plugin API, receipts, errors, intents, proposals, handoffs and VFR indexes. See the <a href="../spec/index.html">full specification</a> for timing, media, history and validation rules.</p>
       <div class="resources">@schemas@</div>
     </section>
   </article>

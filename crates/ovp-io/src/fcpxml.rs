@@ -4,9 +4,11 @@
 //! transitions, and explicit per-feature Loss Reports.
 
 use crate::LossReport;
+use ovp_domain::validate::{mapped_source_time, parse_param_value, track_rate};
 use ovp_format::{
     BlendSpace, Clip, ClipSource, ColorConfig, ErrorCode, Marker, MarkerKind, OvpError, OvpResult,
-    PlaceholderKind, Project, SdrView, Sequence, Track, TrackKind, TrackMix, V5_SCHEMA_VERSION,
+    ParamValue, PlaceholderKind, Project, SdrView, Sequence, Track, TrackKind, TrackMix,
+    V5_SCHEMA_VERSION,
 };
 use ovp_time::{Rational, WireRational, AUDIO_RATE};
 use std::collections::BTreeMap;
@@ -35,6 +37,108 @@ fn frames_to_fcpxml_time(frames: i64, fps: WireRational) -> String {
     } else {
         format!("{num}/{den}s")
     }
+}
+
+fn fmt_secs(t: Rational) -> String {
+    if t.denom() == 1 {
+        format!("{}s", t.numer())
+    } else {
+        format!("{}/{}s", t.numer(), t.denom())
+    }
+}
+
+// FCPXML timept interpolates source *times*, not rates. A linear rate
+// segment integrates to a curved time map. Preserve each displayed frame
+// there, using just the segment boundaries for constant rates and holds.
+fn retime_map(clip: &Clip, seq: &Sequence, pad: &str) -> OvpResult<Option<(String, String)>> {
+    let warp = clip
+        .effects
+        .values()
+        .find(|fx| fx.enabled && fx.effect_type == "core.timewarp");
+    if clip.speed == WireRational::from_reduced(1, 1) && warp.is_none() {
+        return Ok(None);
+    }
+    let rate = track_rate(seq, clip)?;
+    let last = if clip.speed.n < 0 {
+        clip.length - 1
+    } else {
+        clip.length
+    };
+    let mut offsets = vec![0, last, clip.length];
+    if let Some(fx) = warp {
+        if let ParamValue::Curve(curve) = parse_param_value(
+            fx.params
+                .get("rate")
+                .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing rate"))?,
+        )? {
+            for pair in curve.keys.windows(2) {
+                let (a, b) = (&pair[0], &pair[1]);
+                let start = a.at.clamp(0, last);
+                let end = b.at.clamp(0, last);
+                offsets.extend([start, end]);
+                if a.to_next == ovp_format::Interpolation::Linear
+                    && a.value != b.value
+                    && clip.speed.n != 0
+                {
+                    if end - start > 1_000_000 || offsets.len() + (end - start) as usize > 1_000_000
+                    {
+                        return Err(OvpError::new(
+                            ErrorCode::UnsupportedFeature,
+                            "FCPXML ramp exceeds one million time points",
+                        ));
+                    }
+                    offsets.extend(start + 1..end);
+                }
+            }
+        }
+    }
+    offsets.sort_unstable();
+    offsets.dedup();
+    let mut pts = String::new();
+    let mut rounded = false;
+    let mut time = |t: Rational| -> OvpResult<String> {
+        if t.denom() <= i32::MAX as i128 && i64::try_from(t.numer()).is_ok() {
+            return Ok(fmt_secs(t));
+        }
+        // FCPXML permits a 64-bit numerator and a 32-bit denominator.
+        let nanos = t
+            .checked_mul(Rational::from_i64(1_000_000_000))?
+            .checked_add(Rational::new(1, 2)?)?
+            .floor_i64()?;
+        rounded = true;
+        Ok(fmt_secs(Rational::new(nanos as i128, 1_000_000_000)?))
+    };
+    for &offset in &offsets {
+        // The final boundary of a reverse clip may be before media time zero.
+        // Hold its final displayed frame through that exclusive boundary.
+        let source = mapped_source_time(clip, offset.min(last), rate)?;
+        let local = Rational::from_i64(offset).checked_div(rate)?;
+        pts.push_str(&format!(
+            "{pad}  <timept time=\"{}\" value=\"{}\" interp=\"linear\"/>\n",
+            time(local)?,
+            time(source)?
+        ));
+    }
+    let dir = if clip.speed.n == 0 {
+        "freeze"
+    } else if clip.speed.n < 0 {
+        "reverse"
+    } else if warp.is_some() {
+        "variable-rate timewarp"
+    } else {
+        "constant-rate"
+    };
+    let detail = format!(
+        "{dir} retime (speed {}/{}) carried in a {}-point FCPXML timeMap. Hosts that ignore timeMap will mistime this clip.{}",
+        clip.speed.n,
+        clip.speed.d,
+        offsets.len(),
+        if rounded { " Some values were rounded to nanoseconds for FCPXML." } else { "" }
+    );
+    Ok(Some((
+        format!("{pad}<timeMap>\n{pts}{pad}</timeMap>\n"),
+        detail,
+    )))
 }
 
 fn samples_to_fcpxml_time(samples: i64) -> String {
@@ -157,10 +261,18 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         .get(asset_id)
                         .map(|s| s.as_str())
                         .unwrap_or("r2");
-                    connected_xml.push_str(&format!(
-                        "              <asset-clip lane=\"{lane}\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"{src_s}\" duration=\"{dur_s}\"/>\n",
-                        xml_escape(&clip.name)
-                    ));
+                    if let Some((map, detail)) = retime_map(clip, seq, "              ")? {
+                        report.add_loss("warning", cid, "clip.retiming", detail);
+                        connected_xml.push_str(&format!(
+                            "              <asset-clip lane=\"{lane}\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"0s\" duration=\"{dur_s}\">\n{map}              </asset-clip>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    } else {
+                        connected_xml.push_str(&format!(
+                            "              <asset-clip lane=\"{lane}\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"{src_s}\" duration=\"{dur_s}\"/>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    }
                 }
                 ClipSource::Text { text, .. } => {
                     connected_xml.push_str(&format!(
@@ -208,10 +320,18 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                     .get(asset_id)
                     .map(|s| s.as_str())
                     .unwrap_or("r2");
-                connected_xml.push_str(&format!(
-                    "              <asset-clip lane=\"{lane}\" role=\"dialogue\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"{src_s}\" duration=\"{dur_s}\"/>\n",
-                    xml_escape(&clip.name)
-                ));
+                if let Some((map, detail)) = retime_map(clip, seq, "              ")? {
+                    report.add_loss("warning", cid, "clip.retiming", detail);
+                    connected_xml.push_str(&format!(
+                        "              <asset-clip lane=\"{lane}\" role=\"dialogue\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"0s\" duration=\"{dur_s}\">\n{map}              </asset-clip>\n",
+                        xml_escape(&clip.name)
+                    ));
+                } else {
+                    connected_xml.push_str(&format!(
+                        "              <asset-clip lane=\"{lane}\" role=\"dialogue\" ref=\"{rid}\" name=\"{}\" offset=\"{off_s}\" start=\"{src_s}\" duration=\"{dur_s}\"/>\n",
+                        xml_escape(&clip.name)
+                    ));
+                }
                 report.preserved_clips += 1;
             } else {
                 report.add_loss(
@@ -266,18 +386,34 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         .get(asset_id)
                         .map(|s| s.as_str())
                         .unwrap_or("r2");
+                    let retime = retime_map(clip, seq, "            ")?;
+                    if let Some((_, ref detail)) = retime {
+                        report.add_loss("warning", cid, "clip.retiming", detail.clone());
+                    }
+                    let map_xml = retime.map(|(m, _)| m).unwrap_or_default();
+                    let src_start_s = if map_xml.is_empty() {
+                        src_start_s.as_str()
+                    } else {
+                        "0s"
+                    };
                     if has_children {
                         attached_extras = true;
                         xml.push_str(&format!(
                             "            <asset-clip ref=\"{rid}\" name=\"{}\" offset=\"{offset_s}\" start=\"{src_start_s}\" duration=\"{dur_s}\">\n",
                             xml_escape(&clip.name)
                         ));
+                        xml.push_str(&map_xml);
                         xml.push_str(&connected_xml);
                         xml.push_str(&markers_xml);
                         xml.push_str("            </asset-clip>\n");
-                    } else {
+                    } else if map_xml.is_empty() {
                         xml.push_str(&format!(
                             "            <asset-clip ref=\"{rid}\" name=\"{}\" offset=\"{offset_s}\" start=\"{src_start_s}\" duration=\"{dur_s}\"/>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    } else {
+                        xml.push_str(&format!(
+                            "            <asset-clip ref=\"{rid}\" name=\"{}\" offset=\"{offset_s}\" start=\"{src_start_s}\" duration=\"{dur_s}\">\n{map_xml}            </asset-clip>\n",
                             xml_escape(&clip.name)
                         ));
                     }
@@ -1122,7 +1258,7 @@ mod tests {
           <spine>
             <asset-clip ref="r2" name="A &amp; B &lt;test&gt;" offset="0s" start="10s" duration="1001/30000s">
               <effect name="Blur"/>
-              <timeMap><time pt="0s" value="0s"/></timeMap>
+              <timeMap><timept time="0s" value="0s" interp="linear"/></timeMap>
               <asset-clip lane="1" ref="r2" name="Pip" offset="1s" start="0s" duration="2s"/>
               <asset-clip lane="-1" role="dialogue" ref="r3" name="Line" offset="48000/48000s" start="0s" duration="96000/48000s"/>
               <asset-clip lane="-2" role="dialogue" ref="r3" name="Room" offset="0s" start="0s" duration="1s"/>
@@ -1425,6 +1561,83 @@ mod tests {
             .any(|l| l.feature == "media.relinkRequired"));
         assert_eq!(rep.preserved_clips, 5);
         assert_eq!(rep.preserved_markers, 1);
+    }
+
+    #[test]
+    fn retimes_emit_exact_time_maps_with_per_lane_losses() {
+        let mut proj = roundtrip_project();
+        let seq = proj.sequences.get_mut("main").unwrap();
+        // Spine 2x, spine reverse, connected freeze, half-speed audio.
+        seq.clips.get_mut("c1").unwrap().speed = WireRational::from_reduced(2, 1);
+        let reverse = seq.clips.get_mut("c2").unwrap();
+        reverse.speed = WireRational::from_reduced(-1, 1);
+        reverse.source_in = WireRational::from_reduced(23023, 24000);
+        seq.clips.get_mut("c4").unwrap().speed = WireRational::from_reduced(1, 2);
+        seq.clips.get_mut("c3").unwrap().speed = WireRational::from_reduced(0, 1);
+        let (xml, rep) = export_fcpxml(&proj, "main").unwrap();
+        assert!(
+            xml.contains("<timeMap>"),
+            "retimed clips carry maps:\n{xml}"
+        );
+        assert!(
+            xml.contains("value=\"1001/250s\""),
+            "2x endpoint exact:\n{xml}"
+        );
+        assert!(
+            xml.contains("<timept time=\"1001/1000s\" value=\"0s\" interp=\"linear\"/>")
+                && xml.contains("<timept time=\"1s\" value=\"1/2s\" interp=\"linear\"/>")
+                && !xml.contains("value=\"-"),
+            "reverse endpoint exact:\n{xml}"
+        );
+        let retimes: Vec<_> = rep
+            .losses
+            .iter()
+            .filter(|l| l.feature == "clip.retiming")
+            .collect();
+        assert_eq!(retimes.len(), 4, "every lane reports: {retimes:?}");
+        assert!(retimes.iter().any(|l| l.detail.contains("reverse")));
+        assert!(retimes.iter().any(|l| l.detail.contains("freeze")));
+        // Constant 1x footage is byte-identical to the old normal export.
+        let proj2 = roundtrip_project();
+        let (xml2, rep2) = export_fcpxml(&proj2, "main").unwrap();
+        assert!(!xml2.contains("timeMap"));
+        assert!(rep2.losses.iter().all(|l| l.feature != "clip.retiming"));
+    }
+
+    #[test]
+    fn timewarp_ramp_preserves_intermediate_frame_times() {
+        let mut proj = roundtrip_project();
+        let fx = ovp_format::Effect {
+            effect_type: "core.timewarp".into(),
+            version: "1.0.0".into(),
+            enabled: true,
+            params: BTreeMap::from([(
+                "rate".to_string(),
+                serde_json::json!({"keys": [
+                    {"at": 0, "value": 1.0, "toNext": "linear"},
+                    {"at": 24, "value": 2.0, "toNext": "hold"}
+                ]}),
+            )]),
+            package_hash: ovp_domain::validate::studio_package("core.timewarp"),
+        };
+        proj.required_features.push("core.timewarp".into());
+        let seq = proj.sequences.get_mut("main").unwrap();
+        let c1 = seq.clips.get_mut("c1").unwrap();
+        c1.effects.insert("tw".into(), fx);
+        c1.effect_order.push("tw".into());
+        let (xml, rep) = export_fcpxml(&proj, "main").unwrap();
+        assert_eq!(xml.matches("<timept ").count(), 26);
+        // At frame 12 the sum is 12 + (0 + ... + 11)/24 = 14.75 frames.
+        assert!(
+            xml.contains("<timept time=\"1001/2000s\" value=\"59059/96000s\" interp=\"linear\"/>")
+        );
+        assert!(
+            rep.losses
+                .iter()
+                .any(|l| l.feature == "clip.retiming" && l.detail.contains("variable-rate")),
+            "ramp reported: {:?}",
+            rep.losses
+        );
     }
 
     #[test]

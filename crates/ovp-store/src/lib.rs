@@ -1825,11 +1825,16 @@ impl WorkspaceStore {
         tmp.as_file().sync_all().map_err(io_err)?;
         #[cfg(test)]
         crash_at("after_flush");
+        let publish = || -> OvpResult<()> {
+            self.guard_disk(path, &snap)?;
+            tmp.persist(path).map_err(|e| io_err(e.error))?;
+            Ok(())
+        };
         if snap.schema_version==ovp_format::V5_SCHEMA_VERSION && path.file_name()==Some(std::ffi::OsStr::new("project.json")) {
-            ovp_format::segments::save_bound(parent,&snap,&sha256_hex(pretty.as_bytes()))?;
+            ovp_format::segments::publish_bound(parent, &snap, &sha256_hex(pretty.as_bytes()), publish)?;
+        } else {
+            publish()?;
         }
-        self.guard_disk(path, &snap)?;
-        tmp.persist(path).map_err(|e| io_err(e.error))?;
         #[cfg(test)]
         crash_at("after_rename");
         if let Some(parent) = path.parent() {

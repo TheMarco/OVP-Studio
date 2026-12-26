@@ -4,7 +4,7 @@ This kit targets `5.0.0-draft.1`. It includes a Rust SDK, the `ovp-check` comman
 
 ## Quick start
 
-Use Rust 1.93 or newer. Run these commands from the directory containing the workspace Cargo.toml. The first build needs the locked Cargo dependencies or a populated local cache.
+Use Rust 1.93 or newer. After extracting the ZIP, run these commands from `OVP-SDK-5`, the workspace root. The first build needs the locked Cargo dependencies or a populated local cache.
 
 ```sh
 cargo build --locked --release -p ovp-sdk
@@ -12,10 +12,11 @@ kit=OVP-Developer-Kit-v5
 target/release/ovp-check validate "$kit/examples"
 target/release/ovp-check apply "$kit/examples" "$kit/examples/reverse.json" reversed.json
 target/release/ovp-check diff "$kit/examples" reversed.json
+target/release/ovp-check apply "$kit/examples" "$kit/examples/timewarp.json" ramped.json
 cargo test --locked -p ovp-sdk
 ```
 
-A matching Apple Silicon validator is included in the Mac application under `Contents/MacOS/ovp-check`. Each command emits JSON. Success exits 0. Invalid input or I/O failure exits 1. An unresolved three-way merge exits 2 and writes no project. Output snapshots use new paths and keep relative references. If you move a document, move its referenced media too.
+A matching Apple Silicon validator is included in the Mac application under `Contents/MacOS/ovp-check`. Each command emits JSON. Success exits 0. Invalid input or I/O failure exits 1. An unresolved three-way merge exits 2 and writes no project. Output snapshots use new paths and keep relative references. On a second run, choose unused output filenames and update the `diff` command to match. An existing destination is never replaced. If you move a document, move its referenced media too.
 
 ## Using the SDK
 
@@ -48,12 +49,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Command | Result |
 |---|---|
+| `ovp-check validate PROJECT` | Strict JSON, project schema and editorial rules, even when media is offline |
+| `ovp-check validate --package Film.ovp` | Also check the current index, all referenced chunks, reconstructed snapshot, material hashes, timing, LUTs and optional collection and history records |
 | `ovp-check upgrade OLD OUT.json` | New V5 JSON with unchanged media references |
 | `ovp-check apply PROJECT TX.json OUT.json` | One validated edit |
 | `ovp-check diff BEFORE AFTER` | Changes keyed by stable JSON Pointer paths |
 | `ovp-check merge BASE OURS THEIRS OUT.json` | Valid merged document or conflict report |
-| `ovp-check index DIRECTORY` | Refresh V5 content-addressed segments and report new and reused chunks |
+| `ovp-check index DIRECTORY` | Refresh the segment index, reclaim obsolete chunks and report `newChunks` and `reusedChunks` |
 | `ovp-check sequence DIRECTORY ID` | Read one sequence after verifying the index against project.json |
+
+Package validation reads the current document and checks the structure of any archived history. Only a history restore replays revisions and verifies historical media. A missing or stale index can be rebuilt with `ovp-check index Film.ovp` after checking `project.json`. Corrupt media must be repaired separately.
 
 The companion Studio CLI handles media collection, local journals, rendering and permissions. Use `ovp project package SOURCE --out Film.ovp` for a portable copy. Add `--history` only when every branch may be shared. Use `ovp project verify-package Film.ovp` to check media and timing. Run `ovp project restore-package-history Film.ovp` before the first open on the receiving machine to adopt the included edit graph.
 
@@ -61,6 +66,8 @@ The companion Studio CLI handles media collection, local journals, rendering and
 
 - [Project](schemas/project.schema.json), [transactions](schemas/transaction.schema.json), [receipts](schemas/receipt.schema.json) and [errors](schemas/error.schema.json)
 - [Expanded agent contracts](schemas/expanded-tools.json) and [compact tool discovery](schemas/mcp-tools.json)
+- [Collection](schemas/collection.schema.json), [history](schemas/history.schema.json) and [segment index](schemas/segment-index.schema.json), each with wire version 1. The [presentation index](schemas/index.schema.json) is for variable-rate media.
+- [Speed ramp](examples/timewarp.json), [registered descriptor](studio-effects.json) and [inspector controls](schemas/inspector.json)
 - [Reference snapshot](examples/project.json), [tail trim](examples/trim.json), [reverse](examples/reverse.json) and [numbered media](examples/media/numbered.mov)
 
-The source workspace includes the previous generation’s schema and reference fixtures for migration and compatibility checks. Editor builds and the separate SDK have different native dependency requirements.
+The project and transaction schemas target `5.0.0-draft.1`. Agent tools cover both draft generations. The unchanged plugin, job, receipt, error, intent, proposal, handoff and presentation-index contracts keep their own identifiers. The workspace includes the earlier normative chapters and reference fixtures used to verify shared behavior.

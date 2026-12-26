@@ -8,6 +8,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from xml.etree import ElementTree
+
+import jsonschema
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,9 +76,19 @@ def verify_native_document(tmp):
     try:
         reopened = call(lib.ovp_open_project_json, path)["project"]
         assert reopened == json.loads(saved)
+        collected = tmp / "Native collected.ovp"
+        assert call(lib.ovp_collect_project_json, bytes(collected), c.c_bool(True))
     finally:
         lib.ovp_engine_destroy(engine)
     run("ovp-check", "validate", doc)
+    # This native save has a real media import in its history, so the archive
+    # exercises change records and patch triples as well as the root snapshot.
+    archive = json.loads((collected / "history.json").read_text())
+    assert archive["changes"][0]["patches"]
+    assert run("ovp-check", "validate", "--package", collected)["package"]
+    asset = next(iter(json.loads((collected / "project.json").read_text())["assets"].values()))
+    (collected / asset["uri"]).write_bytes(b"incomplete")
+    assert run("ovp-check", "validate", "--package", collected, expect=1)["error"]["code"] == "HASH_MISMATCH"
 
 
 def verify(tmp):
@@ -100,7 +113,44 @@ def verify(tmp):
     main = run("ovp-check", "sequence", moved, "main")
     baseline = json.loads((moved / "project.json").read_text())
     assert main == baseline["sequences"]["main"]
-    assert run("ovp-check", "index", moved)["new_chunks"] == 0
+    stats = run("ovp-check", "index", moved)
+    assert stats["newChunks"] == 0 and stats["reusedChunks"] > 0
+    assert run("ovp-check", "validate", "--package", moved)["package"]
+    kit = ROOT / "OVP-Developer-Kit-v5"
+    for name, filename in [("segment-index", "segments/index.json"), ("collection", "collection.json"), ("history", "history.json")]:
+        schema = json.loads((kit / "schemas" / f"{name}.schema.json").read_text())
+        jsonschema.validate(json.loads((moved / filename).read_text()), schema)
+    history = moved / "history.json"
+    good = history.read_bytes()
+    malformed = json.loads(good)
+    malformed["branches"][0]["status"] = "unknown"
+    save(history, malformed)
+    assert run("ovp-check", "validate", "--package", moved, expect=1)["error"]["code"] == "SCHEMA_INVALID"
+    history.write_bytes(good)
+    index = json.loads((moved / "segments/index.json").read_text())
+    chunk = moved / "segments" / (index["meta"] + ".json")
+    original_chunk = chunk.read_bytes()
+    chunk.write_bytes(original_chunk + b" ")
+    run("ovp-check", "validate", moved)
+    assert run("ovp-check", "validate", "--package", moved, expect=1)["error"]["code"] == "HASH_MISMATCH"
+    chunk.write_bytes(original_chunk)
+    ramped = tmp / "ramped.json"
+    run("ovp-check", "apply", moved, kit / "examples/timewarp.json", ramped)
+    assert "core.timewarp" in json.loads(ramped.read_text())["requiredFeatures"]
+    refused = run("ovp-check", "apply", moved, kit / "examples/timewarp.json", ramped, expect=1)["error"]
+    assert not refused["retryable"] and refused["path"] == str(ramped)
+    bad = json.loads((kit / "examples/reverse.json").read_text())
+    bad["operations"][0]["speed"]["d"] = 0
+    invalid = save(tmp / "invalid.json", bad)
+    reason = run("ovp-check", "apply", moved, invalid, tmp / "no.json", expect=1)["error"]
+    assert reason["operationIndex"] == 0 and reason["path"] == "/operations/0/speed/d"
+    assert "minimum" in reason["message"] and not (tmp / "no.json").exists()
+    bad = json.loads((kit / "examples/timewarp.json").read_text())
+    bad["operations"][0]["effect"]["params"]["rate"]["keys"][1]["value"] = 17
+    save(invalid, bad)
+    reason = run("ovp-check", "apply", moved, invalid, tmp / "no.json", expect=1)["error"]
+    assert reason["path"] == "/operations/0/effect/params/rate/keys/1/value"
+    assert "maximum" in reason["message"] and not (tmp / "no.json").exists()
 
     def variant(name, mutate):
         p = copy.deepcopy(baseline)
@@ -125,6 +175,26 @@ def verify(tmp):
     backwards = variant("Reverse", reverse)
     frozen = variant("Freeze", lambda p,s,c: c.update(speed=dict(n=0,d=1)))
     child = variant("Nested", nested)
+    ramp = variant("Ramp", lambda p,s,c: p.update(json.loads(ramped.read_text())))
+    frame_time = Fraction(1001, 24000)
+    for doc, expected in [
+        (backwards, {0: 1 + 143 * frame_time, 143: 1, 144: 1}),
+        (frozen, {0: 1, 144: 1}),
+        (ramp, {0: 1, 24: 1 + Fraction(169, 8) * frame_time}),
+    ]:
+        xml = tmp / (doc.name + ".fcpxml")
+        losses = run("ovp", "interchange", "export", doc, "--format", "fcpxml", "--out", xml)["lossReport"]["losses"]
+        assert any(loss["feature"] == "clip.retiming" for loss in losses)
+        points = ElementTree.parse(xml).findall(".//asset-clip/timeMap/timept")
+        times = {Fraction(pt.attrib["time"][:-1]):Fraction(pt.attrib["value"][:-1]) for pt in points}
+        assert points and all(pt.attrib["interp"] == "linear" for pt in points)
+        for k, seconds in expected.items():
+            assert times[k * frame_time] == seconds, (doc, k, times)
+    for doc, expected in [(backwards, "00:00:00:23 00:00:06:23"), (frozen, "00:00:00:23 00:00:01:00")]:
+        edl = tmp / (doc.name + ".edl")
+        losses = run("ovp", "interchange", "export", doc, "--format", "edl", "--out", edl)["lossReport"]["losses"]
+        assert expected in edl.read_text(), edl.read_text()
+        assert any(loss["feature"] == "clip.speed" for loss in losses)
     first, last = frame(moved,0), frame(moved,143)
     assert first != last
     assert frame(backwards,0) == last and frame(backwards,143) == first
@@ -146,6 +216,12 @@ def verify(tmp):
     path.write_bytes(path.read_bytes() + b" ")
     assert run("ovp-check", "sequence", moved, "main", expect=1)["error"]["code"] == "REVISION_CONFLICT"
     return {"passed":True,"schemaVersion":V5,"build":"bundle" if APP else "release",
+            "packageSchemas":["collection", "history", "segment-index"],
+            "refusedInvalidBranchStatus":True, "refusedCorruptChunk":True,
+            "appliedPublishedRamp":True, "checkedTransactionErrorsAndNoClobber":True,
+            "retimedFCPXML":["reverse","freeze","linear ramp midpoint"],
+            "edlSpans":["reverse","freeze"],
+            "nativeHistoryPatchesAndMediaTamper":True if APP else None,
             "nativeCreateSaveReopenAndNoOverwrite": True if APP else None,
             "upgradePreservedOriginal": True, "movedPackageWithHistory":True,
             "reverseFrames":[0,143],"frozenFrame":100,"nestedParentFrame":50,"nestedChildFrame":40,

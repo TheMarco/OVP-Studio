@@ -67,6 +67,8 @@ struct TopToolbarView: View {
                     }
                     .buttonStyle(.plain)
                     .help("\(tool.rawValue) (\(tool.shortcut))")
+                    .accessibilityLabel("\(tool.rawValue) tool")
+                    .accessibilityHint("Keyboard shortcut \(tool.shortcut)")
                 }
             }
             .padding(2)
@@ -103,6 +105,9 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Linked Selection (Move/Trim/Split Video & Audio Together)")
+                .accessibilityLabel("Linked selection")
+                .accessibilityValue(store.linkSelectionEnabled ? "On" : "Off")
+                .accessibilityHint("Move, trim, or split video and audio together")
 
                 Button {
                     store.snapEnabled.toggle()
@@ -116,6 +121,9 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Snap to Cuts (S)")
+                .accessibilityLabel("Snapping")
+                .accessibilityValue(store.snapEnabled ? "On" : "Off")
+                .accessibilityHint("Snap edits to cuts")
 
                 Button {
                     if let cid = store.selectedClipId {
@@ -211,6 +219,7 @@ struct TopToolbarView: View {
                 .foregroundStyle(store.history.isEmpty ? StudioTheme.textMuted : StudioTheme.textPrimary)
                 .disabled(store.history.isEmpty)
                 .help("Restore Previous Revision (⌘Z)")
+                .accessibilityLabel("Undo, restore previous revision")
 
                 toolbarDivider
 
@@ -259,6 +268,8 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Toggle Media & Effects Sidebar")
+                .accessibilityLabel("Media and effects sidebar")
+                .accessibilityValue(store.showLeftSidebar ? "Shown" : "Hidden")
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { store.showRightSidebar.toggle() }
@@ -270,6 +281,8 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Toggle Inspector & Agent Review Sidebar")
+                .accessibilityLabel("Inspector and agent review sidebar")
+                .accessibilityValue(store.showRightSidebar ? "Shown" : "Hidden")
             }
         }
         .padding(.trailing, 12)

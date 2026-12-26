@@ -66,6 +66,9 @@ struct ProgramMonitorView: View {
                 .background(StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.borderSubtle, lineWidth: 1))
                 .help("Toggle VideoToolbox ProRes 422 Proxy playback (checked master exports always use original verified media)")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Playback media")
+                .accessibilityValue(store.useProxies ? "Proxy" : "Original")
 
                 Spacer()
 
@@ -124,6 +127,7 @@ struct ProgramMonitorView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Monitor Display Overlays")
+                .accessibilityLabel("Monitor display overlays")
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
@@ -221,6 +225,19 @@ struct ProgramMonitorView: View {
                                     .shadow(color: .black.opacity(0.6), radius: 3)
                             }
                             .position(x: splitX, y: fitH * 0.5)
+                            .accessibilityElement()
+                            .accessibilityLabel("Before after split position")
+                            .accessibilityValue(String(format: "%.0f percent", store.compareWipeFraction * 100))
+                            .accessibilityHint("Swipe up or down to move the split")
+                            .accessibilityAdjustableAction { direction in
+                                let step: Float = 0.05
+                                switch direction {
+                                case .increment: store.compareWipeFraction = min(1, store.compareWipeFraction + step)
+                                case .decrement: store.compareWipeFraction = max(0, store.compareWipeFraction - step)
+                                @unknown default: break
+                                }
+                                store.presentCurrentFrame()
+                            }
                             .gesture(
                                 DragGesture(minimumDistance: 0)
                                     .onChanged { val in
@@ -374,6 +391,7 @@ private struct TransformOverlayView: View {
                         dragValues = nil
                         store.commitEffectParamsBatch(clipId: clipId, effectType: "core.transform", params: ["x": 0, "y": 0, "scale": 1, "rotation": 0])
                     }
+                    .accessibilityLabel("Reset transform")
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                     Spacer()
@@ -508,6 +526,7 @@ private struct CropOverlayView: View {
                     dragValues = nil
                     store.commitEffectParamsBatch(clipId: clipId, effectType: "core.crop", params: ["left": 0, "right": 0, "top": 0, "bottom": 0])
                 }
+                .accessibilityLabel("Reset crop")
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
             }

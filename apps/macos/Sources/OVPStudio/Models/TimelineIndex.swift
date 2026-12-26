@@ -49,7 +49,8 @@ struct TimelineIndex {
         return lane[first..<last]
     }
 
-    func snap(_ candidate: Int64, playhead: Int64, excluding id: String?, group: String?, threshold: Int64 = 4) -> Int64? {
+    func snap(_ candidate: Int64, playhead: Int64, excluding id: String?, group: String?, pixelsPerFrame: CGFloat) -> Int64? {
+        let threshold = Int64(floor(6 / max(0.005, pixelsPerFrame)))
         var best: Int64?
         var distance = threshold + 1
         func consider(_ frame: Int64) {

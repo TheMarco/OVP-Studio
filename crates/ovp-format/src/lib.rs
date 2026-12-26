@@ -5,6 +5,7 @@ pub mod error;
 pub mod jcs;
 pub mod migrate;
 pub mod media_path;
+pub mod material;
 pub mod model;
 pub mod strict_json;
 pub mod segments;

@@ -31,6 +31,7 @@ class Document(HTMLParser):
         if tag == "img":
             assert "alt" in data, data
         if tag == "meta" and data.get("property") == "og:image":
+            assert data["content"].startswith("https://"), data
             self.urls.append(data["content"])
 
 

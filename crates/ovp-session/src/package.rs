@@ -20,57 +20,9 @@ fn write(p: &Path, data: &[u8]) -> OvpResult<()> {
     file.sync_all().map_err(io)
 }
 
-fn timing(
-    root: &Path,
-    hash: &str,
-    asset: &str,
-    id: &str,
-    time_base: ovp_time::WireRational,
-) -> OvpResult<String> {
-    if !ovp_format::is_valid_hash(hash) {
-        return Err(mismatch("invalid timing hash"));
-    }
-    let rel = format!("timing/{hash}.json");
-    let path = media_path::resolve(root, &rel, None)?;
-    let index: ovp_time::PresentationIndex = parse_dto(&fs::read_to_string(path).map_err(io)?)?;
-    if digest_serialize(&index)? != hash || index.time_base != time_base {
-        return Err(mismatch(&rel));
-    }
-    index.lookup_verified(asset, id, Rational::ZERO)?;
-    to_pretty_json(&index)
-}
-
-/// Check local portability independently of any existing external-file permission.
 pub fn verify_material(root: &Path, p: &Project) -> OvpResult<()> {
     ovp_domain::validate::validate_snapshot(p)?;
-    let root = root.canonicalize().map_err(io)?;
-    for c in p.sequences.values().flat_map(|s|s.clips.values()) {
-        for fx in c.effects.values().filter(|e|e.effect_type=="color.lut") {
-            let uri=fx.params.get("lutPath").and_then(Value::as_str).ok_or_else(||mismatch("missing LUT path"))?;
-            let lut=media_path::resolve(&root,uri,None)?;
-            let hash=media_path::content_hash(&lut,false,|_,_|{})?;
-            if uri!=format!("color/luts/{hash}.cube") {return Err(mismatch("uncollected or changed LUT"));}
-        }
-    }
-    for a in p.assets.values() {
-        let path = media_path::resolve(&root, &a.uri, None)?;
-        if !path.starts_with(&root)
-            || media_path::content_hash(&path, false, |_, _| {})? != a.sha256
-        {
-            return Err(mismatch(format!("offline or changed asset {}", a.name)));
-        }
-        for (id, stream) in &a.streams {
-            if let Stream::Video {
-                index_hash: Some(hash),
-                time_base,
-                ..
-            } = stream
-            {
-                timing(&root, hash, &a.sha256, id, *time_base)?;
-            }
-        }
-    }
-    Ok(())
+    ovp_format::material::verify_material(root, p)
 }
 
 impl SessionHost {
@@ -173,7 +125,7 @@ impl SessionHost {
                         if !target.exists() {
                             write(
                                 &target,
-                                timing(source, hash, &a.sha256, id, *time_base)?.as_bytes(),
+                                ovp_format::material::timing(source, hash, &a.sha256, id, *time_base)?.as_bytes(),
                             )?;
                         }
                     }
@@ -208,6 +160,10 @@ impl SessionHost {
         if out.try_exists().map_err(io)? || out.is_symlink() {
             return Err(io("destination appeared during export"));
         }
+        // Keep incomplete collections private. Publish with the directory mode
+        // selected by the caller's umask, as for the other package directories.
+        #[cfg(unix)]
+        fs::set_permissions(dir, fs::metadata(dir.join("media")).map_err(io)?.permissions()).map_err(io)?;
         fs::rename(dir, out).map_err(io)?;
         Ok(info)
     }
@@ -285,6 +241,17 @@ mod tests {
         assert!(!raw.contains(&human.token) || human.token.is_empty());
         let archive: ovp_store::portable_history::PortableHistory = parse_dto(&raw).unwrap();
         let db = tmp.path().join("restored.sqlite");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&dst), mode(&dst.join("media")));
+        }
+        let mut bad: Value = serde_json::from_str(&raw).unwrap();
+        bad["branches"][0]["status"] = json!("unknown");
+        let malformed: ovp_store::portable_history::PortableHistory = serde_json::from_value(bad).unwrap();
+        assert_eq!(malformed.restore(&db, &p, |_| Ok(())).unwrap_err().code, ErrorCode::SchemaInvalid);
+        assert!(!db.exists());
         let mut wrong = p.clone();
         wrong.name = "different".into();
         assert!(archive.restore(&db, &wrong, |_| Ok(())).is_err());

@@ -105,5 +105,19 @@
         "unit": "source height"
       }
     }
+  },
+  "core.timewarp": {
+    "version": "1.0.0",
+    "target": "video",
+    "packageHash": "7d390c6934ec4635cac38227891123c3cccebbe712309575c489a22d41b4f75b",
+    "controls": {
+      "rate": {
+        "min": 0.05,
+        "max": 16,
+        "default": 1,
+        "step": 0.05,
+        "unit": "×"
+      }
+    }
   }
 }

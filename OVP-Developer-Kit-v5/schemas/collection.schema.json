@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ovp:collection:1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "schemaVersion": {
+      "const": "5.0.0-draft.1"
+    },
+    "exportedRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "mediaFiles": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "includesHistory": {
+      "type": "boolean"
+    },
+    "runtimeDependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": [
+    "version",
+    "schemaVersion",
+    "exportedRevision",
+    "mediaFiles",
+    "includesHistory",
+    "runtimeDependencies"
+  ],
+  "additionalProperties": false
+}

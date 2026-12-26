@@ -19,10 +19,12 @@ use crate::model::{Clip, Project, Sequence};
 use crate::strict_json::parse_strict_json;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 const INDEX_NAME: &str = "index.json";
+const LOCK_NAME: &str = ".segments.lock";
 const INDEX_FORMAT: &str = "ovp-segments";
 const INDEX_VERSION: u32 = 1;
 const N_BUCKETS: usize = 16;
@@ -61,8 +63,8 @@ struct Index {
 
 /// Save `project` as an incremental snapshot under `dir/segments/`.
 ///
-/// Reads nothing except existing chunk files for reuse comparison; never
-/// modifies `project.json`. Returns counts of written vs reused chunks.
+/// Reuses identical chunks and reclaims obsolete chunks after publication.
+/// Never modifies `project.json`. Returns counts of written vs reused chunks.
 pub fn save(dir: &Path, project: &Project) -> OvpResult<SaveStats> {
     save_bound(
         dir,
@@ -73,9 +75,22 @@ pub fn save(dir: &Path, project: &Project) -> OvpResult<SaveStats> {
 
 /// Bind the manifest to exactly the portable bytes being published.
 pub fn save_bound(dir: &Path, project: &Project, snapshot: &str) -> OvpResult<SaveStats> {
+    publish_bound(dir, project, snapshot, || Ok(()))
+}
+
+/// Hold the same writer lock for staging, the caller's final disk guard and
+/// snapshot replacement, publication of the index, and removal of obsolete chunks.
+/// A failed guard must leave every reference in the previous manifest readable.
+pub fn publish_bound(
+    dir: &Path,
+    project: &Project,
+    snapshot: &str,
+    publish_snapshot: impl FnOnce() -> OvpResult<()>,
+) -> OvpResult<SaveStats> {
     let seg = seg_dir(dir)?;
     std::fs::create_dir_all(&seg)
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("create segments dir: {e}")))?;
+    let _writer = segment_lock(&seg, true)?;
     let mut stats = SaveStats {
         new_chunks: 0,
         reused_chunks: 0,
@@ -133,14 +148,70 @@ pub fn save_bound(dir: &Path, project: &Project, snapshot: &str) -> OvpResult<Sa
         sequences: refs,
     };
     let bytes = canonical_json(&to_value(&index)?)?;
+    publish_snapshot()?;
     write_atomic(&seg, INDEX_NAME, bytes.as_bytes())?;
+    // A failed cleanup must never make a published save look uncommitted.
+    // The next save retries the entire sweep, including interrupted writes.
+    reclaim_unreferenced(&seg, &index);
     Ok(stats)
+}
+
+fn segment_lock(seg: &Path, exclusive: bool) -> OvpResult<Option<File>> {
+    let path = seg.join(LOCK_NAME);
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, format!("segment lock: {e}"));
+    if path.is_symlink() {
+        return Err(invalid("linked segment lock"));
+    }
+    let result = OpenOptions::new().read(true).write(exclusive).create(exclusive).open(path);
+    let file = match result {
+        // Existing portable documents can be opened on read-only volumes.
+        Err(e) if !exclusive && e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        result => result.map_err(io)?,
+    };
+    if exclusive { file.lock() } else { file.lock_shared() }.map_err(io)?;
+    Ok(Some(file))
+}
+
+fn reclaim_unreferenced(seg: &Path, index: &Index) {
+    let mut live = BTreeSet::from([index.meta.as_str()]);
+    for seq in index.sequences.values() {
+        live.insert(&seq.meta);
+        live.extend(seq.clips.iter().flatten().map(String::as_str));
+    }
+    let Ok(entries) = fs::read_dir(seg) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(hash) = name.to_str().and_then(|name| name.strip_suffix(".json")) else { continue };
+        if !crate::is_valid_hash(hash) || live.contains(hash)
+            || !entry.file_type().is_ok_and(|t| t.is_file()) { continue; }
+        // Leave foreign files, symlinks and damaged files for inspection.
+        if crate::media_path::content_hash(&entry.path(), false, |_, _| {}).is_ok_and(|h| h == hash) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Load the full project snapshot from `dir/segments/`.
 pub fn load(dir: &Path) -> OvpResult<Project> {
+    load_full(dir, None)
+}
+
+/// Reconstruct only if this exact project.json generation is still current.
+pub fn load_bound(dir: &Path, snapshot: &str) -> OvpResult<Project> {
+    load_full(dir, Some(snapshot))
+}
+
+fn load_full(dir: &Path, snapshot: Option<&str>) -> OvpResult<Project> {
     let seg = seg_dir(dir)?;
+    let _reader = segment_lock(&seg, false)?;
     let index = read_index(&seg)?;
+    if let Some(expected) = snapshot {
+        let path = crate::media_path::resolve(dir, "project.json", None)?;
+        if index.snapshot != expected || crate::media_path::content_hash(&path, false, |_, _| {})? != expected {
+            return Err(OvpError::new(ErrorCode::RevisionConflict, "segment index does not match project.json")
+                .with_path("segments/index.json"));
+        }
+    }
     let mut project_value = read_chunk(&seg, &index.meta)?;
     let mut sequences = Map::new();
     for (id, seq_ref) in &index.sequences {
@@ -161,6 +232,7 @@ pub fn load(dir: &Path) -> OvpResult<Project> {
 /// Load one sequence without reading any other sequence's chunks.
 pub fn load_sequence(dir: &Path, id: &str) -> OvpResult<Sequence> {
     let seg = seg_dir(dir)?;
+    let _reader = segment_lock(&seg, false)?;
     let index = read_index(&seg)?;
     let seq_ref = index.sequences.get(id).ok_or_else(|| {
         OvpError::new(
@@ -287,6 +359,7 @@ fn invalid(msg: &str) -> OvpError {
 /// Refuse a stale index after an external edit or interrupted save.
 pub fn load_current_sequence(dir: &Path, id: &str) -> OvpResult<Sequence> {
     let seg = seg_dir(dir)?;
+    let _reader = segment_lock(&seg, false)?;
     let index = read_index(&seg)?;
     let path = crate::media_path::resolve(dir, "project.json", None)?;
     if crate::media_path::content_hash(&path, false, |_, _| {})? != index.snapshot {
@@ -327,7 +400,13 @@ fn read_index(seg: &Path) -> OvpResult<Index> {
 /// Publish `name` atomically: fully written to a tempfile in the same
 /// directory first, then persisted so `index.json` appears last and whole.
 fn write_atomic(seg: &Path, name: &str, bytes: &[u8]) -> OvpResult<()> {
-    let mut tmp = tempfile::NamedTempFile::new_in(seg)
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut tmp = builder.tempfile_in(seg)
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("snapshot tmp file: {e}")))?;
     use std::io::Write as _;
     tmp.write_all(bytes)
@@ -356,7 +435,7 @@ mod tests {
         let mut names: Vec<String> = std::fs::read_dir(seg)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n != INDEX_NAME)
+            .filter(|n| n != INDEX_NAME && n != LOCK_NAME)
             .collect();
         names.sort();
         names
@@ -388,10 +467,31 @@ mod tests {
             second.new_chunks, 1,
             "only the renamed clip's bucket is new"
         );
-        // The superseded bucket chunk lingers on disk unreferenced (no GC);
-        // every live chunk is accounted for exactly once.
+        let seg = dir.path().join("segments");
+        assert_eq!(chunk_names(&seg).len(), first.new_chunks);
         assert_eq!(second.total_chunks(), first.total_chunks());
         assert_eq!(load(dir.path()).unwrap(), project);
+    }
+
+    #[test]
+    fn failed_publish_preserves_live_chunks_and_next_save_sweeps_orphans() {
+        let project = fixture_project();
+        let dir = tempfile::tempdir().unwrap();
+        let first = save(dir.path(), &project).unwrap();
+        let seg = dir.path().join("segments");
+        let mut next = project.clone();
+        next.revision += 1;
+        next.sequences.get_mut("main").unwrap().clips.values_mut().next().unwrap().name = "New".into();
+        let stopped = publish_bound(dir.path(), &next, &"a".repeat(64), || Err(invalid("changed")));
+        assert!(stopped.is_err());
+        assert_eq!(load(dir.path()).unwrap(), project);
+        let unrelated = seg.join("notes.json");
+        fs::write(&unrelated, b"keep").unwrap();
+        next.revision += 1;
+        save(dir.path(), &next).unwrap();
+        assert_eq!(load(dir.path()).unwrap(), next);
+        assert_eq!(fs::read(unrelated).unwrap(), b"keep");
+        assert_eq!(chunk_names(&seg).len(), first.new_chunks + 1);
     }
 
     #[test]

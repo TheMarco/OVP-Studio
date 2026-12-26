@@ -20,8 +20,9 @@ enum IndexBench {
         precondition(index.duration == frames)
         precondition(index.visible(clip.trackId, in: 0..<frames).count == 10000)
         precondition(index.visible(clip.trackId, in: 8..<9).first?.id == "1")
-        precondition(index.snap(9, playhead: 300, excluding: "0", group: "linked") == nil)
-        precondition(index.snap(9, playhead: 300, excluding: "0", group: nil) == 8)
+        precondition(index.snap(9, playhead: 300, excluding: "0", group: "linked", pixelsPerFrame: 1.5) == nil)
+        precondition(index.snap(9, playhead: 300, excluding: "0", group: nil, pixelsPerFrame: 6) == 8)
+        precondition(index.snap(9, playhead: 300, excluding: "0", group: nil, pixelsPerFrame: 7) == nil)
         var words = [TranscriptWord]()
         for i in Int64(0)..<100000 {
             let label = i % 50 == 0 ? "UM" : "word"
@@ -44,7 +45,7 @@ enum IndexBench {
             let frame = Int64(i*7919) % frames
             let t = now()
             let spans = index.visible(clip.trackId, in: frame..<(frame + 1200))
-            let hit = index.snap(frame, playhead: 0, excluding: nil, group: nil)
+            let hit = index.snap(frame, playhead: 0, excluding: nil, group: nil, pixelsPerFrame: 1.5)
             precondition(spans.first!.start <= frame && spans.first!.end > frame)
             precondition(spans.last!.end >= min(frame + 1200, frames))
             precondition(hit != nil && abs(hit! - frame) <= 4)

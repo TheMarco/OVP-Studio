@@ -52,8 +52,6 @@ struct ExportStudioSheetView: View {
                 Picker("Preset", selection: $preset) {
                     Text("Master SDR — H.264 Rec.709 1-1-1 + 48 kHz AAC (.mov)").tag("master-sdr")
                     Text("Apple ProRes 422 HQ Mezzanine + 48 kHz PCM24 (.mov)").tag("prores-mezzanine")
-                    Text("Experimental HDR10 PQ — HEVC 10-bit BT.2020 ST 2084 + 48 kHz AAC (.mov)").tag("master-hdr-pq10")
-                    Text("Experimental HDR HLG — HEVC 10-bit BT.2020 ARIB STD-B67 + 48 kHz AAC (.mov)").tag("master-hdr-hlg10")
                     Text("Lossless PNG-in-MOV Verification Oracle (.mov)").tag("lossless-png-mov")
                 }
                 .pickerStyle(.radioGroup)

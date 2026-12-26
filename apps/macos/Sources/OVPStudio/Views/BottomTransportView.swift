@@ -37,33 +37,38 @@ struct BottomTransportView: View {
             }
             .buttonStyle(.plain)
             .help("Click to cycle SMPTE / Frames / 48 kHz Samples")
+            .accessibilityLabel("Timecode display, \(formatSmpte(store.currentFrame, fps: fps, format: store.timeFormat))")
+            .accessibilityValue("Frame \(store.currentFrame) of \(store.totalFrames)")
+            .accessibilityHint("Activates to cycle SMPTE, frames, and 48 kilohertz samples")
 
             // 2. Pro Transport Controls (Start, -1f, J, Play/Pause, L, +1f, Loop)
             HStack(spacing: 4) {
-                transportBtn(icon: "backward.end.fill", active: false) { store.seek(to: 0) }
+                transportBtn(icon: "backward.end.fill", label: "Jump to start", active: false) { store.seek(to: 0) }
                     .help("Jump to Start")
-                transportBtn(icon: "chevron.left", active: false) { store.seek(to: store.currentFrame - 1) }
+                transportBtn(icon: "chevron.left", label: "Step back one frame", active: false) { store.seek(to: store.currentFrame - 1) }
                     .help("Step Back 1 Frame (←)")
-                transportBtn(icon: "backward.fill", active: store.playing && store.playbackRate < 0, activeColor: StudioTheme.studioBlue) {
+                transportBtn(icon: "backward.fill", label: "Shuttle reverse", active: store.playing && store.playbackRate < 0, activeColor: StudioTheme.studioBlue) {
                     store.jog(direction: -1)
                 }
                 .help("Shuttle Reverse (J)")
                 transportBtn(
                     icon: store.playing ? "pause.fill" : "play.fill",
+                    label: store.playing ? "Pause" : "Play",
                     active: store.playing && store.playbackRate > 0,
                     activeColor: StudioTheme.meterGreen
                 ) { store.togglePlayPause() }
                 .help("Play / Pause (Space / K)")
-                transportBtn(icon: "forward.fill", active: store.playing && store.playbackRate > 1, activeColor: StudioTheme.studioBlue) {
+                transportBtn(icon: "forward.fill", label: "Shuttle forward", active: store.playing && store.playbackRate > 1, activeColor: StudioTheme.studioBlue) {
                     store.jog(direction: 1)
                 }
                 .help("Shuttle Forward (L)")
-                transportBtn(icon: "chevron.right", active: false) { store.seek(to: store.currentFrame + 1) }
+                transportBtn(icon: "chevron.right", label: "Step forward one frame", active: false) { store.seek(to: store.currentFrame + 1) }
                     .help("Step Forward 1 Frame (→)")
-                transportBtn(icon: "repeat", active: store.loopEnabled, activeColor: StudioTheme.studioCyan) {
+                transportBtn(icon: "repeat", label: "Loop playback", active: store.loopEnabled, activeColor: StudioTheme.studioCyan) {
                     store.loopEnabled.toggle()
                 }
                 .help("Toggle Loop Playback")
+                .accessibilityValue(store.loopEnabled ? "On" : "Off")
             }
 
             // 3. In / Out / Duration Range HUD
@@ -73,12 +78,16 @@ struct BottomTransportView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Mark In (I)")
+                .accessibilityLabel("Mark in point")
+                .accessibilityValue(store.inFrame.map { "frame \($0)" } ?? "Not set")
 
                 Button { store.outFrame = store.currentFrame } label: {
                     hudField("OUT", store.outFrame.map { "f\($0)" } ?? "—")
                 }
                 .buttonStyle(.plain)
                 .help("Mark Out (O)")
+                .accessibilityLabel("Mark out point")
+                .accessibilityValue(store.outFrame.map { "frame \($0)" } ?? "Not set")
 
                 let durF = (store.inFrame != nil && store.outFrame != nil && store.outFrame! > store.inFrame!)
                     ? (store.outFrame! - store.inFrame!)
@@ -108,6 +117,9 @@ struct BottomTransportView: View {
                     holdR: store.holdR
                 )
                 .frame(width: 112, height: 16)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Stereo output level")
+                .accessibilityValue(String(format: "Left %.1f dBFS, right %.1f dBFS", store.peakL, store.peakR))
 
                 Button {
                     store.masterClipped = false
@@ -121,6 +133,7 @@ struct BottomTransportView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Click to Reset Clip Indicator")
+                .accessibilityLabel(store.masterClipped ? "Clipping detected, reset clip indicator" : "Clip indicator, no clipping")
             }
 
             // 6. Timeline Horizontal Zoom
@@ -129,13 +142,17 @@ struct BottomTransportView: View {
                     Image(systemName: "minus.magnifyingglass").font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Zoom timeline out")
                 Slider(value: $store.pixelsPerFrame, in: 1.2...14.0)
                     .frame(width: 80)
                     .controlSize(.mini)
+                    .accessibilityLabel("Timeline zoom")
+                    .accessibilityValue(String(format: "%.1f pixels per frame", store.pixelsPerFrame))
                 Button { store.pixelsPerFrame = min(14.0, store.pixelsPerFrame * 1.28) } label: {
                     Image(systemName: "plus.magnifyingglass").font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Zoom timeline in")
             }
             .foregroundStyle(StudioTheme.textSecondary)
         }
@@ -145,7 +162,7 @@ struct BottomTransportView: View {
         .overlay(alignment: .top) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
     }
 
-    private func transportBtn(icon: String, active: Bool, activeColor: Color = StudioTheme.studioCyan, action: @escaping () -> Void) -> some View {
+    private func transportBtn(icon: String, label: String, active: Bool, activeColor: Color = StudioTheme.studioCyan, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 11.5, weight: .bold))
@@ -155,6 +172,7 @@ struct BottomTransportView: View {
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(active ? activeColor : StudioTheme.border, lineWidth: 0.75))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func hudField(_ title: String, _ value: String) -> some View {

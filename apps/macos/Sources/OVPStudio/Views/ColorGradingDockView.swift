@@ -150,6 +150,7 @@ struct ColorGradingDockView: View {
                             }
                             .buttonStyle(.plain)
                             .help("Remove 3D LUT")
+                            .accessibilityLabel("Remove 3D LUT")
                         }
                     }
 
@@ -385,6 +386,9 @@ private struct ColorWheelControl: View {
             .frame(width: wheelSize)
 
             Text(String(format: "R%.2f G%.2f B%.2f", r, g, b))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(title) values")
+                .accessibilityValue(String(format: "Red %.2f, green %.2f, blue %.2f", r, g, b))
                 .font(.system(size: 8.5, design: .monospaced))
                 .foregroundStyle(StudioTheme.textMuted)
         }

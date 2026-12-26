@@ -2,6 +2,25 @@
   "passed": true,
   "schemaVersion": "5.0.0-draft.1",
   "build": "bundle",
+  "packageSchemas": [
+    "collection",
+    "history",
+    "segment-index"
+  ],
+  "refusedInvalidBranchStatus": true,
+  "refusedCorruptChunk": true,
+  "appliedPublishedRamp": true,
+  "checkedTransactionErrorsAndNoClobber": true,
+  "retimedFCPXML": [
+    "reverse",
+    "freeze",
+    "linear ramp midpoint"
+  ],
+  "edlSpans": [
+    "reverse",
+    "freeze"
+  ],
+  "nativeHistoryPatchesAndMediaTamper": true,
   "nativeCreateSaveReopenAndNoOverwrite": true,
   "upgradePreservedOriginal": true,
   "movedPackageWithHistory": true,

@@ -183,6 +183,18 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                     "Clip head/tail linear fades preserved in metadata",
                 );
             }
+            let one_speed = WireRational::from_reduced(1, 1);
+            if clip.speed != one_speed {
+                report.add_loss(
+                    "approximated",
+                    format!("/sequences/{sequence_id}/clips/{cid}/speed"),
+                    "clip.speed",
+                    format!(
+                        "Constant speed {}/{} stored in OTIO metadata for OVP reimport; source_range keeps the timeline extent so third-party OTIO hosts play at 1x",
+                        clip.speed.n, clip.speed.d
+                    ),
+                );
+            }
 
             children.push(json!({
                 "OTIO_SCHEMA": "Clip.2",
@@ -203,15 +215,35 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
             report.preserved_clips += 1;
             cursor = clip.start + clip.length;
 
-            // Emit any transition whose `left == cid`
+            // Emit any transition whose `left == cid`. Video mix envelopes
+            // keep their identity+weights in metadata for OVP reimport: they
+            // are never labeled EqualPower, and a dropped envelope is never
+            // counted as preserved.
             for (tr_id, trn) in &seq.transitions {
                 if trn.left == *cid {
+                    let (ttype, envelope) = match &trn.kind {
+                        TransitionKind::Dissolve => ("SMPTE_Dissolve", Value::Null),
+                        TransitionKind::EqualPower => ("OVP_EqualPower", Value::Null),
+                        TransitionKind::Envelope(e) => (
+                            "OVP_Envelope",
+                            json!({ "id": e.id, "version": e.version, "weights": e.weights }),
+                        ),
+                    };
+                    if matches!(trn.kind, TransitionKind::Envelope(_)) {
+                        report.add_loss(
+                            "warning",
+                            format!("/sequences/{sequence_id}/transitions/{tr_id}"),
+                            "transition.envelope",
+                            "Video mix envelope identity+weights preserved in OTIO metadata for OVP reimport; other hosts may ignore this custom transition or require a manual dissolve",
+                        );
+                    }
                     children.push(json!({
                         "OTIO_SCHEMA": "Transition.1",
                         "name": tr_id,
-                        "transition_type": if trn.kind == TransitionKind::Dissolve { "SMPTE_Dissolve" } else { "OVP_EqualPower" },
+                        "transition_type": ttype,
                         "in_offset": rt(trn.before as f64, rate),
-                        "out_offset": rt(trn.after as f64, rate)
+                        "out_offset": rt(trn.after as f64, rate),
+                        "metadata": { "ovp": { "envelope": envelope } }
                     }));
                     report.preserved_transitions += 1;
                 }
@@ -394,7 +426,7 @@ pub fn import_otio(
 
             let mut cursor: i64 = 0;
             let mut last_clip_id: Option<String> = None;
-            let mut pending_trans: Option<(String, i64, i64, String)> = None;
+            let mut pending_trans: Option<(String, i64, i64, String, Value)> = None;
 
             if let Some(ch_arr) = tr_v.get("children").and_then(Value::as_array) {
                 for (ci, item) in ch_arr.iter().enumerate() {
@@ -431,8 +463,13 @@ pub fn import_otio(
                             .round()
                             .max(1.0) as i64;
                         if let Some(ref left_id) = last_clip_id {
-                            pending_trans =
-                                Some((left_id.clone(), before, after, format!("tr_{ti}_{ci}")));
+                            pending_trans = Some((
+                                left_id.clone(),
+                                before,
+                                after,
+                                format!("tr_{ti}_{ci}"),
+                                item.clone(),
+                            ));
                         }
                     } else if schema.starts_with("Clip") {
                         let cid = format!("{tid}_c{}", ci + 1);
@@ -496,7 +533,7 @@ pub fn import_otio(
                         let requested_speed =
                             serde_json::from_value::<WireRational>(meta["speed"].clone())
                                 .ok()
-                                .filter(|w| Rational::from_wire_positive(*w).is_ok())
+                                .filter(|w| Rational::from_wire(*w).is_ok())
                                 .unwrap_or(one);
                         let key = item["active_media_reference_key"]
                             .as_str()
@@ -650,16 +687,48 @@ pub fn import_otio(
                         );
                         report.preserved_clips += 1;
 
-                        if let Some((left_id, before, after, tr_id)) = pending_trans.take() {
+                        if let Some((left_id, before, after, tr_id, titem)) = pending_trans.take() {
                             let left_len = clips.get(&left_id).map(|c| c.length).unwrap_or(0);
                             if before <= left_len && after <= len_units {
+                                // Restore OVP video mix envelopes from metadata; an
+                                // envelope present but unusable is reported, never
+                                // silently kept or mislabeled.
+                                let envelope = serde_json::from_value::<ovp_format::MixEnvelope>(
+                                    titem["metadata"]["ovp"]["envelope"].clone(),
+                                )
+                                .ok()
+                                .filter(|e| {
+                                    !is_audio
+                                        && ovp_format::is_valid_id(&e.id)
+                                        && e.weights.iter().all(|w| *w <= 10000)
+                                        && e.version == 1
+                                        && (2..=256).contains(&e.weights.len())
+                                        && e.weights.first() == Some(&0)
+                                        && e.weights.last() == Some(&10000)
+                                });
+                                let lost = envelope.is_none()
+                                    && (titem["transition_type"] == "OVP_Envelope"
+                                        || !titem["metadata"]["ovp"]["envelope"].is_null());
+                                if lost {
+                                    report.add_loss(
+                                        "dropped",
+                                        &tr_id,
+                                        "transition.envelope",
+                                        "Missing or invalid video envelope. Used the default transition for this track.",
+                                    );
+                                }
                                 transitions.insert(
                                     tr_id,
                                     Transition {
-                                        kind: if is_audio {
-                                            TransitionKind::EqualPower
-                                        } else {
-                                            TransitionKind::Dissolve
+                                        kind: match envelope {
+                                            Some(e) if !is_audio => TransitionKind::Envelope(e),
+                                            _ => {
+                                                if is_audio {
+                                                    TransitionKind::EqualPower
+                                                } else {
+                                                    TransitionKind::Dissolve
+                                                }
+                                            }
                                         },
                                         left: left_id,
                                         right: cid.clone(),
@@ -667,7 +736,9 @@ pub fn import_otio(
                                         after,
                                     },
                                 );
-                                report.preserved_transitions += 1;
+                                if !lost {
+                                    report.preserved_transitions += 1;
+                                }
                             } else {
                                 report.add_loss(
                                     "dropped",
@@ -767,5 +838,134 @@ mod tests {
         let mismatch = read(&doc, Some(&fixture));
         assert!(mismatch.assets.is_empty());
         assert_eq!(relink(&mismatch).unwrap_err().code, ErrorCode::HashMismatch);
+    }
+
+    fn envelope_project() -> Project {
+        let tracks = BTreeMap::from([(
+            "v1".to_string(),
+            Track {
+                name: "V1".into(),
+                kind: TrackKind::Video,
+                locked: false,
+                enabled: true,
+                mix: None,
+                extensions: None,
+            },
+        )]);
+        let mk = |name: &str, start: i64, len: i64, speed: (i64, i64)| Clip {
+            name: name.into(),
+            track_id: "v1".into(),
+            source: ClipSource::Placeholder {
+                brief: name.into(),
+                media_kind: PlaceholderKind::Video,
+            },
+            start,
+            length: len,
+            source_in: WireRational::from_reduced(0, 1),
+            speed: WireRational::from_reduced(speed.0, speed.1),
+            enabled: true,
+            effects: BTreeMap::new(),
+            effect_order: vec![],
+            link_group: None,
+            extensions: None,
+            fades: None,
+        };
+        Project {
+            format: "ovp".into(),
+            schema_version: V5_SCHEMA_VERSION.into(),
+            project_id: "t".into(),
+            revision: 0,
+            name: "T".into(),
+            blend_space: BlendSpace::Linear,
+            audio_rate: AUDIO_RATE,
+            color: ColorConfig::Sdr {
+                working: "linear-rec709".into(),
+                view: SdrView::Rec709Bt1886,
+            },
+            main_sequence_id: "main".into(),
+            assets: BTreeMap::new(),
+            sequences: BTreeMap::from([(
+                "main".into(),
+                Sequence {
+                    name: "Main".into(),
+                    fps: WireRational::from_reduced(24, 1),
+                    width: 1920,
+                    height: 1080,
+                    track_order: vec!["v1".into()],
+                    tracks,
+                    clips: BTreeMap::from([
+                        ("c1".into(), mk("A", 0, 48, (1, 1))),
+                        ("c2".into(), mk("B", 48, 48, (-1, 1))),
+                    ]),
+                    markers: BTreeMap::new(),
+                    transitions: BTreeMap::from([(
+                        "t1".into(),
+                        Transition {
+                            kind: TransitionKind::Envelope(ovp_format::MixEnvelope {
+                                id: "mix1".into(),
+                                version: 1,
+                                weights: vec![0, 5000, 10000],
+                            }),
+                            left: "c1".into(),
+                            right: "c2".into(),
+                            before: 12,
+                            after: 12,
+                        },
+                    )]),
+                    extensions: None,
+                },
+            )]),
+            styles: BTreeMap::new(),
+            required_features: vec![],
+            extensions: None,
+        }
+    }
+
+    #[test]
+    fn envelope_keeps_identity_and_reverse_speed_is_reported() {
+        let proj = envelope_project();
+        let (s, rep) = export_otio(&proj, "main").unwrap();
+        assert!(s.contains("OVP_Envelope"), "envelope type kept:\n{s}");
+        assert!(!s.contains("EqualPower"), "never mislabeled:\n{s}");
+        assert!(s.contains("mix1") && s.contains("5000"), "weights kept");
+        assert!(
+            rep.losses
+                .iter()
+                .any(|l| l.feature == "transition.envelope"),
+            "third-party fallback reported: {:?}",
+            rep.losses
+        );
+        assert_eq!(rep.preserved_transitions, 1);
+        assert!(
+            rep.losses.iter().any(|l| l.feature == "clip.speed"),
+            "reverse speed not silent: {:?}",
+            rep.losses
+        );
+        let (re, _) = import_otio(&s, None).unwrap();
+        match &re.sequences["main"]
+            .transitions
+            .values()
+            .next()
+            .unwrap()
+            .kind
+        {
+            TransitionKind::Envelope(e) => {
+                assert_eq!(e.id, "mix1");
+                assert_eq!(e.weights, vec![0, 5000, 10000]);
+            }
+            other => panic!("envelope restored, got {other:?}"),
+        }
+        // Offline reverse clip keeps 1x playback but stashes the requested
+        // speed for relink instead of dropping it.
+        let rc = re.sequences["main"]
+            .clips
+            .values()
+            .find(|c| c.name == "B")
+            .unwrap();
+        assert_eq!(
+            rc.extensions.as_ref().unwrap()["studio.relink"]["speed"],
+            json!(WireRational::from_reduced(-1, 1)),
+            "reverse speed survives import"
+        );
     }
 }

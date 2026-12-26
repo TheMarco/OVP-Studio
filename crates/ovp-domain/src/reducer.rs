@@ -11,6 +11,44 @@ use ovp_time::{frame_sample, Rational, MAX_SAFE_INT};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+fn check_audio_speed(kind: TrackKind, numerator: i64, sequence: &str, clip: &str) -> OvpResult<()> {
+    if kind == TrackKind::Audio && numerator <= 0 {
+        return Err(OvpError::new(ErrorCode::NumberRange, "Audio speed must be positive. Reverse and freeze require video.")
+            .with_path(format!("/sequences/{sequence}/clips/{clip}/speed")));
+    }
+    Ok(())
+}
+
+// Rates describe the intervals between displayed frames. Reversing frame L-1
+// onto zero therefore reflects rate sample L-2 onto zero, including handles.
+fn mirror_active_ramp(clip: &mut Clip) -> OvpResult<()> {
+    use ovp_format::{Interpolation, Keyframe};
+    for fx in clip.effects.values_mut().filter(|fx| fx.enabled && fx.effect_type == "core.timewarp") {
+        let rate = fx.params.get_mut("rate").ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing rate"))?;
+        let ParamValue::Curve(mut curve) = crate::validate::parse_param_value(rate)? else { continue };
+        let keys = std::mem::take(&mut curve.keys);
+        for (i, b) in keys.iter().enumerate().rev() {
+            let a = i.checked_sub(1).map(|prev| &keys[prev]);
+            let at = clip.length - 2 - b.at;
+            if !(-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&at) {
+                return Err(OvpError::new(ErrorCode::InvalidCurve, "reversed rate key outside frame range"));
+            }
+            curve.keys.push(Keyframe {
+                at, value: b.value, to_next: a.map_or(Interpolation::Hold, |k| k.to_next),
+            });
+            // A hold jumps at the right key, so its reflection jumps one
+            // sample after that key. Adjacent keys already express the jump.
+            if let Some(prev) = a {
+                if prev.to_next == Interpolation::Hold && b.at - prev.at > 1 && b.value != prev.value {
+                    curve.keys.push(Keyframe { at: at + 1, value: prev.value, to_next: Interpolation::Hold });
+                }
+            }
+        }
+        *rate = serde_json::to_value(curve).map_err(|e| OvpError::new(ErrorCode::InvalidCurve, e.to_string()))?;
+    }
+    Ok(())
+}
+
 fn ensure_unlocked(seq: &Sequence, track_id: &str) -> OvpResult<TrackKind> {
     let tr = seq
         .tracks
@@ -269,8 +307,11 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             }
             let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound,sequence_id))?;
             let c = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound,clip_id))?;
-            ensure_unlocked(seq,&c.track_id)?;
+            check_audio_speed(ensure_unlocked(seq, &c.track_id)?, speed.n, sequence_id, clip_id)?;
             let c = seq.clips.get_mut(clip_id).unwrap();
+            if c.speed.n.signum() * speed.n.signum() == -1 {
+                mirror_active_ramp(c)?;
+            }
             c.source_in = *source_in;
             c.speed = *speed;
             Ok(())
@@ -305,6 +346,15 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             }
             seq.track_order.retain(|t| t != track_id);
             seq.tracks.remove(track_id);
+            if p.schema_version == ovp_format::V5_SCHEMA_VERSION {
+                if let Some(routes) = seq.extensions.as_mut()
+                    .and_then(|e| e.get_mut("ovp.routing"))
+                    .and_then(|r| r.get_mut("tracks"))
+                    .and_then(Value::as_object_mut)
+                {
+                    routes.remove(track_id);
+                }
+            }
             Ok(())
         }
         Operation::TrackLock { sequence_id, track_id, locked } => {
@@ -396,7 +446,7 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
                 OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
             })?;
-            ensure_unlocked(seq, &clip.track_id)?;
+            check_audio_speed(ensure_unlocked(seq, &clip.track_id)?, clip.speed.n, sequence_id, clip_id)?;
             if seq.clips.contains_key(clip_id) {
                 return Err(OvpError::new(ErrorCode::IdReuse, format!("clip {clip_id} already exists")));
             }
@@ -454,7 +504,7 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
         Operation::ClipSpeed { sequence_id, clip_id, speed } => {
             let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
             let lane = seq.clips.get(clip_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?.track_id.clone();
-            ensure_unlocked(seq, &lane)?;
+            check_audio_speed(ensure_unlocked(seq, &lane)?, speed.n, sequence_id, clip_id)?;
             seq.clips.get_mut(clip_id).unwrap().speed = *speed;
             Ok(())
         }
@@ -623,7 +673,51 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
     }
 }
 
-pub fn validate_transaction_header(tx: &Transaction) -> OvpResult<()> {
+/// Report the matching operation's constraint instead of the generic
+/// "no oneOf variant" from the operation union. Do not echo project data.
+fn transaction_error(e: &jsonschema::ValidationError<'_>) -> OvpError {
+    use jsonschema::error::ValidationErrorKind;
+    if let ValidationErrorKind::OneOfNotValid { context } = &e.kind {
+        let discriminator = ["op", "type", "kind", "edge", "mode"].into_iter()
+            .find(|key| e.instance.get(key).is_some());
+        fn excludes(errors: &[jsonschema::ValidationError<'_>], tag: &str) -> bool {
+            errors.iter().any(|err| match &err.kind {
+                // Registered effects are also excluded from the external
+                // effect fallback with a "not" constraint on their type.
+                ValidationErrorKind::Constant { .. } | ValidationErrorKind::Not { .. } => {
+                    err.instance_path.to_string() == tag
+                }
+                ValidationErrorKind::OneOfNotValid { context } => context.iter().all(|nested| excludes(nested, tag)),
+                _ => false,
+            })
+        }
+        let tag = discriminator.map(|key| format!("{}/{key}", e.instance_path));
+        let matched = context.iter().filter(|errors| {
+            !errors.is_empty() && !tag.as_ref().is_some_and(|key| excludes(errors, key))
+        }).min_by_key(|errors| {
+            // For a scalar-or-curve value prefer the branch that accepts
+            // the input's JSON type even when several keys are invalid.
+            let wrong_shape = errors.iter().any(|err| {
+                err.instance_path == e.instance_path && matches!(err.kind, ValidationErrorKind::Type { .. })
+            });
+            (wrong_shape, errors.len())
+        });
+        if let Some(errors) = matched {
+            return transaction_error(&errors[0]);
+        }
+    }
+    let path = e.instance_path.to_string();
+    let schema_path = e.schema_path.to_string();
+    let keyword = schema_path.rsplit('/').next().unwrap_or("schema");
+    let mut problem = OvpError::new(ErrorCode::SchemaInvalid,
+        format!("Invalid transaction at {path} ({keyword}): {}", e.masked())).with_path(&path);
+    if let Some(idx) = path.strip_prefix("/operations/").and_then(|s| s.split('/').next()?.parse().ok()) {
+        problem = problem.with_op_index(idx);
+    }
+    problem
+}
+
+pub fn validate_transaction_value(value: &Value) -> OvpResult<()> {
     // Check the entire batch before revision or entity lookup. A later malformed
     // operation must not be hidden by an earlier semantic error.
     static TRANSACTION: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
@@ -636,11 +730,13 @@ pub fn validate_transaction_header(tx: &Transaction) -> OvpResult<()> {
             .expect("bundled V5 transaction schema");
         jsonschema::validator_for(&schema).expect("valid V5 transaction schema")
     });
-    let validator = if tx.api_version==ovp_format::V5_SCHEMA_VERSION {&*V5_TRANSACTION} else {&*TRANSACTION};
+    let validator = if value["apiVersion"] == ovp_format::V5_SCHEMA_VERSION { &*V5_TRANSACTION } else { &*TRANSACTION };
+    validator.validate(value).map_err(|e| transaction_error(&e))
+}
+
+pub fn validate_transaction_header(tx: &Transaction) -> OvpResult<()> {
     let value = serde_json::to_value(tx).map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()))?;
-    if let Err(e) = validator.validate(&value) {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("Invalid transaction at {}", e.instance_path)));
-    }
+    validate_transaction_value(&value)?;
     if tx.api_version != SCHEMA_VERSION && tx.api_version != ovp_format::V5_SCHEMA_VERSION {
         return Err(OvpError::new(ErrorCode::SchemaInvalid, "unsupported transaction apiVersion"));
     }

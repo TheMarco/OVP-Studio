@@ -76,6 +76,8 @@ def build(args):
     repo = "https://github.com/" + args.repository if args.repository else ""
     if args.mac_url and not re.fullmatch(r"https://[A-Za-z0-9./_%+-]+", args.mac_url):
         raise ValueError("Use an HTTPS release asset URL")
+    if args.base and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/-]*)?", args.base):
+        raise ValueError("Use the absolute HTTPS base URL of the published site")
     # Publish a clean tree so a previous local build cannot leak a test DMG.
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -86,13 +88,16 @@ def build(args):
         shutil.copyfile(HERE / f, OUT / f)
     shutil.copytree(HERE / "assets", OUT / "assets", ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copytree(SCHEMA, OUT / "spec/schemas")
-    shutil.copyfile(KIT / SPEC, OUT / "spec" / SPEC)
+    (OUT / "spec/examples").mkdir()
+    reference = [KIT / SPEC, KIT / "studio-effects.json", KIT / "examples/timewarp.json"]
+    for source in reference:
+        shutil.copyfile(source, OUT / "spec" / source.relative_to(KIT))
     inherited = Path("OVP-Developer-Kit-v4/docs/normative.md")
     (OUT / inherited.parent).mkdir(parents=True)
     shutil.copyfile(ROOT / inherited, OUT / inherited)
     kit_archive = ROOT / (KIT.name + ".zip")
     with ZipFile(kit_archive) as sdk:
-        for source in [KIT / SPEC, *SCHEMA.glob("*.json")]:
+        for source in [*reference, *SCHEMA.glob("*.json")]:
             if source.read_bytes() != sdk.read("OVP-SDK-5/" + source.relative_to(ROOT).as_posix()):
                 raise ValueError("Update the kit archive with python3 scripts/package_sdk.py")
     shutil.copyfile(kit_archive, files / kit_archive.name)
@@ -112,6 +117,8 @@ def build(args):
     schemas = []
     for f in sorted(SCHEMA.glob("*.json")):
         label = f.name.split(".")[0].replace("-", " ").capitalize().replace("Mcp", "MCP")
+        if f.name == "index.schema.json":
+            label = "VFR presentation index"
         schemas.append(f'<a href="../spec/schemas/{f.name}">{{{{file-code}}}} {label} {{{{arrow-up-right}}}}</a>')
     toc, spec = spec_html(READ(KIT / SPEC))
     variables = dict(icons=READ(TPL / "icons.svg"), schemas="".join(schemas),
@@ -142,7 +149,8 @@ def build(args):
         here = OUT if kind == "home" else OUT / kind
         here.mkdir(exist_ok=True)
         variables.update(kind=kind, root=root, home=root+"index.html" if root else "index.html",
-                         public=ESC(args.base.rstrip("/") + "/") if args.base else root,
+                         social=(f'<meta property="og:image" content="{ESC(args.base.rstrip("/"))}/assets/social.jpg">'
+                                 if args.base else ""),
                          title=ESC(title), description=ESC(description),
                          format_active='aria-current="page"' if kind in ("format", "spec") else "",
                          manual_active='aria-current="page"' if kind == "manual" else "",

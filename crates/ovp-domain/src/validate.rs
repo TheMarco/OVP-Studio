@@ -366,7 +366,8 @@ fn validate_effect(
         return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("unsupported effect version {}", fx.version)));
     }
     let is_audio_fx = fx.effect_type.starts_with("audio.");
-    if (track_kind == TrackKind::Audio) != is_audio_fx {
+    if (track_kind == TrackKind::Audio) != is_audio_fx
+        || (fx.effect_type == "core.timewarp" && track_kind != TrackKind::Video) {
         return Err(OvpError::new(ErrorCode::EffectTarget, format!("effect {} incompatible with track", fx.effect_type)));
     }
     if fx.params.len() != keys.len() || !keys.iter().all(|k| fx.params.contains_key(*k)) {
@@ -722,6 +723,10 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
                 if !is_valid_id(fx_id) {
                     return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("invalid effect id {fx_id}")));
                 }
+                if v5 && fx.effect_type == "core.timewarp" && !p.required_features.iter().any(|id| id == "core.timewarp") {
+                    return Err(OvpError::new(ErrorCode::SchemaInvalid, "time maps must declare core.timewarp in requiredFeatures")
+                        .with_path("/requiredFeatures"));
+                }
                 if let Err(err) = validate_effect(fx, tr.kind, cid, verified_plugins) {
                     let preserved = prior.and_then(|p|p.sequences.get(seq_id))
                         .and_then(|s|s.clips.get(cid)).and_then(|c|c.effects.get(fx_id)) == Some(fx);
@@ -746,6 +751,10 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
             }
 
             let origin = Rational::from_wire_nonneg(c.source_in)?;
+            if tr.kind == TrackKind::Audio && c.speed.n <= 0 {
+                return Err(OvpError::new(ErrorCode::NumberRange, "Audio speed must be positive. Reverse and freeze require video.")
+                    .with_path(format!("/sequences/{seq_id}/clips/{cid}/speed")));
+            }
             let speed = if v5 && tr.kind == TrackKind::Video {
                 Rational::from_wire(c.speed)?
             } else {

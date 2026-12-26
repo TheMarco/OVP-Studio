@@ -160,6 +160,36 @@ fn apply(merged: &mut Value, path: &str, after: &Option<Value>) -> OvpResult<()>
     write_pointer(merged, path, &data)
 }
 
+// Look on both ends of a move. A deletion no longer has an edited clip,
+// and an insertion has no entry in the base.
+fn touches_new_lock(base: &Project, locking: &Project, editing: &Project, path: &str) -> bool {
+    let parts: Vec<_> = path.split('/').collect();
+    let ["", "sequences", sid, rest @ ..] = parts.as_slice() else { return false };
+    let (Some(old), Some(new)) = (base.sequences.get(*sid), locking.sequences.get(*sid)) else { return false };
+    let locked = |id: &str| old.tracks.get(id).is_some_and(|t| !t.locked)
+        && new.tracks.get(id).is_some_and(|t| t.locked);
+    let edited = editing.sequences.get(*sid);
+    match rest {
+        ["tracks", _, "locked"] => false,
+        ["tracks", id, ..] => locked(id),
+        ["extensions", "ovp.routing", ..] | ["extensions"] if base.schema_version == ovp_format::V5_SCHEMA_VERSION => {
+            let route = |s: &ovp_format::Sequence| s.extensions.as_ref().and_then(|e| e.get("ovp.routing")).cloned();
+            edited.is_some_and(|s| route(s) != route(old)) &&
+                old.tracks.iter().any(|(id, t)| t.kind == ovp_format::TrackKind::Audio && locked(id))
+        }
+        _ => [Some(old), edited].into_iter().flatten().any(|s| {
+            let clip_locked = |id: &str| s.clips.get(id).is_some_and(|c| locked(&c.track_id));
+            match rest {
+                ["clips", id, ..] => clip_locked(id),
+                ["transitions", id, ..] => s.transitions.get(*id)
+                    .is_some_and(|t| clip_locked(&t.left) || clip_locked(&t.right)),
+                [] => s.tracks.keys().any(|id| locked(id)),
+                _ => false,
+            }
+        }),
+    }
+}
+
 /// Three-way merge: disjoint and identical edits apply cleanly; same-path
 /// divergences, ancestor/descendant overlaps (delete-vs-edit), and conflicting
 /// orderings become [`Conflict`]s with `project: None`. A clean apply is
@@ -223,6 +253,19 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
                         theirs: value_at(&theirs_v, ancestor),
                     });
                 }
+            }
+        }
+    }
+    for (locking, editing, locks, edits) in [(ours, theirs, &om, &tm), (theirs, ours, &tm, &om)] {
+        for path in edits.keys() {
+            if !locks.contains_key(path) && touches_new_lock(base, locking, editing, path) && bad.insert(path.clone()) {
+                conflicts.push(Conflict {
+                    path: path.clone(),
+                    reason: "track locked on other branch".into(),
+                    base: value_at(&base_v, path),
+                    ours: value_at(&ours_v, path),
+                    theirs: value_at(&theirs_v, path),
+                });
             }
         }
     }
@@ -410,6 +453,23 @@ mod tests {
         let m = merge(&base2, &o, &t).unwrap();
         assert!(m.project.is_none());
         assert!(m.conflicts.iter().any(|c| c.path == "/sequences/main/trackOrder"));
+    }
+
+    #[test]
+    fn merge_new_lock_conflicts_with_lane_edits_in_either_direction() {
+        let base = base_project();
+        let mut locked = base.clone();
+        locked.sequences.get_mut("main").unwrap().tracks.get_mut("v1").unwrap().locked = true;
+        let mut edit = base.clone();
+        edit.name = "Independent".into();
+        assert!(merge(&base, &locked, &edit).unwrap().project.is_some());
+        edit.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().name = "Changed".into();
+        for (a, b) in [(&locked, &edit), (&edit, &locked)] {
+            let result = merge(&base, a, b).unwrap();
+            assert!(result.project.is_none());
+            assert_eq!(result.conflicts[0].path, "/sequences/main/clips/opening/name");
+            assert_eq!(result.conflicts[0].reason, "track locked on other branch");
+        }
     }
 
     #[test]

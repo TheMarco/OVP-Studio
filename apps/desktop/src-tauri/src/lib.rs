@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 const INSPECTOR_REGISTRY_JSON: &str =
-    include_str!("../../../../OVP-Developer-Kit-v4/schemas/inspector.json");
+    include_str!("../../../../OVP-Developer-Kit-v5/schemas/inspector.json");
 
 struct ActiveWorkspace {
     _agent_host: Arc<ovp_mcp::ipc::DesktopHost>,
@@ -210,15 +210,6 @@ fn inspector_registry() -> Result<Value, String> {
                 "target": "video",
                 "controls": {
                     "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.02, "unit": "ratio" }
-                }
-            })
-        });
-        obj.entry("core.timewarp").or_insert_with(|| {
-            json!({
-                "version": "1.0.0",
-                "target": "video",
-                "controls": {
-                    "rate": { "min": 0.05, "max": 16.0, "default": 1.0, "step": 0.05, "unit": "x" }
                 }
             })
         });

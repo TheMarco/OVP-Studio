@@ -1,0 +1,10 @@
+{
+  "id": "studio.ovp.linear-effects",
+  "version": "1.0.0",
+  "workingSpace": "linear-rec709",
+  "effects": {
+    "color.grade": "lift-gamma-gain-temperature-tint-saturation-contrast-v1",
+    "color.lut": "cube-trilinear-v1",
+    "core.timewarp": "discrete-left-sample-rate-v1"
+  }
+}

@@ -183,7 +183,7 @@ impl OvpError {
             msg = code.as_str().to_string();
         }
         if msg.len() > 1000 {
-            msg.truncate(1000);
+            msg.truncate(msg.floor_char_boundary(1000));
         }
         Self {
             code,
@@ -201,7 +201,7 @@ impl OvpError {
     pub fn with_path(mut self, path: impl Into<String>) -> Self {
         let mut p = path.into();
         if p.len() > 500 {
-            p.truncate(500);
+            p.truncate(p.floor_char_boundary(500));
         }
         self.path = Some(p);
         self

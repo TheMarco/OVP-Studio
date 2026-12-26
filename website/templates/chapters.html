@@ -34,7 +34,7 @@
 <li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
 <li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
 </ol>
-<p>Picture supports reverse, freeze and variable speed, and a direction change leaves linked audio moving forward. Open <strong>Sequence → Editing Shortcuts</strong> to reassign single letter commands and <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
+<p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward. Open <strong>Sequence → Editing Shortcuts</strong> to reassign single letter commands and <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
 </section>
 <section id="review">
 <h2>Work with an agent</h2>
@@ -53,6 +53,7 @@
 <h2>Share and export</h2>
 <h3>Export a finished film</h3>
 <p>Choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Check the sequence and preflight results, select the preset and destination, then choose <strong>Render Checked Master</strong>. Wait for the frame verification result before sharing the movie.</p>
+<p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
 <h3>Share an editable project</h3>
 <p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>
 <ol>

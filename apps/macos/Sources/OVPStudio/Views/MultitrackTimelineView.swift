@@ -59,6 +59,7 @@ struct MultitrackTimelineView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Compact Tracks")
+                    .accessibilityLabel("Compact tracks")
 
                     Button { store.trackHeight = min(116, store.trackHeight + 10) } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -67,6 +68,7 @@ struct MultitrackTimelineView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Expand Tracks")
+                    .accessibilityLabel("Expand tracks")
 
                     Menu {
                         Button("Add Video Track") { store.addTrack(kind: "video") }
@@ -79,6 +81,7 @@ struct MultitrackTimelineView: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .help("Add Track")
+                    .accessibilityLabel("Add track")
                 }
                 .padding(.horizontal, 10)
                 .frame(width: headerWidth, height: rulerHeight)
@@ -607,6 +610,7 @@ private struct TimelineTrackLane: View {
                 .buttonStyle(.plain)
                 .offset(x: CGFloat(cut.cutFrame) * store.pixelsPerFrame - 8, y: height - 22)
                 .help("Add 12-frame Linear Dissolve between \(cut.leftId) & \(cut.rightId)")
+                .accessibilityLabel("Add 12-frame dissolve between \(cut.leftId) and \(cut.rightId)")
             }
 
             // Visual Draggable Dissolve Transition Blocks straddling cuts!
@@ -921,6 +925,8 @@ private struct InteractiveClipBlock: View {
                         .buttonStyle(.plain)
                         .offset(x: kx - 4, y: laneHeight - 23)
                         .help("Keyframe at local f\(localF) — click to jump")
+                        .accessibilityLabel("Keyframe at local frame \(localF) on clip \(clipId)")
+                        .accessibilityHint("Jumps the playhead to this keyframe")
                     }
                 }
             }

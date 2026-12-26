@@ -6,7 +6,7 @@ pub use ovp_format::{
     self as format, segments, ErrorCode, OvpError, OvpResult, Project, Transaction,
 };
 pub use ovp_time as time;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{fs, path::Path, sync::LazyLock};
 
 fn invalid(e: impl ToString) -> OvpError {
@@ -75,8 +75,109 @@ pub fn write_new(path: &Path, p: &Project) -> OvpResult<()> {
     let mut f = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
     f.write_all(text.as_bytes()).map_err(io)?;
     f.as_file().sync_all().map_err(io)?;
-    f.persist_noclobber(path).map_err(|e| io(e.error))?;
+    f.persist_noclobber(path).map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            OvpError::new(
+                ErrorCode::InvalidInput,
+                format!("output already exists: {}", path.display()),
+            )
+            .with_path(path.display().to_string())
+        } else {
+            io(e.error)
+        }
+    })?;
     Ok(())
+}
+
+fn package_dir(dir: &Path) -> OvpResult<()> {
+    if dir.is_symlink() || !dir.is_dir() {
+        return Err(
+            OvpError::new(ErrorCode::InvalidInput, "package must be a directory")
+                .with_path(dir.display().to_string()),
+        );
+    }
+    Ok(())
+}
+
+fn package_snapshot(dir: &Path) -> OvpResult<(Project, String)> {
+    package_dir(dir)?;
+    let file = dir.join("project.json");
+    if file.is_symlink() || !file.is_file() {
+        return Err(invalid("expected a regular project.json file").with_path("project.json"));
+    }
+    let text = fs::read_to_string(file).map_err(io)?;
+    let p = parse(&text)?;
+    if p.schema_version != format::V5_SCHEMA_VERSION {
+        return Err(invalid("package operations require V5"));
+    }
+    Ok((p, format::sha256_hex(text.as_bytes())))
+}
+
+/// Refresh the content-addressed index, guarding against concurrent saves.
+pub fn index_segments(dir: &Path) -> OvpResult<Value> {
+    let (p, hash) = package_snapshot(dir)?;
+    let stats = segments::publish_bound(dir, &p, &hash, || {
+        let path = format::media_path::resolve(dir, "project.json", None)?;
+        if format::media_path::content_hash(&path, false, |_, _| {})? != hash {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "project changed during indexing",
+            ));
+        }
+        Ok(())
+    })?;
+    Ok(json!({"newChunks": stats.new_chunks, "reusedChunks": stats.reused_chunks}))
+}
+
+fn sidecar(dir: &Path, name: &str, schema: &jsonschema::Validator) -> OvpResult<Option<Value>> {
+    let file = dir.join(name);
+    if file.is_symlink() {
+        return Err(invalid("linked package record").with_path(name));
+    }
+    if !file.try_exists().map_err(io)? {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&file).map_err(io)?;
+    let value = format::parse_strict_json(&text)?;
+    schema
+        .validate(&value)
+        .map_err(|e| invalid(e.masked()).with_path(format!("{name}{}", e.instance_path)))?;
+    Ok(Some(value))
+}
+
+/// Verify the current snapshot and all chunks, portable media, timing and LUTs.
+/// Collection and history are historical records. Check their structure here,
+/// leaving full revision replay to the session importer.
+pub fn validate_package(dir: &Path) -> OvpResult<Value> {
+    static COLLECTION: LazyLock<jsonschema::Validator> =
+        LazyLock::new(|| compile(include_str!("../schemas/collection.schema.json")));
+    static HISTORY: LazyLock<jsonschema::Validator> =
+        LazyLock::new(|| compile(include_str!("../schemas/history.schema.json")));
+    let (p, hash) = package_snapshot(dir)?;
+    let rebuilt = segments::load_bound(dir, &hash)?;
+    if rebuilt != p {
+        return Err(OvpError::new(
+            ErrorCode::RevisionConflict,
+            "segment snapshot does not match project.json",
+        )
+        .with_path("segments/index.json"));
+    }
+    let collection = sidecar(dir, "collection.json", &COLLECTION)?;
+    let history = sidecar(dir, "history.json", &HISTORY)?;
+    if collection.is_some_and(|info| info["includesHistory"] != history.is_some()) {
+        return Err(invalid("history.json does not match includesHistory")
+            .with_path("collection.json/includesHistory"));
+    }
+    if history.is_some_and(|archive| archive["root"]["projectId"] != p.project_id) {
+        return Err(invalid("history belongs to a different project")
+            .with_path("history.json/root/projectId"));
+    }
+    format::material::verify_material(dir, &p)?;
+    Ok(
+        json!({"valid": true, "package": true, "projectId": p.project_id,
+        "revision": p.revision, "schemaVersion": p.schema_version,
+        "digest": format::digest_serialize(&p)?}),
+    )
 }
 #[cfg(test)]
 mod tests {
@@ -102,5 +203,119 @@ mod tests {
                 .code,
             ErrorCode::UnsupportedFeature
         );
+    }
+    fn example_v5() -> Project {
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let p = parse(&std::fs::read_to_string(manifest.join("examples/project.json")).unwrap())
+            .unwrap();
+        assert_eq!(p.schema_version, format::V5_SCHEMA_VERSION);
+        p
+    }
+    fn stage_package(p: &Project) -> tempfile::TempDir {
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("Pkg.ovp");
+        std::fs::create_dir(&dir).unwrap();
+        for asset in p.assets.values() {
+            let target = dir.join(&asset.uri);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::copy(
+                manifest
+                    .join("examples/media")
+                    .join(target.file_name().unwrap()),
+                &target,
+            )
+            .unwrap();
+        }
+        write_new(&dir.join("project.json"), p).unwrap();
+        root
+    }
+    #[test]
+    fn index_reports_camel_case_and_package_validates() {
+        let p = example_v5();
+        let root = stage_package(&p);
+        let dir = root.path().join("Pkg.ovp");
+        let stats = index_segments(&dir).unwrap();
+        let keys: Vec<&str> = stats
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["newChunks", "reusedChunks"]);
+        assert!(stats["newChunks"].as_u64().unwrap() > 0);
+        let again = index_segments(&dir).unwrap();
+        assert_eq!(again["newChunks"].as_u64().unwrap(), 0);
+        assert_eq!(
+            again["reusedChunks"].as_u64().unwrap(),
+            stats["newChunks"].as_u64().unwrap() + stats["reusedChunks"].as_u64().unwrap()
+        );
+        let report = validate_package(&dir).unwrap();
+        assert_eq!(report["valid"], true);
+        assert_eq!(report["package"], true);
+        assert_eq!(report["projectId"].as_str().unwrap(), p.project_id);
+    }
+    #[test]
+    fn damaged_chunk_fails_package_validation() {
+        let p = example_v5();
+        let root = stage_package(&p);
+        let dir = root.path().join("Pkg.ovp");
+        index_segments(&dir).unwrap();
+        assert!(validate_package(&dir).is_ok());
+        let seg = dir.join("segments");
+        let victim = std::fs::read_dir(&seg)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .find(|n| n.ends_with(".json") && n != "index.json")
+            .unwrap();
+        let mut bad = std::fs::read(seg.join(&victim)).unwrap();
+        bad[0] ^= 0xff;
+        std::fs::write(seg.join(&victim), &bad).unwrap();
+        assert_eq!(
+            validate_package(&dir).unwrap_err().code,
+            ErrorCode::HashMismatch
+        );
+    }
+    #[test]
+    fn stale_binding_fails_package_validation() {
+        let mut p = example_v5();
+        let root = stage_package(&p);
+        let dir = root.path().join("Pkg.ovp");
+        index_segments(&dir).unwrap();
+        p.name = format!("{} (edited)", p.name);
+        std::fs::write(
+            dir.join("project.json"),
+            format::to_pretty_json(&p).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            validate_package(&dir).unwrap_err().code,
+            ErrorCode::RevisionConflict
+        );
+    }
+    #[test]
+    fn write_new_refuses_existing_output() {
+        let p = example_v5();
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("out.json");
+        write_new(&out, &p).unwrap();
+        let before = std::fs::read(&out).unwrap();
+        let err = write_new(&out, &p).unwrap_err();
+        assert!(!err.retryable);
+        assert!(err.path.is_some());
+        assert_eq!(std::fs::read(&out).unwrap(), before);
+    }
+    #[test]
+    fn plain_read_supports_offline_media() {
+        let p = example_v5();
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("Doc.ovp");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(
+            dir.join("project.json"),
+            format::to_pretty_json(&p).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read(&dir).unwrap(), p);
     }
 }

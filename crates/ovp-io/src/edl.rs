@@ -14,6 +14,7 @@
 //!   matching outgoing handle, avoiding a double-counted record range.
 
 use crate::LossReport;
+use ovp_domain::validate::mapped_source_time;
 use ovp_format::{ClipSource, ErrorCode, OvpError, OvpResult, Project, TrackKind, TransitionKind};
 
 fn smpte_tc(frame: i64, nominal_fps: i64) -> String {
@@ -33,7 +34,9 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         .sequences
         .get(sequence_id)
         .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-    let nominal_fps = (seq.fps.n as f64 / seq.fps.d.max(1) as f64).round().max(1.0) as i64;
+    let nominal_fps = (seq.fps.n as f64 / seq.fps.d.max(1) as f64)
+        .round()
+        .max(1.0) as i64;
 
     let mut report = LossReport::new("cmx3600-edl", "export");
     let mut edl = String::new();
@@ -99,7 +102,11 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
     lane.sort_by_key(|(_, c)| c.start);
     let lane_ids: std::collections::BTreeSet<&String> = lane.iter().map(|(cid, _)| *cid).collect();
 
-    for (cid, _) in seq.clips.iter().filter(|(_, c)| &c.track_id == tid && !c.enabled) {
+    for (cid, _) in seq
+        .clips
+        .iter()
+        .filter(|(_, c)| &c.track_id == tid && !c.enabled)
+    {
         report.add_loss(
             "dropped",
             cid,
@@ -128,16 +135,12 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
     // Dissolve partner lookup, restricted to enabled lane clips on both sides.
     let incoming_dissolve = |cid: &String| {
         seq.transitions.values().find(|t| {
-            t.kind == TransitionKind::Dissolve
-                && &t.right == cid
-                && lane_ids.contains(&t.left)
+            t.kind == TransitionKind::Dissolve && &t.right == cid && lane_ids.contains(&t.left)
         })
     };
     let outgoing_dissolve = |cid: &String| {
         seq.transitions.values().find(|t| {
-            t.kind == TransitionKind::Dissolve
-                && &t.left == cid
-                && lane_ids.contains(&t.right)
+            t.kind == TransitionKind::Dissolve && &t.left == cid && lane_ids.contains(&t.right)
         })
     };
     for (tr_id, tr) in &seq.transitions {
@@ -199,7 +202,9 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
                 );
                 "BL".into()
             }
-            ClipSource::Sequence { sequence_id: nested } => {
+            ClipSource::Sequence {
+                sequence_id: nested,
+            } => {
                 report.add_loss(
                     "dropped",
                     *cid,
@@ -214,7 +219,9 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
 
         // Source timecode base: asset start frame at the timecode rate when available,
         // otherwise zero at the sequence rate.
-        let (src_rate_n, src_rate_d, tc_start) = match asset.and_then(|a| a.source_timecode.as_ref()) {
+        let (src_rate_n, src_rate_d, tc_start) = match asset
+            .and_then(|a| a.source_timecode.as_ref())
+        {
             Some(tc) => {
                 if tc.drop_frame {
                     report.add_loss(
@@ -229,35 +236,21 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
             None => (seq.fps.n, seq.fps.d, 0),
         };
         let src_fps = (src_rate_n + src_rate_d / 2) / src_rate_d.max(1);
-        // Floor absolute times, including the handles, at the source rate.
-        use ovp_time::Rational;
-        let source_frame = |offset: i64| -> OvpResult<i64> {
-            let t = Rational::from_wire_nonneg(clip.source_in)?
-                .checked_add(Rational::from_i64(offset).checked_div(Rational::from_wire_positive(seq.fps)?)?)?;
-            let frames = t.checked_mul(Rational::new(src_rate_n as i128, src_rate_d as i128)?)?.floor_i64()?;
-            tc_start.checked_add(frames).ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Source timecode overflow"))
-        };
-        let mut src_in_f = source_frame(0)?;
-        if src_in_f < 0 {
+        let has_ramp = clip
+            .effects
+            .values()
+            .any(|fx| fx.enabled && fx.effect_type == "core.timewarp");
+        if clip.speed.n != clip.speed.d || has_ramp {
+            let mode = match clip.speed.n.cmp(&0) {
+                std::cmp::Ordering::Less => "Reverse playback",
+                std::cmp::Ordering::Equal => "Freeze frame",
+                _ if has_ramp => "Variable speed",
+                _ => "Retimed clip",
+            };
             report.add_loss(
-                "approximated",
-                *cid,
-                "clip.sourceIn",
-                "Negative source frame clamped to zero for CMX 3600",
-            );
-            src_in_f = 0;
-        }
-        let mut src_out_f = source_frame(clip.length)?.max(src_in_f);
-
-        if clip.speed.n != clip.speed.d {
-            report.add_loss(
-                "approximated",
-                *cid,
-                "clip.speed",
-                format!(
-                    "Retimed clip (speed {}/{}) exported at timeline extent without retime; conform will mistime",
-                    clip.speed.n, clip.speed.d
-                ),
+                "approximated", *cid, "clip.speed",
+                format!("{mode} (speed {}/{}) requires manual conform. This event lists the ascending source span and record extent without a playback map.",
+                        clip.speed.n, clip.speed.d),
             );
         }
 
@@ -290,19 +283,11 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
                 edit_code = "D";
                 dur_str = format!("{dur:03}");
                 rec_in_f -= tr.before;
-                src_in_f = source_frame(-tr.before)?;
-                if src_in_f < 0 {
-                    report.add_loss(
-                        "approximated",
-                        *cid,
-                        "clip.sourceIn",
-                        "Dissolve handle reaches before source frame zero; clamped for CMX 3600",
-                    );
-                    src_in_f = 0;
-                }
                 if let Some((from_reel, from_tc)) = outgoing.remove(&tr.left) {
                     let cut = smpte_tc(rec_in_f, nominal_fps);
-                    edl.push_str(&format!("{ev:03}  {from_reel:<8} V     C        {from_tc} {from_tc} {cut} {cut}\n"));
+                    edl.push_str(&format!(
+                        "{ev:03}  {from_reel:<8} V     C        {from_tc} {from_tc} {cut} {cut}\n"
+                    ));
                 }
                 report.preserved_transitions += 1;
             }
@@ -310,9 +295,59 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         if let Some(tr) = outgoing_dissolve(cid) {
             if tr.before + tr.after >= 1 {
                 rec_out_f -= tr.before;
-                src_out_f = source_frame(clip.length - tr.before)?.max(src_in_f);
-                outgoing.insert((*cid).clone(), (reel.clone(), smpte_tc(src_out_f, src_fps)));
             }
+        }
+
+        // Compute source limits after moving the record cut for dissolves.
+        // The high endpoint is exclusive. For reverse this is the first
+        // displayed source frame plus one, not the first frame itself.
+        use ovp_time::Rational;
+        let rate = Rational::from_wire_positive(seq.fps)?;
+        let source_rate = Rational::new(src_rate_n as i128, src_rate_d as i128)?;
+        let source_frame = |offset: i64| -> OvpResult<i64> {
+            let t = mapped_source_time(clip, offset, rate)?;
+            let frames = t.checked_mul(source_rate)?.floor_i64()?;
+            tc_start
+                .checked_add(frames)
+                .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Source timecode overflow"))
+        };
+        let first = rec_in_f - clip.start;
+        let end = rec_out_f - clip.start;
+        let head = source_frame(first)?;
+        let (mut src_in_f, mut src_out_f) = if end <= first {
+            (head, head)
+        } else if clip.speed.n <= 0 {
+            let tail = source_frame(end - 1)?;
+            (
+                tail,
+                head.checked_add(1).ok_or_else(|| {
+                    OvpError::new(ErrorCode::NumberRange, "Source timecode overflow")
+                })?,
+            )
+        } else {
+            let mut out = source_frame(end)?;
+            if clip.speed.n != clip.speed.d || has_ramp {
+                let last = source_frame(end - 1)?;
+                out = out.max(last.checked_add(1).ok_or_else(|| {
+                    OvpError::new(ErrorCode::NumberRange, "Source timecode overflow")
+                })?);
+            }
+            (head, out)
+        };
+        if src_in_f < 0 {
+            report.add_loss(
+                "approximated",
+                *cid,
+                "clip.sourceIn",
+                "Source handle before zero clamped for CMX 3600",
+            );
+            src_in_f = 0;
+            src_out_f = src_out_f.max(0);
+        }
+        if rec_out_f != clip.start + clip.length
+            || outgoing_dissolve(cid).is_some_and(|tr| tr.after > 0)
+        {
+            outgoing.insert((*cid).clone(), (reel.clone(), smpte_tc(src_out_f, src_fps)));
         }
 
         edl.push_str(&format!(
@@ -324,7 +359,12 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         ));
         edl.push_str(&format!("* FROM CLIP NAME: {}\n\n", clip.name));
         if !clip.effects.is_empty() {
-            report.add_loss("dropped", *cid, "clip.effects", "CMX 3600 EDL does not carry linear color/transform/crop effects");
+            report.add_loss(
+                "dropped",
+                *cid,
+                "clip.effects",
+                "CMX 3600 EDL does not carry linear color/transform/crop effects",
+            );
         }
         if clip.fades.is_some() {
             report.add_loss(
@@ -515,7 +555,11 @@ mod tests {
             line.contains("00:00:00:23 00:00:06:23 00:00:00:00 00:00:06:00"),
             "floored source/record timecodes, got: {line}"
         );
-        assert!(rep.losses.is_empty(), "clean cut reports no losses: {:?}", rep.losses);
+        assert!(
+            rep.losses.is_empty(),
+            "clean cut reports no losses: {:?}",
+            rep.losses
+        );
         assert_eq!(rep.preserved_clips, 1);
     }
 
@@ -556,12 +600,76 @@ mod tests {
             .unwrap()
             .speed = WireRational::from_reduced(2, 1);
         let (edl, rep) = export_cmx3600_edl(&proj, "main").unwrap();
-        let loss = rep.losses.iter().find(|l| l.feature == "clip.speed").unwrap();
+        let loss = rep
+            .losses
+            .iter()
+            .find(|l| l.feature == "clip.speed")
+            .unwrap();
         assert_eq!(loss.severity, "approximated");
         let line = edl.lines().find(|l| l.starts_with("001 ")).unwrap();
         assert!(
-            line.contains("00:00:00:23 00:00:06:23 00:00:00:00 00:00:06:00"),
+            line.contains("00:00:00:23 00:00:12:23 00:00:00:00 00:00:06:00"),
             "timeline extent retained without retime, got: {line}"
+        );
+    }
+
+    #[test]
+    fn reverse_lists_ascending_sampled_span_with_direction() {
+        let proj = project(
+            vec![asset("roll", None, None)],
+            vec![("v1".to_string(), track("Picture", TrackKind::Video))],
+            vec![(
+                "opening".to_string(),
+                clip("Opening", "v1", asset_src("roll"), 0, 48, (10, 1), (-1, 1)),
+            )],
+            vec![],
+            vec![],
+        );
+        let (edl, rep) = export_cmx3600_edl(&proj, "main").unwrap();
+        let line = edl.lines().find(|l| l.starts_with("001 ")).unwrap();
+        assert!(
+            line.contains("00:00:08:00 00:00:10:00 00:00:00:00 00:00:02:00"),
+            "ascending sampled span, got: {line}"
+        );
+        let loss = rep
+            .losses
+            .iter()
+            .find(|l| l.feature == "clip.speed")
+            .unwrap();
+        assert!(
+            loss.detail.contains("Reverse"),
+            "direction named: {}",
+            loss.detail
+        );
+    }
+
+    #[test]
+    fn freeze_lists_single_held_frame_with_direction() {
+        let proj = project(
+            vec![asset("roll", None, None)],
+            vec![("v1".to_string(), track("Picture", TrackKind::Video))],
+            vec![(
+                "held".to_string(),
+                clip("Held", "v1", asset_src("roll"), 0, 48, (10, 1), (0, 1)),
+            )],
+            vec![],
+            vec![],
+        );
+        let (edl, rep) = export_cmx3600_edl(&proj, "main").unwrap();
+        let line = edl.lines().find(|l| l.starts_with("001 ")).unwrap();
+        assert!(
+            line.contains("00:00:09:23 00:00:10:00"),
+            "single held frame, got: {line}"
+        );
+        let loss = rep
+            .losses
+            .iter()
+            .find(|l| l.feature == "clip.speed")
+            .unwrap();
+        assert!(
+            loss.detail.contains("Freeze"),
+            "direction named: {}",
+            loss.detail
         );
     }
 
@@ -597,7 +705,10 @@ mod tests {
         let e1 = edl.lines().find(|l| l.starts_with("001 ")).unwrap();
         let pair: Vec<_> = edl.lines().filter(|l| l.starts_with("002 ")).collect();
         assert_eq!(pair.len(), 2);
-        assert!(pair[0].contains(" C ") && pair[0].ends_with("00:00:01:12 00:00:01:12 00:00:01:12 00:00:01:12"));
+        assert!(
+            pair[0].contains(" C ")
+                && pair[0].ends_with("00:00:01:12 00:00:01:12 00:00:01:12 00:00:01:12")
+        );
         let e2 = pair[1];
         assert!(
             e1.contains("00:00:00:00 00:00:01:12 00:00:00:00 00:00:01:12"),
@@ -640,7 +751,9 @@ mod tests {
         // but a hand-built one must degrade to a cut, never a malformed D line.
         let (edl, rep) = export_cmx3600_edl(&proj, "main").unwrap();
         assert!(
-            rep.losses.iter().any(|l| l.feature == "transition.kind" && l.severity == "dropped"),
+            rep.losses
+                .iter()
+                .any(|l| l.feature == "transition.kind" && l.severity == "dropped"),
             "kind loss reported: {:?}",
             rep.losses
         );
@@ -675,7 +788,10 @@ mod tests {
             (1, 1),
         );
         c.link_group = Some("lg".to_string());
-        c.fades = Some(ovp_format::ClipFades { head: Some(2), tail: None });
+        c.fades = Some(ovp_format::ClipFades {
+            head: Some(2),
+            tail: None,
+        });
         c.effects = BTreeMap::from([(
             "fx".to_string(),
             ovp_format::Effect {
@@ -743,7 +859,10 @@ mod tests {
                     .collect::<Vec<_>>()
             );
         }
-        assert!(edl.contains("BL"), "unsupported sources fall back to black:\n{edl}");
+        assert!(
+            edl.contains("BL"),
+            "unsupported sources fall back to black:\n{edl}"
+        );
         assert_eq!(rep.preserved_clips, 2);
     }
 }

@@ -1371,7 +1371,7 @@ final class StudioStore {
     func snapFrame(_ candidate: Int64, excludingClipId: String? = nil) -> (frame: Int64, snappedTo: Int64?) {
         guard snapEnabled, let seq = sequence else { return (candidate, nil) }
         let group = linkSelectionEnabled ? excludingClipId.flatMap { seq.clips[$0]?.linkGroup } : nil
-        let target = timelineIndex.snap(candidate, playhead: currentFrame, excluding: excludingClipId, group: group, threshold: Int64(floor(6 / max(0.005, pixelsPerFrame))))
+        let target = timelineIndex.snap(candidate, playhead: currentFrame, excluding: excludingClipId, group: group, pixelsPerFrame: pixelsPerFrame)
         return (target ?? candidate, target)
     }
 
