@@ -94,10 +94,17 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
 #[test]
 fn copied_media_never_overwrites_a_namesake() {
     let root = tempfile::tempdir().unwrap();
-    let file = root.path().join("a #?%é.mov");
+    // Windows reserves '?' in file names. Exercise escaping and collision
+    // handling on both platforms, retaining '?' coverage where it is legal.
+    let (name, encoded) = if cfg!(windows) {
+        ("a #+%é.mov", "media/a%20%23%2B%25%C3%A9.mov")
+    } else {
+        ("a #?%é.mov", "media/a%20%23%3F%25%C3%A9.mov")
+    };
+    let file = root.path().join(name);
     fs::write(&file, "first").unwrap();
     let (first, uri) = prepare_import(root.path(), &file, true).unwrap();
-    assert_eq!(uri, "media/a%20%23%3F%25%C3%A9.mov");
+    assert_eq!(uri, encoded);
     fs::write(&file, "second").unwrap();
     let (second, other) = prepare_import(root.path(), &file, true).unwrap();
     assert_ne!(first, second);
