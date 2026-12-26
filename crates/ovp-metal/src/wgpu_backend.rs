@@ -134,14 +134,14 @@ impl WgpuCompositor {
             .ok_or_else(|| {
                 OvpError::new(ErrorCode::WorkerCrash, "no wgpu GPU adapter available")
             })?;
-        if !allow_software && adapter.get_info().device_type == wgpu::DeviceType::Cpu {
+        let info = adapter.get_info();
+        let software = info.device_type == wgpu::DeviceType::Cpu;
+        if !allow_software && software {
             return Err(failure("no hardware graphics adapter available"));
         }
-        let adapter_name = format!(
-            "{} ({:?})",
-            adapter.get_info().name,
-            adapter.get_info().backend
-        );
+        // Keep software Vulkan distinct in monitor and hardware-only probe reports.
+        let prefix = if software { "CPU · " } else { "" };
+        let adapter_name = format!("{prefix}{} ({:?})", info.name, info.backend);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor::default(), None)
             .await

@@ -5,6 +5,7 @@ use super::{cpu_fallback, wgpu_backend::WgpuCompositor, *};
 pub struct MetalCompositor {
     gpu: Option<WgpuCompositor>,
     cpu: cpu_fallback::MetalCompositor,
+    last_frame_cpu: bool,
     retired_frames: u64,
     retired_uploads: u64,
 }
@@ -22,6 +23,7 @@ impl MetalCompositor {
         Ok(Self {
             gpu,
             cpu: cpu_fallback::MetalCompositor::new()?,
+            last_frame_cpu: false,
             retired_frames: 0,
             retired_uploads: 0,
         })
@@ -37,6 +39,10 @@ impl MetalCompositor {
                 ..cpu.clone()
             },
         };
+        if self.last_frame_cpu {
+            stats.device_name = cpu.device_name;
+            stats.last_gpu_ms = 0.0;
+        }
         stats.frames_rendered += cpu.frames_rendered + self.retired_frames;
         stats.cpu_upload_frames += self.retired_uploads;
         stats
@@ -66,7 +72,10 @@ impl MetalCompositor {
             .filter(|gpu| gpu.supports(width, height, layers, wide))
         {
             match gpu.composite_encoded(width, height, layers, dissolve, transfer, opaque, wide) {
-                Ok(frame) => return Ok(frame),
+                Ok(frame) => {
+                    self.last_frame_cpu = false;
+                    return Ok(frame);
+                }
                 Err(e) if e.code == ErrorCode::WorkerCrash => {
                     eprintln!("OVP switched to software compositing after a GPU error: {e}");
                     self.retire();
@@ -74,8 +83,11 @@ impl MetalCompositor {
                 Err(e) => return Err(e),
             }
         }
-        self.cpu
-            .composite_encoded(width, height, layers, dissolve, transfer, opaque, wide)
+        let frame = self
+            .cpu
+            .composite_encoded(width, height, layers, dissolve, transfer, opaque, wide)?;
+        self.last_frame_cpu = true;
+        Ok(frame)
     }
 
     pub fn composite_to_rgba(
@@ -140,6 +152,7 @@ mod tests {
         let mut portable = MetalCompositor {
             gpu: Some(WgpuCompositor::new().unwrap()),
             cpu: cpu_fallback::MetalCompositor::new().unwrap(),
+            last_frame_cpu: false,
             retired_frames: 0,
             retired_uploads: 0,
         };
@@ -207,6 +220,20 @@ mod tests {
         }
         assert_eq!(portable.stats().pooled_textures, 3);
         assert_eq!(portable.stats().cpu_upload_frames, 8);
+        // A raster wider than the texture limit falls back for one frame.
+        let adapter = portable.stats().device_name;
+        let line = vec![255; 65536 * 4];
+        let raster = MetalLayer::from_rgba(65536, 1, &line, TransferMode::Srgb);
+        portable
+            .composite_to_rgba(65536, 1, &[raster], None, TransferMode::Srgb, true)
+            .unwrap();
+        assert_eq!(portable.stats().device_name, cpu.stats().device_name);
+        assert_eq!(portable.stats().last_gpu_ms, 0.0);
+        portable
+            .composite_to_rgba(15, 9, &layers, None, TransferMode::Srgb, true)
+            .unwrap();
+        assert_eq!(portable.stats().device_name, adapter);
+        assert_eq!(portable.stats().cpu_upload_frames, 10);
         portable.gpu.as_mut().unwrap().disable_for_test();
         let retry = portable
             .composite_to_rgba(15, 9, &layers, None, TransferMode::Srgb, true)
@@ -217,6 +244,6 @@ mod tests {
                 .unwrap()
         );
         assert!(portable.gpu.is_none());
-        assert_eq!(portable.stats().frames_rendered, 5);
+        assert_eq!(portable.stats().frames_rendered, 7);
     }
 }
