@@ -126,106 +126,238 @@ struct ExportStudioSheetView: View {
 }
 
 // ============================================================================
-// 2. MCP Agent Pairing & Token Revocation Sheet
+// 2. Agent setup and project access
 // ============================================================================
 
 struct PairingSheetView: View {
     @Bindable var store: StudioStore
     @Environment(\.dismiss) private var dismiss
-    @State private var actor: String = "claude-editor"
-    @State private var ttlMinutes: Int = 60
+    @State private var minutes = 60
+    @State private var copied = false
+
+    private var firstPrompt: String {
+        "Use OVP Studio to check the media pool and timeline. If you need footage, ask me where it is and request an import. Make a short rough cut with the best shots and send it to Agent Review."
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("MCP Agent Pairing & Grants", systemImage: "key.horizontal.fill")
-                    .font(.system(size: 15, weight: .bold))
-                Spacer()
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(store.externalWalSyncActive ? StudioTheme.studioCyan : StudioTheme.textMuted)
-                        .frame(width: 6, height: 6)
-                    Text("WAL Live Sync")
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(StudioTheme.studioCyan)
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(StudioTheme.studioCyan.opacity(0.12), in: Capsule())
-                Button("Done") { dismiss() }
+        VStack(alignment: .leading, spacing: 16) {
+            if let request = store.agentRequests.first, let files = request.files {
+                mediaApproval(request, files: files).id(request.id)
+            } else if let request = store.agentRequests.first {
+                approval(request)
+                    .id(request.id)
+                    .onAppear { minutes = 60 }
+            } else {
+                setup
             }
-
-            Text("Pair a trusted local client with \(store.project?.name ?? "this project"). It may read, preview, stage proposals and edit private branches. Keychain stores its credentials. Confirm in the adapter within five minutes.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(StudioTheme.textSecondary)
-
-            HStack(spacing: 8) {
-                TextField("Agent Actor", text: $actor)
-                    .textFieldStyle(.roundedBorder)
-                Stepper("TTL: \(ttlMinutes)m", value: $ttlMinutes, in: 5...1440, step: 15)
-                    .fixedSize()
-                Button("Start Pairing") {
-                    if !actor.trimmingCharacters(in: .whitespaces).isEmpty {
-                        store.createAgentGrant(actor: actor.trimmingCharacters(in: .whitespaces), ttlMinutes: Int64(ttlMinutes))
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(StudioTheme.studioCyan)
+            if let error = store.agentError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(StudioTheme.pendingAmber)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .padding(22)
+        .frame(width: 540, alignment: .leading)
+        .foregroundStyle(StudioTheme.textPrimary)
+        .background(StudioTheme.bgPanel)
+        .onAppear { store.checkAgentSetup() }
+        .onDisappear { store.agentError = nil; store.agentFeedback = nil }
+        .interactiveDismissDisabled(!store.agentRequests.isEmpty || store.reviewingImport != nil)
+    }
 
+    private func mediaApproval(_ request: AgentRequest, files: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Import \(files.count) \(files.count == 1 ? "file" : "files") into \(store.agentProjectName)?", systemImage: "square.and.arrow.down")
+                .font(.title2.bold())
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(request.name) wants to copy these files into your media pool. Your original files and timeline will stay unchanged.")
+                .fixedSize(horizontal: false, vertical: true)
             ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(store.grants) { g in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(g.actor)
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                Spacer()
-                                Text(g.revoked ? "Revoked" : (g.pending ? "Awaiting confirmation" : "Paired Agent"))
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(g.revoked ? StudioTheme.dangerRed : (g.actor == "human" ? StudioTheme.studioCyan : StudioTheme.pendingAmber))
-                                if g.actor != "human" && !g.revoked {
-                                    Button {
-                                        store.copyMcpConfig(for: g.pairingId)
-                                    } label: {
-                                        Label("Copy MCP Config", systemImage: "doc.on.doc")
-                                            .font(.system(size: 9.5, weight: .semibold))
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .tint(StudioTheme.studioCyan)
-                                    .controlSize(.mini)
-
-                                    Button("Revoke", role: .destructive) {
-                                        store.revokeAgentGrant(pairingId: g.pairingId)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.mini)
-                                }
-                            }
-                            if g.pending, let issued = store.newPairing, issued.id == g.id, let code = issued.challenge {
-                                Text("Enter \(code) in the trusted adapter within five minutes.")
-                                    .font(.system(.callout, design: .monospaced).bold()).textSelection(.enabled)
-                                Text("Run ovp-mcp with the copied configuration’s arguments and add --confirm-pairing once.")
-                                    .font(.caption)
-                                Button("Refresh pairing status") { store.refreshAll() }
-                            }
-                            Text("Pairing ID \(g.pairingId)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(StudioTheme.textSecondary)
-                                .textSelection(.enabled)
-                            Text("Capabilities: \(g.capabilities.joined(separator: ", "))")
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(StudioTheme.textMuted)
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(files, id: \.self) { path in
+                        let url = URL(fileURLWithPath: path, isDirectory: false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: url.lastPathComponent).fontWeight(.medium)
+                            Text(verbatim: url.deletingLastPathComponent().path)
+                                .foregroundStyle(StudioTheme.textSecondary).font(.caption)
                         }
-                        .padding(9)
-                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                     }
+                }.padding(12)
+            }
+            .frame(height: min(250, CGFloat(files.count) * 53 + 24))
+            .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 9))
+            if store.reviewingImport != nil || request.imported != nil {
+                ProgressView("Checking files… \(request.imported ?? 0) of \(files.count)",
+                             value: Double(request.imported ?? 0), total: Double(files.count))
+            } else {
+                HStack {
+                    Text("Only these files, this time.").foregroundStyle(StudioTheme.textSecondary)
+                    Spacer()
+                    Button("Decline") { store.reviewMediaImport(request, allow: false) }
+                        .keyboardShortcut(.cancelAction)
+                    Button { store.reviewMediaImport(request, allow: true) } label: {
+                        Text("Import").fontWeight(.semibold)
+                            .foregroundStyle(StudioTheme.bgVoid)
+                            .padding(.horizontal, 15).frame(height: 26)
+                            .background(StudioTheme.studioCyan, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(18)
-        .frame(width: 580, height: 420)
-        .background(StudioTheme.bgPanel)
+    }
+
+    private func approval(_ request: AgentRequest) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "person.badge.key.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(StudioTheme.studioCyan)
+            Text("Allow \(request.name) to access \(store.agentProjectName)?")
+                .font(.title2.bold())
+                .fixedSize(horizontal: false, vertical: true)
+            Text("It can preview your footage, suggest edits and work on a private copy of the timeline. You decide what goes into the main cut.")
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Only allow a connection you started.")
+                    .font(.callout.weight(.medium))
+                Text(request.launcher)
+                    .textSelection(.enabled)
+                    .font(.caption)
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            HStack {
+                Picker("Access for", selection: $minutes) {
+                    Text("15 minutes").tag(15)
+                    Text("1 hour").tag(60)
+                    Text("4 hours").tag(240)
+                    Text("24 hours").tag(1440)
+                }.fixedSize()
+                Spacer()
+                Button("Don’t Allow") { store.decideAgent(request, allow: false, minutes: minutes) }
+                    .keyboardShortcut(.cancelAction)
+                Button {
+                    store.decideAgent(request, allow: true, minutes: minutes)
+                } label: {
+                    Text("Allow")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(StudioTheme.bgVoid)
+                        .padding(.horizontal, 15)
+                        .frame(height: 26)
+                        .background(StudioTheme.studioCyan, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var setup: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("Connect an agent", systemImage: "link")
+                    .font(.title2.bold())
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            if let error = store.bridgeError {
+                Text(error).foregroundStyle(StudioTheme.pendingAmber)
+                Button("Try Again") { store.startAgentBridge() }
+            } else {
+                Text("Click Install next to your agent. You only need to do this once. You choose which projects it can access.")
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 0) {
+                    ForEach(AgentClient.allCases) { client in
+                        if client != .desktop { Divider() }
+                        agentRow(client)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 9))
+
+                if let feedback = store.agentFeedback {
+                    Text(feedback)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(StudioTheme.studioCyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if store.grants.contains(where: { $0.active(at: Date()) }) {
+                    Text("Ask your agent for an edit, then open Agent Review to see what it suggests.")
+                        .foregroundStyle(StudioTheme.studioCyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Restart your agent and paste the prompt below into its chat. Click Allow in Studio when asked.")
+                        .foregroundStyle(StudioTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Try a first edit").font(.headline)
+                    Spacer()
+                    Button(copied ? "Prompt Copied" : "Copy Prompt") {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(firstPrompt, forType: .string)
+                    }
+                }
+                Text(firstPrompt)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !store.grants.isEmpty {
+                    Divider()
+                    Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1)
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(store.grants) { grant in grantRow(grant) }
+                        }
+                    }
+                    .frame(height: min(94, CGFloat(store.grants.count) * 34))
+                }
+            }
+        }
+    }
+
+    private func agentRow(_ client: AgentClient) -> some View {
+        let installed = store.installedAgents.contains(client)
+        return HStack {
+            Text(client.name).font(.body.weight(.medium))
+            Spacer()
+            if installed {
+                Label("Installed", systemImage: "checkmark.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(StudioTheme.studioCyan)
+            }
+            Button(installed ? "Reinstall" : "Install") { store.installAgent(client) }
+                .accessibilityLabel("\(installed ? "Reinstall" : "Install") Studio for \(client.name)")
+                .buttonStyle(.bordered)
+                .frame(width: 84)
+        }
+        .frame(height: 40)
+    }
+
+    private func grantRow(_ grant: GrantModel) -> some View {
+        HStack {
+            Text(grant.displayName).fontWeight(.medium).lineLimit(1)
+            Spacer()
+            TimelineView(.periodic(from: .now, by: 30)) { tick in
+                if grant.pending {
+                    Text("Pending")
+                } else if let end = grant.expiration {
+                    if tick.date < end {
+                        Text("Until \(end.formatted(date: .abbreviated, time: .shortened))")
+                    } else {
+                        Text("Expired")
+                    }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(StudioTheme.textSecondary)
+            Button("Revoke", role: .destructive) { store.revokeAgentGrant(pairingId: grant.pairingId) }
+        }
     }
 }
 

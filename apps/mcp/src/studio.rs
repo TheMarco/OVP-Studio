@@ -1,0 +1,587 @@
+//! Automatic discovery for the native Mac editor. Only static MCP metadata is
+//! served by the relay. The editor owns every project, approval and credential.
+use super::*;
+use std::{
+    io,
+    sync::{Arc, Condvar, Weak},
+    time::{Duration, Instant},
+};
+mod media;
+mod socket;
+
+fn client_name(name: &Value) -> String {
+    let name: String = name
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || " -_.".contains(*c))
+        .take(60)
+        .collect();
+    match name.trim() {
+        "" => "Local MCP client".into(),
+        "claude-code" => "Claude Code".into(),
+        "codex-mcp-client" => "Codex".into(),
+        other => other.to_owned(),
+    }
+}
+
+fn failure(req: &Value, code: &str, msg: &str) -> Value {
+    let err = json!({"code":code,"message":msg});
+    json!({"jsonrpc":"2.0","id":req["id"],"result":{"isError":true,"resultType":"complete",
+        "structuredContent":err,"content":[{"type":"text","text":msg}]}})
+}
+fn unavailable(req: &Value) -> Value {
+    failure(req,"STUDIO_UNAVAILABLE","Studio is running. Open the project you want to edit, then call project_inspect again.")
+}
+
+fn connection_failure(req: &Value, error: io::Error) -> Value {
+    use io::ErrorKind::*;
+    let message = match error.kind() {
+        NotFound | ConnectionRefused => "Open the copy of OVP Studio used to connect this agent. If you have multiple copies, use Connect Agent → Reinstall in the one you want, then restart your agent.",
+        PermissionDenied => "Studio couldn't verify this connection. Quit older copies of Studio and restart both Studio and your agent.",
+        TimedOut | WouldBlock => "Studio did not respond in time. Check for a pending approval in Studio, then inspect the project before retrying the edit.",
+        _ => "The connection to Studio was interrupted. Reopen Studio and inspect the project before retrying the edit.",
+    };
+    failure(req, "STUDIO_UNAVAILABLE", message)
+}
+
+fn public_tools() -> Value {
+    let mut catalog = McpServer::tools_for(&Grant::agent_default("discovery", "discovery", 5));
+    for t in catalog["tools"].as_array_mut().unwrap() {
+        if t["name"] == "project_inspect" {
+            t["description"] = json!("Start here. Call with {} to discover the open Studio project, main branch, revision and capabilities. Use its IDs for subsequent calls.");
+            t["inputSchema"]["required"] = json!([]);
+        }
+    }
+    catalog["tools"]
+        .as_array_mut()
+        .unwrap()
+        .extend(media::tools());
+    catalog
+}
+
+pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result<()> {
+    let mut name = None;
+    for line in reader.lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let response = match parse_strict_json(&line) {
+            Err(_) => {
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Invalid JSON"}})
+            }
+            Ok(req) if !req["method"].is_string() => {
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Expected a request object"}})
+            }
+            Ok(req) if req.get("id").is_none() => continue,
+            Ok(req) => {
+                let id = &req["id"];
+                let result = |v: Value| json!({"jsonrpc":"2.0","id":id,"result":v});
+                match req["method"].as_str().unwrap() {
+                    "initialize" => {
+                        let client = name.get_or_insert_with(|| {
+                            client_name(&req["params"]["clientInfo"]["name"])
+                        });
+                        // Never block client startup on a human decision.
+                        let _ = socket::send(client, &Value::Null);
+                        result(McpServer::initialize(&req["params"]))
+                    }
+                    "ping" => result(json!({})),
+                    "tools/list" => result(public_tools()),
+                    "tools/call" => match &name {
+                        Some(client) => {
+                            socket::send(client, &req).unwrap_or_else(|e| connection_failure(&req, e))
+                        }
+                        None => failure(
+                            &req,
+                            "NOT_INITIALIZED",
+                            "Initialize the Studio connection first.",
+                        ),
+                    },
+                    _ => {
+                        json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unknown method"}})
+                    }
+                }
+            }
+        };
+        writeln!(writer, "{response}")?;
+        writer.flush()?;
+    }
+    Ok(())
+}
+
+#[derive(Clone)]
+struct Client {
+    name: String,
+    launcher: String,
+    binding: String,
+}
+impl Client {
+    fn actor(&self) -> String {
+        let label: String = self
+            .name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .take(40)
+            .collect();
+        format!("agent_{}_{}", label, &self.binding[..16])
+    }
+}
+struct Pending {
+    client: Client,
+    id: String,
+    deadline: Instant,
+}
+
+#[derive(Default)]
+struct Decisions {
+    closed: bool,
+    waiting: Vec<Pending>,
+    denied: BTreeMap<String, Instant>,
+    approved: BTreeMap<String, String>,
+    imports: Vec<media::Import>,
+}
+impl Decisions {
+    fn prune(&mut self) {
+        let now = Instant::now();
+        self.waiting.retain(|p| p.deadline > now);
+        self.denied.retain(|_, until| *until > now);
+        self.imports.retain(|job| job.active_at(now));
+    }
+}
+
+struct ProjectAccess {
+    host: Weak<ipc::DesktopHost>,
+    decisions: Mutex<Decisions>,
+    changed: Condvar,
+}
+impl ProjectAccess {
+    fn new(host: &Arc<ipc::DesktopHost>) -> Self {
+        Self {
+            host: Arc::downgrade(host),
+            decisions: Mutex::new(Decisions::default()),
+            changed: Condvar::new(),
+        }
+    }
+    fn close(&self) {
+        let mut d = self.decisions.lock().unwrap();
+        d.closed = true;
+        d.waiting.clear();
+        d.imports.clear();
+        self.changed.notify_all();
+    }
+    fn requests(&self) -> Vec<Value> {
+        let mut d = self.decisions.lock().unwrap();
+        d.prune();
+        let Some(host) = self.host.upgrade() else {
+            return vec![];
+        };
+        let project = host.dir.file_name().unwrap_or_default().to_string_lossy();
+        d.waiting
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id, "name": p.client.name,
+                    "launcher": p.client.launcher, "project": project
+                })
+            })
+            .chain(d.imports.iter().filter_map(|job| job.prompt(&project)))
+            .collect()
+    }
+    fn decide(&self, id: &str, allow: bool, minutes: i64) -> OvpResult<bool> {
+        if id.starts_with("import_") {
+            return self.review_import(id, allow);
+        }
+        let stale = || {
+            OvpError::new(
+                ErrorCode::PermissionDenied,
+                "This request expired or the project changed. Connect again.",
+            )
+        };
+        let mut d = self.decisions.lock().unwrap();
+        d.prune();
+        let host = self.host.upgrade().ok_or_else(stale)?;
+        let pos = d
+            .waiting
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or_else(stale)?;
+        let client = d.waiting[pos].client.clone();
+        if allow {
+            let key =
+                host.session
+                    .approve_desktop_client(&client.actor(), &client.binding, minutes)?;
+            d.approved.insert(client.binding, key);
+        } else {
+            d.denied
+                .insert(client.binding, Instant::now() + Duration::from_secs(60));
+        }
+        d.waiting.remove(pos);
+        self.changed.notify_all();
+        Ok(true)
+    }
+    fn request(&self, client: Client, req: &Value) -> Value {
+        let Some(host) = self.host.upgrade() else {
+            return unavailable(req);
+        };
+        let denied = || {
+            failure(
+                req,
+                "PERMISSION_DENIED",
+                "Studio declined access. Ask the editor before reconnecting.",
+            )
+        };
+        let mut d = self.decisions.lock().unwrap();
+        d.prune();
+        if d.closed {
+            return unavailable(req);
+        }
+        if d.denied.contains_key(&client.binding) {
+            return denied();
+        }
+        let waiting = |d: &Decisions| d.waiting.iter().any(|p| p.client.binding == client.binding);
+        let mut current_grant = None;
+        if !waiting(&d) {
+            if !d.approved.contains_key(&client.binding) {
+                // On reopen, recover only a matching active grant from this lineage.
+                let Ok(list) = host.session.pairing_list() else {
+                    return failure(
+                        req,
+                        "PERMISSION_DENIED",
+                        "Studio couldn't read this project's access list. Reopen the project and check Connect Agent.",
+                    );
+                };
+                if let Some(id) = list
+                    .iter()
+                    .find(|v| v["pending"] == false && v["desktopClient"] == client.binding)
+                    .and_then(|v| v["pairingId"].as_str())
+                {
+                    d.approved.insert(client.binding.clone(), id.to_owned());
+                }
+            }
+            if let Some(id) = d.approved.get(&client.binding) {
+                current_grant = host.session.paired_client(id, Some(&client.binding)).ok();
+                if current_grant.is_none() {
+                    d.approved.remove(&client.binding);
+                }
+            }
+            if !d.approved.contains_key(&client.binding) {
+                if d.waiting.len() >= 8 {
+                    return denied();
+                }
+                d.waiting.push(Pending {
+                    client: client.clone(),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    deadline: Instant::now() + Duration::from_secs(300),
+                });
+            }
+        }
+        if req.is_null() {
+            return Value::Null;
+        }
+        if req["method"] != "tools/call" {
+            return denied();
+        }
+        if waiting(&d) {
+            let (guard, _) = self
+                .changed
+                .wait_timeout_while(d, Duration::from_secs(20), |d| !d.closed && waiting(d))
+                .unwrap();
+            d = guard;
+        }
+        if d.closed {
+            return unavailable(req);
+        }
+        if d.denied.contains_key(&client.binding) {
+            return denied();
+        }
+        let Some(id) = d.approved.get(&client.binding).cloned() else {
+            return failure(
+                req,
+                "APPROVAL_REQUIRED",
+                "Click Allow in OVP Studio, then retry this tool.",
+            );
+        };
+        let Some(grant) =
+            current_grant.or_else(|| host.session.paired_client(&id, Some(&client.binding)).ok())
+        else {
+            return denied();
+        };
+        drop(d);
+        if let Some(reply) = self.media_tool(&host, &client, &id, &grant, req) {
+            return reply;
+        }
+        let mut req = req.clone();
+        if req["params"]["name"] == "project_inspect" {
+            let args = &mut req["params"]["arguments"];
+            if args.is_null() {
+                *args = json!({});
+            }
+            if let Some(args) = args.as_object_mut() {
+                args.entry("projectId")
+                    .or_insert_with(|| json!(grant.project_id));
+                args.entry("branchId").or_insert_with(|| json!("main"));
+            }
+        }
+        host.dispatch(&id, &grant, &req.to_string())
+            .ok()
+            .flatten()
+            .unwrap_or_else(denied)
+    }
+}
+
+pub struct Bridge {
+    active: Arc<Mutex<Option<Arc<ProjectAccess>>>>,
+    _listener: socket::Listener,
+}
+impl Bridge {
+    pub fn start() -> OvpResult<Self> {
+        let active = Arc::new(Mutex::new(None));
+        let listener = socket::Listener::start(active.clone()).map_err(|e| {
+            OvpError::new(
+                ErrorCode::IoFailure,
+                format!("Cannot start the Studio connection: {e}"),
+            )
+        })?;
+        Ok(Self {
+            active,
+            _listener: listener,
+        })
+    }
+    pub fn select(&self, host: &Arc<ipc::DesktopHost>) {
+        let mut active = self.active.lock().unwrap();
+        if let Some(old) = active.take() {
+            old.close();
+        }
+        *active = Some(Arc::new(ProjectAccess::new(host)));
+    }
+    pub fn requests(&self) -> Vec<Value> {
+        self.active
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|p| p.requests())
+            .unwrap_or_default()
+    }
+    pub fn decide(&self, id: &str, allow: bool, minutes: i64) -> OvpResult<bool> {
+        let project = self.active.lock().unwrap().clone();
+        project
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Open a project first."))?
+            .decide(id, allow, minutes)
+    }
+}
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        if let Some(old) = self.active.lock().unwrap().take() {
+            old.close();
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn editor(dir: &Path) -> Arc<ipc::DesktopHost> {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("project.json"),
+            include_bytes!("../../../OVP-Developer-Kit-v4/fixture/project.json"),
+        )
+        .unwrap();
+        let db = dir.join("test.sqlite");
+        let mut editor = McpServer::open(dir, &db, None).unwrap();
+        Arc::get_mut(&mut editor.session)
+            .unwrap()
+            .enable_editor()
+            .unwrap();
+        ipc::DesktopHost::start(dir, &db, &editor.session).unwrap()
+    }
+    fn client(key: &str) -> Client {
+        Client {
+            name: "Claude Code".into(),
+            launcher: "/test/claude".into(),
+            binding: ovp_format::sha256_hex(key.as_bytes()),
+        }
+    }
+    #[test]
+    fn discovery_has_no_project_or_reviewer_authority() {
+        let tools = public_tools();
+        let names = tools["tools"].as_array().unwrap();
+        let inspect = names
+            .iter()
+            .find(|t| t["name"] == "project_inspect")
+            .unwrap();
+        assert_eq!(inspect["inputSchema"]["required"], json!([]));
+        for tool in ["media_import", "media_import_status", "media_list"] {
+            assert!(names.iter().any(|t| t["name"] == tool));
+        }
+        assert!(!names
+            .iter()
+            .any(|t| t["name"] == "proposal_decide" || t["name"] == "run_revert"));
+    }
+    #[test]
+    fn media_requires_a_separate_local_decision_and_imports_atomically() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Edit.ovp");
+        let host = editor(&dir);
+        let project = ProjectAccess::new(&host);
+        let agent = client("importer");
+        project.request(agent.clone(), &Value::Null);
+        let request = project.requests().remove(0);
+        project
+            .decide(request["id"].as_str().unwrap(), true, 5)
+            .unwrap();
+        let pairing = host.session.pairing_list().unwrap()[0]["pairingId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let call = |name: &str, args: Value| {
+            project.request(
+                agent.clone(),
+                &json!({"id":9,"method":"tools/call","params":{"name":name,"arguments":args}}),
+            )["result"]["structuredContent"]
+                .clone()
+        };
+        let queue = |files: Value| {
+            call(
+                "media_import",
+                json!({"projectId":host.session.project_id(),"files":files}),
+            )
+        };
+        let status =
+            |job: &Value| call("media_import_status", json!({"requestId":job["requestId"]}));
+        let decide =
+            |job: &Value, allow| project.decide(job["requestId"].as_str().unwrap(), allow, 0);
+        let first = tmp.path().join("Shot One.mov");
+        let second = tmp.path().join("Shot Two.mov");
+        let files = json!([first, second]);
+        let before = call("media_list", json!({}));
+        assert_eq!(queue(json!(["../shot.mov"]))["code"], "INVALID_INPUT");
+        assert_eq!(
+            call(
+                "media_import",
+                json!({"projectId":"different","files":files})
+            )["code"],
+            "PERMISSION_DENIED"
+        );
+        // Even non-existent files must not be inspected before permission.
+        let declined = queue(files.clone());
+        assert_eq!(declined["status"], "awaitingApproval");
+        assert_eq!(queue(files.clone()), declined);
+        assert_eq!(project.requests()[0]["files"], files);
+        decide(&declined, false).unwrap();
+        assert_eq!(status(&declined)["status"], "denied");
+        assert!(decide(&declined, true).is_err());
+        assert!(!dir.join("media").exists());
+
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../OVP-Developer-Kit-v5/examples/media/numbered.mov"),
+            &first,
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&first, &second).unwrap();
+        let bad = queue(files.clone());
+        assert!(decide(&bad, true).is_err());
+        assert_eq!(status(&bad)["status"], "failed");
+        assert_eq!(call("media_list", json!({})), before);
+        assert_eq!(dir.join("media").read_dir().unwrap().count(), 0);
+        fs::remove_file(&second).unwrap();
+        fs::copy(&first, &second).unwrap();
+        let batch = queue(files.clone());
+        decide(&batch, true).unwrap();
+        let done = status(&batch);
+        assert_eq!(done["status"], "complete");
+        assert_eq!(done["added"], 2);
+        assert_eq!(done["revision"], 1);
+        assert_eq!(done["assets"][0]["name"], "Shot One.mov");
+        assert_eq!(done["assets"][1]["name"], "Shot Two.mov");
+        assert!(done["assets"][0]["streams"]["picture"].is_object());
+        assert!(!done.to_string().contains(tmp.path().to_str().unwrap()));
+        let again = queue(files.clone());
+        decide(&again, true).unwrap();
+        assert_eq!(status(&again)["added"], 0);
+        assert_eq!(status(&again)["assets"], done["assets"]);
+        let head = host
+            .session
+            .preview_head(&host.session.local_reviewer(), "main")
+            .unwrap();
+        assert_eq!(head.revision, 1);
+        assert_eq!(head.sequences["main"].clips.len(), 1);
+        for result in done["assets"].as_array().unwrap() {
+            let asset = &head.assets[result["assetId"].as_str().unwrap()];
+            assert!(asset.uri.starts_with("media/"));
+            assert!(ovp_format::media_path::verified(&dir, &asset.uri, &asset.sha256).is_ok());
+        }
+        let revoked = queue(files);
+        host.session.unpair_id(&pairing).unwrap();
+        assert!(decide(&revoked, true).is_err());
+    }
+    #[test]
+    fn approval_is_project_and_launcher_scoped_and_revocable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = editor(&tmp.path().join("Test.ovp"));
+        let project = Arc::new(ProjectAccess::new(&first));
+        let a = client("a");
+        let b = client("b");
+        let inspect = json!({"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"project_inspect","arguments":{}}});
+        project.request(a.clone(), &Value::Null);
+        project.request(a.clone(), &Value::Null);
+        assert_eq!(project.requests().len(), 1);
+        assert!(first.session.pairing_list().unwrap().is_empty());
+        let request = project.requests().remove(0);
+        let id = request["id"].as_str().unwrap();
+        assert_eq!(request["project"], "Test.ovp");
+        assert!(project.decide(id, true, 0).is_err());
+        let processing = {
+            let p = project.clone();
+            let req = inspect.clone();
+            let c = a.clone();
+            std::thread::spawn(move || p.request(c, &req))
+        };
+        project.decide(id, true, 5).unwrap();
+        assert!(project.decide(id, true, 5).is_err());
+        let reply = processing.join().unwrap();
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+        assert!(!reply.to_string().contains("desktopClient"));
+        let grants = first.session.pairing_list().unwrap();
+        assert_eq!(grants.len(), 1);
+        let grant_id = grants[0]["pairingId"].as_str().unwrap();
+        assert!(first.session.paired_agent(grant_id).is_err());
+        assert!(first
+            .session
+            .paired_client(grant_id, Some(&b.binding))
+            .is_err());
+        project.request(b.clone(), &Value::Null);
+        let other = project.requests().remove(0);
+        project
+            .decide(other["id"].as_str().unwrap(), false, 0)
+            .unwrap();
+        assert_eq!(
+            project.request(b, &inspect)["result"]["structuredContent"]["code"],
+            "PERMISSION_DENIED"
+        );
+        let second = editor(&tmp.path().join("Other.ovp"));
+        let different = ProjectAccess::new(&second);
+        different.request(a.clone(), &Value::Null);
+        let stale = different.requests().remove(0);
+        different.close();
+        assert!(different
+            .decide(stale["id"].as_str().unwrap(), true, 5)
+            .is_err());
+        let reopened = ProjectAccess::new(&first);
+        assert_eq!(
+            reopened.request(a.clone(), &inspect)["result"]["isError"],
+            false
+        );
+        first.session.unpair_id(grant_id).unwrap();
+        reopened.request(a.clone(), &Value::Null);
+        assert_eq!(reopened.requests().len(), 1);
+        let expired = reopened.requests().remove(0);
+        reopened.decisions.lock().unwrap().waiting[0].deadline = Instant::now();
+        assert!(reopened
+            .decide(expired["id"].as_str().unwrap(), true, 5)
+            .is_err());
+        assert!(first.session.pairing_list().unwrap().is_empty());
+    }
+}

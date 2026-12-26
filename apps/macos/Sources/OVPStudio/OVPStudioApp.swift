@@ -99,6 +99,7 @@ struct OVPStudioApp: App {
                     }
                     if appDelegate.keyMonitor == nil {
                         appDelegate.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [store] ev in
+                            if store.showPairingSheet { return ev }
                             if let fr = NSApp.keyWindow?.firstResponder,
                                (fr is NSTextView || fr is NSTextField) {
                                 return ev
@@ -235,12 +236,8 @@ struct OVPStudioApp: App {
             }
 
             CommandMenu("Agent") {
-                Button("Stage Test Linked Trim (-12f)") { store.simulateAgentProposal(kind: "trim-linked") }
-                Button("Stage Test Linear Grade (+0.8 EV)") { store.simulateAgentProposal(kind: "grade-ev") }
-                Button("Stage Test 8f Linear Dissolve") { store.simulateAgentProposal(kind: "dissolve") }
-                Divider()
                 Button("New Private Branch…") { store.showNewBranchSheet = true }
-                Button("MCP Pairing…") { store.showPairingSheet = true }
+                Button("Connect Agent…") { store.showPairingSheet = true }
             }
 
             CommandMenu("Suite") {

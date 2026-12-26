@@ -50,4 +50,4 @@ cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
     [[ "${frames%$'\r'}" == 144 ]]
 )
 (cd "$stage" && zip -q -r studio.zip "OVP Studio")
-mv "$stage/studio.zip" "$out/OVP-Studio-0.1.0-windows-x64.zip"
+mv "$stage/studio.zip" "$out/OVP-Studio-0.1.1-windows-x64.zip"

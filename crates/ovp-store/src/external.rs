@@ -249,7 +249,8 @@ impl WorkspaceStore {
         drop(src);
         {
             let copy = Self::open(&stage, None)?;
-            copy.conn.execute_batch("DELETE FROM pairing_ids; DELETE FROM meta WHERE key IN ('pending_external','last_materialized_bytes'); DELETE FROM checkpoints;").map_err(db_err)?;
+            copy.conn.execute_batch("DELETE FROM pairing_ids; DELETE FROM pairing_challenges; DELETE FROM pairing_labels;
+                DELETE FROM meta WHERE key IN ('pending_external','last_materialized_bytes'); DELETE FROM checkpoints;").map_err(db_err)?;
             ovp_domain::validate::validate_snapshot(&copy.initial)?;
             for branch in copy.branches()? {
                 let snap = copy.snapshot(None, &branch.branch_id)?;
@@ -440,6 +441,10 @@ mod qualification {
         let before = project();
         let old = WorkspaceStore::open(&src, Some(&before)).unwrap();
         old.set_pairing("obsolete", true).unwrap();
+        let label = serde_json::json!({"actor":"old_agent","challenge":"private","token":"secret"});
+        old.register_pairing("pending", &label, Some(("digest", i64::MAX))).unwrap();
+        let labels = old.pairing_labels().unwrap();
+        assert_eq!(labels[1].2.as_deref(), Some(r#"{"actor":"old_agent"}"#));
         old.direct_commit(&rename(1, 0), "human").unwrap();
         assert!(WorkspaceStore::import_history(&src, &dst, &before).is_err());
         assert!(!dst.exists());
@@ -447,6 +452,8 @@ mod qualification {
         WorkspaceStore::import_history(&src, &dst, &head).unwrap();
         let copy = WorkspaceStore::open(&dst, None).unwrap();
         assert!(copy.pairings().unwrap().is_empty());
+        assert!(copy.pairing_labels().unwrap().is_empty());
+        assert!(copy.pending_pairings().unwrap().is_empty());
         assert_eq!(copy.snapshot(None, "main").unwrap(), head);
         assert_eq!(copy.snapshot(Some(0), "main").unwrap(), before);
         assert!(WorkspaceStore::import_history(&src, &dst, &head).is_err());

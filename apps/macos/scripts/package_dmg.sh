@@ -3,9 +3,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-DIST_DIR="${MACOS_DIR}/dist"
+DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="0.1.0"
+VERSION="${OVP_VERSION:-0.1.1}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -29,7 +29,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
-OVP Studio 0.1.0 (macOS Native SwiftUI + Apple Metal — Self-Contained Bundle)
+OVP Studio 0.1.1 (macOS Native SwiftUI + Apple Metal — Self-Contained Bundle)
 
 1. Drag "OVP Studio.app" into the Applications folder.
 2. Self-contained: bundles libovp_engine.dylib, ovp CLI, ovp-mcp server, and FFmpeg

@@ -3623,6 +3623,64 @@
             "routing"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "sequence.settings"
+            },
+            "sequenceId": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+              "maxLength": 80
+            },
+            "fps": {
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "d": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "n",
+                "d"
+              ],
+              "additionalProperties": false
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 16384
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 16384
+            }
+          },
+          "required": [
+            "op",
+            "sequenceId",
+            "fps"
+          ],
+          "additionalProperties": false,
+          "dependentRequired": {
+            "width": [
+              "height"
+            ],
+            "height": [
+              "width"
+            ]
+          },
+          "description": "Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
         }
       ]
     }

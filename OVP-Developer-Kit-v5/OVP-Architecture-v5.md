@@ -48,6 +48,20 @@ Selective readers check the snapshot binding, load only the specified sequence�
 
 ## 4. Time, reverse and freeze
 
+### Set up an empty sequence
+
+The V5 transaction operation `sequence.settings` sets the exact frame rate in place. Supply `sequenceId` and a positive, reduced `fps` fraction. Supply both `width` and `height` as integers from 16 through 16384 to set the canvas, or omit both to keep its size. The main sequence ID, tracks, routing and media pool stay intact.
+
+```json
+{"op":"sequence.settings","sequenceId":"main","fps":{"n":24,"d":1},"width":1920,"height":1080}
+```
+
+The sequence must have no clips, markers, transitions, locked tracks or references from other sequences. This condition applies at the base revision if the sequence already exists and again at the operation. Place this operation before the first `clip.insert` to configure and assemble a timeline in one reviewable transaction. Removing the main sequence remains prohibited.
+
+MCP validates input types and bounds, then simplifies typed time fractions for `project_validate`, `proposal_stage` and `project_commit` before calculating any transaction digest. For example, `0/24000` becomes `0/1`. A denominator must be positive. Extension fields are opaque. Portable documents, the SDK and direct transactions still require reduced fractions.
+
+### Playback timing
+
 Video and caption timeline coordinates are integral sequence frames. Audio timeline coordinates are integral sample frames at 48,000 Hz. Intervals are half-open. For rate N/D, picture boundary f corresponds to floor(f × 48000 × D / N) audio samples. Convert both endpoints separately. Preserve intentional offsets.
 
 `sourceIn` is a nonnegative rational time in seconds at the first displayed sample. For a clip-local index k, source time equals `sourceIn + (k / trackRate) × speed`. V5 allows negative picture speed for reverse and exactly `0/1` for freeze. A reverse clip starts on the last desired picture, not one past it. For example, to reverse the first 48 frames of 24 fps footage, use `sourceIn = 47/24`, `speed = -1/1` and `length = 48`. Freeze reads the same timestamp for every frame. Text, stills and placeholders retain their static timing constraints.

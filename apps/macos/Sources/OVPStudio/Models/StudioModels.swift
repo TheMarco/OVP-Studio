@@ -589,10 +589,40 @@ struct BranchCompareModel: Codable, Equatable {
     let changes: [Change]
 }
 
+enum AgentClient: String, CaseIterable, Identifiable {
+    case desktop, claude, cursor, codex
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .desktop: "Claude Desktop"
+        case .claude: "Claude Code"
+        case .cursor: "Cursor"
+        case .codex: "Codex"
+        }
+    }
+    var restart: String {
+        switch self {
+        case .claude: "Start a new Claude Code session."
+        case .codex: "Restart Codex or start a new Codex session."
+        default: "Quit and reopen \(name)."
+        }
+    }
+}
+
+struct AgentRequest: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let launcher: String
+    let project: String
+    // Absent on the initial connection prompt.
+    var files: [String]?
+    var imported: Int?
+}
+
 struct GrantModel: Codable, Identifiable, Equatable {
     let pairingId: String
     let pending: Bool
-    let challenge: String?
+    let desktopClient: String?
     let actor: String
     let projectId: String
     let allowedBranches: [String]
@@ -601,6 +631,18 @@ struct GrantModel: Codable, Identifiable, Equatable {
     let revoked: Bool
 
     var id: String { pairingId }
+    var displayName: String {
+        guard desktopClient != nil, actor.hasPrefix("agent_") else { return actor }
+        return actor.split(separator: "_").dropFirst().dropLast().joined(separator: " ")
+    }
+    func active(at date: Date) -> Bool {
+        !pending && !revoked && (expiration ?? .distantPast) > date
+    }
+    var expiration: Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: expiresAt) ?? ISO8601DateFormatter().date(from: expiresAt)
+    }
 }
 
 struct InspectorControlSpec: Codable, Equatable {

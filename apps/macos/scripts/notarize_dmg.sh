@@ -7,9 +7,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-DIST_DIR="${MACOS_DIR}/dist"
+DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.1.0}"
+VERSION="${OVP_VERSION:-0.1.1}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 

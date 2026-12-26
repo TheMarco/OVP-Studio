@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS root(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NO
 CREATE TABLE IF NOT EXISTS external_edits(digest TEXT PRIMARY KEY, body BLOB NOT NULL, base_rev INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pairing_ids(id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS pairing_challenges(id TEXT PRIMARY KEY, digest TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pairing_labels(id TEXT PRIMARY KEY, label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS merge_sources(proposal TEXT PRIMARY KEY, branch TEXT NOT NULL, head INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS branches(
@@ -356,9 +357,36 @@ impl WorkspaceStore {
         self.conn.query_row("SELECT EXISTS(SELECT 1 FROM meta WHERE key='editor_review')", [], |r| r.get(0)).map_err(db_err)
     }
 
-    pub fn begin_pairing(&self, id: &str, digest: &str, expires: i64) -> OvpResult<()> {
-        self.conn.execute("INSERT INTO pairing_challenges VALUES(?1,?2,?3)", params![id, digest, expires]).map_err(db_err)?;
-        Ok(())
+    /// Display data only. The ID and the credential in the OS vault still
+    /// have to match independently before a client can use a grant.
+    pub fn register_pairing(&self, id: &str, label: &serde_json::Value, challenge: Option<(&str, i64)>) -> OvpResult<()> {
+        let mut public = serde_json::Map::new();
+        for key in ["actor", "desktopClient", "projectId", "allowedBranches", "capabilities", "expiresAt", "revoked"] {
+            if let Some(value) = label.get(key) {
+                public.insert(key.to_owned(), value.clone());
+            }
+        }
+        let body = serde_json::Value::Object(public).to_string();
+        self.with_writer(|store| {
+            store.conn.execute("INSERT INTO pairing_labels VALUES(?1,?2)", params![id, body]).map_err(db_err)?;
+            if let Some((digest, expires)) = challenge {
+                store.conn.execute("INSERT INTO pairing_challenges VALUES(?1,?2,?3)", params![id, digest, expires]).map_err(db_err)?;
+            } else {
+                store.set_pairing(id, true)?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn pairing_labels(&self) -> OvpResult<Vec<(String, bool, Option<String>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT p.id, p.pending, l.label FROM (
+                SELECT id, 0 AS pending FROM pairing_ids
+                UNION ALL SELECT id, 1 FROM pairing_challenges WHERE expires > ?1
+             ) p LEFT JOIN pairing_labels l ON l.id = p.id ORDER BY p.pending, p.id"
+        ).map_err(db_err)?;
+        let rows = stmt.query_map([Utc::now().timestamp()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
+        rows.collect::<Result<_,_>>().map_err(db_err)
     }
 
     pub fn confirm_pairing(&self, id: &str, digest: &str, now: i64) -> OvpResult<()> {
@@ -379,6 +407,7 @@ impl WorkspaceStore {
 
     pub fn revoke_pairing(&self, id: &str) -> OvpResult<bool> {
         self.with_writer(|store| {
+            store.conn.execute("DELETE FROM pairing_labels WHERE id=?1", [id]).map_err(db_err)?;
             let pending = store.conn.execute("DELETE FROM pairing_challenges WHERE id=?1", params![id]).map_err(db_err)?;
             Ok(store.set_pairing(id, false)? || pending != 0)
         })

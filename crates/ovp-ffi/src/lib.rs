@@ -49,6 +49,8 @@ struct ActiveWorkspace {
 
 pub struct OvpEngine {
     workspace: Mutex<Option<ActiveWorkspace>>,
+    #[cfg(target_os = "macos")]
+    bridge: Mutex<Option<Arc<ovp_mcp::studio::Bridge>>>,
     renderer: Mutex<Option<SceneRenderer>>,
     audio_clock: Mutex<Option<ovp_media::SequencePlayback>>,
     import_progress: std::sync::atomic::AtomicI32,
@@ -59,6 +61,8 @@ impl OvpEngine {
     fn new() -> Self {
         Self {
             workspace: Mutex::new(None),
+            #[cfg(target_os = "macos")]
+            bridge: Mutex::new(None),
             renderer: Mutex::new(None),
             audio_clock: Mutex::new(None),
             import_progress: std::sync::atomic::AtomicI32::new(-1),
@@ -79,7 +83,7 @@ impl OvpEngine {
         Ok(g.as_mut().unwrap())
     }
 
-    fn attach_workspace(&self, dir: PathBuf, initial: Option<&Project>) -> OvpResult<Project> {
+    fn prepare_workspace(dir: PathBuf, initial: Option<&Project>) -> OvpResult<(ActiveWorkspace, Project)> {
         let db = ovp_session::journal_path(&dir)?;
         let pfile = dir.join("project.json");
         let loaded_init = if initial.is_none() && !db.exists() && pfile.exists() {
@@ -94,9 +98,24 @@ impl OvpEngine {
         let host = Arc::new(session);
         let human = host.local_reviewer();
         let snap = host.snapshot(&human, None, "main")?;
+        let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
+        Ok((ActiveWorkspace { _agent_host: agent_host, dir, host, human }, snap))
+    }
+
+    fn activate_workspace(&self, next: ActiveWorkspace) {
         *self.renderer.lock().unwrap() = None;
         *self.audio_clock.lock().unwrap() = None;
-        *self.workspace.lock().unwrap() = Some(ActiveWorkspace { _agent_host: ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?, dir, host, human });
+        let mut workspace = self.workspace.lock().unwrap();
+        #[cfg(target_os = "macos")]
+        if let Some(bridge) = self.bridge.lock().unwrap().as_ref() {
+            bridge.select(&next._agent_host);
+        }
+        *workspace = Some(next);
+    }
+
+    fn attach_workspace(&self, dir: PathBuf, initial: Option<&Project>) -> OvpResult<Project> {
+        let (next, snap) = Self::prepare_workspace(dir, initial)?;
+        self.activate_workspace(next);
         Ok(snap)
     }
 
@@ -434,9 +453,13 @@ pub unsafe extern "C" fn ovp_open_project_json(eng: *mut OvpEngine, dir: *const 
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let d = PathBuf::from(cstr_or(dir, ""));
-            let project = eng.attach_workspace(d.clone(), None)?;
-            let inspect = eng.with_ws(|ws| ws.host.inspect(&ws.human, "main"))?;
-            Ok(json!({ "projectDir": d.to_string_lossy(), "project": project, "inspect": inspect }))
+            // A failed open can roll back a package replacement. Keep the prior
+            // workspace and agent connection live until the new one is ready.
+            let (next, project) = OvpEngine::prepare_workspace(d, None)?;
+            let inspect = next.host.inspect(&next.human, "main")?;
+            let payload = json!({ "projectDir": next.dir.to_string_lossy(), "project": project, "inspect": inspect });
+            eng.activate_workspace(next);
+            Ok(payload)
         })();
         wrap_result(res)
     })
@@ -870,6 +893,52 @@ pub unsafe extern "C" fn ovp_run_revert_json(
         let rid = cstr_or(run_id, "");
         wrap_result(eng.with_ws(|ws| ws.host.revert_run(&ws.human, &rid, expected_rev, apply, None)))
     })
+}
+
+// Only the native editor opts into discovery. Opening an engine in a tool or
+// test process must never steal the running editor's active-project endpoint.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_start_json(eng: *mut OvpEngine) -> *mut c_char {
+    guard_json(|| {
+        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        let workspace = engine.workspace.lock().unwrap();
+        let mut slot = engine.bridge.lock().unwrap();
+        wrap_result(ovp_mcp::studio::Bridge::start().map(|bridge| {
+            if let Some(ws) = workspace.as_ref() { bridge.select(&ws._agent_host); }
+            *slot = Some(Arc::new(bridge));
+            true
+        }))
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_requests_json(eng: *mut OvpEngine) -> *mut c_char {
+    guard_json(|| {
+        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        let bridge = engine.bridge.lock().unwrap();
+        wrap_result(Ok(bridge.as_ref().map(|b| b.requests()).unwrap_or_default()))
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_decide_json(eng: *mut OvpEngine, request_id: *const c_char, allow: bool, minutes: i64) -> *mut c_char {
+    guard_json(|| {
+        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        // A human-approved import can take minutes. Polling and project changes
+        // must not wait on file I/O while holding the engine's bridge lock.
+        let bridge = engine.bridge.lock().unwrap().clone();
+        wrap_result(bridge.as_ref().ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Studio connection unavailable"))
+            .and_then(|b| b.decide(&cstr_or(request_id, ""), allow, minutes)))
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_configure_json(client: *const c_char, install: bool) -> *mut c_char {
+    guard_json(|| wrap_result(ovp_mcp::install::configure(&cstr_or(client, ""), install)))
 }
 
 #[no_mangle]

@@ -20,8 +20,82 @@ struct StudioUIBench {
 
     @MainActor
     static func main() {
-        do { try run() }
+        do {
+            if CommandLine.arguments.contains("--project-replacement") {
+                try verifyProjectReplacement()
+                print("Project replacement passed")
+                return
+            }
+            try run()
+        }
         catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    @MainActor
+    static func verifyProjectReplacement() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let doc = root.appendingPathComponent("Test.ovp")
+        let backup = root.appendingPathComponent("Test (Previous).ovp")
+        let destination = NewProjectDestination()
+        precondition(destination.responds(to: NSSelectorFromString("panel:validateURL:error:")))
+        guard let eng = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        let store = StudioStore(engine: eng)
+        defer { store.shutdownEngine() }
+        try destination.panel(destination, validate: doc)
+        precondition(destination.replacement == nil)
+        store.createProject(at: doc)
+        guard let oldID = store.project?.projectId else { throw StudioError(message: store.errorMessage ?? "Create failed") }
+        let media = Data("keep this footage".utf8)
+        try media.write(to: doc.appendingPathComponent("media/shot.mov"))
+        // A plain create must still refuse a collision without confirmation.
+        store.createProject(at: doc)
+        precondition(store.errorMessage != nil && store.project?.projectId == oldID)
+        try destination.panel(destination, validate: doc)
+        guard let existing = destination.replacement else { throw StudioError(message: "Replace not recognized") }
+        let edit = store.commitOperations(description: "Rename", operations: [["op":"project.rename", "name":"Old cut"]])
+        precondition(edit)
+        store.currentFrame = 72
+        store.createProject(at: doc, replacing: existing)
+        guard store.errorMessage == nil, let fresh = store.project else {
+            throw StudioError(message: store.errorMessage ?? "Replace failed")
+        }
+        precondition(fresh.projectId != oldID && fresh.revision == 0 && fresh.name == "Test")
+        precondition(store.currentFrame == 0 && store.history.isEmpty && store.grants.isEmpty)
+        let saved = try Data(contentsOf: backup.appendingPathComponent("media/shot.mov"))
+        precondition(saved == media && !files.fileExists(atPath: doc.appendingPathComponent("media/shot.mov").path))
+        store.openProject(at: backup)
+        precondition(store.project?.projectId == oldID && store.project?.name == "Old cut" && store.project?.revision == 1)
+        store.openProject(at: doc)
+        precondition(store.project?.projectId == fresh.projectId)
+        // A stale approval must not replace the new occupant of the same path.
+        store.createProject(at: doc, replacing: existing)
+        precondition(store.errorMessage != nil && store.project?.projectId == fresh.projectId)
+
+        let current = try ProjectReplacement(existingAt: doc)!
+        enum Failure: Error { case open }
+        do {
+            _ = try current.replace(at: doc) { staged in
+                try files.createDirectory(at: staged, withIntermediateDirectories: false)
+            } open: { _ -> Void in throw Failure.open }
+            preconditionFailure("Expected open failure")
+        } catch Failure.open {}
+        precondition(current.matches(doc) && existing.matches(backup))
+        store.createProject(at: doc, replacing: current)
+        precondition(store.errorMessage == nil && existing.matches(backup))
+        precondition(current.matches(root.appendingPathComponent("Test (Previous 2).ovp")))
+        let link = root.appendingPathComponent("Alias.ovp")
+        try files.createSymbolicLink(at: link, withDestinationURL: doc)
+        let folder = root.appendingPathComponent("Other.ovp")
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        for unsafeTarget in [link, folder] {
+            do {
+                try destination.panel(destination, validate: unsafeTarget)
+                preconditionFailure("Offered to replace a link or ordinary folder")
+            } catch { precondition(destination.replacement == nil) }
+        }
     }
 
     /// Exercise the actual store actions with a locked paired sound track.
@@ -347,6 +421,7 @@ struct StudioUIBench {
 
     @MainActor
     static func run() throws {
+        try verifyProjectReplacement()
         try verifyEditing()
         try verifyGroupedSelection()
         try verifyGroupedSelectionScale()

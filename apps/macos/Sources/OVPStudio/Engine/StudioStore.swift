@@ -56,7 +56,7 @@ final class StudioStore {
     // Core OVP State
     var projectDir: String = "" {
         didSet {
-            if projectDir != oldValue { transcriptWords = []; transcriptSearch = ""; selectedClipId = nil; newPairing = nil }
+            if projectDir != oldValue { transcriptWords = []; transcriptSearch = ""; selectedClipId = nil; agentRequests = []; grants = []; agentFeedback = nil; agentError = nil }
         }
     }
     private(set) var timelineIndex = TimelineIndex(nil)
@@ -69,7 +69,16 @@ final class StudioStore {
     var history: [ReceiptModel] = []
     var proposals: [ProposalModel] = []
     var grants: [GrantModel] = []
-    var newPairing: GrantModel?
+    var agentRequests: [AgentRequest] = []
+    private(set) var reviewingImport: String?
+    var agentFeedback: String?
+    var agentError: String?
+    var bridgeError: String?
+    var installedAgents: Set<AgentClient> = []
+    var agentProjectName: String {
+        let folder = URL(fileURLWithPath: projectDir).lastPathComponent
+        return folder.hasSuffix(".ovp") ? folder : project?.name ?? "this project"
+    }
     var waveforms: [String: WaveformTileModel] = [:]
     var thumbnails: [String: NSImage] = [:]
     var filmstrips: [String: [NSImage]] = [:]
@@ -454,6 +463,7 @@ final class StudioStore {
         engine = ovp_engine_create()
         loadRegistry()
         openDemo(reset: false)
+        startAgentBridge()
         startExternalWalWatcher()
     }
 
@@ -487,7 +497,9 @@ final class StudioStore {
         externalWalSyncActive = true
         walWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.playing, let eng = self.engine else { return }
+                guard let self, let eng = self.engine else { return }
+                self.pollAgentRequests()
+                guard !self.playing else { return }
                 let engAddr = UInt(bitPattern: eng)
                 let br = self.activeBranch
                 self.derivativeQueue.async { [weak self] in
@@ -758,17 +770,51 @@ final class StudioStore {
     func newProjectPanel() {
         guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
         let panel = NSSavePanel()
+        let destination = NewProjectDestination()
+        panel.delegate = destination
         panel.title = "New Project"
+        panel.message = "If you replace a project, Studio keeps the original beside it with “Previous” in the name."
         panel.allowedContentTypes = [UTType(filenameExtension: "ovp") ?? .package]
         panel.nameFieldStringValue = "Untitled.ovp"
         panel.canCreateDirectories = true
         panel.prompt = "Create"
-        guard panel.runModal() == .OK, let url = panel.url, let eng = engine else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        createProject(at: url, replacing: destination.replacement)
+    }
+
+    func createProject(at url: URL, replacing replacement: ProjectReplacement? = nil) {
+        guard let eng = engine, fileTasks == 0, !isExporting else { return }
         stopTransport()
         let name = url.deletingPathExtension().lastPathComponent
-        let raw = callFfiRaw { ovp_create_project_json(eng, url.path, name, 24000, 1001, 1920, 1080) }
-        switch decodeFfi(raw, as: OpenProjectPayload.self) {
-        case .success(let payload):
+        func create(_ target: URL, with handle: OpaquePointer) throws -> OpenProjectPayload {
+            let raw = callFfiRaw { ovp_create_project_json(handle, target.path, name, 24000, 1001, 1920, 1080) }
+            return try decodeFfi(raw, as: OpenProjectPayload.self).get()
+        }
+
+        do {
+            let payload: OpenProjectPayload
+            var backup: URL?
+            if let replacement {
+                // Finish any queued autosave before its old path changes owners.
+                if !projectDir.isEmpty && replacement.matches(URL(fileURLWithPath: projectDir)) {
+                    let save = callFfiRaw { ovp_save_project_json(eng) }
+                    _ = try decodeFfi(save, as: String.self).get()
+                }
+                (payload, backup) = try replacement.replace(at: url) { staged in
+                    // Leave the active project and its agent connection alone until
+                    // a complete replacement exists and can be opened at its final URL.
+                    guard let scratch = ovp_engine_create() else {
+                        throw StudioError(message: "Studio couldn’t prepare a new project.")
+                    }
+                    defer { ovp_engine_destroy(scratch) }
+                    _ = try create(staged, with: scratch)
+                } open: { final in
+                    let raw = callFfiRaw { ovp_open_project_json(eng, final.path) }
+                    return try decodeFfi(raw, as: OpenProjectPayload.self).get()
+                }
+            } else {
+                payload = try create(url, with: eng)
+            }
             projectDir = payload.projectDir
             project = payload.project
             inspect = payload.inspect
@@ -777,12 +823,31 @@ final class StudioStore {
             thumbnails.removeAll()
             filmstrips.removeAll()
             loadingFilmstrips.removeAll()
+            selectedClipId = nil
+            selectedProposalId = nil
+            activeReview = nil
+            activeDraftOverlays = []
+            compareProposalId = nil
+            branchCompare = nil
+            currentFrame = 0
+            inFrame = nil
+            outFrame = nil
+            transcriptWords = []
+            transcriptSearch = ""
+            agentRequests = []
+            grants = []
+            agentFeedback = nil
+            agentError = nil
+            lastExternalFingerprint = nil
             errorMessage = nil
             refreshAll()
             presentCurrentFrame()
-            statusMessage = "Created project \(payload.project.name)"
-        case .failure(let err):
-            errorMessage = err.message
+            statusMessage = backup.map { "Created \(name). Original kept as \($0.lastPathComponent)." }
+                ?? "Created project \(name)"
+        } catch let error as StudioError {
+            errorMessage = error.message
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -1952,80 +2017,6 @@ final class StudioStore {
 
     // MARK: - Agent Review, Rebase, Selective Revert, Branches & Pairing
 
-    func simulateAgentProposal(kind: String) {
-        guard let eng = engine, let proj = project, let seq = sequence else { return }
-        let idx = proposals.count + 1
-        let pid = "p_\(kind.replacingOccurrences(of: "-", with: "_"))_\(idx)"
-        let runId = "run_\(idx)"
-
-        let txJson: String
-        if kind == "trim-linked" {
-            let intentObj: [String: Any] = [
-                "kind": "trim.linked", "sequenceId": proj.mainSequenceId,
-                "clipId": "c1", "edge": "tail", "deltaFrames": -12, "mode": "ripple",
-            ]
-            guard let idata = try? JSONSerialization.data(withJSONObject: intentObj),
-                  let istring = String(data: idata, encoding: .utf8) else { return }
-            let compRaw = callFfiRaw { ovp_compile_edit_json(eng, "main", proj.revision, "tx_\(pid)", istring) }
-            guard let cdata = compRaw.data(using: .utf8),
-                  let env = try? JSONSerialization.jsonObject(with: cdata) as? [String: Any],
-                  let dataObj = env["data"] as? [String: Any],
-                  let txObj = dataObj["transaction"],
-                  let txBytes = try? JSONSerialization.data(withJSONObject: txObj),
-                  let s = String(data: txBytes, encoding: .utf8) else {
-                errorMessage = "Failed to compile trim.linked: \(compRaw)"
-                return
-            }
-            txJson = s
-        } else if kind == "grade-ev" {
-            let fxIdx = seq.clips["c2"]?.effectOrder.count ?? 0
-            let txObj: [String: Any] = [
-                "apiVersion": proj.schemaVersion, "projectId": proj.projectId, "branchId": "main",
-                "baseRevision": proj.revision, "transactionId": "tx_\(pid)",
-                "description": "Linear exposure +0.8 EV on Mid Beat (c2)",
-                "operations": [[
-                    "op": "effect.put", "sequenceId": proj.mainSequenceId, "clipId": "c2",
-                    "effectId": "fx_agent_ev_\(idx)",
-                    "effect": ["type": "color.exposure", "version": "1.0.0", "enabled": true, "params": ["stops": 0.8]],
-                    "index": fxIdx,
-                ]],
-            ]
-            guard let b = try? JSONSerialization.data(withJSONObject: txObj),
-                  let s = String(data: b, encoding: .utf8) else { return }
-            txJson = s
-        } else {
-            let txObj: [String: Any] = [
-                "apiVersion": proj.schemaVersion, "projectId": proj.projectId, "branchId": "main",
-                "baseRevision": proj.revision, "transactionId": "tx_\(pid)",
-                "description": "8-frame linear dissolve c1 -> c2",
-                "operations": [[
-                    "op": "transition.put", "sequenceId": proj.mainSequenceId, "transitionId": "tr_\(idx)",
-                    "transition": ["kind": "dissolve", "left": "c1", "right": "c2", "before": 4, "after": 4],
-                ]],
-            ]
-            guard let b = try? JSONSerialization.data(withJSONObject: txObj),
-                  let s = String(data: b, encoding: .utf8) else { return }
-            txJson = s
-        }
-
-        let raw = callFfiRaw { ovp_proposal_stage_json(eng, "assistant", pid, runId, txJson) }
-        switch decodeFfi(raw, as: ProposalModel.self) {
-        case .success:
-            errorMessage = nil
-            activeRightTab = .review
-            refreshAll()
-            selectAndReviewProposal(pid)
-            if kind == "grade-ev" {
-                currentFrame = 160
-                compareProposalId = pid
-                presentCurrentFrame()
-            }
-            statusMessage = "Assistant staged \(pid) (\(runId)) — awaiting human review"
-        case .failure(let err):
-            errorMessage = err.message
-        }
-    }
-
     func selectAndReviewProposal(_ pid: String) {
         guard let eng = engine else { return }
         selectedProposalId = pid
@@ -2323,58 +2314,124 @@ final class StudioStore {
         }
     }
 
-    func createAgentGrant(actor: String, ttlMinutes: Int64) {
-        guard let eng = engine else { return }
-        let raw = callFfiRaw { ovp_pairing_create_json(eng, actor, ttlMinutes) }
-        switch decodeFfi(raw, as: GrantModel.self) {
-        case .success(let g):
-            newPairing = g
-            refreshAll()
-            statusMessage = "Waiting for \(g.actor) to confirm pairing"
-        case .failure(let err): errorMessage = err.message
+    private func agentSetupMessage(_ error: StudioError) -> String {
+        let message = error.message.split(separator: "]", maxSplits: 1).last.map(String.init) ?? error.message
+        if message.localizedCaseInsensitiveContains("keychain") || message.localizedCaseInsensitiveContains("secure storage") {
+            return "Studio couldn’t use your login Keychain. Unlock it and try again."
+        }
+        return message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func startAgentBridge() {
+        guard let engine else { return }
+        switch decodeFfi(callFfiRaw { ovp_mcp_start_json(engine) }, as: Bool.self) {
+        case .success: bridgeError = nil
+        case .failure(let error): bridgeError = agentSetupMessage(error)
+        }
+    }
+
+    func checkAgentSetup() {
+        installedAgents = Set(AgentClient.allCases.filter { client in
+            let raw = callFfiRaw { ovp_mcp_configure_json(client.rawValue, false) }
+            return (try? decodeFfi(raw, as: Bool.self).get()) == true
+        })
+        refreshGrants()
+    }
+
+    func installAgent(_ client: AgentClient) {
+        agentError = nil
+        agentFeedback = nil
+        let raw = callFfiRaw { ovp_mcp_configure_json(client.rawValue, true) }
+        switch decodeFfi(raw, as: Bool.self) {
+        case .success:
+            installedAgents.insert(client)
+            agentFeedback = "\(client.name) is set up. \(client.restart) Paste the prompt below into your agent and click Allow in Studio when asked."
+        case .failure(let error):
+            agentError = agentSetupMessage(error)
+        }
+    }
+
+    private func pollAgentRequests() {
+        guard let engine, bridgeError == nil else { return }
+        let raw = callFfiRaw { ovp_mcp_requests_json(engine) }
+        guard case .success(let requests) = decodeFfi(raw, as: [AgentRequest].self),
+              requests != agentRequests else { return }
+        let newRequest = requests.contains { req in !agentRequests.contains { $0.id == req.id } }
+        // Keep the current decision in front if another client connects.
+        let visible = agentRequests.first?.id
+        agentRequests = requests.filter { $0.id == visible } + requests.filter { $0.id != visible }
+        if newRequest {
+            agentError = nil
+            showPairingSheet = true
+            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        }
+    }
+
+    func decideAgent(_ request: AgentRequest, allow: Bool, minutes: Int) {
+        guard let engine, request.files == nil else { return }
+        agentError = nil
+        let raw = callFfiRaw { ovp_mcp_decide_json(engine, request.id, allow, Int64(minutes)) }
+        switch decodeFfi(raw, as: Bool.self) {
+        case .success:
+            agentFeedback = allow
+                ? "\(request.name) can now work on \(agentProjectName). Ask for an edit in \(request.name), then review it here."
+                : "Access declined. \(request.name) can ask again in a minute."
+            statusMessage = agentFeedback ?? ""
+            refreshGrants()
+        case .failure(let error): agentError = agentSetupMessage(error)
+        }
+        pollAgentRequests()
+    }
+
+    func reviewMediaImport(_ request: AgentRequest, allow: Bool) {
+        guard let engine, let files = request.files, reviewingImport == nil else { return }
+        let address = UInt(bitPattern: engine)
+        agentError = nil
+        agentFeedback = nil
+        reviewingImport = request.id
+        fileTasks += 1
+        if allow { statusMessage = "Checking \(files.count) files from \(request.name)…" }
+        fileQueue.async { [weak self] in
+            let raw = Self.takeCString(ovp_mcp_decide_json(OpaquePointer(bitPattern: address), request.id, allow, 0))
+            Task { @MainActor [weak self] in
+                guard let self, self.engine != nil else { return }
+                self.fileTasks -= 1
+                self.reviewingImport = nil
+                switch self.decodeFfi(raw, as: Bool.self) {
+                case .success:
+                    if allow { self.refreshAll() }
+                    self.agentFeedback = allow
+                        ? "The requested media is ready. \(request.name) can now suggest an edit."
+                        : "Import declined. No files were added."
+                    self.statusMessage = self.agentFeedback ?? ""
+                case .failure(let error):
+                    self.agentError = self.agentSetupMessage(error)
+                    self.statusMessage = "Import failed. No changes to the media pool."
+                }
+                self.pollAgentRequests()
+            }
+        }
+    }
+
+    private func refreshGrants() {
+        guard let engine else { return }
+        switch decodeFfi(callFfiRaw { ovp_pairing_list_json(engine) }, as: [GrantModel].self) {
+        case .success(let list): grants = list
+        case .failure(let error): grants = []; agentError = agentSetupMessage(error)
         }
     }
 
     func revokeAgentGrant(pairingId: String) {
         guard let eng = engine else { return }
+        agentError = nil
         let raw = callFfiRaw { ovp_pairing_revoke_json(eng, pairingId) }
         if case .failure(let err) = decodeFfi(raw, as: Bool.self) {
-            errorMessage = err.message
+            agentError = agentSetupMessage(err)
             return
         }
-        if newPairing?.pairingId == pairingId { newPairing = nil }
-        refreshAll()
+        refreshGrants()
+        agentFeedback = "Access removed. The next request will need your approval."
         statusMessage = "Revoked agent access"
-    }
-
-    func mcpConfigJson(for pairingId: String) -> String {
-        let fm = FileManager.default
-        let candidatePaths = [
-            Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/ovp-mcp").path,
-            URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("target/release/ovp-mcp").path,
-            URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("target/debug/ovp-mcp").path,
-        ]
-        let mcpBin = candidatePaths.first { fm.isExecutableFile(atPath: $0) } ?? "ovp-mcp"
-        let obj: [String: Any] = [
-            "mcpServers": [
-                "ovp-studio": [
-                    "command": mcpBin,
-                    "args": ["--project", projectDir, "--pairing-id", pairingId],
-                ],
-            ],
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
-           let str = String(data: data, encoding: .utf8) {
-            return str
-        }
-        return "{}"
-    }
-
-    func copyMcpConfig(for pairingId: String) {
-        let jsonStr = mcpConfigJson(for: pairingId)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(jsonStr, forType: .string)
-        statusMessage = "Copied private MCP pairing config to clipboard"
     }
 
     // MARK: - Track #2: On-Device Speech Transcription, .SRT/.VTT Import & Transcript/Silence Cuts

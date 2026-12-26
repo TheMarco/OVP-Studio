@@ -29,8 +29,13 @@ route = obj(dict(**node,output=ID),False)
 routing = obj(dict(buses=dict(type="object",maxProperties=64,propertyNames=ID,additionalProperties=route),
                    tracks=dict(type="object",propertyNames=ID,additionalProperties=route),master=obj(node,False)),False)
 envelope = obj(dict(envelope=obj(dict(id=ID,version={"const":1},weights=array(dict(type="integer",minimum=0,maximum=10000),2,256)))))
+dimension = dict(type="integer",minimum=16,maximum=16384)
+settings = obj(dict(op={"const":"sequence.settings"},sequenceId=ID,fps=rat(1)))
+settings["properties"].update(width=dimension, height=dimension)
+settings["dependentRequired"]={"width":["height"],"height":["width"]}
+settings["description"]="Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
 extra_ops = [obj(dict(op={"const":"clip.playback"},sequenceId=ID,clipId=ID,sourceIn=rat(0),speed=rat(-MAX))),
-             obj(dict(op={"const":"sequence.routing"},sequenceId=ID,routing=routing))]
+             obj(dict(op={"const":"sequence.routing"},sequenceId=ID,routing=routing)),settings]
 
 descriptor = (KIT.parent / "crates/ovp-domain/src/studio-effects.json").read_bytes()
 (KIT / "studio-effects.json").write_bytes(descriptor)
@@ -85,6 +90,11 @@ for name in ["project.schema.json","transaction.schema.json","expanded-tools.jso
     # are independently versioned and have not changed.
     if name in ("project.schema.json","transaction.schema.json","expanded-tools.json","mcp-tools.json"):
         update(s,name in ("expanded-tools.json","mcp-tools.json"))
+    for tool in s.get("tools", []):
+        if tool["name"] in ("project_validate","proposal_stage","project_commit"):
+            tool["description"] += (' On an empty V5 timeline, put {"op":"sequence.settings","sequenceId":"main",'
+                '"fps":{"n":24,"d":1},"width":1920,"height":1080} before clip.insert. Use the actual sequence ID. '
+                'Never remove the main sequence. MCP reduces timing fractions automatically.')
     if name == "inspector.json":
         s["core.timewarp"] = dict(version="1.0.0",target="video",packageHash=package_hash,
             controls=dict(rate=dict(min=0.05,max=16,default=1,step=0.05,unit="×")))

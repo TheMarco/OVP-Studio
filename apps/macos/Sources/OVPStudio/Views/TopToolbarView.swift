@@ -235,7 +235,7 @@ struct TopToolbarView: View {
                 .help("Import Media Files (⇧⌘I)")
 
                 Button { store.showPairingSheet = true } label: {
-                    Label("Pair MCP", systemImage: "key.horizontal")
+                    Label("Connect Agent", systemImage: "link")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -243,7 +243,7 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("MCP Agent Session Pairing & Token Revocation")
+                .help("Connect Claude, Cursor or Codex and manage project access (MCP)")
 
                 Button { store.openExportSheet() } label: {
                     Label("Export", systemImage: "square.and.arrow.up")

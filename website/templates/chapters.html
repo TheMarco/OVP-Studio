@@ -7,6 +7,7 @@
 <li>Press <kbd>Command-S</kbd> to write the current state immediately.</li>
 <li>Reopen the same document later to resume exactly where you left off.</li>
 </ol>
+<p>On Mac, choosing <strong>Replace</strong> starts a blank project under the selected name. You can reopen the original beside it as <code>Film (Previous).ovp</code>. Studio numbers additional backups.</p>
 <p>Automatic saves happen after 750 milliseconds of inactivity or five seconds of continuous editing.</p>
 </section>
 <section id="media">
@@ -38,16 +39,17 @@
 </section>
 <section id="review">
 <h2>Work with an agent</h2>
-<p>Use an external agent such as Claude Code or Codex for AI-assisted editing. The agent handles model selection, provider credentials, external generation and billing. Studio imports the resulting media and preserves its provenance.</p>
+<p>In the Mac app, open the project you want to edit and keep Studio open. You can start with an empty timeline.</p>
 <ol>
-<li>In <strong>Pair MCP</strong>, check the project, client identity and expiry, then choose <strong>Start Pairing</strong>.</li>
-<li>Choose <strong>Copy MCP Config</strong> and run its local command with the same arguments plus <code>--confirm-pairing</code>. Enter the displayed challenge on standard input within five minutes. Each challenge works once.</li>
-<li>Add the copied configuration to your MCP client. It identifies the project and the pairing. The grant remains in the operating system’s credential vault.</li>
-<li>Keep Studio open and let the agent inspect the project and stage edits.</li>
-<li>Inspect staged changes in <strong>Agent Review</strong>. Approve, reject, refresh a stale review or selectively reverse a run.</li>
+<li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop, Claude Code, Cursor or Codex. You only need to do this once per app.</li>
+<li>Restart your agent or start a fresh session. Click <strong>Copy Prompt</strong> in Studio and paste it into your agent’s chat. Or try “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”</li>
+<li>Studio asks for permission to access the open project. Check the project and agent names, choose a duration and click <strong>Allow</strong>. Decline any connection you didn’t start.</li>
+<li>For new footage, tell your agent where to look and which files to use. Try “Use the MP4s in my Clips folder, skip the mattes and reuse any clips already in this project.” Check the list in Studio and click <strong>Import</strong> once for the batch. Studio copies only the approved files into the media pool. Your original files and timeline stay unchanged.</li>
+<li>Open <strong>Agent Review</strong> to compare the proposed edit with your original. Accept or reject it. Only you can approve changes to the main cut.</li>
 </ol>
 <img class="guide-shot" src="../assets/review.webp" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
-<p>Revoke a pending or active grant in the pairing window when access should end.</p>
+<p>Open <strong>Connect Agent</strong> to see who has access and when it expires. Choose <strong>Revoke</strong> to stop access immediately. Your agent follows the open project and asks for permission again when needed.</p>
+<p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
 </section>
 <section id="export">
 <h2>Share and export</h2>

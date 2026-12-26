@@ -58,6 +58,12 @@ char *ovp_proposal_review_json(OvpEngine *eng, const char *proposal_id);
 char *ovp_proposal_decide_json(OvpEngine *eng, const char *proposal_id, int64_t expected_rev, const char *review_digest, const char *decision, const char *reason);
 char *ovp_run_revert_json(OvpEngine *eng, const char *run_id, int64_t expected_rev, bool apply);
 char *ovp_pairing_list_json(OvpEngine *eng);
+#ifdef __APPLE__
+char *ovp_mcp_start_json(OvpEngine *eng);
+char *ovp_mcp_requests_json(OvpEngine *eng);
+char *ovp_mcp_decide_json(OvpEngine *eng, const char *request_id, bool allow, int64_t minutes);
+char *ovp_mcp_configure_json(const char *client, bool install);
+#endif
 char *ovp_pairing_create_json(OvpEngine *eng, const char *actor, int64_t ttl_minutes);
 char *ovp_pairing_revoke_json(OvpEngine *eng, const char *token);
 

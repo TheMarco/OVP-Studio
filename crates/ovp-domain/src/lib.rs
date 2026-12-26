@@ -49,6 +49,38 @@ mod tests {
     }
 
     #[test]
+    fn sequence_settings_respects_marks_locks_and_transaction_version() {
+        let mut base = base_project();
+        base.schema_version = V5_SCHEMA_VERSION.into();
+        let seq = base.sequences.get_mut("main").unwrap();
+        seq.clips.clear();
+        seq.markers.clear();
+        seq.transitions.clear();
+        let mut edit = tx("settings", 0, vec![Operation::SequenceSettings {
+            sequence_id: "main".into(), fps: WireRational::new(25,1).unwrap(), width: None, height: None,
+        }]);
+        let apply = |p: &Project, t: &Transaction| ProjectReducer::reduce_snapshot(p,"main",t,"human",false,None);
+        assert_eq!(apply(&base, &edit).unwrap_err().code, ErrorCode::SchemaInvalid);
+        edit.api_version = V5_SCHEMA_VERSION.into();
+        let updated = apply(&base, &edit).unwrap().0;
+        assert_eq!(updated.sequences["main"].width, base.sequences["main"].width);
+        assert_eq!(updated.sequences["main"].fps.n, 25);
+        let mut locked = base.clone();
+        locked.sequences.get_mut("main").unwrap().tracks.get_mut("v1").unwrap().locked = true;
+        assert_eq!(apply(&locked, &edit).unwrap_err().code, ErrorCode::TrackLocked);
+        let mut marked = base.clone();
+        marked.sequences.get_mut("main").unwrap().markers.insert("cue".into(), Marker {
+            label: "Cue".into(), kind: MarkerKind::Note, frame: 12, length: 1,
+        });
+        assert_eq!(apply(&marked, &edit).unwrap_err().code, ErrorCode::InUse);
+        let mut partial = edit.clone();
+        if let Operation::SequenceSettings { width, .. } = &mut partial.operations[0] { *width = Some(1920); }
+        assert_eq!(apply(&base, &partial).unwrap_err().code, ErrorCode::SchemaInvalid);
+        base.schema_version = SCHEMA_VERSION.into();
+        assert_eq!(apply(&base,&edit).unwrap_err().code, ErrorCode::UnsupportedFeature);
+    }
+
+    #[test]
     fn schema_limits_count_characters_and_malformed_batches_fail_first() {
         let mut base = base_project();
         base.name = "é".repeat(4096);

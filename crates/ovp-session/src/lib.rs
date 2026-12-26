@@ -44,6 +44,9 @@ pub enum Capability {
 pub struct Grant {
     pub token: String,
     pub actor: String,
+    /// Device-local identity derived from the launcher of Studio's bundled bridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_client: Option<String>,
     pub project_id: String,
     pub allowed_branches: Vec<String>,
     pub capabilities: BTreeSet<Capability>,
@@ -56,6 +59,7 @@ impl Grant {
         Self {
             token: uuid::Uuid::new_v4().to_string(),
             actor: "human".into(),
+            desktop_client: None,
             project_id: project_id.into(),
             allowed_branches: vec!["*".into()],
             capabilities: [
@@ -81,6 +85,7 @@ impl Grant {
         Self {
             token: format!("ovp_{}", uuid::Uuid::new_v4().simple()),
             actor: actor.into(),
+            desktop_client: None,
             project_id: project_id.into(),
             allowed_branches: vec!["main".into(), "*".into()],
             capabilities: [
@@ -222,6 +227,11 @@ pub struct SessionHost {
     writer: Option<portable::PortableWriter>,
     project_file: Option<PathBuf>,
     grants: Mutex<BTreeMap<String, Grant>>,
+    // Never register persisted desktop grants in 'grants'. That registry
+    // authorizes in-memory tokens independently of the journal's revocation list.
+    desktop_grants: Mutex<BTreeMap<String, Grant>>,
+    #[cfg(test)]
+    pairing_reads: std::sync::atomic::AtomicUsize,
     listeners: Mutex<Vec<EventListener>>,
 }
 
@@ -248,6 +258,9 @@ impl SessionHost {
             writer: None,
             project_file,
             grants: Mutex::new(grants),
+            desktop_grants: Mutex::new(BTreeMap::new()),
+            #[cfg(test)]
+            pairing_reads: std::sync::atomic::AtomicUsize::new(0),
             listeners: Mutex::new(Vec::new()),
         })
     }

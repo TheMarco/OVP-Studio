@@ -147,6 +147,57 @@ fn renamed_project_keeps_lineage_but_a_copy_does_not() {
     assert_ne!(journal_path(&before).unwrap(), original);
 }
 
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn desktop_pairings_only_read_the_matching_keychain_entry_once_on_reopen() {
+    use std::sync::atomic::Ordering;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("journal.sqlite");
+    let project = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json")).unwrap();
+    let host = SessionHost::open(&db, Some(&project), None).unwrap();
+    host.store.lock().unwrap().protect_main().unwrap();
+    let client = sha256_hex(b"test launcher");
+    let other = sha256_hex(b"other launcher");
+    let id = host.approve_desktop_client("editor_a", &client, 5).unwrap();
+    let second = host.approve_desktop_client("editor_b", &other, 5).unwrap();
+    let previous = sha256_hex(b"previous version without a label");
+    let expired = sha256_hex(b"expired grant without a credential");
+    {
+        let store = host.store.lock().unwrap();
+        store.set_pairing(&previous, true).unwrap();
+        let label = serde_json::json!({"projectId":project.project_id,"desktopClient":client,
+            "expiresAt":"2000-01-01T00:00:00Z","revoked":false});
+        store.register_pairing(&expired, &label, None).unwrap();
+    }
+    for _ in 0..5 {
+        let list = host.pairing_list().unwrap();
+        assert_eq!(list.len(), 3);
+        assert!(list.iter().all(|p| p.get("token").is_none() && p.get("challenge").is_none()));
+        host.paired_client(&id, Some(&client)).unwrap();
+    }
+    assert_eq!(host.pairing_reads.load(Ordering::Relaxed), 0);
+
+    let reopened = SessionHost::open(&db, None, None).unwrap();
+    assert_eq!(reopened.pairing_list().unwrap().len(), 3);
+    assert!(reopened.paired_client(&previous, Some(&client)).is_err());
+    assert!(reopened.paired_client(&expired, Some(&client)).is_err());
+    assert!(reopened.paired_client(&id, Some(&other)).is_err());
+    assert_eq!(reopened.pairing_reads.load(Ordering::Relaxed), 0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| reopened.paired_client(&id, Some(&client)).unwrap());
+        }
+    });
+    let grant = reopened.paired_client(&id, Some(&client)).unwrap();
+    assert_eq!(reopened.pairing_reads.load(Ordering::Relaxed), 1);
+    assert!(reopened.paired_client(&id, Some(&other)).is_err());
+    host.unpair_id(&id).unwrap();
+    host.unpair_id(&second).unwrap();
+    assert!(reopened.paired_client(&id, Some(&client)).is_err());
+    assert!(reopened.agent_for_request(&grant.token).is_err());
+    assert_eq!(reopened.pairing_reads.load(Ordering::Relaxed), 1);
+}
+
 impl Grant {
     pub fn check_agent(&self, pid: &str) -> OvpResult<()> {
         if !ovp_format::is_valid_id(&self.actor)
@@ -193,7 +244,7 @@ impl SessionHost {
         info
     }
 
-    pub fn begin_pairing(&self, mut grant: Grant) -> OvpResult<serde_json::Value> {
+    fn store_grant(&self, mut grant: Grant) -> OvpResult<(Grant, String, keyring::Entry)> {
         grant.check_agent(&self.project_id())?;
         let mut scope = grant.clone();
         scope.token.clear();
@@ -201,14 +252,40 @@ impl SessionHost {
         let id = sha256_hex(grant.token.as_bytes());
         let entry = self.entry(&id)?;
         entry.set_password(&serde_json::to_string(&grant).map_err(io)?).map_err(io)?;
-        let challenge = uuid::Uuid::new_v4().simple().to_string()[..12].to_owned();
-        let digest = sha256_hex(format!("{id}:{challenge}").as_bytes());
-        let until = grant.expires_at.timestamp().min(Utc::now().timestamp() + 300);
-        if let Err(e) = self.store.lock().unwrap().begin_pairing(&id, &digest, until) {
+        Ok((grant, id, entry))
+    }
+
+    /// Called only on a local reviewer's Allow action, never by the MCP dispatcher.
+    pub fn approve_desktop_client(&self, actor: &str, binding: &str, minutes: i64) -> OvpResult<String> {
+        if !ovp_format::is_valid_hash(binding) || !(5..=1440).contains(&minutes) || !self.editor_owned()? {
+            return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid Studio approval"));
+        }
+        let mut grant = Grant::agent_default(actor, self.project_id(), minutes);
+        grant.desktop_client = Some(binding.to_owned());
+        let (grant, id, entry) = self.store_grant(grant)?;
+        let label = Self::pairing_info(&grant, false);
+        let registered = self.store.lock().unwrap().register_pairing(&id, &label, None);
+        if let Err(e) = registered {
             let _ = entry.delete_credential();
             return Err(e);
         }
+        // The editor just wrote this credential. Reading it right back can
+        // cause a second Keychain dialog for the same approval.
+        self.desktop_grants.lock().unwrap().insert(id.clone(), grant);
+        Ok(id)
+    }
+
+    pub fn begin_pairing(&self, grant: Grant) -> OvpResult<serde_json::Value> {
+        let (grant, id, entry) = self.store_grant(grant)?;
+        let challenge = uuid::Uuid::new_v4().simple().to_string()[..12].to_owned();
+        let digest = sha256_hex(format!("{id}:{challenge}").as_bytes());
+        let until = grant.expires_at.timestamp().min(Utc::now().timestamp() + 300);
         let mut info = Self::pairing_info(&grant, true);
+        let registered = self.store.lock().unwrap().register_pairing(&id, &info, Some((&digest, until)));
+        if let Err(e) = registered {
+            let _ = entry.delete_credential();
+            return Err(e);
+        }
         info["challenge"] = serde_json::json!(challenge);
         Ok(info)
     }
@@ -224,13 +301,49 @@ impl SessionHost {
     /// Only the local adapter reads the OS vault. Revalidate scope and revocation
     /// again for every subsequent request through agent_for_request.
     pub fn paired_agent(&self, id: &str) -> OvpResult<Grant> {
+        self.paired_client(id, None)
+    }
+
+    pub fn paired_client(&self, id: &str, binding: Option<&str>) -> OvpResult<Grant> {
         if !ovp_format::is_valid_hash(id) || !self.store.lock().unwrap().pairings()?.iter().any(|v| v == id) {
+            self.desktop_grants.lock().unwrap().remove(id);
             return Err(OvpError::new(ErrorCode::PermissionDenied, "Pairing is pending, unknown or revoked"));
         }
-        self.read_pairing(id)
+        let grant = if let Some(client) = binding {
+            // Serialize first use after reopen. Never hold the journal lock
+            // across a Keychain call. Cache hits still require an active ID
+            // above, a live scope below, and the original launcher binding.
+            let mut cache = self.desktop_grants.lock().unwrap();
+            cache.retain(|_, g| !g.revoked && g.expires_at > Utc::now());
+            if let Some(grant) = cache.get(id) {
+                grant.clone()
+            } else {
+                // An expired or unrelated pairing must not trigger a prompt,
+                // even if the bridge still remembers its last public ID.
+                if !self.pairing_list()?.iter().any(|p| {
+                    p["pairingId"] == id && p["pending"] == false && p["desktopClient"] == client
+                }) {
+                    return Err(OvpError::new(ErrorCode::PermissionDenied, "No active pairing for this client"));
+                }
+                let grant = self.read_pairing(id)?;
+                if grant.desktop_client.as_deref() == Some(client) {
+                    cache.insert(id.to_owned(), grant.clone());
+                }
+                grant
+            }
+        } else {
+            self.read_pairing(id)?
+        };
+        if grant.desktop_client.as_deref() != binding {
+            return Err(OvpError::new(ErrorCode::PermissionDenied, "Different MCP client"));
+        }
+        grant.check_agent(&self.project_id())?;
+        Ok(grant)
     }
 
     fn read_pairing(&self, id: &str) -> OvpResult<Grant> {
+        #[cfg(test)]
+        self.pairing_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let raw = self.entry(id)?.get_password().map_err(io)?;
         let grant: Grant = serde_json::from_str(&raw).map_err(io)?;
         if sha256_hex(grant.token.as_bytes()) != id {
@@ -239,31 +352,48 @@ impl SessionHost {
                 "invalid pairing binding",
             ));
         }
-        grant.check_agent(&self.project_id())?;
+        // Recheck revocation after the potentially blocking vault lookup.
+        if self.agent_for_request(&grant.token)? != grant {
+            return Err(OvpError::new(ErrorCode::PermissionDenied, "invalid pairing scope"));
+        }
         Ok(grant)
     }
 
+    /// Listing access is an editor operation, not an authentication attempt.
+    /// The journal contains only public labels. Older IDs remain revocable,
+    /// but are never matched to a launcher by probing the user's Keychain.
     pub fn pairing_list(&self) -> OvpResult<Vec<serde_json::Value>> {
-        let (active, pending) = {
-            let store = self.store.lock().unwrap();
-            (store.pairings()?, store.pending_pairings()?)
-        };
+        let rows = self.store.lock().unwrap().pairing_labels()?;
+        let project = self.project_id();
         let mut grants = Vec::new();
-        for (ids, waiting) in [(active, false), (pending, true)] {
-            for id in ids {
-                match self.read_pairing(&id) {
-                    Ok(grant) => grants.push(Self::pairing_info(&grant, waiting)),
-                    Err(e) if e.code == ErrorCode::PermissionDenied => continue,
-                    Err(e) => return Err(e),
-                }
+        let mut older = Vec::new();
+        for (id, pending, label) in rows {
+            if !ovp_format::is_valid_hash(&id) { continue; }
+            let Some(label) = label else {
+                older.push(serde_json::json!({
+                    "pairingId": id, "pending": pending, "actor": format!("Earlier connection · {}", &id[..6]),
+                    "projectId": project, "allowedBranches": [], "capabilities": [],
+                    "expiresAt": "", "revoked": false
+                }));
+                continue;
+            };
+            let mut info: serde_json::Value = serde_json::from_str(&label).map_err(io)?;
+            if info["projectId"] != project || info["revoked"] != false { continue; }
+            let expires: DateTime<Utc> = serde_json::from_value(info["expiresAt"].clone()).map_err(io)?;
+            if expires > Utc::now() {
+                info["pairingId"] = serde_json::json!(id);
+                info["pending"] = serde_json::json!(pending);
+                grants.push(info);
             }
         }
+        grants.extend(older);
         Ok(grants)
     }
 
     pub fn unpair_id(&self, id: &str) -> OvpResult<bool> {
         if !ovp_format::is_valid_hash(id) { return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid pairing ID")); }
         let removed = self.store.lock().unwrap().revoke_pairing(id)?;
+        self.desktop_grants.lock().unwrap().remove(id);
         if removed {
             match self.entry(id)?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => (),

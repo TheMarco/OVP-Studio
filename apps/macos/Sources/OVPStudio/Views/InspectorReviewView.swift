@@ -424,32 +424,6 @@ struct InspectorReviewView: View {
     private var agentReviewBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                // Stage Test Proposal Simulator Card
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text("STAGE AGENT PROPOSAL (MCP)")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(StudioTheme.pendingAmber)
-                            .tracking(0.6)
-                        Spacer()
-                        Text("actor: assistant")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundStyle(StudioTheme.textMuted)
-                    }
-                    Text("Test least-privilege agent staging, stale-review rejection, rebase refresh, live Metal Before/After wipe, and selective run revert.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(StudioTheme.textSecondary)
-
-                    HStack(spacing: 6) {
-                        stagePill("Linked Trim -12f") { store.simulateAgentProposal(kind: "trim-linked") }
-                        stagePill("Grade +0.8 EV") { store.simulateAgentProposal(kind: "grade-ev") }
-                        stagePill("8f Dissolve") { store.simulateAgentProposal(kind: "dissolve") }
-                    }
-                }
-                .padding(10)
-                .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.pendingAmber.opacity(0.45), lineWidth: 0.75))
-
                 // Staged Proposals Queue
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -464,10 +438,26 @@ struct InspectorReviewView: View {
                     }
 
                     if store.proposals.isEmpty {
-                        Text("No staged proposals yet. Stage a test edit above or connect an MCP agent via Pair MCP.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(StudioTheme.textMuted)
+                        TimelineView(.periodic(from: .now, by: 30)) { tick in
+                            let agent = store.grants.first { $0.active(at: tick.date) }
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let agent {
+                                    Label("\(agent.displayName) has access", systemImage: "checkmark.circle.fill")
+                                        .foregroundStyle(StudioTheme.studioCyan)
+                                    Text("Ask your agent for an edit. Its suggestions will appear here for review.")
+                                } else {
+                                    Text("Connect Claude, Cursor or Codex, then ask it to edit this project. You can review its suggestions here.")
+                                }
+                                Button(agent == nil ? "Connect Agent" : "Manage Access") {
+                                    store.showPairingSheet = true
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                            .font(.callout)
+                            .foregroundStyle(StudioTheme.textSecondary)
                             .padding(.vertical, 6)
+                        }
                     } else {
                         ForEach(store.proposals) { prop in
                             proposalCard(prop)
@@ -477,20 +467,6 @@ struct InspectorReviewView: View {
             }
             .padding(10)
         }
-    }
-
-    private func stagePill(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(StudioTheme.pendingAmber)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity)
-                .background(StudioTheme.pendingAmber.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.pendingAmber.opacity(0.5), lineWidth: 0.75))
-        }
-        .buttonStyle(.plain)
     }
 
     private func proposalCard(_ prop: ProposalModel) -> some View {

@@ -1,7 +1,7 @@
 {
   "testedBuild": "macOS bundle",
   "passed": true,
-  "elapsedMs": 5506,
+  "elapsedMs": 6183,
   "kitEvalScorerUnitTests": {
     "passed": true
   },

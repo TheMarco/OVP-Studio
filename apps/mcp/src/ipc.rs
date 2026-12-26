@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-const MAX: usize = 16 * 1024 * 1024;
+pub(crate) const MAX: usize = 16 * 1024 * 1024;
 fn denied() -> io::Error {
     io::ErrorKind::PermissionDenied.into()
 }
@@ -76,8 +76,8 @@ fn configure(s: &TcpStream, seconds: u64) -> io::Result<()> {
 pub struct DesktopHost {
     port: u16,
     path: PathBuf,
-    dir: PathBuf,
-    session: Arc<SessionHost>,
+    pub(crate) dir: PathBuf,
+    pub(crate) session: Arc<SessionHost>,
     clients: Mutex<BTreeMap<String, Arc<McpServer>>>,
     active: AtomicUsize,
 }
@@ -127,6 +127,11 @@ impl DesktopHost {
         s.write_all(&context[1..])?;
         let raw = receive(&mut s, &grant, &context)?;
         let line = std::str::from_utf8(&raw).map_err(|_| denied())?;
+        let response = self.dispatch(id, &grant, line)?;
+        context[0] = 1;
+        send(&mut s, &grant, &context, serde_json::to_vec(&response)?)
+    }
+    pub(crate) fn dispatch(&self, id: &str, grant: &Grant, line: &str) -> io::Result<Option<Value>> {
         self.session
             .agent_for_request(&grant.token)
             .map_err(|_| denied())?;
@@ -146,9 +151,7 @@ impl DesktopHost {
                 })
                 .clone()
         };
-        let response = server.handle_message(line);
-        context[0] = 1;
-        send(&mut s, &grant, &context, serde_json::to_vec(&response)?)
+        Ok(server.handle_message(line))
     }
 }
 impl Drop for DesktopHost {

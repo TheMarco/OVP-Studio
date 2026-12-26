@@ -1,0 +1,3 @@
+# The descriptor is hashed byte-for-byte by Studio and the standalone SDK.
+crates/ovp-domain/src/studio-effects.json text eol=lf
+OVP-Developer-Kit-v5/studio-effects.json text eol=lf

@@ -63,7 +63,7 @@
           "decodedFrames": 1439,
           "audioSampleRate": 48000,
           "fileBytes": 1411023,
-          "elapsedMs": 6162
+          "elapsedMs": 4645
         },
         "proresMezzanine": {
           "pixelFormat": "yuv422p10le",
@@ -77,7 +77,7 @@
           "decodedFrames": 1439,
           "audioSampleRate": 48000,
           "fileBytes": 33973104,
-          "elapsedMs": 1319
+          "elapsedMs": 1454
         },
         "masterHdrPq10": {
           "pixelFormat": "yuv420p10le",
@@ -91,7 +91,7 @@
           "decodedFrames": 1439,
           "audioSampleRate": 48000,
           "fileBytes": 1415120,
-          "elapsedMs": 6425
+          "elapsedMs": 5230
         },
         "masterHdrHlg10": {
           "pixelFormat": "yuv420p10le",
@@ -105,7 +105,7 @@
           "decodedFrames": 1439,
           "audioSampleRate": 48000,
           "fileBytes": 1471142,
-          "elapsedMs": 3909
+          "elapsedMs": 5026
         }
       }
     },
@@ -115,5 +115,5 @@
     }
   ],
   "passed": true,
-  "totalElapsedSec": 23.73
+  "totalElapsedSec": 23.36
 }

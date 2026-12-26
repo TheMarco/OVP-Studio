@@ -19,7 +19,7 @@ Visit [the local site](http://127.0.0.1:8080/) or open `website/dist/index.html`
 For local installer testing, build the disk image first and use the command below. It copies the locally signed installer to the ignored preview folder. A normal rebuild removes that copy.
 
 ```sh
-python3 website/build.py --local-mac apps/macos/dist/OVP-Studio-0.1.0-arm64.dmg
+python3 website/build.py --local-mac apps/macos/dist/OVP-Studio-0.1.1-arm64.dmg
 ```
 
 ## GitHub Pages

@@ -1,16 +1,18 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Mac preview](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.0) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Mac preview](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.1) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. The [Mac app and disk image](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.0) are signed with Developer ID and notarized by Apple. If you downloaded the earlier locally signed preview, download the installer again. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification remains open.
+**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. The [Mac app and disk image](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.1) are signed with Developer ID and notarized by Apple. If you used an earlier preview, quit Studio and your agent, install the new app, then choose **Connect Agent → Reinstall** and restart the agent. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification remains open.
 
 ## Create and save a project
 
 Choose **File → New Project…** on Mac or **New…** in the desktop toolbar. Give the project a name and location, such as `Film.ovp`. Studio saves edits automatically. Press Command-S on Mac or Control-S on Windows and Linux to save immediately. Open the same document to resume editing.
+
+On Mac, choosing **Replace** in New Project starts a blank project at the selected path. Studio keeps the original alongside it as `Film (Previous).ovp`, adding a number if that backup name is taken.
 
 ## Share a project with its media
 
@@ -42,13 +44,13 @@ apps/macos/scripts/package_dmg.sh
 open "apps/macos/dist/OVP Studio.app"
 ```
 
-The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local ad hoc signing is for testing. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
+The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local builds use ad hoc signing by default. For repeated Mac previews, set `OVP_PREVIEW_SIGNING_IDENTITY` to the same Apple signing identity on each build so Keychain can recognize the app across rebuilds. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
 
 ## Build the desktop packages
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.1.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.1.1-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. This workflow is pending a Windows runner. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Editing with the Mac app
@@ -79,14 +81,29 @@ When a file changes outside Studio, use **File → Review Project File…**. Ins
 
 ## Pair an agent
 
-1. In **Pair MCP**, check the project, client identity and expiry. Choose **Start Pairing**.
-2. Choose **Copy MCP Config**. Run its local command with the same arguments and add `--confirm-pairing` once. Enter the displayed challenge on standard input within five minutes. The challenge works once.
-3. Use the copied configuration in your client. It contains a project path and a pairing ID. The adapter resolves its grant in the OS credential vault and checks authorization on each request. Revoke a pending or active grant in the pairing window.
-4. Inspect staged changes in **Agent Review**. The local reviewer can approve, reject, refresh a stale review and selectively reverse a run.
+In the native Mac app, open your project and keep Studio open. You can start with an empty timeline.
 
-Keep Studio open for a desktop-owned project. The stdio adapter and editor resolve a confirmed pairing from the OS vault for every request. Their [local transport](apps/mcp/src/ipc.rs) uses authenticated encryption and a fresh server challenge per request on a loopback-only endpoint. No HTTP server is involved. Anyone who controls both the owner’s local files and their unlocked credential vault is outside this protection.
+1. Choose **Connect Agent** in the toolbar. Click **Install** beside Claude Desktop, Claude Code, Cursor or Codex. Do this once per app.
+2. Restart the agent or start a fresh session. Use **Copy Prompt** in Studio and paste it into the agent’s chat. You can also ask for a specific edit, such as “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”
+3. When Studio asks, check the agent and project, choose how long to allow access and click **Allow**. Decline any connection you didn’t start.
+4. If you need new footage, tell your agent where to find it. For example, “Use the MP4 files in my Clips folder, skip the mattes and reuse anything already in the project.” Check the filenames and locations in Studio and click **Import** once for the batch. Studio copies the approved files into the media pool and leaves your timeline alone.
+5. Open **Agent Review** to compare the proposal with your current cut and accept or reject it. The agent can read and preview the project, stage proposals and edit private branches. You approve changes to the main cut.
 
-After a project is opened in either editor, its device-local journal reserves main edits, pairing issuance and review decisions for Studio. CLI-created projects remain available to headless workflows until opened in the editor. For CLI pairing use `ovp mcp pair PROJECT ACTOR --ttl-minutes 60`. Supply the returned challenge only to the trusted adapter. Use `ovp mcp revoke PROJECT PAIRING_ID` to end access. Keep untrusted clients isolated from the owner's OS account, local journal and credential vault.
+**Connect Agent** shows which apps are set up and who has access to this project. Choose **Revoke** to end access. An expired grant or a different project needs a fresh approval. If you move Studio, open the new copy, choose **Reinstall** beside your agent and restart the agent. If you started the agent before Studio, ask it to inspect the open project again.
+
+### How the Mac connection works
+
+The [installer](apps/mcp/src/install.rs) adds an `ovp-studio` entry to the agent’s user settings. The fixed command is the app’s bundled `ovp-mcp --stdio`. Settings contain no project path, pairing ID or credential. The bridge advertises the agent tool catalog even before Studio opens. On this transport, `project_inspect` accepts an empty object to discover the current project and main branch. Explicit IDs still have to match.
+
+Call `media_list` to find existing asset IDs, streams and the main sequence settings. Follow `nextOffset` for more results. For missing media, call `media_import` with the returned `projectId` and a `files` array of 1–128 absolute local file paths. The agent must identify individual files. Studio grants no folder access. Poll `media_import_status` with the returned `requestId` while the status is `awaitingApproval` or `importing`. On `complete`, use the returned revision and assets in input order to stage the edit. A declined or failed batch adds no assets.
+
+On an empty V5 timeline, put `sequence.settings` before the first `clip.insert` in the same proposal to set frame rate and canvas size. MCP simplifies timing fractions when validating, staging and committing. For example, `0/24000` becomes `0/1`. See the [V5 specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the operation and its limits.
+
+The [local bridge](apps/mcp/src/studio.rs) uses a private macOS socket and checks the app and helper executable paths and user. Studio binds access to the client launcher and reported name in the open project’s local history. Shared launchers can require new approval after restarting. An app update can also change the launcher identity. The display name alone is insufficient to identify a client. The journal keeps display information and pairing IDs. Opening the access list never reads credentials. Studio stores credentials in Keychain and keeps the approved grant in memory while the project is open. On reconnect, it retrieves only the matching active grant. Each tool call still checks the client, project, expiry and revocation. Connections from earlier builds without display information need fresh in-app approval and remain available to revoke. Changing projects cancels unanswered requests. Keep untrusted software isolated from your account and credential vault.
+
+### Other desktop and headless workflows
+
+The separate Tauri editor and headless CLI retain their explicit project and challenge workflow. For a CLI-managed project, use `ovp mcp pair PROJECT ACTOR --ttl-minutes 60`. Run `ovp-mcp --project PROJECT --pairing-id ID --confirm-pairing` and enter the challenge within five minutes. Then start the adapter with the same project and pairing ID. Use `ovp mcp revoke PROJECT PAIRING_ID` to end access. Opening a project in either editor reserves main edits, pairing issuance and review decisions for Studio.
 
 ## Effects and interchange
 

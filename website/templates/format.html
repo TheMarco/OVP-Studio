@@ -60,6 +60,10 @@
     </section>
     <section id="timing">
       <h2>Frames and samples</h2>
+      <p>Start a cut at the right frame rate with <code>sequence.settings</code>. Put this operation before the first clip in the same proposal. It preserves the sequence ID, tracks and media. Omit both dimensions to keep the current canvas.</p>
+      <pre><code>{"op":"sequence.settings","sequenceId":"main",
+ "fps":{"n":24,"d":1},"width":1920,"height":1080}</code></pre>
+      <p>The sequence must be empty, unlocked and unused by other sequences. Clips, markers and transitions all count as content. MCP reduces fractions such as <code>0/24000</code> to <code>0/1</code> before review. Saved OVP files always use reduced fractions.</p>
       <p>Picture and caption positions use whole frames. Audio positions use whole samples at 48 kHz. An interval includes its start and excludes its end. A shot ending at frame 72 displays frame 71 last.</p>
       <p>At a rate of N/D frames per second, the sample boundary of frame f is <code>floor(f × 48000 × D / N)</code>. Convert the two boundaries independently to avoid accumulating rounding errors.</p>
       <div class="calculator">

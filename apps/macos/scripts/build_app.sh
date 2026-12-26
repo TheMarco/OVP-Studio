@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${MACOS_DIR}/../.." && pwd)"
-DIST_DIR="${MACOS_DIR}/dist"
+DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
 BUNDLE_FFMPEG="${OVP_BUNDLE_FFMPEG:-1}"
 
@@ -181,9 +181,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>0.1.1</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>CFBundleDocumentTypes</key>
     <array><dict>
         <key>CFBundleTypeName</key><string>Open Video Project</string>
@@ -214,13 +214,19 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
 </plist>
 EOF
 
-echo "==> [5/5] Ad-hoc codesigning bundled frameworks & OVP Studio.app..."
+# A consistent identity lets local previews reuse their own Keychain items
+# after a rebuild. Release signing and notarization remain separate.
+sign_args=(--force --sign "${OVP_PREVIEW_SIGNING_IDENTITY:--}")
+if [[ -n "${OVP_PREVIEW_SIGNING_IDENTITY:-}" ]]; then
+    sign_args+=(--options runtime --timestamp=none)
+fi
+echo "==> [5/5] Signing bundled frameworks & OVP Studio.app..."
 for lib in "${APP_BUNDLE}/Contents/Frameworks/"*.dylib; do
-    codesign --force --sign - "${lib}"
+    codesign "${sign_args[@]}" "${lib}"
 done
 for helper in ovp ovp-check ovp-mcp ffmpeg ffprobe; do
     if [ -f "${APP_BUNDLE}/Contents/MacOS/${helper}" ]; then
-        codesign --force --sign - "${APP_BUNDLE}/Contents/MacOS/${helper}"
+        codesign "${sign_args[@]}" "${APP_BUNDLE}/Contents/MacOS/${helper}"
     fi
 done
 if [ "${BUNDLE_FFMPEG}" = "1" ]; then
@@ -229,7 +235,7 @@ if [ "${BUNDLE_FFMPEG}" = "1" ]; then
         PATH=/usr/bin:/bin "${APP_BUNDLE}/Contents/MacOS/${tool}" -version >/dev/null
     done
 fi
-codesign --force --sign - "${APP_BUNDLE}"
+codesign "${sign_args[@]}" "${APP_BUNDLE}"
 codesign --verify --deep --strict "${APP_BUNDLE}"
 
 echo "==> SUCCESS: ${APP_BUNDLE}"

@@ -18,3 +18,10 @@ serde_json.workspace = true
 clap.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ovp-media = { path = "../../crates/ovp-media" }
+libc = "0.2"
+uuid.workspace = true
+dirs.workspace = true
+toml_edit = "0.25"

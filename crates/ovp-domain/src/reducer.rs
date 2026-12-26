@@ -1,4 +1,4 @@
-//! Pure atomic 34-operation OVP v4 reducer.
+//! Pure atomic OVP transaction reducer.
 
 use crate::diff::changed_paths;
 use crate::validate::{clip_end, clip_handle, validate_snapshot};
@@ -175,6 +175,25 @@ fn apply_sequence_time(seq: &mut Sequence, mode: TimeMode, at_frame: i64, frame_
     Ok(())
 }
 
+fn require_empty_sequence(p: &Project, id: &str) -> OvpResult<()> {
+    if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+        return Err(OvpError::new(ErrorCode::UnsupportedFeature, "sequence.settings requires V5"));
+    }
+    let seq = p.sequences.get(id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+    if seq.tracks.values().any(|t| t.locked) {
+        return Err(OvpError::new(ErrorCode::TrackLocked, "Unlock all tracks before changing sequence settings."));
+    }
+    if !seq.clips.is_empty() || !seq.transitions.is_empty() || !seq.markers.is_empty() {
+        return Err(OvpError::new(ErrorCode::InUse,
+            "Sequence settings require an empty timeline. Keep the existing frame rate and conform the edit to it."));
+    }
+    if p.sequences.values().flat_map(|s| s.clips.values()).any(|c|
+        matches!(&c.source, ClipSource::Sequence { sequence_id } if sequence_id == id)) {
+        return Err(OvpError::new(ErrorCode::InUse, "Cannot change the settings of a nested sequence."));
+    }
+    Ok(())
+}
+
 pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
     match op {
         Operation::ProjectRename { name } => {
@@ -243,7 +262,8 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
                 OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
             })?;
             if sequence_id == &p.main_sequence_id {
-                return Err(OvpError::new(ErrorCode::InUse, "cannot remove mainSequenceId"));
+                return Err(OvpError::new(ErrorCode::InUse,
+                    "Cannot remove the main sequence. On an empty V5 timeline, use sequence.settings before inserting clips."));
             }
             if seq.tracks.values().any(|t| t.locked) {
                 return Err(OvpError::new(ErrorCode::TrackLocked, "sequence contains a locked track"));
@@ -281,6 +301,22 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
                 }
             }
             p.styles.remove(style_id);
+            Ok(())
+        }
+        Operation::SequenceSettings { sequence_id, fps, width, height } => {
+            require_empty_sequence(p, sequence_id)?;
+            Rational::from_wire_positive(*fps)?;
+            let seq = p.sequences.get_mut(sequence_id).unwrap();
+            match (width, height) {
+                (Some(w @ 16..=16384), Some(h @ 16..=16384)) => {
+                    seq.width = *w;
+                    seq.height = *h;
+                }
+                (None, None) => (),
+                _ => return Err(OvpError::new(ErrorCode::SchemaInvalid,
+                    "Supply both width and height, between 16 and 16384, or omit both.")),
+            }
+            seq.fps = *fps;
             Ok(())
         }
         Operation::SequenceRouting { sequence_id, routing } => {
@@ -821,6 +857,13 @@ impl ProjectReducer {
 
         let mut draft = project.clone();
         for (idx, op) in tx.operations.iter().enumerate() {
+            // Removing clips or unlocking tracks earlier in this batch must
+            // not bypass the empty-timeline restriction on the reviewed head.
+            if let Operation::SequenceSettings { sequence_id, .. } = op {
+                if project.sequences.contains_key(sequence_id) {
+                    require_empty_sequence(project, sequence_id).map_err(|e| e.with_op_index(idx))?;
+                }
+            }
             apply_operation(&mut draft, op).map_err(|e| e.with_op_index(idx))?;
         }
         // A reader that does not implement variable speed must never silently

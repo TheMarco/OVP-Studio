@@ -7,7 +7,12 @@ use ovp_format::{
     OvpResult, Project, TrackKind, Transaction, SCHEMA_VERSION,
 };
 mod contract;
+mod transaction;
 pub mod ipc;
+#[cfg(target_os = "macos")]
+pub mod studio;
+#[cfg(target_os = "macos")]
+pub mod install;
 use contract::Page;
 use ovp_plan::SceneRenderer;
 use ovp_session::{Capability, Grant, SessionHost};
@@ -21,7 +26,7 @@ use std::sync::Mutex;
 
 static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/project.schema.json");
 static TRANSACTION_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
-static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/mcp-tools.json");
+static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/mcp-tools.json");
 static EXPANDED_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/expanded-tools.json");
 static PROJECT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/project.schema.json");
 static TRANSACTION_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json");
@@ -192,14 +197,7 @@ impl McpServer {
             .unwrap_or("2026-07-28");
 
         let result = match method {
-            "initialize" => Ok(json!({
-                "protocolVersion": match params["protocolVersion"].as_str() {
-                    Some("2025-11-25") => "2025-11-25",
-                    _ => "2026-07-28",
-                },
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "ovp-mcp", "version": SCHEMA_VERSION }
-            })),
+            "initialize" => Ok(Self::initialize(&params)),
             "ping" => Ok(json!({})),
             "tools/list" => self.handle_tools_list(&params),
             "tools/call" => {
@@ -241,10 +239,25 @@ impl McpServer {
         })
     }
 
+    fn initialize(params: &Value) -> Value {
+        json!({
+            "protocolVersion": match params["protocolVersion"].as_str() {
+                Some(v @ ("2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25")) => v,
+                _ => "2026-07-28",
+            },
+            "capabilities": { "tools": { "listChanged": false } },
+            "serverInfo": { "name": "ovp-mcp", "version": SCHEMA_VERSION }
+        })
+    }
+
     fn handle_tools_list(&self, params: &Value) -> Result<Value, (i32, String)> {
         let grant = self
             .resolve_grant_for_request(params)
             .map_err(|e| (-32001, e.message))?;
+        Ok(Self::tools_for(&grant))
+    }
+
+    fn tools_for(grant: &Grant) -> Value {
         let catalog: Value = serde_json::from_str(MCP_TOOLS_JSON).unwrap();
         let filtered: Vec<Value> = catalog["tools"]
             .as_array()
@@ -257,7 +270,7 @@ impl McpServer {
             })
             .cloned()
             .collect();
-        Ok(json!({ "tools": filtered }))
+        json!({ "tools": filtered })
     }
 
     fn req_str<'a>(args: &'a Value, key: &str) -> OvpResult<&'a str> {
@@ -409,32 +422,17 @@ impl McpServer {
                 }))
             }
             "project_validate" => {
-                let tx: Transaction = serde_json::from_value(
-                    args.get("transaction")
-                        .cloned()
-                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
-                )
-                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                let tx = transaction::parse(args)?;
                 Ok(serde_json::to_value(self.session.validate_tx(&grant, &tx)?).unwrap())
             }
             "project_commit" => {
-                let tx: Transaction = serde_json::from_value(
-                    args.get("transaction")
-                        .cloned()
-                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
-                )
-                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                let tx = transaction::parse(args)?;
                 Ok(serde_json::to_value(self.session.commit_tx(&grant, &tx)?).unwrap())
             }
             "proposal_stage" => {
                 let pid = Self::req_str(args, "proposalId")?;
                 let run = Self::req_str(args, "runId")?;
-                let tx: Transaction = serde_json::from_value(
-                    args.get("transaction")
-                        .cloned()
-                        .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing transaction"))?,
-                )
-                .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transaction: {e}")))?;
+                let tx = transaction::parse(args)?;
                 Ok(serde_json::to_value(self.session.stage_proposal(&grant, pid, run, &tx)?).unwrap())
             }
             "proposal_get" => {
@@ -723,6 +721,64 @@ mod tests {
 
     fn kit_fixture_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture")
+    }
+
+    #[test]
+    fn agent_can_configure_empty_timeline_then_stage_frame_exact_cut() {
+        let dir = TempDir::new().unwrap();
+        let mut project: Value = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json")).unwrap();
+        let seq = &mut project["sequences"]["main"];
+        let mut clip = seq["clips"]["opening"].take();
+        seq["clips"] = json!({});
+        seq["markers"] = json!({});
+        seq["transitions"] = json!({});
+        fs::write(dir.path().join("project.json"), project.to_string()).unwrap();
+        let srv = McpServer::open(dir.path(), dir.path().join("test.sqlite"), None).unwrap();
+        let agent = Grant::agent_default("editor", "film", 5);
+        let call = |name, args: Value| srv.execute(agent.clone(), name, &args);
+        let mut tx = json!({
+            "apiVersion":ovp_format::V5_SCHEMA_VERSION,"projectId":"film","branchId":"main",
+            "baseRevision":0,"transactionId":"first_cut","description":"24 fps assembly",
+            "operations":[{"op":"sequence.remove","sequenceId":"main"}]
+        });
+        assert_eq!(call("project_validate", json!({"transaction":tx})).unwrap_err().code, ErrorCode::InUse);
+        clip["sourceIn"] = json!({"n":0,"d":24000});
+        clip["speed"] = json!({"n":24,"d":24});
+        tx["operations"] = json!([{"op":"clip.insert","sequenceId":"main","clipId":"shot","mode":"place","clip":clip}]);
+        let raw: Transaction = serde_json::from_value(tx.clone()).unwrap();
+        assert_eq!(srv.session.validate_tx(&agent, &raw).unwrap_err().code, ErrorCode::NoncanonicalRational);
+        call("project_validate", json!({"transaction":tx})).unwrap();
+        tx["operations"].as_array_mut().unwrap().insert(0, json!({
+            "op":"sequence.settings","sequenceId":"main","fps":{"n":24000,"d":1000},
+            "width":1920,"height":1080
+        }));
+        call("project_validate", json!({"transaction":tx})).unwrap();
+        let staged = call("proposal_stage",json!({"proposalId":"first","runId":"test","transaction":tx})).unwrap();
+        assert_eq!(staged["status"],"pending");
+        let stored = srv.session.get_proposal_transaction(&agent, "main", "first").unwrap();
+        let ops = serde_json::to_value(stored.operations).unwrap();
+        assert_eq!(ops[0]["fps"],json!({"n":24,"d":1}));
+        assert_eq!(ops[1]["clip"]["sourceIn"],json!({"n":0,"d":1}));
+        assert_eq!(ops[1]["clip"]["speed"],json!({"n":1,"d":1}));
+        assert_eq!(srv.session.preview_head(&agent,"main").unwrap().revision, 0);
+        tx["operations"][1]["clip"]["speed"]["d"] = json!(0);
+        assert!(call("project_validate",json!({"transaction":tx})).is_err());
+        let human = srv.session.local_reviewer();
+        let review = srv.session.review_proposal(&human, "first").unwrap();
+        srv.session.decide_proposal(&human, "first", 0, &review.review_digest, "accept", "approved").unwrap();
+        let head = srv.session.preview_head(&agent, "main").unwrap();
+        let seq = &head.sequences["main"];
+        assert_eq!((seq.width, seq.height, seq.fps.n, seq.fps.d), (1920,1080,24,1));
+        assert_eq!(seq.clips["shot"].source_in.d, 1);
+        tx["baseRevision"] = json!(1);
+        tx["transactionId"] = json!("resize");
+        tx["operations"].as_array_mut().unwrap().truncate(1);
+        tx["operations"][0]["fps"] = json!({"n":25,"d":1});
+        assert_eq!(call("project_validate",json!({"transaction":tx})).unwrap_err().code, ErrorCode::InUse);
+        srv.session.step_history(&human, false, 1).unwrap();
+        let original = srv.session.preview_head(&agent,"main").unwrap();
+        assert_eq!(serde_json::to_value(&original.sequences["main"]).unwrap(), project["sequences"]["main"]);
     }
 
     #[test]

@@ -463,6 +463,16 @@ pub enum Operation {
     #[serde(rename = "sequence.remove", rename_all = "camelCase")]
     SequenceRemove { sequence_id: String },
 
+    #[serde(rename = "sequence.settings", rename_all = "camelCase")]
+    SequenceSettings {
+        sequence_id: String,
+        fps: WireRational,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        width: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        height: Option<i64>,
+    },
+
     #[serde(rename = "sequence.routing", rename_all = "camelCase")]
     SequenceRouting { sequence_id: String, routing: BTreeMap<String, Value> },
 
