@@ -142,7 +142,7 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.2-1_amd64.deb"
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.3-1_amd64.deb"
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
     variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
@@ -160,7 +160,7 @@ def build(args):
                                  if repo and not args.local_mac else "")
     if downloads:
         variables["download"] = "".join(downloads)
-        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.1.2 · Free and open source · Preview"
+        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.1.3 · Free and open source · Preview"
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"
