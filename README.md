@@ -1,8 +1,10 @@
 # OVP Studio
 
+[Website](https://themarco.github.io/OVP-Studio/) · [Mac preview](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.0) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
-The [project website](website/README.md) includes an editor tour, a hands-on ripple trim, the Mac manual and a guide to the OVP format. Download the [North Atlantic sample project](website/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp` in Studio to follow along.
+Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
 **Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. It is signed locally for testing. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification and Apple notarization remain open.
 

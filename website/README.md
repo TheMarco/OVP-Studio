@@ -2,6 +2,8 @@
 
 The home page includes a workspace gallery, a two-shot trim demo and an exposure comparison. The editor manual and format guide use the same downloadable North Atlantic project. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
 
+[Open the published site](https://themarco.github.io/OVP-Studio/)
+
 ## Preview
 
 Run from the repository root with Python 3.11 or newer. No npm install, remote fonts or server runtime are required.
