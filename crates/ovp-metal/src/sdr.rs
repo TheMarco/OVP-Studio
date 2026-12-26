@@ -15,6 +15,25 @@ pub(super) fn quantize(code: f32, x: usize, y: usize, transfer: TransferMode) ->
     (code + d).round().clamp(0.0, 255.0) as u8
 }
 
+// A 720p preview usually needs almost three million transfer evaluations.
+// SDR encoding and quantization are monotonic for each fixed dither phase.
+// Reuse a code only if *both* ends of the interval map to that same byte.
+// Evaluate the exact transfer at boundaries. No interpolation or rounding
+// of linear-light samples is needed.
+const INTERVALS: usize = 8192;
+fn codes(out: TransferMode) -> &'static [[u8; 16]] {
+    use std::sync::OnceLock;
+    static TABLES: [OnceLock<Vec<[u8; 16]>>; 4] = [const { OnceLock::new() }; 4];
+    TABLES[out as usize].get_or_init(|| {
+        (0..=INTERVALS)
+            .map(|i| {
+                let code = encode_tr([i as f32 / INTERVALS as f32; 3], out)[0] * 255.0;
+                std::array::from_fn(|phase| quantize(code, phase % 4, phase / 4, out))
+            })
+            .collect()
+    })
+}
+
 pub(super) fn single(w: u32, h: u32, l: &MetalLayer<'_>, out: TransferMode) -> Option<Vec<u8>> {
     let pixels = l.rgba_pixels?;
     let sdr = |mode| !matches!(mode, TransferMode::Pq2084 | TransferMode::Hlg);
@@ -97,22 +116,43 @@ pub(super) fn single(w: u32, h: u32, l: &MetalLayer<'_>, out: TransferMode) -> O
     let row_bytes = w as usize * 4;
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     let rows = (h as usize).div_ceil(workers).max(64);
+    let codes = codes(out);
     let render = |band: usize, chunk: &mut [u8]| {
         for (r, row) in chunk.chunks_exact_mut(row_bytes).enumerate() {
             let y = r + band * rows;
             for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
                 let mut rgb = [0.0; 3];
-                for &sy in &ys[y * taps..(y + 1) * taps] {
-                    for &sx in &xs[x * taps..(x + 1) * taps] {
-                        let base = sy * stride + sx * 4;
-                        for c in 0..3 {
-                            rgb[c] += linear[pixels[base + c] as usize];
+                let xx = &xs[x * taps..(x + 1) * taps];
+                let yy = &ys[y * taps..(y + 1) * taps];
+                let mut accumulate = |sx, sy| {
+                    let base: usize = sy * stride + sx * 4;
+                    for c in 0..3 {
+                        rgb[c] += linear[pixels[base + c] as usize];
+                    }
+                };
+                if taps == 2 {
+                    // Common 1080p to 720p preview, still in row-major order.
+                    accumulate(xx[0], yy[0]);
+                    accumulate(xx[1], yy[0]);
+                    accumulate(xx[0], yy[1]);
+                    accumulate(xx[1], yy[1]);
+                } else {
+                    for &sy in yy {
+                        for &sx in xx {
+                            accumulate(sx, sy);
                         }
                     }
                 }
-                let enc = encode_tr(rgb.map(|c| c / (taps * taps) as f32), out);
+                let phase = (y & 3) * 4 + (x & 3);
                 for c in 0..3 {
-                    pixel[c] = quantize(enc[c] * 255.0, x, y, out);
+                    let sample = rgb[c] / (taps * taps) as f32;
+                    let i = ((sample * INTERVALS as f32) as usize).min(INTERVALS - 1);
+                    let lo = codes[i][phase];
+                    pixel[c] = if lo == codes[i + 1][phase] {
+                        lo
+                    } else {
+                        quantize(encode_tr([sample; 3], out)[0] * 255.0, x, y, out)
+                    };
                 }
             }
         }
@@ -140,26 +180,24 @@ mod tests {
             .collect();
         let layer = MetalLayer::from_rgba(360, 216, &pixels, TransferMode::Rec709Scene);
         let empty = MetalLayer::from_rgba(1, 1, &[0, 0, 0, 0], TransferMode::Linear);
-        for (w, h) in [(360, 216), (240, 144), (120, 72)] {
-            let actual = single(w, h, &layer, TransferMode::Bt1886Display).unwrap();
-            let reference = cpu
-                .composite_to_rgba(
-                    w,
-                    h,
-                    &[empty.clone(), layer.clone()],
+        for out in [
+            TransferMode::Srgb,
+            TransferMode::Rec709Scene,
+            TransferMode::Bt1886Display,
+            TransferMode::Linear,
+        ] {
+            for (w, h) in [(360, 216), (240, 144), (120, 72)] {
+                let actual = single(w, h, &layer, out).unwrap();
+                let reference = cpu
+                    .composite_to_rgba(w, h, &[empty.clone(), layer.clone()], None, out, true)
+                    .unwrap();
+                assert_eq!(actual.len(), reference.len());
+                assert_eq!(
+                    actual.iter().zip(reference).position(|(a, b)| *a != b),
                     None,
-                    TransferMode::Bt1886Display,
-                    true,
-                )
-                .unwrap();
-            assert_eq!(
-                actual
-                    .iter()
-                    .zip(reference)
-                    .filter(|(a, b)| **a != *b)
-                    .count(),
-                0
-            );
+                    "first differing byte at {w}x{h} for {out:?}"
+                );
+            }
         }
     }
 }
