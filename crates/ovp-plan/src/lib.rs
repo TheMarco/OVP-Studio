@@ -1858,8 +1858,11 @@ impl SceneRenderer {
             ));
         }
 
-        File::open(&tmp_out).and_then(|f|f.sync_all())
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure,e.to_string()))?;
+        // Windows FlushFileBuffers requires a writable handle. Reopen the
+        // verified staging file without creating or truncating it.
+        File::options().read(true).write(cfg!(windows)).open(&tmp_out)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("Could not sync the verified master: {e}")))?;
         #[cfg(test)]
         if std::env::var("OVP_TEST_PUBLICATION").as_deref() == Ok("before") { std::process::exit(76); }
         progress(total, total)?;
