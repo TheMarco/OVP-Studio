@@ -25,7 +25,13 @@ while (( ${#queue[@]} )); do
     while read -r dll; do
         [[ -n "$dll" && -z "${seen[${dll,,}]:-}" ]] || continue
         seen["${dll,,}"]=1
-        path="$MSYSTEM_PREFIX/bin/$dll"
+        # Tauri's GNU build installs its architecture-matched WebView2
+        # loader alongside the executable, outside MSYS2's bin directory.
+        if [[ "${dll,,}" == webview2loader.dll ]]; then
+            path="target/release/WebView2Loader.dll"
+        else
+            path="$MSYSTEM_PREFIX/bin/$dll"
+        fi
         if [[ -f "$path" ]]; then
             cp "$path" "$root/"
             queue+=("$root/$dll")
@@ -35,6 +41,7 @@ while (( ${#queue[@]} )); do
         fi
     done < <(awk '/DLL Name:/{print $3}' "$stage/imports.txt" | tr -d '\r')
 done
+test -s "$root/WebView2Loader.dll"
 # Keep the full MSYS2 component notices with the offline runtime.
 cp -R "$MSYSTEM_PREFIX/share/licenses/." "$root/Notices/"
 pacman -Q > "$root/BuildPackages.txt"
