@@ -1829,7 +1829,8 @@ mod tests {
         let base_s = base.to_str().unwrap().to_string();
         run_ffmpeg(&[
             "-f", "lavfi", "-i", "testsrc=size=64x48:rate=24:duration=1",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", &base_s,
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-chroma_sample_location", "center",
+            "-crf", "18", &base_s,
         ]);
         // Stored 64x48 plus a 90° CCW display matrix, no re-encode.
         let rot = dir.path().join("rot.mp4");
@@ -1850,9 +1851,12 @@ mod tests {
         // FFmpeg 6.1 autorotates the subsampled YUV planes before upsampling.
         // Compare the known 90° matrix against FFmpeg's independent transpose
         // filter after conversion to RGBA, matching the editor's sampling order.
+        // Pin centered 4:2:0 samples for both axes. FFmpeg versions differ
+        // in whether they infer left chroma siting from H.264 by default.
         let out = media_tool("ffmpeg")
             .args(["-v", "error", "-noautorotate", "-i", &rot_s, "-vf",
-                "scale=64:48:flags=bilinear+accurate_rnd+full_chroma_int,format=rgba,transpose=cclock",
+                concat!("scale=64:48:flags=bilinear+accurate_rnd+full_chroma_int",
+                        ":in_h_chr_pos=128:in_v_chr_pos=128,format=rgba,transpose=cclock"),
                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
             .output()
             .unwrap();
