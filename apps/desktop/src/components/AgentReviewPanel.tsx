@@ -1,6 +1,7 @@
 import type { BranchCompare, Proposal, Receipt, ReviewResult } from '../types';
 
 interface AgentReviewPanelProps {
+  onConnect?: () => void;
   currentRevision: number;
   proposals: Proposal[];
   selectedProposalId: string | null;
@@ -24,6 +25,7 @@ interface AgentReviewPanelProps {
 }
 
 export function AgentReviewPanel({
+  onConnect,
   currentRevision,
   proposals,
   selectedProposalId,
@@ -62,7 +64,13 @@ export function AgentReviewPanel({
 
   return (
     <>
-      <div className="card">
+      {onConnect ? <div className="card">
+        <div className="card-title-row">
+          <span className="panel-title">Agent access</span>
+          <button className="btn btn-sm" onClick={onConnect}>Connect Agent</button>
+        </div>
+        <p>Review proposed edits here. Only you can apply them to the main timeline.</p>
+      </div> : <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Stage Test Agent Proposal (MCP)</span>
           <span className="pill">actor: assistant</span>
@@ -94,7 +102,7 @@ export function AgentReviewPanel({
             + Stage 8f Dissolve
           </button>
         </div>
-      </div>
+      </div>}
 
       <div className="card">
         <div className="card-title-row">
@@ -104,7 +112,7 @@ export function AgentReviewPanel({
 
         {proposals.length === 0 ? (
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            No proposals staged yet. Stage one above or connect an MCP agent via Pair Agent.
+            No proposals yet. Ask your agent to suggest an edit.
           </div>
         ) : (
           proposals.map((p) => {

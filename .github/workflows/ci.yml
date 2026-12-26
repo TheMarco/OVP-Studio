@@ -1,8 +1,9 @@
 name: OVP Studio CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'codex/release-*' ]
   pull_request:
     branches: [ main, master ]
 
@@ -69,7 +70,7 @@ jobs:
           "$RUNNER_TEMP/ovp-scale"
 
   linux-cross-platform:
-    name: Linux Fallback (wgpu + CPU Linear + Suite/IO + Desktop UI)
+    name: Ubuntu 24.04 x64 (desktop, media, Debian package)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +78,7 @@ jobs:
       - name: Install FFmpeg, ALSA & Node
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11 dpkg-dev ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -88,7 +89,7 @@ jobs:
           cargo check -p ovp-metal --features wgpu-gpu
           cargo check -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
 
-      - name: Verify Desktop fallback frontend (TypeScript + Vitest + Vite)
+      - name: Verify desktop frontend (TypeScript + Vitest + Vite)
         working-directory: apps/desktop
         run: |
           npm ci
@@ -99,11 +100,21 @@ jobs:
       - name: Build, install and exercise the Linux package
         run: |
           cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop
+          cargo test --release --locked -p ovp-mcp --lib
           bash scripts/package_linux.sh target/release
           sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
           /usr/bin/ovp render export "$RUNNER_TEMP/ovp-fixture" --out "$RUNNER_TEMP/cut.mov"
           test "$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$RUNNER_TEMP/cut.mov")" = 144
+
+      - name: Check the installed editor and agent approval dialog
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- python3 scripts/verify_desktop_agent.py /usr/bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovp-ubuntu-amd64
+          path: apps/desktop/dist-packages/*.deb
+          if-no-files-found: error
+          compression-level: 0
 
   windows-cross-platform:
     name: Windows x64 (UCRT64, desktop, media, portable package)
@@ -139,3 +150,15 @@ jobs:
           cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
+          cargo test --release --locked -p ovp-mcp --lib
+      - name: Check the extracted editor and agent approval dialog
+        shell: pwsh
+        run: |
+          Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"
+          python scripts/verify_desktop_agent.py "$env:RUNNER_TEMP/portable/OVP Studio"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovp-windows-x64
+          path: apps/desktop/dist-packages/*.zip
+          if-no-files-found: error
+          compression-level: 0

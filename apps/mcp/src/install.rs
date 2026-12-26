@@ -1,6 +1,7 @@
 //! Merge only the ovp-studio entry into the client's user-level config.
 //! Never return file contents or parser diagnostics (other entries may contain secrets).
 use super::*;
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -18,7 +19,9 @@ fn io(e: std::io::Error) -> OvpError {
 pub fn configure(client: &str, install: bool) -> OvpResult<bool> {
     let home = dirs::home_dir().ok_or_else(|| invalid("Cannot find your home folder."))?;
     let path = match client {
-        "desktop" => home.join("Library/Application Support/Claude/claude_desktop_config.json"),
+        "desktop" => dirs::config_dir()
+            .ok_or_else(|| invalid("Cannot find your settings folder."))?
+            .join("Claude/claude_desktop_config.json"),
         "claude" => std::env::var_os("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
@@ -34,8 +37,12 @@ pub fn configure(client: &str, install: bool) -> OvpResult<bool> {
     };
     let binary = std::env::current_exe()
         .map_err(io)?
-        .with_file_name("ovp-mcp");
-    if !binary.is_file() || binary.metadata().map_err(io)?.mode() & 0o111 == 0 {
+        .with_file_name(format!("ovp-mcp{}", std::env::consts::EXE_SUFFIX));
+    #[cfg(unix)]
+    let executable = binary.metadata().is_ok_and(|m| m.mode() & 0o111 != 0);
+    #[cfg(windows)]
+    let executable = true;
+    if !binary.is_file() || !executable {
         return Err(invalid(
             "Open the full OVP Studio app to connect an agent. Its bridge is missing.",
         ));
@@ -118,20 +125,49 @@ fn merge_toml(input: &str, cmd: &str) -> OvpResult<Option<String>> {
     Ok(Some(output))
 }
 
+#[cfg(unix)]
+fn regular_settings(_path: &Path, meta: &fs::Metadata) -> bool {
+    meta.is_file() && meta.nlink() == 1 && meta.uid() == unsafe { libc::geteuid() }
+}
+
+#[cfg(windows)]
+fn regular_settings(path: &Path, meta: &fs::Metadata) -> bool {
+    use std::os::windows::{fs::MetadataExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT,
+    };
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return false;
+    }
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the handle is live and the output points to an initialized struct.
+    unsafe {
+        GetFileInformationByHandle(file.as_raw_handle(), &mut info) != 0 && info.nNumberOfLinks == 1
+    }
+}
+
 fn update(path: &Path, command: &str, install: bool) -> OvpResult<bool> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("Missing settings folder."))?;
     let toml = path.extension().is_some_and(|ext| ext == "toml");
-    let original=match path.symlink_metadata() {
-        Ok(meta) if !meta.is_file() || meta.nlink()!=1 || meta.uid()!=unsafe{libc::geteuid()} =>
-            return Err(invalid("These settings are linked or managed by another account. Use a regular settings file.")),
-        Ok(_)=>Some(fs::read_to_string(path).map_err(io)?),
-        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>None,
-        Err(e)=>return Err(io(e)),
+    let original = match path.symlink_metadata() {
+        Ok(meta) if !regular_settings(path, &meta) => return Err(invalid(
+            "These settings are linked or managed by another account. Use a regular settings file.",
+        )),
+        Ok(_) => Some(fs::read_to_string(path).map_err(io)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(io(e)),
     };
+    let input = original
+        .as_deref()
+        .unwrap_or("")
+        .trim_start_matches('\u{feff}');
     let change = if toml {
-        merge_toml(original.as_deref().unwrap_or(""), command)?
+        merge_toml(input, command)?
     } else {
         merge_json(original.as_deref().unwrap_or("{}"), command)?
     };
@@ -143,13 +179,16 @@ fn update(path: &Path, command: &str, install: bool) -> OvpResult<bool> {
     }
     fs::create_dir_all(parent).map_err(io)?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+    #[cfg(unix)]
     tmp.as_file()
         .set_permissions(fs::Permissions::from_mode(0o600))
         .map_err(io)?;
     tmp.write_all(output.as_bytes()).map_err(io)?;
     tmp.as_file().sync_all().map_err(io)?;
     if let Some(before) = original {
-        if path.is_symlink() || fs::read_to_string(path).map_err(io)? != before {
+        if !regular_settings(path, &path.symlink_metadata().map_err(io)?)
+            || fs::read_to_string(path).map_err(io)? != before
+        {
             return Err(invalid(
                 "The settings changed during setup. Close the agent and try again.",
             ));
@@ -226,6 +265,9 @@ mod tests {
         let link = temp.path().join("linked.json");
         let source = temp.path().join("source.json");
         fs::write(&source, "{}").unwrap();
+        #[cfg(windows)]
+        fs::hard_link(&source, &link).unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(&source, &link).unwrap();
         assert!(update(&link, CMD, true).is_err());
         assert_eq!(fs::read_to_string(&source).unwrap(), "{}");

@@ -9,9 +9,7 @@ use ovp_format::{
 mod contract;
 mod transaction;
 pub mod ipc;
-#[cfg(target_os = "macos")]
 pub mod studio;
-#[cfg(target_os = "macos")]
 pub mod install;
 use contract::Page;
 use ovp_plan::SceneRenderer;

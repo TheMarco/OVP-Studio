@@ -251,6 +251,11 @@ impl SessionHost {
         grant.token = format!("ovp_{}.{}", uuid::Uuid::new_v4().simple(), hex::encode(serde_json::to_vec(&scope).map_err(io)?));
         let id = sha256_hex(grant.token.as_bytes());
         let entry = self.entry(&id)?;
+        // Windows Credential Manager limits the blob size. Store compact UTF-8
+        // so a full project grant fits even with Unicode launcher names.
+        #[cfg(windows)]
+        entry.set_secret(&serde_json::to_vec(&grant).map_err(io)?).map_err(io)?;
+        #[cfg(not(windows))]
         entry.set_password(&serde_json::to_string(&grant).map_err(io)?).map_err(io)?;
         Ok((grant, id, entry))
     }
@@ -344,6 +349,13 @@ impl SessionHost {
     fn read_pairing(&self, id: &str) -> OvpResult<Grant> {
         #[cfg(test)]
         self.pairing_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(windows)]
+        let raw = {
+            let entry=self.entry(id)?;
+            let bytes=entry.get_secret().map_err(io)?;
+            if bytes.contains(&0) {entry.get_password().map_err(io)?} else {String::from_utf8(bytes).map_err(io)?}
+        };
+        #[cfg(not(windows))]
         let raw = self.entry(id)?.get_password().map_err(io)?;
         let grant: Grant = serde_json::from_str(&raw).map_err(io)?;
         if sha256_hex(grant.token.as_bytes()) != id {

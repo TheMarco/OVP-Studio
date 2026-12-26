@@ -3,12 +3,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOvpClient, type DesktopExportPreset } from './api';
+import { AgentDialogs } from './components/AgentDialogs';
 import { AgentReviewPanel } from './components/AgentReviewPanel';
 import {
   ExportDialog,
   ImportDialog,
   NewBranchDialog,
-  PairAgentDialog,
   RejectDialog,
 } from './components/Dialogs';
 import { Inspector } from './components/Inspector';
@@ -20,7 +20,6 @@ import type {
   AudioAnalysis,
   BranchCompare,
   ExportReport,
-  Grant,
   HostMode,
   InspectResponse,
   OpenProjectResponse,
@@ -87,7 +86,6 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
-  const [grants, setGrants] = useState<Grant[]>([]);
   const [newBranchOpen, setNewBranchOpen] = useState(false);
 
   const [toast, setToast] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(null);
@@ -103,7 +101,7 @@ export function App() {
 
   const audioKey = useRef<string | null>(null);
   const refreshState = useCallback(
-    async (branch = activeBranch) => {
+    async (branch: string) => {
       const [snap, insp, hist, props] = await Promise.all([
         client.snapshot(branch),
         client.inspect(branch),
@@ -146,7 +144,7 @@ export function App() {
         setAudioAnalysis(null);
       }
     },
-    [client, activeBranch]
+    [client, notify]
   );
 
   async function switchProject(create: boolean) {
@@ -730,6 +728,7 @@ export function App() {
   // Global NLE keyboard shortcuts (Space, J, K, L, arrows, I, O, S, B, Cmd+Z)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && client.saveProject) {
@@ -888,16 +887,9 @@ export function App() {
           <button type="button" className="btn btn-sm" onClick={() => setImportOpen(true)}>
             Import Media
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={async () => {
-              setGrants(await client.pairingListGrants());
-              setPairOpen(true);
-            }}
-          >
-            Pair Agent
-          </button>
+          {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
+            Connect Agent
+          </button>}
           <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleOpenExport()}>
             Export Master…
           </button>
@@ -1099,6 +1091,7 @@ export function App() {
               />
             ) : (
               <AgentReviewPanel
+                onConnect={client.isTauri ? () => setPairOpen(true) : undefined}
                 currentRevision={project?.revision ?? 0}
                 proposals={proposals}
                 selectedProposalId={selectedProposalId}
@@ -1267,21 +1260,13 @@ export function App() {
           }
         }}
       />
-      <PairAgentDialog
+      {client.isTauri && project && <AgentDialogs
+        key={project.projectId}
         open={pairOpen}
         onClose={() => setPairOpen(false)}
-        grants={grants}
-        onCreate={async (actor, ttl) => {
-          const g = await client.pairingCreateGrant(actor, ttl);
-          setGrants([g, ...(await client.pairingListGrants()).filter(item => item.pairingId !== g.pairingId)]);
-          notify('ok', `Started pairing for ${g.actor}`);
-        }}
-        onRevoke={async (pairingId) => {
-          await client.pairingRevokeGrant(pairingId);
-          setGrants(await client.pairingListGrants());
-          notify('info', 'Revoked agent access');
-        }}
-      />
+        onChanged={() => refreshState(activeBranch)}
+        notify={notify}
+      />}
       <NewBranchDialog
         open={newBranchOpen}
         onClose={() => setNewBranchOpen(false)}

@@ -2,7 +2,7 @@
 //! the editor's local review action, never by JSON-RPC dispatch.
 use super::*;
 use ovp_format::{media_path, Asset, Operation};
-use std::{collections::BTreeSet, os::unix::fs::OpenOptionsExt, path::Component};
+use std::{collections::BTreeSet, path::Component};
 
 const MAX_FILES: usize = 128;
 const PAGE: usize = 100;
@@ -78,6 +78,15 @@ fn validate_files(files: &[String]) -> OvpResult<()> {
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
+        #[cfg(windows)]
+        if !matches!(path.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_)))
+            || file[2..].contains(':')
+            || file.ends_with('\\')
+        {
+            return Err(invalid(
+                "Choose a file on a local drive, using its full drive path.",
+            ));
+        }
         if !path.is_absolute()
             || file.len() > 4096
             || file.ends_with('/')
@@ -300,17 +309,82 @@ impl ProjectAccess {
 }
 // Don't follow client-specified links or consume devices/pipes. Darwin's /tmp
 // and /var are system aliases, so use their real locations when opening them.
-fn copy_source(source: &Path, dest: &Path) -> OvpResult<()> {
+#[cfg(target_os = "macos")]
+fn open_source(source: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     let real = if source.starts_with("/tmp") || source.starts_with("/var") {
         Path::new("/private").join(source.strip_prefix("/").unwrap())
     } else {
         source.to_owned()
     };
-    let mut file = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
         .open(real)
-        .map_err(|_| invalid("Choose a readable local file, not a link."))?;
+}
+
+#[cfg(target_os = "linux")]
+fn open_source(source: &Path) -> io::Result<fs::File> {
+    use std::os::unix::{ffi::OsStrExt, io::FromRawFd};
+    let name = std::ffi::CString::new(source.as_os_str().as_bytes())?;
+    // SAFETY: open_how consists only of integer flags, with zero as the ABI default.
+    let mut how: libc::open_how = unsafe { std::mem::zeroed() };
+    how.flags = (libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NONBLOCK) as u64;
+    how.resolve = libc::RESOLVE_NO_SYMLINKS;
+    // SAFETY: both input buffers live for the call. Transfer the returned fd once.
+    unsafe {
+        let fd = libc::syscall(
+            libc::SYS_openat2,
+            libc::AT_FDCWD,
+            name.as_ptr(),
+            &how,
+            std::mem::size_of_val(&how),
+        );
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(fs::File::from_raw_fd(fd as i32))
+    }
+}
+
+#[cfg(windows)]
+fn open_source(source: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    // Keep each directory open without delete sharing through the final open.
+    let mut dirs = Vec::new();
+    let mut path = PathBuf::new();
+    for part in source.components() {
+        path.push(part);
+        if !matches!(part, Component::Normal(_)) {
+            continue;
+        }
+        let mut opts = fs::OpenOptions::new();
+        opts.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+        if path == source {
+            opts.read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        } else {
+            opts.access_mode(FILE_READ_ATTRIBUTES)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
+        }
+        let handle = opts.open(&path)?;
+        if handle.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if path == source {
+            return Ok(handle);
+        }
+        dirs.push(handle);
+    }
+    Err(io::ErrorKind::InvalidInput.into())
+}
+
+fn copy_source(source: &Path, dest: &Path) -> OvpResult<()> {
+    let mut file =
+        open_source(source).map_err(|_| invalid("Choose a readable local file, not a link."))?;
     let before = file.metadata().map_err(io_error)?;
     if !before.is_file() {
         return Err(invalid("Choose a regular media file."));

@@ -43,6 +43,7 @@ struct ActiveWorkspace {
 }
 
 struct AppState {
+    bridge: Result<Arc<ovp_mcp::studio::Bridge>, String>,
     monitor: Mutex<std::collections::VecDeque<(String, Vec<u8>)>>,
     workspace: Mutex<Option<ActiveWorkspace>>,
     export: Arc<std::sync::atomic::AtomicI32>,
@@ -54,6 +55,7 @@ struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            bridge: ovp_mcp::studio::Bridge::start().map(Arc::new).map_err(err_str),
             monitor: Mutex::new(Default::default()),
             workspace: Mutex::new(None),
             export: Arc::new(std::sync::atomic::AtomicI32::new(-1)),
@@ -172,7 +174,12 @@ fn attach_workspace(
     state.monitor.lock().unwrap().clear();
     // Reset decoder cache when switching projects
     *state.renderer.lock().unwrap() = None;
-    *state.workspace.lock().unwrap() = Some(ActiveWorkspace { _agent_host: ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?, dir, host, human });
+    let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
+    let mut workspace = state.workspace.lock().unwrap();
+    if let Ok(bridge) = &state.bridge {
+        bridge.select(&agent_host);
+    }
+    *workspace = Some(ActiveWorkspace { _agent_host: agent_host, dir, host, human });
     Ok(snap)
 }
 
@@ -1255,6 +1262,28 @@ async fn job_submit(
 }
 
 #[tauri::command]
+async fn agent_requests(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let bridge = state.bridge.clone()?;
+    tauri::async_runtime::spawn_blocking(move || bridge.requests())
+        .await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn agent_decide(state: State<'_, AppState>, id: String, allow: bool, minutes: i64) -> Result<bool, String> {
+    let bridge = state.bridge.clone()?;
+    // Probing and copying a media batch must never block the webview thread.
+    tauri::async_runtime::spawn_blocking(move || bridge.decide(&id, allow, minutes))
+        .await.map_err(|e| e.to_string())?.map_err(err_str)
+}
+
+#[tauri::command]
+async fn agent_configure(state: State<'_, AppState>, client: String, install: bool) -> Result<bool, String> {
+    state.bridge.as_ref().map_err(Clone::clone)?;
+    tauri::async_runtime::spawn_blocking(move || ovp_mcp::install::configure(&client, install))
+        .await.map_err(|e| e.to_string())?.map_err(err_str)
+}
+
+#[tauri::command]
 fn pairing_list_grants(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     with_ws(&state, |ws| ws.host.pairing_list())
 }
@@ -1418,6 +1447,9 @@ pub fn run() {
             job_cancel,
             interchange_export,
             handoff_export,
+            agent_requests,
+            agent_decide,
+            agent_configure,
             pairing_list_grants,
             pairing_create_grant,
             pairing_revoke_grant,

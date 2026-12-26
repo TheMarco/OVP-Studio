@@ -1,4 +1,4 @@
-# Third-Party Notices & Software Bill of Materials (OVP Studio 0.1.1)
+# Third-Party Notices & Software Bill of Materials (OVP Studio 0.1.2)
 
 OVP Studio is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**, except where individual schemas/specifications in `OVP-Developer-Kit-v4/` carry their own notices.
 

@@ -34,6 +34,8 @@ jobs:
       - name: Build and check static site
         env:
           RELEASE_DMG: ${{ vars.OVP_MAC_URL }}
+          RELEASE_WINDOWS: ${{ vars.OVP_WINDOWS_URL }}
+          RELEASE_LINUX: ${{ vars.OVP_LINUX_URL }}
           SITE_URL: ${{ vars.OVP_SITE_URL }}
         run: |
           repo_name="${GITHUB_REPOSITORY#*/}"
@@ -41,7 +43,7 @@ jobs:
           if [[ "${repo_name,,}" != "${GITHUB_REPOSITORY_OWNER,,}.github.io" ]]; then
             base="$base/$repo_name"
           fi
-          python3 website/build.py --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG"
+          python3 website/build.py --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG" --windows-url "$RELEASE_WINDOWS" --linux-url "$RELEASE_LINUX"
           python3 website/check.py
           node --check website/app.js
       - uses: actions/upload-pages-artifact@v5.0.1

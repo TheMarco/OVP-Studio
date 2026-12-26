@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
@@ -17,15 +18,21 @@ SCHEMA = KIT / "schemas"
 ESC = html.escape
 READ = lambda path: path.read_text(encoding="utf-8")
 PAGES = {
-    "home": ("OVP Studio — Open-source video editing for Mac",
-             "Edit video on your Mac, review agent proposals and take your timeline anywhere in an open JSON format."),
+    "home": ("OVP Studio — Open-source video editing for Mac, Windows and Ubuntu",
+             "Edit video on your computer, review agent proposals and take your timeline anywhere in an open JSON format."),
     "format": ("Open Video Project — The OVP format",
                "Look inside an .ovp document, follow a ripple trim, explore exact timing and download the SDK and JSON schemas."),
     "spec": ("Open Video Project — Format specification",
              "Technical reference for implementing OVP readers, writers, editing operations and validators."),
     "manual": ("OVP Studio — Editor manual",
-               "Create a project, trim and grade a cut, pair an agent, and export a checked master on Mac."),
+               "Create a project, trim and grade a cut, pair an agent, and export a checked master in Studio."),
 }
+
+
+def release_url(value, name):
+    if value and not re.fullmatch(r"https://[A-Za-z0-9./_%+-]+", value):
+        raise ValueError(f"Use an HTTPS release asset URL for {name}")
+    return value
 
 
 def highlight(text):
@@ -74,8 +81,9 @@ def build(args):
     if args.repository and not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository):
         raise ValueError("Expected OWNER/REPO")
     repo = "https://github.com/" + args.repository if args.repository else ""
-    if args.mac_url and not re.fullmatch(r"https://[A-Za-z0-9./_%+-]+", args.mac_url):
-        raise ValueError("Use an HTTPS release asset URL")
+    mac_arg = release_url(args.mac_url, "--mac-url")
+    windows_url = release_url(args.windows_url, "--windows-url")
+    linux_url = release_url(args.linux_url, "--linux-url")
     if args.base and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/-]*)?", args.base):
         raise ValueError("Use the absolute HTTPS base URL of the published site")
     # Publish a clean tree so a previous local build cannot leak a test DMG.
@@ -127,24 +135,48 @@ def build(args):
         text = json.dumps(obj, indent=2)
         text = re.sub(r'\{\s+"n": (\d+),\s+"d": (\d+)\s+\}', r'{"n": \1, "d": \2}', text)
         variables[name] = highlight(text)
-    mac_url = args.mac_url
+    mac_url = mac_arg
     if args.local_mac:
         dmg = args.local_mac.resolve(strict=True)
         if dmg.suffix != ".dmg":
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
+    buttons, notes = [], []
     if mac_url:
-        variables["download"] = f'<a class="button primary" href="{ESC(mac_url)}" download>{{{{brand-apple}}}} Download for Mac</a>'
-        variables["availability"] = ("Local preview · Check the signature of your own build." if args.local_mac
-                                     else "Mac preview · Signed with Developer ID and notarized by Apple.")
-        if repo and not args.local_mac:
-            variables["availability"] += f' <a href="{repo}/releases">Release notes</a>'
+        buttons.append(f'<a class="button primary" href="{ESC(mac_url)}" download>{{{{brand-apple}}}} Download for Mac</a>')
+        notes.append("<strong>Mac</strong> · Apple silicon · macOS 14 or later · signed and notarized DMG. Open the disk image and drag Studio to Applications.")
+    if windows_url:
+        buttons.append(f'<a class="button secondary" href="{ESC(windows_url)}" download>{{{{download}}}} Download for Windows</a>')
+        notes.append("<strong>Windows</strong> · x64 portable ZIP (unsigned preview). Extract the folder, then launch <code>ovp-desktop.exe</code>. Requires WebView2.")
+    if linux_url:
+        deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.2-1_amd64.deb"
+        variables["linux_deb"] = deb
+        buttons.append(f'<a class="button secondary" href="{ESC(linux_url)}" download>{{{{download}}}} Download for Ubuntu</a>')
+        notes.append(f"<strong>Ubuntu</strong> · 24.04 x86_64 <code>.deb</code>. Install with <code>sudo apt install ./{ESC(deb)}</code>.")
+    if "linux_deb" not in variables:
+        variables["linux_deb"] = "ovp-studio_0.1.2-1_amd64.deb"
+    # re.sub does not rescan @chapters@ replacement text, so resolve this nested placeholder up front.
+    variables["chapters"] = variables["chapters"].replace("@linux_deb@", variables["linux_deb"])
+    if buttons:
+        variables["download"] = "".join(buttons)
+        variables["platforms"] = "v0.1.2 multiplatform preview · Mac · Windows · Ubuntu"
+        shared = ("All three share the V5 editor core and Connect Agent — Install buttons for Claude Desktop "
+                  "(where supported), Claude Code, Cursor and Codex, in-app approval, batch media import and "
+                  "Agent Review. The Mac app uses SwiftUI and Metal. The Windows and Linux apps use Tauri with a software preview and an optional native monitor.")
+        releases = f' <a href="{repo}/releases">Release notes</a>' if repo and not args.local_mac else ""
+        if args.local_mac:
+            variables["availability"] = "Local preview · Check the signature of your own build." + releases
+        else:
+            variables["availability"] = "Signed and notarized on Mac · Unsigned preview on Windows" + releases
+        variables["platform_notes"] = "".join(f'<p class="fine">{note}</p>' for note in notes) + f'<p class="fine">{shared}</p>'
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"
         variables["download"] = f'<a class="button primary" href="{location}">{{{{code}}}} {label}</a>'
-        variables["availability"] = "Source preview. A public Mac installer is not available yet."
+        variables["platforms"] = "Source preview"
+        variables["availability"] = "Source preview. Public installers are not available yet."
+        variables["platform_notes"] = ""
     variables["repo_more"] = f'<a href="{repo}#readme">Build requirements</a>' if repo else "See the project README for build requirements."
     for kind, (title, description) in PAGES.items():
         root = "" if kind == "home" else "../"
@@ -172,5 +204,7 @@ if __name__ == "__main__":
     p.add_argument("--base", default="", help="Published site URL for social previews")
     mac = p.add_mutually_exclusive_group()
     mac.add_argument("--local-mac", type=Path, help="Copy a local test disk image into this preview")
-    mac.add_argument("--mac-url", default="", help="Published release asset URL")
+    mac.add_argument("--mac-url", default="", help="Published Mac release asset URL")
+    p.add_argument("--windows-url", default="", help="Published Windows release asset URL")
+    p.add_argument("--linux-url", default="", help="Published Ubuntu release asset URL")
     build(p.parse_args())

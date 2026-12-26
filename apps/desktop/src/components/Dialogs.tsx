@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { open as openFileDialog, save as saveFileDialog } from '@tauri-apps/plugin-dialog';
 import { isTauriEnv, type DesktopExportPreset } from '../api';
-import type { ExportReport, Grant, PreflightResult } from '../types';
+import type { ExportReport, PreflightResult } from '../types';
 
 interface ModalProps {
   open: boolean;
@@ -10,7 +10,7 @@ interface ModalProps {
   children: React.ReactNode;
 }
 
-function NativeModal({ open, onClose, title, children }: ModalProps) {
+export function NativeModal({ open, onClose, title, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -340,99 +340,6 @@ export function ImportDialog(props: {
           </button>
         </div>
       </form>
-    </NativeModal>
-  );
-}
-
-export function PairAgentDialog(props: {
-  open: boolean;
-  onClose: () => void;
-  grants: Grant[];
-  onCreate: (actor: string, ttlMinutes: number) => void;
-  onRevoke: (pairingId: string) => void;
-}) {
-  const [actor, setActor] = useState('claude-editor');
-  const [ttl, setTtl] = useState(60);
-
-  return (
-    <NativeModal open={props.open} onClose={props.onClose} title="MCP Agent Session Pairing &amp; Revocation">
-      <div className="dialog-body">
-        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '12px' }}>
-          Paired agents receive least-privilege staging &amp; private-branch capabilities only. They can never commit directly to{' '}
-          <code className="mono">main</code> or approve their own proposals.
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            props.onCreate(actor.trim(), ttl);
-          }}
-          style={{ display: 'grid', gridTemplateColumns: '1fr 90px auto', gap: '8px', alignItems: 'end' }}
-        >
-          <div className="field-group">
-            <label htmlFor="pair-actor" className="field-label">
-              Agent Actor Name
-            </label>
-            <input
-              id="pair-actor"
-              type="text"
-              className="text-input mono"
-              value={actor}
-              onChange={(e) => setActor(e.target.value)}
-              required
-            />
-          </div>
-          <div className="field-group">
-            <label htmlFor="pair-ttl" className="field-label">
-              TTL (min)
-            </label>
-            <input
-              id="pair-ttl"
-              type="number"
-              min={5}
-              max={1440}
-              className="text-input mono"
-              value={ttl}
-              onChange={(e) => setTtl(Number(e.target.value))}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary">
-            Start pairing
-          </button>
-        </form>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {props.grants.map((g) => (
-            <div key={g.pairingId} className="card">
-              <div className="card-title-row">
-                <strong className="mono">{g.actor}</strong>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <span className={`pill ${g.revoked ? 'pill-danger' : g.actor === 'human' ? 'pill-committed' : 'pill-pending'}`}>
-                    {g.revoked ? 'Revoked' : g.pending ? 'Awaiting confirmation' : 'Paired agent'}
-                  </span>
-                  {g.actor !== 'human' && !g.revoked && (
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => props.onRevoke(g.pairingId)}>
-                      Revoke
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="mono" style={{ fontSize: '11px', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
-                Pairing ID {g.pairingId}
-                {g.pending && <p>Confirm in the trusted adapter with <code>--confirm-pairing --pairing-id {g.pairingId}</code> and the project path.
-                  {g.challenge && <> Enter <strong>{g.challenge}</strong> within five minutes.</>}</p>}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                Caps: {g.capabilities.join(', ')}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="dialog-footer">
-        <button type="button" className="btn" onClick={props.onClose}>
-          Done
-        </button>
-      </div>
     </NativeModal>
   );
 }

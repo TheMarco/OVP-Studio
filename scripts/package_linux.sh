@@ -51,7 +51,7 @@ deps="$(cd "$stage" && dpkg-shlibdeps -O root/usr/bin/* | sed -n 's/^shlibs:Depe
 test -n "$deps"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: ovp-studio
-Version: 0.1.1-1
+Version: 0.1.2-1
 Architecture: $arch
 Section: video
 Priority: optional
@@ -60,4 +60,4 @@ Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.
 CONTROL
-dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.1.1-1_${arch}.deb"
+dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.1.2-1_${arch}.deb"

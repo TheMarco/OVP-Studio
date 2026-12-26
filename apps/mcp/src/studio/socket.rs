@@ -20,6 +20,9 @@ fn denied() -> io::Error {
 fn endpoint() -> io::Result<PathBuf> {
     // Keep below Darwin's 104-byte sockaddr_un limit even with a long home path.
     let uid = unsafe { libc::geteuid() };
+    #[cfg(target_os = "linux")]
+    let dir = PathBuf::from(format!("/tmp/ovp-studio-{uid}"));
+    #[cfg(target_os = "macos")]
     let dir = PathBuf::from(format!("/private/tmp/ovp-studio-{uid}"));
     match fs::DirBuilder::new().mode(0o700).create(&dir) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
@@ -38,6 +41,7 @@ fn endpoint() -> io::Result<PathBuf> {
     Ok(dir.join(format!("{}.sock", &key[..24])))
 }
 
+#[cfg(target_os = "macos")]
 fn process(pid: i32) -> io::Result<(PathBuf, libc::proc_bsdinfo)> {
     if pid <= 1 {
         return Err(denied());
@@ -66,6 +70,7 @@ fn process(pid: i32) -> io::Result<(PathBuf, libc::proc_bsdinfo)> {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn verify_peer(s: &UnixStream, sibling: &str) -> io::Result<libc::proc_bsdinfo> {
     let mut pid: libc::pid_t = 0;
     let mut len = size_of::<libc::pid_t>() as libc::socklen_t;
@@ -94,15 +99,94 @@ fn verify_peer(s: &UnixStream, sibling: &str) -> io::Result<libc::proc_bsdinfo> 
     Ok(info)
 }
 
+#[cfg(target_os = "linux")]
+struct Process {
+    pbi_pid: i32,
+    pbi_ppid: i32,
+    start_ticks: u64,
+}
+
+#[cfg(target_os = "linux")]
+fn process(pid: i32) -> io::Result<(PathBuf, Process)> {
+    if pid <= 1 {
+        return Err(denied());
+    }
+    let dir = PathBuf::from(format!("/proc/{pid}"));
+    let exe = fs::read_link(dir.join("exe"))?;
+    // The executable name in /proc/PID/stat may contain spaces and parentheses.
+    let stat = fs::read(dir.join("stat"))?;
+    let rest = stat.rsplitn(2, |b| *b == b')').next().ok_or_else(denied)?;
+    let mut fields = std::str::from_utf8(rest)
+        .map_err(|_| denied())?
+        .split_ascii_whitespace();
+    let ppid = fields
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(denied)?;
+    let start_ticks = fields
+        .nth(17)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(denied)?;
+    Ok((
+        exe,
+        Process {
+            pbi_pid: pid,
+            pbi_ppid: ppid,
+            start_ticks,
+        },
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn verify_peer(s: &UnixStream, sibling: &str) -> io::Result<Process> {
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: SO_PEERCRED fills exactly one ucred on a connected local socket.
+    unsafe {
+        if libc::getsockopt(
+            s.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&mut cred as *mut libc::ucred).cast(),
+            &mut len,
+        ) != 0
+            || len as usize != size_of::<libc::ucred>()
+            || cred.uid != libc::geteuid()
+        {
+            return Err(denied());
+        }
+    }
+    let (exe, info) = process(cred.pid)?;
+    if exe
+        != std::env::current_exe()?
+            .with_file_name(sibling)
+            .canonicalize()?
+    {
+        return Err(denied());
+    }
+    Ok(info)
+}
+
 fn identity(s: &UnixStream, reported: &str) -> io::Result<Client> {
     let peer = verify_peer(s, "ovp-mcp")?;
+    #[cfg(target_os = "macos")]
     let (exe, parent) = process(peer.pbi_ppid as i32)?;
+    #[cfg(target_os = "linux")]
+    let (exe, parent) = process(peer.pbi_ppid)?;
+    #[cfg(target_os = "linux")]
+    if parent.start_ticks > peer.start_ticks {
+        return Err(denied());
+    }
     let metadata = exe.metadata()?;
     let path = exe.to_string_lossy();
     let binary = exe.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let known = if path.contains("/Claude.app/Contents/") {
         Some("Claude Desktop")
-    } else if path.contains("/Cursor.app/Contents/") {
+    } else if path.contains("/Cursor.app/Contents/") || binary == "cursor" {
         Some("Cursor")
     } else if path.contains("/Codex.app/Contents/") || binary == "codex" {
         Some("Codex")
@@ -116,6 +200,11 @@ fn identity(s: &UnixStream, reported: &str) -> io::Result<Client> {
     let instance = if known.is_some() {
         String::new()
     } else {
+        #[cfg(target_os = "linux")]
+        {
+            format!("{}:{}", parent.pbi_pid, parent.start_ticks)
+        }
+        #[cfg(target_os = "macos")]
         format!(
             "{}:{}:{}",
             parent.pbi_pid, parent.pbi_start_tvsec, parent.pbi_start_tvusec
@@ -158,7 +247,10 @@ fn write(s: &mut UnixStream, value: &Value) -> io::Result<()> {
 
 pub(super) fn send(client: &str, request: &Value) -> io::Result<Value> {
     let mut s = UnixStream::connect(endpoint()?)?;
+    #[cfg(target_os = "macos")]
     verify_peer(&s, "OVPStudio")?;
+    #[cfg(target_os = "linux")]
+    verify_peer(&s, "ovp-desktop")?;
     s.set_read_timeout(Some(Duration::from_secs(if request.is_null() {
         2
     } else {

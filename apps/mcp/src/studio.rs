@@ -1,4 +1,4 @@
-//! Automatic discovery for the native Mac editor. Only static MCP metadata is
+//! Automatic discovery for the open desktop editor. Only static MCP metadata is
 //! served by the relay. The editor owns every project, approval and credential.
 use super::*;
 use std::{
@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod media;
+#[cfg_attr(windows, path = "studio/pipe.rs")]
 mod socket;
 
 fn client_name(name: &Value) -> String {
@@ -31,7 +32,11 @@ fn failure(req: &Value, code: &str, msg: &str) -> Value {
         "structuredContent":err,"content":[{"type":"text","text":msg}]}})
 }
 fn unavailable(req: &Value) -> Value {
-    failure(req,"STUDIO_UNAVAILABLE","Studio is running. Open the project you want to edit, then call project_inspect again.")
+    failure(
+        req,
+        "STUDIO_UNAVAILABLE",
+        "Studio is running. Open the project you want to edit, then call project_inspect again.",
+    )
 }
 
 fn connection_failure(req: &Value, error: io::Error) -> Value {
@@ -90,9 +95,8 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                     "ping" => result(json!({})),
                     "tools/list" => result(public_tools()),
                     "tools/call" => match &name {
-                        Some(client) => {
-                            socket::send(client, &req).unwrap_or_else(|e| connection_failure(&req, e))
-                        }
+                        Some(client) => socket::send(client, &req)
+                            .unwrap_or_else(|e| connection_failure(&req, e)),
                         None => failure(
                             &req,
                             "NOT_INITIALIZED",
@@ -480,7 +484,10 @@ mod tests {
             &first,
         )
         .unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(&first, &second).unwrap();
+        #[cfg(windows)]
+        fs::write(&second, b"invalid footage").unwrap();
         let bad = queue(files.clone());
         assert!(decide(&bad, true).is_err());
         assert_eq!(status(&bad)["status"], "failed");

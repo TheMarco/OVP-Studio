@@ -4,7 +4,7 @@
   </picture>
   <div class="hero-copy">
     <h1 id="headline">Video editing,<br><span class="spectrum">wide open.</span></h1>
-    <p>A free, open-source video editor for Mac. Cut by hand or let your AI agent propose the next edit.</p>
+    <p>A free, open-source video editor for Mac, Windows and Ubuntu. Cut by hand or let your AI agent propose the next edit.</p>
     <div class="actions">
       <a href="#get" class="button primary">{{brand-apple}} Get OVP Studio</a>
       <a href="#try" class="button secondary">{{player-play}} Try an edit</a>
@@ -81,7 +81,7 @@
     </div>
     <div class="agent-copy">
       <h2 id="agents-heading">You get<br>the <span class="warm">final cut.</span></h2>
-      <p>Use Connect Agent to set up Claude, Cursor or Codex. Ask for a trim, a dissolve or a grade. Preview the proposed changes in Studio before you approve them.</p>
+      <p>Use Connect Agent to set up Claude Desktop (where supported), Claude Code, Cursor or Codex. Ask for a trim, a dissolve or a grade. Preview the proposed changes in Studio before you approve them.</p>
       <p>Try the exposure comparison here. In Studio, you can also reject a proposal or undo an agent’s changes while keeping your own.</p>
       <a class="link" href="manual/index.html#review">Connect your agent {{arrow-right}}</a>
     </div>
@@ -111,7 +111,7 @@
   <h2>Good to know.</h2>
   <div>
     <details><summary>Is OVP Studio free? {{plus}}</summary><p>Yes. The editor is free and open source under the GPL. You can edit, grade and export offline without signing in. Any external services you choose to use with your agent have their own terms.</p></details>
-    <details><summary>Which computers can run it? {{plus}}</summary><p>The native preview runs on Apple silicon with macOS 14 or later. Windows and Linux are in development. The Mac preview on GitHub is signed with Developer ID and notarized by Apple.</p></details>
+    <details><summary>Which computers can run it? {{plus}}</summary><p>The v0.1.2 preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. The Mac app is native and signed with Developer ID and notarized by Apple; Windows and Linux use Tauri. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong>. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
     <details><summary>What can I export? {{plus}}</summary><p>Render an H.264 SDR master or a ProRes 422 HQ mezzanine file. Studio checks the result with FFprobe. For another editor, export a timeline in OTIO, FCPXML, EDL or linked AAF and review the loss report for unsupported details.</p></details>
@@ -122,11 +122,12 @@
 <section class="get shell" id="get" aria-labelledby="get-title">
   <img src="assets/icon.png" alt="" loading="lazy" width="108" height="108">
   <h2 id="get-title">Get <span class="spectrum">OVP Studio.</span></h2>
-  <p>Mac preview &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; macOS 14 or later</p>
+  <p>@platforms@</p>
   <div class="actions">@download@<a href="manual/index.html" class="button secondary">{{book-2}} Read the manual</a></div>
   <p class="fine">@availability@</p>
+  @platform_notes@
   <details id="source"><summary>Build from source {{chevron-down}}</summary>
-    <p>Use a Mac with Xcode and the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer and Homebrew. Run these commands at the root of the project.</p>
+    <p>To build the Mac app from source, use a Mac with Xcode and the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer and Homebrew. Run these commands at the root of the project.</p>
     <div class="snippet"><pre><code id="build-code">brew install ffmpeg pkg-config opencolorio
 apps/macos/scripts/package_dmg.sh</code></pre><button class="icon copy" data-copy="build-code" aria-label="Copy build commands">{{copy}}</button></div>
     <p>The app and disk image appear in <code>apps/macos/dist/</code>. @repo_more@</p>

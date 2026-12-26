@@ -1,8 +1,9 @@
 <section id="start">
 <h2>Start a project</h2>
-<p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first.</p>
+<p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. Shortcuts below use Mac keys; on Windows and Ubuntu use Ctrl in place of Command and Alt in place of Option.</p>
+<p>Install the v0.1.2 preview for your system: on Mac (Apple silicon, macOS 14 or later) open the signed, notarized DMG; on Windows x64 extract the portable ZIP (unsigned preview) and launch <code>ovp-desktop.exe</code> with WebView2 installed; on Ubuntu 24.04 (x86_64) install the <code>.deb</code> with <code>sudo apt install ./@linux_deb@</code>. All three share the V5 editor core and Connect Agent. The Mac app is native; Windows and Ubuntu use Tauri, so expect minor platform differences in this preview.</p>
 <ol>
-<li>Choose <strong>File → New Project…</strong> and set a name and location such as <code>Film.ovp</code>.</li>
+<li>Choose <strong>File → New Project…</strong> on Mac or <strong>New…</strong> on Windows and Ubuntu and set a name and location such as <code>Film.ovp</code>.</li>
 <li>Studio records edits in local history as you work and saves the project automatically.</li>
 <li>Press <kbd>Command-S</kbd> to write the current state immediately.</li>
 <li>Reopen the same document later to resume exactly where you left off.</li>
@@ -14,10 +15,10 @@
 <h2>Bring in media</h2>
 <p>Keep the original footage available. Studio uses the contents of each file to identify missing media, so another clip with the same name cannot replace a shot by mistake.</p>
 <ol>
-<li>Choose <strong>File → Import Media Files…</strong> and select footage or sound.</li>
+<li>Choose <strong>File → Import Media Files…</strong> on Mac or <strong>Import Media</strong> on Windows and Ubuntu and select footage or sound.</li>
 <li>In the media pool, use the plus button on a shot to append it to the timeline.</li>
 <li>After a move, approve external files again when Studio asks.</li>
-<li>When shots go offline, open <strong>Locate offline assets</strong> in the Mac media pool and select the enclosing folder.</li>
+<li>When shots go offline, open <strong>Locate offline assets</strong> on Mac or <strong>Locate offline media</strong> on Windows and Ubuntu and select the enclosing folder.</li>
 <li>Let Studio match each candidate against its original SHA-256 and commit the matching relinks together.</li>
 <li>For one missing shot, select it and choose <strong>File → Relink Selected Clip…</strong>.</li>
 </ol>
@@ -39,9 +40,9 @@
 </section>
 <section id="review">
 <h2>Work with an agent</h2>
-<p>In the Mac app, open the project you want to edit and keep Studio open. You can start with an empty timeline.</p>
+<p>In Studio, open the project you want to edit and keep Studio open. You can start with an empty timeline.</p>
 <ol>
-<li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop, Claude Code, Cursor or Codex. You only need to do this once per app.</li>
+<li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop (Mac and Windows), Claude Code, Cursor or Codex. You only need to do this once per app.</li>
 <li>Restart your agent or start a fresh session. Click <strong>Copy Prompt</strong> in Studio and paste it into your agent’s chat. Or try “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”</li>
 <li>Studio asks for permission to access the open project. Check the project and agent names, choose a duration and click <strong>Allow</strong>. Decline any connection you didn’t start.</li>
 <li>For new footage, tell your agent where to look and which files to use. Try “Use the MP4s in my Clips folder, skip the mattes and reuse any clips already in this project.” Check the list in Studio and click <strong>Import</strong> once for the batch. Studio copies only the approved files into the media pool. Your original files and timeline stay unchanged.</li>

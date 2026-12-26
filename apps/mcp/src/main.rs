@@ -32,19 +32,11 @@ fn main() {
     }
     let args = Args::from_arg_matches(&cmd.get_matches()).unwrap_or_else(|e| e.exit());
     if args.stdio {
-        #[cfg(target_os = "macos")]
-        {
-            if let Err(e) = ovp_mcp::studio::serve_stdio(io::stdin().lock(), io::stdout().lock()) {
-                eprintln!("ovp-mcp stdio: {e}");
-                std::process::exit(6);
-            }
-            return;
+        if let Err(e) = ovp_mcp::studio::serve_stdio(io::stdin().lock(), io::stdout().lock()) {
+            eprintln!("ovp-mcp stdio: {e}");
+            std::process::exit(6);
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            eprintln!("Automatic discovery requires the native Mac editor. Use --project here.");
-            std::process::exit(2);
-        }
+        return;
     }
     let project = args.project.expect("required by clap");
     let mut srv = match ovp_session::journal_path(&project)
