@@ -61,6 +61,23 @@ Build from the repository root. The [CI workflow](.github/workflows/ci.yml) list
 - On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.1.2-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
+## Playback acceleration in source builds
+
+The changes below apply to builds from source after v0.1.2. The published v0.1.2 packages still use the earlier playback engine.
+
+On Windows and Linux, Studio automatically selects an available Direct3D 12 or Vulkan GPU for composition. FFmpeg can decode supported footage through D3D11VA or DXVA2 on Windows and VA-API or CUDA on Linux. The codec, FFmpeg build and installed drivers determine what is available. These choices are independent. A failed hardware decode retries the same timestamp in software. A failed GPU render retries on the CPU.
+
+Open **View Options** in the program monitor to see the active renderer, decoder and frame time. The embedded preview fits within 1280 × 720. Full-resolution stills and exports use the project dimensions. For troubleshooting, start the editor with `OVP_COMPOSITOR=cpu` to force software composition or `OVP_VIDEO_DECODE=software` to force software video decoding.
+
+To measure rendering on your machine, install FFmpeg with libx264 and run these commands from the repository root.
+
+```sh
+cargo build --release --locked -p ovp-plan --example playback_probe
+python3 scripts/verify_playback.py
+```
+
+On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Python command to require both accelerated decoding and GPU composition. The probe reports 1080p and embedded preview timings, missed frame budgets and seek latency for a generated H.264 clip. It includes CPU readback and excludes audio, window presentation and UI overhead.
+
 ## Editing with the Mac app
 
 Use Command-Z and Shift-Command-Z for history. Command-click adds or removes clips from a selection. Delete removes the selection in one edit, including linked members when link selection is enabled. Option-drag suppresses snapping. Escape cancels the current drag. Command-Option-L opens the keyboard clip list. Choose **Sequence → Editing Shortcuts** to reassign single-letter commands. **Sequence → Appearance** offers dark, light and system modes.

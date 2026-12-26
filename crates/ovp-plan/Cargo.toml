@@ -20,6 +20,10 @@ dirs.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
 
+# Every shipping renderer (desktop, CLI, MCP) goes through ovp-plan.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+ovp-metal = { path = "../ovp-metal", features = ["wgpu-gpu"] }
+
 [build-dependencies]
 cc.workspace = true
 pkg-config.workspace = true

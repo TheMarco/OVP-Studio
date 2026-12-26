@@ -621,7 +621,7 @@ fn render_placeholder_slate(width: u32, height: u32) -> Vec<u8> {
     out
 }
 
-/// Stateful single-scene renderer owning one Metal compositor, cached FFmpeg decoders,
+/// Stateful single-scene renderer owning one platform compositor, cached FFmpeg decoders,
 /// parsed `.cube` 3D LUTs, live OCIO view LUT, verified plugin workers, CoreText titles, and proxy toggle.
 type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
 pub struct SceneRenderer {
@@ -631,27 +631,31 @@ pub struct SceneRenderer {
     gpu: MetalCompositor,
     timing: BTreeMap<std::path::PathBuf, ovp_time::PresentationIndex>,
     decoders: BTreeMap<(String, String), VideoDecoder>,
+    decoder_order: std::collections::VecDeque<(String, String)>,
+    frame_decoders: std::collections::BTreeSet<String>,
     lut_cache: BTreeMap<String, CubeLut3D>,
     text_cache: BTreeMap<String, Vec<u8>>,
     ocio_view_lut: Option<(String, CubeLut3D)>,
     display_processor: Option<ocio::DisplayProcessor>,
-    try_videotoolbox: bool,
+    try_hardware: bool,
     use_proxies: bool,
 }
 
 impl SceneRenderer {
-    pub fn new(try_videotoolbox: bool) -> OvpResult<Self> {
+    pub fn new(try_hardware: bool) -> OvpResult<Self> {
         Ok(Self {
             workers: Default::default(),
             indexed: Default::default(), lanes: Default::default(),
             gpu: MetalCompositor::new()?,
             timing: BTreeMap::new(),
             decoders: BTreeMap::new(),
+            decoder_order: Default::default(),
+            frame_decoders: Default::default(),
             lut_cache: BTreeMap::new(),
             text_cache: BTreeMap::new(),
             ocio_view_lut: None,
             display_processor: None,
-            try_videotoolbox,
+            try_hardware,
             use_proxies: false,
         })
     }
@@ -716,6 +720,7 @@ impl SceneRenderer {
             self.use_proxies = enabled;
             // Clear cached decoders so playback seamlessly switches between Original Master and ProRes Proxy
             self.decoders.clear();
+            self.decoder_order.clear();
         }
     }
 
@@ -759,6 +764,15 @@ impl SceneRenderer {
         self.gpu.stats()
     }
 
+    /// Only backends that actually produced frames for the latest scene.
+    pub fn frame_decoders(&self) -> &std::collections::BTreeSet<String> {
+        &self.frame_decoders
+    }
+
+    pub fn decoder_telemetry(&self) -> Vec<ovp_media::DecoderTelemetry> {
+        self.decoders.values().map(VideoDecoder::telemetry).collect()
+    }
+
     fn get_or_open_decoder(
         &mut self,
         project: &Project,
@@ -789,8 +803,19 @@ impl SceneRenderer {
             } else {
                 (ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?, stream_index)
             };
-            let dec = VideoDecoder::open(&open_path, open_idx, self.try_videotoolbox)?;
+            // Each hardware decoder can pin an entire surface pool. Bound the
+            // number of live decoders even on a long, many-cut edit.
+            if self.decoders.len() >= 8 {
+                if let Some(old) = self.decoder_order.pop_front() {
+                    self.decoders.remove(&old);
+                }
+            }
+            let dec = VideoDecoder::open(&open_path, open_idx, self.try_hardware && !is_still)?;
             self.decoders.insert(key.clone(), dec);
+        }
+        if self.decoder_order.back() != Some(&key) {
+            self.decoder_order.retain(|k| k != &key);
+            self.decoder_order.push_back(key.clone());
         }
         Ok((self.decoders.get_mut(&key).unwrap(), transfer))
     }
@@ -956,6 +981,8 @@ impl SceneRenderer {
                 let (dec, tr_in) = self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?;
                 {
                     let decoded = dec.decode_hw_or_rgba_at_pts(target_pts)?;
+                    let backend = dec.telemetry().hardware_backend.unwrap_or_else(|| "software".into());
+                    self.frame_decoders.insert(backend);
                     let (sw, sh) = match &decoded {
                         DecodedVideoFrame::ZeroCopyCv { width, height, .. } => (*width, *height),
                         DecodedVideoFrame::CpuRgba { width, height, .. } => (*width, *height),
@@ -1052,6 +1079,7 @@ impl SceneRenderer {
         let fps = Rational::from_wire_positive(seq.fps)?;
         let mut warnings = Vec::new();
         if depth == 0 {
+            self.frame_decoders.clear();
             if let Err(error) = self.ensure_display(project) {
                 warnings.push(format!("OCIO display transform unavailable. Showing an sRGB preview. {}",error.message));
             }
@@ -1210,6 +1238,20 @@ impl SceneRenderer {
         let (plan, warnings) = self.plan_scene(project, sequence_id, frame_idx, project_dir, 0, &mut visited)?;
         let rgba = self.composite_plan(project, &plan, out_transfer, opaque_black_bg, false, true)?;
         Ok((rgba, warnings))
+    }
+
+    /// Composite at monitor resolution before readback. Keep timeline geometry,
+    /// nested scenes, scopes, exported frames and full-resolution stills intact.
+    pub fn render_monitor_rgba(
+        &mut self, project: &Project, sequence_id: &str, frame: i64, project_dir: &Path,
+    ) -> OvpResult<(Vec<u8>, u32, u32, Vec<String>)> {
+        let mut visited = vec![sequence_id.to_owned()];
+        let (mut plan, warnings) = self.plan_scene(project, sequence_id, frame, project_dir, 0, &mut visited)?;
+        let scale = (1280.0 / plan.canvas_w as f64).min(720.0 / plan.canvas_h as f64).min(1.0);
+        plan.canvas_w = ((plan.canvas_w as f64 * scale).round() as u32).max(1);
+        plan.canvas_h = ((plan.canvas_h as f64 * scale).round() as u32).max(1);
+        let rgba = self.composite_plan(project, &plan, Self::display_transfer(project), true, false, true)?;
+        Ok((rgba, plan.canvas_w, plan.canvas_h, warnings))
     }
 
     pub fn write_frame_png(

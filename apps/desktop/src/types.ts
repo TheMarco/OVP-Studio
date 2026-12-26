@@ -272,6 +272,8 @@ export interface RenderedFramePayload {
   afterPngBase64?: string | null;
   gpuDevice: string;
   gpuMs: number;
+  renderMs?: number;
+  decoders?: string[];
   zeroCopyFrames: number;
   presentedNative: boolean;
   generation: number;

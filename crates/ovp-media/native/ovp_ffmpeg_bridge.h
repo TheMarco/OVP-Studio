@@ -22,9 +22,11 @@ typedef struct {
     uint64_t sw_frames;
     uint64_t hw_to_cpu_transfers;
     double last_decode_ms;
+    char hardware_backend[24]; // set only after a hardware frame was received
+    uint64_t software_retries;
 } OvpDecoderInfo;
 
-OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_videotoolbox, OvpDecoderInfo *info);
+OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info);
 void ovp_vdec_close(OvpVideoDecoder *dec);
 void ovp_vdec_get_info(OvpVideoDecoder *dec, OvpDecoderInfo *info);
 

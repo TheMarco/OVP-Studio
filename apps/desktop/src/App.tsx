@@ -1,7 +1,7 @@
 import { open, message, save, confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createOvpClient, type DesktopExportPreset } from './api';
 import { AgentDialogs } from './components/AgentDialogs';
 import { AgentReviewPanel } from './components/AgentReviewPanel';
@@ -225,22 +225,34 @@ export function App() {
   // Keep at most one native render in flight and one replaceable seek.
   const pendingRender = useRef<(() => Promise<void>) | null>(null);
   const rendering = useRef(false);
+  const playbackEpoch = useRef(0);
+  // Embedded comparison uses CSS clipping, so moving the wipe never decodes
+  // the same pair again. A detached monitor needs the baked-in split.
+  const renderWipe = compareProposalId && hostMode !== 'canvas' ? wipePct / 100 : 0.5;
+  useLayoutEffect(() => () => {
+    ++playbackEpoch.current;
+    pendingRender.current = null;
+  }, [project, activeBranch, compareProposalId, hostMode, playing, rate, renderWipe]);
   useEffect(() => {
     if (!project) return;
     const ticket = ++renderTicketRef.current;
+    const epoch = playbackEpoch.current;
+    // Display completed frames from this playback run even if the audio clock
+    // has advanced. After a seek or stop only the newest request may publish.
+    const current = () => epoch === playbackEpoch.current && (playing || ticket === renderTicketRef.current);
     pendingRender.current = async () => {
       try {
         const rendered = await client.previewRenderFrame({
           sequenceId: project.mainSequenceId, frame, branch: activeBranch, compareProposalId,
-          wipeFraction: wipePct / 100,
+          wipeFraction: renderWipe,
           presentNative: client.isTauri && hostMode !== 'canvas',
         });
-        if (ticket === renderTicketRef.current || playing) {
+        if (current()) {
           setFrameData(rendered);
           if (rendered.warnings?.length) notify('err', rendered.warnings[0]);
         }
       } catch (e) {
-        if (ticket === renderTicketRef.current || playing) {
+        if (current()) {
           setFrameData(null);
           setPlaying(false);
           notify('err', 'Monitor unavailable. ' + String(e));
@@ -258,7 +270,7 @@ export function App() {
         }
       } finally { rendering.current = false; }
     })();
-  }, [client, project, frame, activeBranch, compareProposalId, hostMode, playing, notify, wipePct]);
+  }, [client, project, frame, activeBranch, compareProposalId, hostMode, playing, rate, notify, renderWipe]);
 
   // Every transition out of 1x playback stops the same native audio clock.
   const playhead = useRef(frame);

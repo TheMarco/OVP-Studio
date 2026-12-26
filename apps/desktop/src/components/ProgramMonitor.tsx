@@ -111,15 +111,15 @@ export function ProgramMonitor({
 
         <div className="toolbar-group">
           {frameData && (
-            <span className="pill mono" title="Metal GPU compositor telemetry">
-              {frameData.gpuDevice} • {frameData.gpuMs.toFixed(1)} ms
+            <span className="pill mono" title="Compositor and total frame render time">
+              {frameData.gpuDevice} • {(frameData.renderMs ?? frameData.gpuMs).toFixed(1)} ms
             </span>
           )}
           <button
             type="button"
             className="btn btn-sm view-options-btn"
             popoverTarget="monitor-view-popover"
-            aria-label="Viewer display and Metal host options"
+            aria-label="Viewer display and playback options"
           >
             View Options ▾
           </button>
@@ -144,7 +144,7 @@ export function ProgramMonitor({
               </label>
               <div className="field-group">
                 <label htmlFor="viewer-host-mode" className="field-label">
-                  Viewer Surface Mode (VIEW-001)
+                  Preview window
                 </label>
                 <select
                   id="viewer-host-mode"
@@ -168,7 +168,7 @@ export function ProgramMonitor({
                     );
                   }}
                 >
-                  <option value="canvas">Software preview</option>
+                  <option value="canvas">Embedded monitor</option>
                   <option value="underlay" disabled={!isTauri || !/Mac/.test(navigator.platform)}>
                     Native Metal Underlay (CAMetalLayer behind WKWebView)
                   </option>
@@ -180,6 +180,16 @@ export function ProgramMonitor({
                   </option>
                 </select>
               </div>
+              {isTauri && frameData && (
+                <div style={{ fontSize: '12px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
+                  <div>Compositing · {frameData.gpuDevice}</div>
+                  <div>Video decoding · {frameData.decoders?.map(name => name === 'software'
+                    ? 'Software' : name === 'videotoolbox' ? 'VideoToolbox' : name.toUpperCase()).join(', ') || 'No video'}</div>
+                  {frameData.renderMs !== undefined && (
+                    <div>Frame time · {frameData.renderMs.toFixed(1)} ms / {(1000 * sequence.fps.d / sequence.fps.n).toFixed(1)} ms target</div>
+                  )}
+                </div>
+              )}
               {!isTauri && (
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                   Native CAMetalLayer modes activate automatically inside the Tauri macOS app.

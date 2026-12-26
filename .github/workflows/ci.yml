@@ -78,7 +78,7 @@ jobs:
       - name: Install FFmpeg, ALSA & Node
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool dbus-x11 dpkg-dev ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -106,6 +106,15 @@ jobs:
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
           /usr/bin/ovp render export "$RUNNER_TEMP/ovp-fixture" --out "$RUNNER_TEMP/cut.mov"
           test "$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$RUNNER_TEMP/cut.mov")" = 144
+
+      - name: Verify Vulkan rendering, decoder timing and HD playback
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          # Explicitly exercise WGSL even on Mesa's software Vulkan driver.
+          OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification
+          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture
+          cargo build --release --locked -p ovp-plan --example playback_probe
+          python3 scripts/verify_playback.py
 
       - name: Check the installed editor and agent approval dialog
         run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- python3 scripts/verify_desktop_agent.py /usr/bin
@@ -151,6 +160,14 @@ jobs:
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
           cargo test --release --locked -p ovp-mcp --lib
+      - name: Verify decoder timing, software compositing and HD playback
+        shell: msys2 {0}
+        run: |
+          set -e
+          cargo test --release --locked -p ovp-metal --features wgpu-gpu -- sdr_single minification
+          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture
+          cargo build --release --locked -p ovp-plan --example playback_probe
+          python scripts/verify_playback.py
       - name: Check the extracted editor and agent approval dialog
         shell: pwsh
         run: |

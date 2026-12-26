@@ -75,33 +75,10 @@ fn err_str<E: Into<OvpError>>(e: E) -> String {
 // without a native viewer, keep only three bounded before/after preview pairs.
 fn software_preview(state: &AppState, renderer: &mut SceneRenderer, project: &Project, sid: &str,
                     frame: i64, dir: &Path) -> Result<(String, Vec<String>), String> {
-    let seq = project.sequences.get(sid).ok_or("Unknown sequence")?;
-    let (w, h) = (seq.width as usize, seq.height as usize);
-    let (rgba, warnings) = renderer.render_frame_rgba(project, sid, frame, dir, true, None).map_err(err_str)?;
-    let scale = (1280.0 / w as f64).min(720.0 / h as f64).min(1.0);
-    let (dw, dh) = (((w as f64 * scale).round() as usize).max(1), ((h as f64 * scale).round() as usize).max(1));
-    let pixels = if (dw, dh) == (w, h) { rgba } else {
-        let mut small = Vec::with_capacity(dw * dh * 4);
-        for y in 0..dh {
-            for x in 0..dw {
-                let mut rgb = [0u32; 3];
-                let mut count = 0;
-                for row in y*h/dh..(y+1)*h/dh {
-                    for col in x*w/dw..(x+1)*w/dw {
-                        let offset = 4 * (row*w + col);
-                        for c in 0..3 { rgb[c] += rgba[offset+c] as u32; }
-                        count += 1;
-                    }
-                }
-                small.extend(rgb.map(|n| ((n + count / 2) / count) as u8));
-                small.push(255);
-            }
-        }
-        small
-    };
+    let (pixels, dw, dh, warnings) = renderer.render_monitor_rgba(project, sid, frame, dir).map_err(err_str)?;
     let mut png = Vec::new();
     {
-        let mut encoder = png::Encoder::new(&mut png, dw as u32, dh as u32);
+        let mut encoder = png::Encoder::new(&mut png, dw, dh);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
@@ -1051,6 +1028,8 @@ struct RenderedFramePayload {
     after_handle: Option<String>,
     gpu_device: String,
     gpu_ms: f64,
+    render_ms: f64,
+    decoders: Vec<String>,
     zero_copy_frames: u64,
     presented_native: bool,
     generation: u64,
@@ -1060,6 +1039,25 @@ struct RenderedFramePayload {
 #[tauri::command]
 async fn preview_render_frame(
     app: AppHandle,
+    sequence_id: String,
+    frame: i64,
+    branch: Option<String>,
+    revision: Option<i64>,
+    compare_proposal_id: Option<String>,
+    present_native: Option<bool>,
+    wipe_fraction: Option<f32>,
+) -> Result<RenderedFramePayload, String> {
+    // Decoding, GPU readback and image compression can take longer than a
+    // display interval. Keep audio-clock queries and other commands responsive.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        render_preview(&app, state, sequence_id, frame, branch, revision, compare_proposal_id,
+                       present_native, wipe_fraction)
+    }).await.map_err(|e| e.to_string())?
+}
+
+fn render_preview(
+    app: &AppHandle,
     state: State<'_, AppState>,
     sequence_id: String,
     frame: i64,
@@ -1069,6 +1067,7 @@ async fn preview_render_frame(
     present_native: Option<bool>,
     wipe_fraction: Option<f32>,
 ) -> Result<RenderedFramePayload, String> {
+    let started = std::time::Instant::now();
     let br = branch.as_deref().unwrap_or("main");
     let (proj, dir, proposal_after): (Arc<Project>, PathBuf, Option<Arc<Project>>) = with_ws(&state, |ws| {
         let snap = match revision { Some(r) => Arc::new(ws.host.snapshot(&ws.human, Some(r), br)?), None => ws.host.preview_head(&ws.human, br)? };
@@ -1101,7 +1100,7 @@ async fn preview_render_frame(
                         left[edge..].copy_from_slice(&right[edge..]);
                     }
                 }
-                match monitor::present(&app,w,h,rgba) {
+                match monitor::present(app,w,h,rgba) {
                     Ok(())=>{viewer.record_presented();presented_native=true;}
                     Err(e)=>native_warnings.push(e)
                 }
@@ -1152,6 +1151,8 @@ async fn preview_render_frame(
         after_handle,
         gpu_device: stats.device_name,
         gpu_ms: stats.last_gpu_ms,
+        render_ms: started.elapsed().as_secs_f64() * 1000.0,
+        decoders: renderer.frame_decoders().iter().cloned().collect(),
         zero_copy_frames: stats.zero_copy_cv_frames,
         presented_native,
         generation,

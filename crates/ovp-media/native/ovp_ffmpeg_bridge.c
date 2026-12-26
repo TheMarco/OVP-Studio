@@ -7,6 +7,7 @@
 #include <libavcodec/packet.h>
 #include <libavformat/avformat.h>
 #include <libavutil/display.h>
+#include <libavutil/avstring.h>
 #include <libavutil/dict.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
@@ -22,22 +23,13 @@ static double monotonic_ms(void) {
     return (double)av_gettime_relative() / 1000.0;
 }
 
-#ifdef __APPLE__
-static enum AVPixelFormat get_vt_format(AVCodecContext *ctx, const enum AVPixelFormat *pix_fmts) {
-    (void)ctx;
-    for (const enum AVPixelFormat *p = pix_fmts; *p != AV_PIX_FMT_NONE; p++) {
-        if (*p == AV_PIX_FMT_VIDEOTOOLBOX) {
-            return *p;
-        }
-    }
-    return pix_fmts[0];
-}
-#endif
-
 struct OvpVideoDecoder {
     AVFormatContext *fmt;
     AVCodecContext *dec;
     AVBufferRef *hw_device;
+    enum AVPixelFormat hw_format;
+    enum AVHWDeviceType hw_type;
+    int64_t last_target;
     struct SwsContext *sws;
     enum AVPixelFormat sws_src_fmt, sws_dst_fmt;
     int sws_src_w;
@@ -65,6 +57,71 @@ struct OvpVideoDecoder {
 
     OvpDecoderInfo info;
 };
+
+// Only negotiate the format advertised by the codec for this exact device.
+// FFmpeg calls get_format again without the rejected format on setup failure.
+static enum AVPixelFormat select_format(AVCodecContext *ctx, const enum AVPixelFormat *formats) {
+    const OvpVideoDecoder *v = ctx->opaque;
+    enum AVPixelFormat software = AV_PIX_FMT_NONE;
+    for (const enum AVPixelFormat *p = formats; *p != AV_PIX_FMT_NONE; ++p) {
+        if (*p == v->hw_format) return *p;
+        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*p);
+        if (software == AV_PIX_FMT_NONE && desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL))
+            software = *p;
+    }
+    return software;
+}
+
+static AVCodecContext *make_decoder(OvpVideoDecoder *v, const AVCodec *codec, int hardware) {
+    AVCodecContext *ctx = avcodec_alloc_context3(codec);
+    if (!ctx) return NULL;
+    if (avcodec_parameters_to_context(ctx, v->fmt->streams[v->stream_idx]->codecpar) < 0)
+        goto fail;
+    if (hardware) {
+        ctx->hw_device_ctx = av_buffer_ref(v->hw_device);
+        if (!ctx->hw_device_ctx) goto fail;
+        ctx->opaque = v;
+        ctx->get_format = select_format;
+        // The presentation lookup can keep two decoded surfaces referenced.
+        ctx->extra_hw_frames = 2;
+    }
+    if (avcodec_open2(ctx, codec, NULL) < 0) goto fail;
+    return ctx;
+fail:
+    avcodec_free_context(&ctx);
+    return NULL;
+}
+
+static AVCodecContext *try_accelerated_decoder(OvpVideoDecoder *v, const AVCodec *codec) {
+    static const enum AVHWDeviceType order[] = {
+#ifdef __APPLE__
+        AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+#elif defined(_WIN32)
+        AV_HWDEVICE_TYPE_D3D11VA, AV_HWDEVICE_TYPE_DXVA2,
+#elif defined(__linux__)
+        AV_HWDEVICE_TYPE_VAAPI, AV_HWDEVICE_TYPE_CUDA,
+#endif
+        AV_HWDEVICE_TYPE_NONE
+    };
+    for (int d = 0; order[d] != AV_HWDEVICE_TYPE_NONE; ++d) {
+        for (int i = 0;; ++i) {
+            const AVCodecHWConfig *cfg = avcodec_get_hw_config(codec, i);
+            if (!cfg) break;
+            if (cfg->device_type != order[d] || cfg->pix_fmt == AV_PIX_FMT_NONE ||
+                !(cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) continue;
+            if (av_hwdevice_ctx_create(&v->hw_device, order[d], NULL, NULL, 0) < 0) break;
+            v->hw_format = cfg->pix_fmt;
+            v->hw_type = cfg->device_type;
+            AVCodecContext *ctx = make_decoder(v, codec, 1);
+            if (ctx) {
+                v->info.hw_videotoolbox_enabled = v->hw_type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX;
+                return ctx;
+            }
+            av_buffer_unref(&v->hw_device);
+        }
+    }
+    return NULL;
+}
 
 static int64_t frame_pts(const AVFrame *f) {
     if (f->pts != AV_NOPTS_VALUE) return f->pts;
@@ -150,7 +207,7 @@ static int scale_cpu_to(OvpVideoDecoder *v, AVFrame *cpu, AVFrame *src, enum AVP
     return lines == dst_h ? 0 : -4;
 }
 
-OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_videotoolbox, OvpDecoderInfo *info) {
+OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info) {
     if (!path) return NULL;
     av_log_set_level(AV_LOG_ERROR);
 
@@ -183,36 +240,9 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_video
         return NULL;
     }
 
-    v->dec = avcodec_alloc_context3(codec);
-    if (!v->dec || avcodec_parameters_to_context(v->dec, st->codecpar) < 0) {
-        ovp_vdec_close(v);
-        return NULL;
-    }
-
-    // Attempt Apple VideoToolbox hardware decode when requested and supported by this codec.
-#ifdef __APPLE__
-    if (try_videotoolbox) {
-        int supports_vt = 0;
-        for (int i = 0;; i++) {
-            const AVCodecHWConfig *cfg = avcodec_get_hw_config(codec, i);
-            if (!cfg) break;
-            if ((cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) &&
-                cfg->device_type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX) {
-                supports_vt = 1;
-                break;
-            }
-        }
-        if (supports_vt && av_hwdevice_ctx_create(&v->hw_device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, NULL, NULL, 0) == 0) {
-            v->dec->hw_device_ctx = av_buffer_ref(v->hw_device);
-            v->dec->get_format = get_vt_format;
-            v->info.hw_videotoolbox_enabled = 1;
-        }
-    }
-#else
-    (void)try_videotoolbox;
-#endif
-
-    if (avcodec_open2(v->dec, codec, NULL) < 0) {
+    if (try_hardware) v->dec = try_accelerated_decoder(v, codec);
+    if (!v->dec) v->dec = make_decoder(v, codec, 0);
+    if (!v->dec) {
         ovp_vdec_close(v);
         return NULL;
     }
@@ -222,6 +252,10 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_video
     v->sw_frame = av_frame_alloc();
     v->cached = av_frame_alloc();
     v->lookahead = av_frame_alloc();
+    if (!v->pkt || !v->frame || !v->sw_frame || !v->cached || !v->lookahead) {
+        ovp_vdec_close(v);
+        return NULL;
+    }
 
     // Square-pixel display raster: SAR resampling first, then rotation.
     // Angle is counter-clockwise from the display matrix, or the legacy
@@ -323,8 +357,15 @@ static int receive_next_frame(OvpVideoDecoder *v, AVFrame *dst) {
         int r = avcodec_receive_frame(v->dec, dst);
         if (r == 0) {
             v->info.frames_decoded++;
-            if (dst->format == AV_PIX_FMT_VIDEOTOOLBOX) v->info.hw_frames++;
-            else v->info.sw_frames++;
+            if (v->hw_device && dst->format == v->hw_format) {
+                const char *name = av_hwdevice_get_type_name(v->hw_type);
+                if (name) av_strlcpy(v->info.hardware_backend, name, sizeof(v->info.hardware_backend));
+                v->info.hw_frames++;
+                if (dst->flags & AV_FRAME_FLAG_CORRUPT) return AVERROR_INVALIDDATA;
+            } else {
+                v->info.hardware_backend[0] = 0;
+                v->info.sw_frames++;
+            }
             return 0;
         }
         if (r == AVERROR_EOF) return AVERROR_EOF;
@@ -333,12 +374,15 @@ static int receive_next_frame(OvpVideoDecoder *v, AVFrame *dst) {
         while (1) {
             int pr = av_read_frame(v->fmt, v->pkt);
             if (pr < 0) {
-                avcodec_send_packet(v->dec, NULL); // flush decoder
+                if (pr != AVERROR_EOF) return pr;
+                int flush = avcodec_send_packet(v->dec, NULL);
+                if (flush < 0) return flush;
                 break;
             }
             if (v->pkt->stream_index == v->stream_idx) {
-                avcodec_send_packet(v->dec, v->pkt);
+                int sent = avcodec_send_packet(v->dec, v->pkt);
                 av_packet_unref(v->pkt);
+                if (sent < 0) return sent;
                 break;
             }
             av_packet_unref(v->pkt);
@@ -374,6 +418,7 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
     }
 
     AVFrame *best = av_frame_alloc();
+    if (!best) return AVERROR(ENOMEM);
     int have_best = 0;
     if (v->has_cached && v->cached_pts <= target_pts) {
         av_frame_ref(best, v->cached);
@@ -431,6 +476,32 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
     return 0;
 }
 
+// Keep the open demuxer and the original time base. A failed GPU must not
+// advance the timeline or make later requests repeat a failing device setup.
+static int retry_in_software(OvpVideoDecoder *v, int64_t target_pts) {
+    const AVCodec *codec = v->dec->codec;
+    AVCodecContext *sw = make_decoder(v, codec, 0);
+    if (!sw) return AVERROR_EXTERNAL;
+    av_frame_unref(v->frame);
+    av_frame_unref(v->sw_frame);
+    av_frame_unref(v->cached);
+    av_frame_unref(v->lookahead);
+    v->has_cached = v->has_lookahead = 0;
+    avcodec_free_context(&v->dec);
+    av_buffer_unref(&v->hw_device);
+    v->dec = sw;
+    v->info.hw_videotoolbox_enabled = 0;
+    v->info.hardware_backend[0] = 0;
+    v->info.software_retries++;
+    return seek_and_decode_to(v, target_pts);
+}
+
+static int decode_at(OvpVideoDecoder *v, int64_t target_pts) {
+    v->last_target = target_pts;
+    int r = seek_and_decode_to(v, target_pts);
+    return r < 0 && v->hw_device ? retry_in_software(v, target_pts) : r;
+}
+
 static int source_primaries(OvpVideoDecoder *v, const AVFrame *src) {
     return src->color_primaries == AVCOL_PRI_UNSPECIFIED ? v->dec->color_primaries : src->color_primaries;
 }
@@ -446,7 +517,7 @@ static int requires_conversion(OvpVideoDecoder *v, const AVFrame *src) {
 static int decode_raster(OvpVideoDecoder *v, AVFrame *src, uint8_t *out_rgba, int bpp) {
     enum AVPixelFormat dst_fmt = bpp == 8 ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_RGBA;
     AVFrame *cpu = src;
-    if (src->format == AV_PIX_FMT_VIDEOTOOLBOX) {
+    if (src->hw_frames_ctx) {
         av_frame_unref(v->sw_frame);
         if (av_hwframe_transfer_data(v->sw_frame, src, 0) < 0) return -3;
         v->info.hw_to_cpu_transfers++;
@@ -526,12 +597,21 @@ static int convert_frame_to_rgba(OvpVideoDecoder *v, AVFrame *src, uint8_t *out,
     return 0;
 }
 
+static int copy_or_retry(OvpVideoDecoder *v, uint8_t *out, int bpp) {
+    int r = convert_frame_to_rgba(v, v->cached, out, bpp);
+    if (r >= 0 || !v->hw_device) return r;
+    int64_t expected = v->cached_pts;
+    r = retry_in_software(v, v->last_target);
+    if (r < 0 || v->cached_pts != expected) return AVERROR_INVALIDDATA;
+    return convert_frame_to_rgba(v, v->cached, out, bpp);
+}
+
 int ovp_vdec_decode_rgba_at_pts(OvpVideoDecoder *v, int64_t target_pts, uint8_t *out_rgba, int64_t *actual_pts_out) {
     if (!v || !out_rgba) return -1;
     double t0 = monotonic_ms();
-    int r = seek_and_decode_to(v, target_pts);
+    int r = decode_at(v, target_pts);
     if (r < 0) return r;
-    r = convert_frame_to_rgba(v, v->cached, out_rgba, 4);
+    r = copy_or_retry(v, out_rgba, 4);
     v->info.last_decode_ms = monotonic_ms() - t0;
     if (actual_pts_out) *actual_pts_out = v->cached_pts;
     return r;
@@ -546,7 +626,7 @@ int ovp_vdec_decode_hw_or_rgba_at_pts(
     if (!v || !out_cv_buf) return -1;
     *out_cv_buf = NULL;
     double t0 = monotonic_ms();
-    int r = seek_and_decode_to(v, target_pts);
+    int r = decode_at(v, target_pts);
     if (r < 0) return r;
     if (actual_pts_out) *actual_pts_out = v->cached_pts;
 
@@ -573,13 +653,19 @@ int ovp_vdec_decode_hw_or_rgba_at_pts(
     }
 #endif
     v->info.last_decode_ms = monotonic_ms() - t0;
-    const AVPixFmtDescriptor *fmt_desc = av_pix_fmt_desc_get(v->cached->format);
+    // Surface descriptors themselves do not describe component precision.
+    enum AVPixelFormat raster = v->cached->format;
+    if (v->cached->hw_frames_ctx) {
+        const AVHWFramesContext *frames = (const AVHWFramesContext *)v->cached->hw_frames_ctx->data;
+        raster = frames->sw_format;
+    }
+    const AVPixFmtDescriptor *fmt_desc = av_pix_fmt_desc_get(raster);
     return !fmt_desc || fmt_desc->comp[0].depth > 8 || (fmt_desc->flags & AV_PIX_FMT_FLAG_HWACCEL) ? 8 : 4;
 }
 
 int ovp_vdec_copy_cached_rgba(OvpVideoDecoder *v, uint8_t *data, int bpp) {
     if (!v || !v->has_cached || !data || (bpp != 4 && bpp != 8)) return -1;
-    return convert_frame_to_rgba(v, v->cached, data, bpp);
+    return copy_or_retry(v, data, bpp);
 }
 
 void ovp_cv_release(void *cv_pixel_buffer) {

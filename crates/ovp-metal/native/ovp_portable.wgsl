@@ -1,6 +1,4 @@
-// Complete Portable Cross-Platform WGSL Compute Shaders for OVP Linear RGBA16F Compositor
-// (Windows D3D12 / Vulkan, Linux Vulkan, macOS Metal via wgpu) — 1:1 math parity with ovp_metal.metal!
-
+// Portable linear-light compositor. Packed buffers preserve RGBA8 and RGBA64LE inputs.
 const TRANSFER_SRGB: u32    = 0u;
 const TRANSFER_REC709: u32  = 1u;
 const TRANSFER_BT1886: u32  = 2u;
@@ -127,7 +125,7 @@ struct LayerUniforms {
     src_w: u32,
     src_h: u32,
     transfer_in: u32,
-    _pad0: u32,
+    wide_input: u32,
     exposure_stops: f32,
     opacity: f32,
     fade_gain: f32,
@@ -153,13 +151,36 @@ struct LayerUniforms {
     tint: f32,
     saturation: f32,
     contrast: f32,
-    _pad1: f32,
+    lut_intensity: f32,
+    lut_size: u32,
 };
 
-@group(0) @binding(0) var src_tex: texture_2d<f32>;
-@group(0) @binding(1) var src_smp: sampler;
+@group(0) @binding(0) var<storage, read> pixels: array<u32>;
+@group(0) @binding(1) var<storage, read> cube: array<vec4<f32>>;
 @group(0) @binding(2) var dst_tex: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(3) var<uniform> u: LayerUniforms;
+
+fn sample_pixel(pos: vec2<f32>) -> vec4<f32> {
+    let xy = vec2<u32>(clamp(pos, vec2<f32>(0.0), vec2<f32>(f32(u.src_w-1u), f32(u.src_h-1u))));
+    let i = xy.y * u.src_w + xy.x;
+    if (u.wide_input == 0u) { return unpack4x8unorm(pixels[i]); }
+    return vec4<f32>(unpack2x16unorm(pixels[2u*i]), unpack2x16unorm(pixels[2u*i+1u]));
+}
+
+fn lookup(rgb: vec3<f32>) -> vec3<f32> {
+    let n = u.lut_size;
+    let coords = clamp(encode_transfer(rgb, TRANSFER_REC709) * f32(n) - 0.5,
+                       vec3<f32>(0.0), vec3<f32>(f32(n-1u)));
+    let t = fract(coords);
+    var value = vec3<f32>(0.0);
+    for (var k = 0u; k < 8u; k++) {
+        let offset = vec3<u32>(k, k>>1u, k>>2u) & vec3<u32>(1u);
+        let weight = select(vec3<f32>(1.0)-t, t, offset == vec3<u32>(1u));
+        let p = min(vec3<u32>(coords) + offset, vec3<u32>(n-1u));
+        value += cube[p.x + n*(p.y + n*p.z)].rgb * (weight.x * weight.y * weight.z);
+    }
+    return mix(rgb, decode_transfer(value, TRANSFER_REC709), clamp(u.lut_intensity, 0.0, 1.0));
+}
 
 @compute @workgroup_size(16, 16, 1)
 fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -170,19 +191,25 @@ fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sh = f32(u.src_h);
     let px = (f32(gid.x) + 0.5) - (0.5 + u.tx) * cw;
     let py = (f32(gid.y) + 0.5) - (0.5 + u.ty) * ch;
-    let inv_s = 1.0 / max(u.scale, 0.0001);
-    let rx = ( px * u.cos_rot + py * u.sin_rot) * inv_s;
-    let ry = (-px * u.sin_rot + py * u.cos_rot) * inv_s;
-    let fit = min(cw / sw, ch / sh);
-    let uv = vec2<f32>((rx / fit + 0.5 * sw) / sw, (ry / fit + 0.5 * sh) / sh);
-    if (uv.x < u.crop_left || uv.x > (1.0 - u.crop_right) ||
-        uv.y < u.crop_top  || uv.y > (1.0 - u.crop_bottom) ||
-        uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+    let footprint = 1.0 / (min(cw / sw, ch / sh) * max(u.scale, 0.0001));
+    let rot = mat2x2<f32>(u.cos_rot, -u.sin_rot, u.sin_rot, u.cos_rot);
+    let center = (rot * vec2<f32>(px, py)) * footprint + vec2<f32>(sw, sh) * 0.5;
+    if (center.x < sw*u.crop_left || center.x >= sw*(1.0-u.crop_right) ||
+        center.y < sh*u.crop_top || center.y >= sh*(1.0-u.crop_bottom)) {
         textureStore(dst_tex, vec2<i32>(gid.xy), vec4<f32>(0.0));
         return;
     }
-    let s = textureSampleLevel(src_tex, src_smp, uv, 0.0);
-    var lin = decode_transfer(s.rgb, u.transfer_in) * exp2(u.exposure_stops);
+    // Downsample in premultiplied linear light. Match the CPU footprint and crop.
+    let taps = select(clamp(u32(ceil(footprint)), 2u, 12u), 1u, footprint <= 1.01);
+    var sum = vec4<f32>(0.0);
+    for (var j = 0u; j < taps; j++) {
+        for (var k = 0u; k < taps; k++) {
+            let delta = ((vec2<f32>(f32(k),f32(j)) + 0.5) / f32(taps) - 0.5) * footprint;
+            let s = sample_pixel(center + rot * delta);
+            sum += vec4<f32>(decode_transfer(s.rgb, u.transfer_in) * s.a, s.a);
+        }
+    }
+    var lin = sum.rgb * exp2(u.exposure_stops) / max(sum.a, 1e-10);
 
     let is_id =
         abs(u.lift_r) < 1e-6 && abs(u.lift_g) < 1e-6 && abs(u.lift_b) < 1e-6 &&
@@ -196,7 +223,7 @@ fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
             max(0.1, 1.0 - 0.16 * u.tint),
             max(0.1, 1.0 - 0.28 * u.temp + 0.12 * u.tint)
         );
-        var c = max(lin * wb, vec3<f32>(0.0));
+        var c = lin * wb;
         c = max(c * vec3<f32>(u.gain_r, u.gain_g, u.gain_b) + vec3<f32>(u.lift_r, u.lift_g, u.lift_b) * 0.22, vec3<f32>(0.0));
         c = pow(c, 1.0 / clamp(vec3<f32>(u.gamma_r, u.gamma_g, u.gamma_b), vec3<f32>(0.1), vec3<f32>(4.0)));
         if (abs(u.contrast - 1.0) > 1e-5) {
@@ -209,8 +236,9 @@ fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
         lin = c;
     }
 
+    if (u.lut_size > 1u) { lin = lookup(lin); }
     let mul = clamp(u.opacity, 0.0, 1.0) * clamp(u.fade_gain, 0.0, 1.0);
-    let a = clamp(s.a, 0.0, 1.0);
+    let a = sum.a / f32(taps*taps);
     textureStore(dst_tex, vec2<i32>(gid.xy), vec4<f32>(lin * a * mul, a * mul));
 }
 
@@ -246,6 +274,7 @@ struct EncodeUniforms {
     height: u32,
     transfer_out: u32,
     opaque_black_bg: u32,
+    wide: u32,
 };
 
 @group(0) @binding(0) var enc_src: texture_2d<f32>;
@@ -253,7 +282,7 @@ struct EncodeUniforms {
 @group(0) @binding(2) var<uniform> eu: EncodeUniforms;
 
 @compute @workgroup_size(16, 16, 1)
-fn ovp_encode_8bit_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn ovp_encode_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= eu.width || gid.y >= eu.height) { return; }
     let pm = textureLoad(enc_src, vec2<i32>(gid.xy), 0);
     var a = clamp(pm.a, 0.0, 1.0);
@@ -265,12 +294,21 @@ fn ovp_encode_8bit_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
         straight = pm.rgb / a;
     }
     let enc = encode_transfer(straight, eu.transfer_out);
-    let r = u32(clamp(floor(255.0 * enc.r + 0.5), 0.0, 255.0));
-    let g = u32(clamp(floor(255.0 * enc.g + 0.5), 0.0, 255.0));
-    let b = u32(clamp(floor(255.0 * enc.b + 0.5), 0.0, 255.0));
-    let al = u32(clamp(floor(255.0 * a + 0.5), 0.0, 255.0));
     let idx = gid.y * eu.width + gid.x;
-    enc_out[idx] = r | (g << 8u) | (b << 16u) | (al << 24u);
+    if (eu.wide != 0u) {
+        let words = vec4<u32>(floor(clamp(vec4<f32>(enc, a), vec4<f32>(0.0), vec4<f32>(1.0)) * 65535.0 + 0.5));
+        enc_out[idx*2u] = words.r | (words.g << 16u);
+        enc_out[idx*2u+1u] = words.b | (words.a << 16u);
+        return;
+    }
+    var code = 255.0 * enc;
+    if (eu.transfer_out != TRANSFER_LINEAR) {
+        var bayer = array<u32,16>(0u,8u,2u,10u,12u,4u,14u,6u,3u,11u,1u,9u,15u,7u,13u,5u);
+        let d = (f32(bayer[(gid.y & 3u) * 4u + (gid.x & 3u)]) - 7.5) / 16.0;
+        code += select(vec3<f32>(0.0), vec3<f32>(d), abs(code - round(code)) > vec3<f32>(0.07));
+    }
+    let bytes = vec4<u32>(clamp(floor(vec4<f32>(code, 255.0*a) + 0.5), vec4<f32>(0.0), vec4<f32>(255.0)));
+    enc_out[idx] = bytes.r | (bytes.g << 8u) | (bytes.b << 16u) | (bytes.a << 24u);
 }
 
 struct ProbeUniforms {

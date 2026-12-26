@@ -1,4 +1,4 @@
-//! FFmpeg 9.0.2 + Apple VideoToolbox decoder bridge, SHA-256 & OVP-FP1 fast fingerprint,
+//! FFmpeg software and hardware decoder bridge, SHA-256 & OVP-FP1 fast fingerprint,
 //! ffprobe ingest (per-stream duration/startOffset/sampleCount), and VFR index generator.
 
 
@@ -56,13 +56,15 @@ struct OvpDecoderInfoRaw {
     sw_frames: u64,
     hw_to_cpu_transfers: u64,
     last_decode_ms: f64,
+    hardware_backend: [std::os::raw::c_char; 24],
+    software_retries: u64,
 }
 
 extern "C" {
     fn ovp_vdec_open(
         path: *const std::os::raw::c_char,
         stream_index: i32,
-        try_videotoolbox: i32,
+        try_hardware: i32,
         info: *mut OvpDecoderInfoRaw,
     ) -> *mut OvpVideoDecoderRaw;
     fn ovp_vdec_close(dec: *mut OvpVideoDecoderRaw);
@@ -117,6 +119,10 @@ pub struct DecoderTelemetry {
     pub sw_frames: u64,
     pub hw_to_cpu_transfers: u64,
     pub last_decode_ms: f64,
+    #[serde(default)]
+    pub hardware_backend: Option<String>,
+    #[serde(default)]
+    pub software_retries: u64,
 }
 
 impl From<OvpDecoderInfoRaw> for DecoderTelemetry {
@@ -145,6 +151,10 @@ impl From<OvpDecoderInfoRaw> for DecoderTelemetry {
             sw_frames: r.sw_frames,
             hw_to_cpu_transfers: r.hw_to_cpu_transfers,
             last_decode_ms: r.last_decode_ms,
+            hardware_backend: (r.hardware_backend[0] != 0).then(|| {
+                r.hardware_backend.iter().take_while(|&&b| b != 0).map(|&b| b as u8 as char).collect()
+            }),
+            software_retries: r.software_retries,
         }
     }
 }
@@ -198,11 +208,13 @@ pub struct VideoDecoder {
 unsafe impl Send for VideoDecoder {}
 
 impl VideoDecoder {
-    pub fn open(path: impl AsRef<Path>, stream_index: i32, try_videotoolbox: bool) -> OvpResult<Self> {
+    pub fn open(path: impl AsRef<Path>, stream_index: i32, try_hardware: bool) -> OvpResult<Self> {
         let cpath = CString::new(path.as_ref().to_string_lossy().as_bytes())
             .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "path contains NUL"))?;
         let mut info = std::mem::MaybeUninit::<OvpDecoderInfoRaw>::zeroed();
-        let raw = unsafe { ovp_vdec_open(cpath.as_ptr(), stream_index, i32::from(try_videotoolbox), info.as_mut_ptr()) };
+        let try_hardware = try_hardware &&
+            std::env::var_os("OVP_VIDEO_DECODE").as_deref() != Some(std::ffi::OsStr::new("software"));
+        let raw = unsafe { ovp_vdec_open(cpath.as_ptr(), stream_index, i32::from(try_hardware), info.as_mut_ptr()) };
         if raw.is_null() {
             return Err(OvpError::new(
                 ErrorCode::MediaMissing,
@@ -1886,6 +1898,19 @@ mod tests {
             }
             #[cfg(target_os = "macos")]
             DecodedVideoFrame::CpuRgba { .. } => panic!("normal hw decode must zero-copy on macOS"),
+        }
+        // Cover consecutive B-frames, a jump, reverse seek and the final frame.
+        let mut software = VideoDecoder::open(&base, 0, false).unwrap();
+        for n in [0, 1, 2, 19, 4, 5, 23] {
+            let target = Rational::new(n, 24).unwrap();
+            let (auto, pts) = dec.decode_rgba_at_seconds(target).unwrap();
+            let (reference, sw_pts) = software.decode_rgba_at_seconds(target).unwrap();
+            assert_eq!(pts, sw_pts, "different presentation time at frame {n}");
+            assert!(mean_abs_diff(&auto, &reference) < 4.0, "different pixels at frame {n}");
+        }
+        assert_eq!(software.telemetry().hw_frames, 0);
+        if dec.telemetry().hw_frames > 0 {
+            assert!(dec.telemetry().hardware_backend.is_some());
         }
     }
 

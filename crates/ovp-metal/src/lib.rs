@@ -1,6 +1,6 @@
 //! Native Apple Silicon Metal linear-light RGBA16F compositor (`ovp-metal`) with
 //! 3-way color grading, `.cube` 3D LUT sampling, real-time GPU video scopes, and a
-//! portable CPU linear fallback on non-macOS targets.
+//! portable wgpu compositor with a CPU fallback on Windows and Linux.
 
 use ovp_format::{ErrorCode, OvpError, OvpResult};
 use serde::{Deserialize, Serialize};
@@ -701,6 +701,9 @@ pub use macos_metal::MetalCompositor;
 // Portable CPU Linear-Light Fallback for Linux & Windows Targets (Track #4)
 // ============================================================================
 
+#[cfg(any(test, not(target_os="macos")))]
+mod sdr;
+
 #[cfg(any(test,not(target_os = "macos")))]
 #[cfg_attr(test,allow(dead_code))]
 mod cpu_fallback {
@@ -760,7 +763,7 @@ mod cpu_fallback {
             -0.018151*c[0] + (-0.100579)*c[1] + (1.118730)*c[2],
         ]
     }
-    fn decode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
+    pub(super) fn decode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
         match mode {
             TransferMode::Srgb => [srgb_to_linear(c[0]), srgb_to_linear(c[1]), srgb_to_linear(c[2])],
             TransferMode::Rec709Scene => [rec709_to_linear(c[0]), rec709_to_linear(c[1]), rec709_to_linear(c[2])],
@@ -770,7 +773,7 @@ mod cpu_fallback {
             TransferMode::Linear => c,
         }
     }
-    fn encode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
+    pub(super) fn encode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
         match mode {
             TransferMode::Srgb => [linear_to_srgb(c[0]), linear_to_srgb(c[1]), linear_to_srgb(c[2])],
             TransferMode::Rec709Scene => [linear_to_rec709(c[0]), linear_to_rec709(c[1]), linear_to_rec709(c[2])],
@@ -872,6 +875,12 @@ mod cpu_fallback {
             wide: bool,
         ) -> OvpResult<Vec<u8>> {
             let n = (width as usize) * (height as usize);
+            if !wide && layers.len() == 1 && dissolve_weight.is_none() {
+                if let Some(frame) = sdr::single(width, height, &layers[0], transfer_out) {
+                    self.frames_rendered += 1;
+                    return Ok(frame);
+                }
+            }
             let mut accum = vec![[0.0f32; 4]; n];
             let eval_layer = |l: &MetalLayer<'_>| -> Vec<[f32; 4]> {
                 let mut out = vec![[0.0f32; 4]; n];
@@ -958,12 +967,8 @@ mod cpu_fallback {
                     }
                     continue;
                 }
-                let bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
-                let offset=(bayer[((i/width as usize)&3)*4+((i%width as usize)&3)] as f32-7.5)/16.0;
                 for c in 0..3 {
-                    let code=enc[c]*255.0;
-                    let d=if transfer_out!=TransferMode::Linear && (code-code.round()).abs()>0.07 {offset} else {0.0};
-                    out[4*i+c]=(code+d).round().clamp(0.0,255.0) as u8;
+                    out[4*i+c] = sdr::quantize(enc[c]*255.0, i%width as usize, i/width as usize, transfer_out);
                 }
                 out[i * 4 + 3] = (a * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8;
             }
@@ -1035,8 +1040,13 @@ mod cpu_fallback {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(feature="wgpu-gpu")))]
 pub use cpu_fallback::MetalCompositor;
+
+#[cfg(all(feature="wgpu-gpu", any(not(target_os="macos"),test)))]
+mod portable;
+#[cfg(all(feature="wgpu-gpu", not(target_os="macos")))]
+pub use portable::MetalCompositor;
 
 #[cfg(test)]
 mod tests {
