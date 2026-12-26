@@ -1847,9 +1847,13 @@ mod tests {
         let meta = probed.asset.extensions.as_ref().unwrap().get("ovp.probe").unwrap();
         assert!(meta.contains_key("display.picture"), "orientation must be recorded");
 
-        // Independent oracle: ffmpeg's own autorotation of the same file.
+        // FFmpeg 6.1 autorotates the subsampled YUV planes before upsampling.
+        // Compare the known 90° matrix against FFmpeg's independent transpose
+        // filter after conversion to RGBA, matching the editor's sampling order.
         let out = media_tool("ffmpeg")
-            .args(["-v", "error", "-i", &rot_s, "-vf", "scale=48:64:flags=bilinear+accurate_rnd+full_chroma_int", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
+            .args(["-v", "error", "-noautorotate", "-i", &rot_s, "-vf",
+                "scale=64:48:flags=bilinear+accurate_rnd+full_chroma_int,format=rgba,transpose=cclock",
+                "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
             .output()
             .unwrap();
         assert!(out.status.success());
@@ -1859,7 +1863,7 @@ mod tests {
         assert_eq!((sw.width(), sw.height()), (48, 64));
         let (rgba_sw, _) = sw.decode_rgba_at_pts(0).unwrap();
         assert_eq!(rgba_sw.len(), 48 * 64 * 4);
-        assert!(mean_abs_diff(&rgba_sw, &out.stdout) < 4.0, "software rotation must match ffmpeg autorotate, MAE {}", mean_abs_diff(&rgba_sw,&out.stdout));
+        assert!(mean_abs_diff(&rgba_sw, &out.stdout) < 4.0, "software rotation must match ffmpeg transpose, MAE {}", mean_abs_diff(&rgba_sw,&out.stdout));
 
         // Hardware decode of the same file converts through the CPU with the
         // same display raster (no zero-copy for oriented frames).
@@ -1871,7 +1875,7 @@ mod tests {
                     pixels.chunks_exact(2).map(|c|c[1]).collect()
                 } else {pixels};
                 assert_eq!(bytes.len(),out.stdout.len());
-                assert!(mean_abs_diff(&bytes, &out.stdout) < 4.0, "hw decode must match autorotate, MAE {}",mean_abs_diff(&bytes,&out.stdout));
+                assert!(mean_abs_diff(&bytes, &out.stdout) < 4.0, "hw decode must match ffmpeg transpose, MAE {}",mean_abs_diff(&bytes,&out.stdout));
             }
             DecodedVideoFrame::ZeroCopyCv { .. } => panic!("oriented frame must not zero-copy"),
         }

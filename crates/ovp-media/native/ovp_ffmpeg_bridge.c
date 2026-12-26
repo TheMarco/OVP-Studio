@@ -506,6 +506,7 @@ static int source_primaries(OvpVideoDecoder *v, const AVFrame *src) {
     return src->color_primaries == AVCOL_PRI_UNSPECIFIED ? v->dec->color_primaries : src->color_primaries;
 }
 
+#ifdef __APPLE__
 static int requires_conversion(OvpVideoDecoder *v, const AVFrame *src) {
     int space = src->colorspace == AVCOL_SPC_UNSPECIFIED ? v->dec->colorspace : src->colorspace;
     int prim = source_primaries(v,src);
@@ -513,6 +514,7 @@ static int requires_conversion(OvpVideoDecoder *v, const AVFrame *src) {
            (prim != AVCOL_PRI_BT709 && prim != AVCOL_PRI_UNSPECIFIED) ||
            src->color_trc == AVCOL_TRC_LINEAR || src->color_trc == AVCOL_TRC_GAMMA22;
 }
+#endif
 
 static int decode_raster(OvpVideoDecoder *v, AVFrame *src, uint8_t *out_rgba, int bpp) {
     enum AVPixelFormat dst_fmt = bpp == 8 ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_RGBA;
