@@ -136,7 +136,8 @@ def build(args):
         mac_url = "files/" + dmg.name
     if mac_url:
         variables["download"] = f'<a class="button primary" href="{ESC(mac_url)}" download>{{{{brand-apple}}}} Download for Mac</a>'
-        variables["availability"] = "Mac preview · Signed locally for testing, pending Apple notarization."
+        variables["availability"] = ("Local preview · Check the signature of your own build." if args.local_mac
+                                     else "Mac preview · Signed with Developer ID and notarized by Apple.")
         if repo and not args.local_mac:
             variables["availability"] += f' <a href="{repo}/releases">Release notes</a>'
     else:

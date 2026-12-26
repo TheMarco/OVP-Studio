@@ -6,7 +6,7 @@ OVP Studio saves Open Video Project documents as `.ovp` packages. The native App
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. It is signed locally for testing. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification and Apple notarization remain open.
+**Release status** — The Apple Silicon test image passed [project checks](reports/v5.json) and [interchange tests](reports/interchange.json). The [V5 review follow-up](reports/v5-hardening.md) covers the format, SDK and editor changes. The [verification report](reports/v0.1-acceptance.md) identifies which checks ran on each build. The [Mac app and disk image](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.0) are signed with Developer ID and notarized by Apple. If you downloaded the earlier locally signed preview, download the installer again. The Debian ARM64 sample predates V5. Native Windows and Linux V5 qualification remains open.
 
 ## Create and save a project
 
@@ -42,7 +42,7 @@ apps/macos/scripts/package_dmg.sh
 open "apps/macos/dist/OVP Studio.app"
 ```
 
-The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local ad hoc signing is for testing. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` and submits the release to Apple.
+The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local ad hoc signing is for testing. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
 
 ## Build the desktop packages
 

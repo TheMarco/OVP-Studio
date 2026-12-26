@@ -26,7 +26,7 @@ echo "==> [2/3] Staging DMG payload..."
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
 
-cp -R "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
+ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
 OVP Studio 0.1.0 (macOS Native SwiftUI + Apple Metal — Self-Contained Bundle)

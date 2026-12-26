@@ -102,9 +102,12 @@ def build(bundle=None, check=False):
               comment="Review the build configuration and corresponding sources before distribution.")))
     if bundle:
         files = sorted((bundle/"Contents/Frameworks").glob("*.dylib"))
-        files += [bundle/"Contents/MacOS"/name for name in ("ovp","ovp-mcp","ffmpeg","ffprobe")]
+        files += [bundle/"Contents/MacOS"/name for name in ("ovp","ovp-check","ovp-mcp","ffmpeg","ffprobe")]
         for f in files:
-            if f.name in ("ovp", "ovp-mcp", "libovp_engine.dylib"):
+            if f.name == "ovp-check":
+                sdk = next(p for p in meta["packages"] if p["name"] == "ovp-sdk")
+                version, license, note = sdk["version"], sdk["license"], "OVP SDK validator."
+            elif f.name in ("ovp", "ovp-mcp", "libovp_engine.dylib"):
                 version, license, note = "0.1.0", "GPL-3.0-or-later", "OVP component."
             else:
                 origin = origins.get(f.name, {})
