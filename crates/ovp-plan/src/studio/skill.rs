@@ -48,8 +48,32 @@ fn asset(p: &Project, a: &Value, code: &str, audio: bool) -> OvpResult<(ClipSour
     }
     Ok(found.remove(0))
 }
-fn rational(v: f64) -> OvpResult<WireRational> {
-    Ok(Rational::new((v * 1_000_000.).round() as i128, 1_000_000)?.to_wire_signed()?)
+// EDL numbers arrive as JSON floats. Recover a small exact fraction when it
+// round-trips at float precision. Rounding 14/24 to microseconds, for example,
+// moves a floor-based presentation-time lookup to frame 13.
+fn rational(v: f64) -> OvpResult<Rational> {
+    const LIMIT: i128 = 1_000_000;
+    if !v.is_finite() || v.abs() > ovp_time::MAX_SAFE_INT as f64 {
+        return Err(err("Invalid edit-list time or rate"));
+    }
+    let mut x = v.abs();
+    let tolerance = 8.0 * f64::EPSILON * x.max(1.);
+    let (mut prev, mut curr) = ((0_i128, 1_i128), (1_i128, 0_i128));
+    // Continued-fraction convergents have increasing denominators. Cap both
+    // the denominator and each multiplier before taking another step.
+    while x <= ovp_time::MAX_SAFE_INT as f64 {
+        let k = x.trunc() as i128;
+        let (n, d) = (k * curr.0 + prev.0, k * curr.1 + prev.1);
+        if d > LIMIT || n > ovp_time::MAX_SAFE_INT as i128 {
+            break;
+        }
+        if (n as f64 / d as f64 - v.abs()).abs() <= tolerance {
+            return Ok(Rational::new(if v < 0. { -n } else { n }, d)?);
+        }
+        (prev, curr) = (curr, (n, d));
+        x = x.fract().recip();
+    }
+    Ok(Rational::new((v * LIMIT as f64).round() as i128, LIMIT)?)
 }
 fn num(a: &Value, k: &str, d: f64) -> f64 {
     a[k].as_f64().unwrap_or(d)
@@ -248,11 +272,12 @@ pub(super) fn compile(
         return Err(err("invalid song frame rate"));
     }
     let to_frame = |s: f64| (s.clamp(0., 86400.) * rate).round() as i64;
+    let fps = rational(rate)?;
     let duration = num(song, "duration", 0.);
-    let end = (duration * rate).ceil() as i64;
     if !(0.0..=86400.).contains(&duration) {
         return Err(err("invalid song duration"));
     }
+    let end = rational(duration)?.checked_mul(fps)?.ceil_i64()?;
     let mut loss = BTreeSet::new();
     let mut tracks = seq.tracks.clone();
     let mut lane = |name: &str, kind: TrackKind| {
@@ -322,15 +347,13 @@ pub(super) fn compile(
                     if !still {
                         let speed = num(s, "speed", 1.);
                         let reverse = s["rev"] == true;
-                        c.speed = rational(if reverse { -speed } else { speed })?;
-                        c.source_in = rational(
-                            num(s, "in", 0.)
-                                + if reverse {
-                                    (c.length - 1) as f64 * speed / rate
-                                } else {
-                                    0.
-                                },
-                        )?;
+                        let speed = rational(if reverse { -speed } else { speed })?;
+                        let origin = rational(num(s, "in", 0.))?;
+                        c.speed = speed.to_wire_signed()?;
+                        // A reversed shot starts on its last displayed source frame.
+                        let offset = if reverse { 1 - c.length } else { 0 };
+                        c.source_in =
+                            ovp_time::source_time(origin, offset, fps, speed)?.to_wire_signed()?;
                     }
                 }
             }
@@ -368,8 +391,7 @@ pub(super) fn compile(
             if end > 0 { end } else { tail },
         );
         // Audio clips use samples in the existing OVP model.
-        let f = Rational::from_wire_positive(rational(rate)?)?;
-        c.length = frame_sample(c.length, f)?;
+        c.length = frame_sample(c.length, fps)?;
         if let ClipSource::Asset {
             asset_id,
             stream_id,
@@ -377,7 +399,9 @@ pub(super) fn compile(
         {
             if let Stream::Audio { duration, .. } = &p.assets[asset_id].streams[stream_id] {
                 c.length = c.length.min(
-                    (Rational::from_wire_positive(*duration)?.to_f64() * 48000.).floor() as i64,
+                    Rational::from_wire_positive(*duration)?
+                        .checked_mul(Rational::from_i64(ovp_time::AUDIO_RATE))?
+                        .floor_i64()?,
                 );
             }
         }
@@ -392,7 +416,7 @@ pub(super) fn compile(
         sequence_id: sid.into(),
         width: a["width"].as_i64(),
         height: a["height"].as_i64(),
-        fps: rational(rate)?,
+        fps: fps.to_wire_nonneg()?,
     });
     let mut index = seq.track_order.len();
     let mut pending: Vec<_> = tracks

@@ -102,6 +102,7 @@ export function ShaderStudioModal(props: StudioProps) {
     catch { return []; }
   });
   const [selHash, setSelHash] = useState<string | null>(null);
+  const [preferredId, setPreferredId] = useState<string | null>(null);
   const [params, setParams] = useState<Dictionary>({});
   const [mix, setMix] = useState(1);
   const [preset, setPreset] = useState('');
@@ -113,6 +114,7 @@ export function ShaderStudioModal(props: StudioProps) {
   const [preview, setPreview] = useState<{ png: string; hash: string } | null>(null);
   const [showOrig, setShowOrig] = useState(false);
   const [orig, setOrig] = useState<Record<string, string>>({});
+  const originalRequest = useRef(0);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [hoverHash, setHoverHash] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -175,18 +177,22 @@ export function ShaderStudioModal(props: StudioProps) {
   const activeManifest = selectedPlugin?.manifest ?? review?.pkg.manifest ?? null;
   const activeSource = selectedPlugin?.source ?? review?.pkg.source ?? '';
 
-  // Existing shader effect on the selected clip, if any.
-  function effectFor(hash?: string | null) {
-    if (!clip) return null;
-    for (const id of clip.effectOrder) {
+  // A package hash identifies the shader, not its place in the clip's stack.
+  function instancesOf(hash: string | null) {
+    if (!clip || !hash) return [];
+    return clip.effectOrder.flatMap(id => {
       const fx = clip.effects[id];
-      if (fx.type === 'shader.plugin' && (!hash || fx.packageHash === hash)) return { id, fx };
-    }
-    return null;
+      return fx.type === 'shader.plugin' && fx.packageHash === hash ? [{ id, fx }] : [];
+    });
   }
-  const existing = effectFor(selHash);
-  const existingMissing = existing && existing.fx.packageHash &&
-    !plugins.some((p) => p.hash === existing.fx.packageHash);
+  const copies = instancesOf(selHash);
+  const existing = copies.find(item => item.id === preferredId) ?? copies[0];
+  const origKey = JSON.stringify([project.revision, selHash, asNew, selected, existing?.id, Math.round(frame)]);
+
+  useEffect(() => {
+    ++originalRequest.current;
+    setShowOrig(false);
+  }, [origKey]);
 
   const missing = useMemo(() => {
     const out: Array<{ clipId: string; clipName: string; effectId: string; hash: string }> = [];
@@ -220,36 +226,33 @@ export function ShaderStudioModal(props: StudioProps) {
     });
   }
 
-  function select(hash: string) {
-    const found = plugins.find((p) => p.hash === hash) ?? null;
-    const existing = effectFor(hash);
+  function select(hash: string | null, effectId: string | null = null) {
     setSelHash(hash);
-    setAuxId('');
-    setPreview(null);
+    setPreferredId(effectId);
     setReview(null);
-    setPreset('');
-    setShowOrig(false);
-    if (found) {
-      const base = defaultParams(found.manifest);
-      if (existing && existing.fx.packageHash === hash) {
-        const { controls, mix: m, aux } = splitReserved(existing.fx.params as Dictionary);
-        setAuxId(aux);
-        setParams({ ...base, ...controls });
-        setMix(m);
-        setEnabled(existing.fx.enabled);
-      } else {
-        setParams(base);
-        setMix(1);
-        setEnabled(true);
-      }
-      const kind = found.manifest.type;
-      setAsNew(!existing && (kind === 'generator' || kind === 'visualizer' || (!clip && kind === 'overlay')));
-    }
   }
+
+  // Re-read controls when switching copies, adding a layer, reinstalling a
+  // missing package, or removing the current copy. A library refresh alone
+  // must not throw away an in-progress edit.
+  useEffect(() => {
+    if (!selectedPlugin) return;
+    const base = defaultParams(selectedPlugin.manifest);
+    const { controls, mix: amount, aux } = splitReserved(existing?.fx.params ?? {});
+    setPreferredId(existing?.id ?? null);
+    setParams({ ...base, ...controls });
+    setMix(amount);
+    setAuxId(aux);
+    setEnabled(existing?.fx.enabled ?? true);
+    setPreview(null);
+    setPreset('');
+    const kind = selectedPlugin.manifest.type;
+    setAsNew(!existing && (kind === 'generator' || kind === 'visualizer' || (!clip && kind === 'overlay')));
+  }, [selectedPlugin?.hash, selected, existing?.id]);
 
   useEffect(() => {
     if (selHash || review || !plugins.length || tab !== 'browse') return;
-    const attached = plugins.find((p) => effectFor(p.hash));
+    const attached = plugins.find((p) => instancesOf(p.hash).length);
     select((attached ?? plugins[0]).hash);
   }, [plugins, selHash, tab, review]);
 
@@ -296,19 +299,19 @@ export function ShaderStudioModal(props: StudioProps) {
       ? { manifest: selectedPlugin.manifest, source: selectedPlugin.source }
       : review?.pkg ?? null;
     if (!pkg) return;
-    const key = `${project.revision}:${selHash}:${asNew}:${selected}:${Math.round(frame)}`;
-    if (orig[key]) { setShowOrig(true); return; }
+    const id = ++originalRequest.current;
+    if (orig[origKey]) { setShowOrig(true); return; }
     try {
       const { report } = await request(branch, {
         action: 'shader_preview', ...(selectedPlugin ? { hash: selectedPlugin.hash } : { package: pkg }), params,
         frame: !asNew && clip ? Math.round(frame) : 24, before: true,
         clipId: (!asNew && clip) ? selected : undefined, effectId: !asNew ? existing?.id : undefined,
       });
-      if (report.png) {
-        setOrig({ [key]: report.png });
+      if (id === originalRequest.current && report.png) {
+        setOrig({ [origKey]: report.png });
         setShowOrig(true);
       }
-    } catch (e) { setError(String(e)); }
+    } catch (e) { if (id === originalRequest.current) setError(String(e)); }
   }
 
   async function fetchThumb(entry: PluginEntry, atFrame: number) {
@@ -382,6 +385,7 @@ export function ShaderStudioModal(props: StudioProps) {
     };
     const result = await commitTx(request(branch, body));
     if (result?.clipId) {
+      setPreferredId(result.effectId ?? null);
       props.onSelect(result.clipId);
       setAsNew(false);
       setShowOrig(false);
@@ -405,19 +409,22 @@ export function ShaderStudioModal(props: StudioProps) {
 
   async function importPaths(paths: string[]) {
     if (!paths.length) return;
+    if (paths.length > 1) {
+      setError('Drop one shader at a time so you can review each package before installing it.');
+      return;
+    }
     setBusy(true); setError(''); setMessage('');
     try {
-      for (const path of paths) {
-        const { report } = await request(branch, { action: 'shader_import', path });
-        if (!report.package) throw Error(`No shader found at ${path}.`);
-        const { errors } = validateShape(report.package);
-        if (errors.length) throw Error(`Invalid package at ${path}: ${errors[0]}`);
-        setReview({ pkg: report.package, hash: report.hash ?? '' });
-        setSelHash(null);
-        setParams(defaultParams(report.package.manifest));
-        setTab('review');
-        setMessage(`Review “${report.package.manifest.name}” before installing.`);
-      }
+      const path = paths[0];
+      const { report } = await request(branch, { action: 'shader_import', path });
+      if (!report.package) throw Error(`No shader found at ${path}.`);
+      const { errors } = validateShape(report.package);
+      if (errors.length) throw Error(`Invalid package at ${path}: ${errors[0]}`);
+      setReview({ pkg: report.package, hash: report.hash ?? '' });
+      setSelHash(null);
+      setParams(defaultParams(report.package.manifest));
+      setTab('review');
+      setMessage(`Review “${report.package.manifest.name}” before installing.`);
     } catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
@@ -463,10 +470,7 @@ export function ShaderStudioModal(props: StudioProps) {
     setConfirmInstall(false);
     const result = await commitTx(request(branch, { action: 'shader_install', package: review.pkg }));
     if (!result) return;
-    setSelHash(result.hash ?? null);
-    setAsNew(['generator', 'visualizer'].includes(review.pkg.manifest.type));
-    setParams(defaultParams(review.pkg.manifest)); setMix(1); setEnabled(true); setAuxId('');
-    setReview(null);
+    select(result.hash ?? null);
     setTab('browse');
   }
 
@@ -517,10 +521,7 @@ export function ShaderStudioModal(props: StudioProps) {
     if (!ok) return;
     const result = await commitTx(request(branch, { action: 'shader_install', package: pkg }));
     if (!result) return;
-    setSelHash(result.hash ?? null);
-    setReview(null);
-    setAsNew(['generator', 'visualizer'].includes(pkg.manifest.type));
-    setParams(defaultParams(pkg.manifest)); setMix(1); setEnabled(true); setAuxId('');
+    select(result.hash ?? null);
     setTab('browse');
   }
 
@@ -564,10 +565,10 @@ export function ShaderStudioModal(props: StudioProps) {
     return { manifest, source: editSource };
   }
 
+  const canAddLayer = activeManifest && !['effect', 'transition'].includes(activeManifest.type);
   const isUpdate = !asNew && !!selectedPlugin && !!existing &&
     existing.fx.packageHash === selectedPlugin.hash;
   const presetNames = activeManifest?.presets ? Object.keys(activeManifest.presets) : [];
-  const origKey = `${project.revision}:${selHash}:${asNew}:${selected}:${Math.round(frame)}`;
   const shownPng = showOrig ? orig[origKey] : preview?.png;
 
   return (
@@ -634,17 +635,27 @@ export function ShaderStudioModal(props: StudioProps) {
           {selectedPlugin && activeManifest && <>
             <h3>{activeManifest.name} v{activeManifest.version}
               {activeManifest.author ? ` · ${activeManifest.author}` : ''}</h3>
-            <p>{clip ? `Target clip: ${clip.name}` : 'No clip selected — apply as a new layer.'}
-              {existingMissing && existing
-                ? ` This clip uses a missing shader (${String(existing.fx.packageHash).slice(0, 8)}…).`
-                : ''}</p>
+            <p>{clip ? `Target clip: ${clip.name}` : canAddLayer
+              ? 'No clip selected. You can add this shader as a new layer.'
+              : 'Select a video clip on the timeline to use this shader. The preview shows a sample.'}</p>
+            {!asNew && copies.length > 1 && (
+              <div className="shader-row">
+                <label htmlFor="shader-instance">Effect copy</label>
+                <select id="shader-instance" value={existing.id}
+                  onChange={(e) => select(selectedPlugin.hash, e.target.value)}>
+                  {copies.map(({ id, fx }, index) => (
+                    <option key={id} value={id}>{index + 1} · {fx.enabled ? 'Enabled' : 'Disabled'} · {id}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="shader-main">
               <div className="shader-preview">
                 {shownPng
                   ? <img src={`data:image/png;base64,${shownPng}`} alt={showOrig ? 'Original frame' : 'Shader preview'} />
                   : <div className="shader-thumb-empty">Rendering preview…</div>}
                 <div className="shader-row">
-                  <button aria-pressed={!showOrig} onClick={() => setShowOrig(false)}>Result</button>
+                  <button aria-pressed={!showOrig} onClick={() => { ++originalRequest.current; setShowOrig(false); }}>Result</button>
                   <button aria-pressed={showOrig} onClick={() => void showOriginal()}>Original</button>
                 </div>
               </div>
@@ -673,7 +684,7 @@ export function ShaderStudioModal(props: StudioProps) {
                 <div className="shader-row">
                   <label><input type="radio" checked={!asNew} onChange={() => setAsNew(false)}
                     disabled={!clip} /> Selected clip</label>
-                  <label><input type="radio" checked={asNew} disabled={['effect', 'transition'].includes(activeManifest.type)} onChange={() => setAsNew(true)} /> New layer</label>
+                  <label><input type="radio" checked={asNew} disabled={!canAddLayer} onChange={() => setAsNew(true)} /> New layer</label>
                 </div>
                 {asNew && (
                   <div className="shader-row">

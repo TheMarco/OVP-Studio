@@ -206,7 +206,12 @@ impl SceneRenderer {
         frame: i64,
         before: bool,
     ) -> OvpResult<Vec<u8>> {
-        let fps = Rational::from_wire_positive(project.sequences[sid].fps)?;
+        let seq = &project.sequences[sid];
+        let fps = Rational::from_wire_positive(seq.fps)?;
+        // Run the stack at the sequence's aspect ratio, so resolution, UVs and
+        // second inputs all agree. Pad only after rendering the active canvas.
+        let (width, height) = fitted_size(seq.width as usize, seq.height as usize, 320, 180);
+        let (w, h) = (width as u32, height as u32);
         let mut prefix = clip.clone();
         if let Some(index) = clip
             .effect_order
@@ -225,15 +230,15 @@ impl SceneRenderer {
             &prefix,
             frame,
             fps,
-            320,
-            180,
+            w,
+            h,
             0,
             &mut visited,
             &mut warnings,
             None,
         )?;
         let output = if before {
-            self.rgba8(&item, 320, 180)?
+            self.rgba8(&item, w, h)?
         } else {
             self.shader_pixels(
                 project,
@@ -244,13 +249,23 @@ impl SceneRenderer {
                 &item,
                 frame,
                 fps,
-                320,
-                180,
+                w,
+                h,
                 0,
                 &mut visited,
                 &mut warnings,
             )?
         };
-        shaders::png(&output)
+        if (width, height) == (320, 180) {
+            return shaders::png(&output);
+        }
+        let mut preview = vec![0; 320 * 180 * 4];
+        let left = (320 - width) / 2;
+        let top = (180 - height) / 2;
+        for (row, pixels) in output.chunks_exact(width * 4).enumerate() {
+            let start = ((top + row) * 320 + left) * 4;
+            preview[start..start + pixels.len()].copy_from_slice(pixels);
+        }
+        shaders::png(&preview)
     }
 }

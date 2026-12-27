@@ -248,6 +248,14 @@ impl SceneRenderer {
         )
     }
 
+    fn stack_pixels(&mut self, project: &Project, plan: ScenePlan) -> OvpResult<Vec<u8>> {
+        if plan.contributions.is_empty() {
+            Ok(vec![0; plan.canvas_w as usize * plan.canvas_h as usize * 8])
+        } else {
+            self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn motion_layer(
         &mut self,
@@ -276,12 +284,7 @@ impl SceneRenderer {
             canvas_w: w,
             canvas_h: h,
         };
-        let base = if plan.contributions.is_empty() {
-            vec![0; w as usize * h as usize * 8]
-        } else {
-            self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?
-        };
-        drop(plan);
+        let base = self.stack_pixels(project, plan)?;
         let img = if adj {
             self.motion_item(
                 project,
@@ -346,6 +349,29 @@ impl SceneRenderer {
         step.fades = None;
         let mut img = if let Some(buf) = base {
             item(w, h, buf.to_vec(), TransferMode::Linear)
+        } else if find(original, "motion.adjustment").is_some() {
+            // Shader Studio and history taps evaluate the prefix independently
+            // of motion_layer. A generator alone would be transparent here.
+            let sid = visited
+                .last()
+                .cloned()
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Missing sequence"))?;
+            let (plan, mut lower_warnings) = self.plan_scene_until(
+                project,
+                &sid,
+                frame,
+                dir,
+                depth,
+                visited,
+                Some((&original.track_id, w, h)),
+            )?;
+            warnings.append(&mut lower_warnings);
+            item(
+                w,
+                h,
+                self.stack_pixels(project, plan)?,
+                TransferMode::Linear,
+            )
         } else {
             self.decode_source(
                 project, dir, &step, frame, fps, w, h, depth, visited, warnings,

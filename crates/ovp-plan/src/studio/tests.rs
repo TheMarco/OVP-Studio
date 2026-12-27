@@ -78,6 +78,42 @@ fn motion_layers_round_trip_preview_export_and_seek() {
         .any(|f| f["kind"] == "reading"));
 }
 #[test]
+fn skill_import_keeps_exact_source_frames_across_fractional_rates_and_reverse() {
+    let dir = tempfile::tempdir().unwrap();
+    for (n, d) in [(24, 1), (24000, 1001), (30000, 1001), (60000, 1001)] {
+        let mut project = fixture();
+        let fps = Rational::new(n, d).unwrap();
+        let seconds = |frame: i64| frame as f64 / fps.to_f64();
+        apply(
+            &mut project,
+            dir.path(),
+            json!({
+                "action":"import","song":{"fps":fps.to_f64(),"duration":seconds(24)},
+                "edl":{"main":[
+                    {"src":"roll","start":0,"dur":seconds(8),"in":seconds(14)},
+                    {"src":"roll","start":seconds(8),"dur":seconds(8),"in":seconds(5),"rev":true},
+                    {"src":"roll","start":seconds(16),"dur":seconds(8),"in":seconds(2),"speed":1.5}
+                ]}
+            }),
+        );
+        let seq = &project.sequences["main"];
+        assert_eq!(Rational::from_wire_positive(seq.fps).unwrap(), fps);
+        for (i, initial, step) in [(0, 14, 2), (1, 12, -2), (2, 2, 3)] {
+            let clip = &seq.clips[&format!("mv_main_{i}")];
+            assert_eq!((clip.start, clip.length), (8 * i, 8));
+            for at in 0..8 {
+                let expected = Rational::new((2 * initial + step * at) as i128 * d, 2 * n).unwrap();
+                assert_eq!(
+                    ovp_domain::validate::mapped_source_time(clip, at, fps).unwrap(),
+                    expected,
+                    "{n}/{d}, shot {i} frame {at}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn skill_grid_tracks_and_dissolve_are_editable() {
     let mut p = fixture();
     let tmp = tempfile::tempdir().unwrap();
@@ -242,18 +278,132 @@ fn import_soundtrack_analyze_and_link_to_a_visible_effect() {
           "source":"vec4 effect(vec2 uv){return vec4(audio.rms * 8.0,0.0,0.0,1.0);}"}}),
         )
         .unwrap();
-        use base64::Engine;
-        let image = base64::engine::general_purpose::STANDARD
-            .decode(v["report"]["png"].as_str().unwrap())
-            .unwrap();
-        let mut png = png::Decoder::new(std::io::Cursor::new(image))
-            .read_info()
-            .unwrap();
-        let mut buf = vec![0; 320 * 180 * 4];
-        png.next_frame(&mut buf).unwrap();
-        buf[0]
+        preview_rgba(&v)[0]
     };
     assert!(meter(12) > 100 && meter(20) == 0 && meter(36) > 100 && meter(12) > 100);
+}
+
+fn preview_rgba(v: &Value) -> Vec<u8> {
+    use base64::Engine;
+    let image = base64::engine::general_purpose::STANDARD
+        .decode(v["report"]["png"].as_str().unwrap())
+        .unwrap();
+    let mut png = png::Decoder::new(std::io::Cursor::new(image))
+        .read_info()
+        .unwrap();
+    let mut buf = vec![0; 320 * 180 * 4];
+    png.next_frame(&mut buf).unwrap();
+    buf
+}
+
+#[test]
+fn adjustment_shader_reads_lower_tracks_at_each_history_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    crate::plugins::TEST_ROOT.with(|r| *r.borrow_mut() = Some(d.join("plugins")));
+    let mut p = fixture();
+    let seq = p.sequences.get_mut("main").unwrap();
+    seq.width = 640;
+    seq.height = 360;
+    let solid = |start, length, color| {
+        json!({
+            "action":"layer", "start":start, "length":length,
+            "effects":[{"type":"motion.background","params":{"kind":"solid","color":color}}]
+        })
+    };
+    apply(&mut p, d, solid(0, 3, "#FF0000FF"));
+    apply(&mut p, d, solid(3, 3, "#00FF00FF"));
+    let grade = apply(
+        &mut p,
+        d,
+        json!({
+            "action":"layer", "length":6, "effects":[{"type":"motion.adjustment"}]
+        }),
+    );
+    let package = json!({
+        "manifest":{"name":"Previous frame","version":"1.0.0","type":"effect","history":1},
+        "source":"vec4 effect(vec2 uv) { return previous(uv); }"
+    });
+    let installed = request(
+        &p,
+        d,
+        "main",
+        &json!({
+            "action":"shader_install","package":package
+        }),
+    )
+    .unwrap();
+    let cid = &grade["clipId"];
+    let hash = &installed["report"]["hash"];
+    let effect = apply(
+        &mut p,
+        d,
+        json!({
+            "action":"shader_apply","hash":hash,"clipId":cid
+        }),
+    );
+    let mut renderer = SceneRenderer::new(false).unwrap();
+    let red = [255, 0, 0, 255];
+    let green = [0, 255, 0, 255];
+    for (frame, expected) in [(4, green), (3, red), (0, red), (4, green)] {
+        let output = renderer
+            .render_frame_rgba(&p, "main", frame, d, true, None)
+            .unwrap()
+            .0;
+        assert_eq!(&output[..4], expected, "frame {frame}");
+    }
+    // A layer above the adjustment must not leak into its input. At the cut
+    // the original is already green, while the one-frame delay still shows red.
+    apply(&mut p, d, solid(0, 6, "#0000FFFF"));
+    for (before, expected) in [(true, green), (false, red)] {
+        let response = request(
+            &p,
+            d,
+            "main",
+            &json!({
+                "action":"shader_preview","clipId":cid,"hash":hash,"effectId":effect["effectId"],
+                "frame":3,"before":before
+            }),
+        )
+        .unwrap();
+        assert_eq!(&preview_rgba(&response)[..4], expected);
+    }
+}
+
+#[test]
+fn shader_preview_fits_portrait_canvas_before_running_the_effect() {
+    let mut project = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let seq = project.sequences.get_mut("main").unwrap();
+    seq.width = 1080;
+    seq.height = 1920;
+    apply(
+        &mut project,
+        dir.path(),
+        json!({"action":"layer","length":8,
+        "effects":[{"type":"motion.background","params":{"color":"#FF0000FF","kind":"solid"}}]}),
+    );
+    let cid = project.sequences["main"].clips.keys().next().unwrap();
+    for before in [true, false] {
+        let report = request(&project, dir.path(), "main", &json!({
+            "action":"shader_preview", "clipId":cid, "before":before,
+            "package":{"manifest":{"name":"Aspect","type":"effect","version":"1.0.0"},
+                "source":"vec4 effect(vec2 uv){return vec4(0.0,resolution.x/resolution.y,0.0,1.0);}"}
+        })).unwrap();
+        let rgba = preview_rgba(&report);
+        // The 101x180 portrait preview is centered in the fixed 320x180 PNG.
+        for row in rgba.chunks_exact(320 * 4) {
+            assert!(row[..109 * 4].iter().all(|v| *v == 0));
+            assert!(row[210 * 4..].iter().all(|v| *v == 0));
+            let middle = &row[160 * 4..161 * 4];
+            if before {
+                assert_eq!(middle, [255, 0, 0, 255]);
+            } else {
+                assert!((142..=144).contains(&middle[1]));
+                assert_eq!(middle[3], 255);
+            }
+        }
+    }
 }
 
 #[test]

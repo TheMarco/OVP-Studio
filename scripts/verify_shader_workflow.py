@@ -87,7 +87,7 @@ def agent(project):
         assert data["id"] == serial and "result" in data, str(data)[:400]
         return data["result"]
 
-    def call(name, fail=False, **args):
+    def call(name, /, fail=False, **args):
         if name not in ("proposal_stage", "project_validate"):
             args.update(projectId="film", branchId="main")
         result = rpc("tools/call", dict(name=name, arguments=args))
@@ -255,22 +255,87 @@ def verify_exports(project):
     print("Independent exports matched all 96 frames and four seconds of stereo audio.", flush=True)
 
 
+def verify_shader_copies(project, digest, first):
+    """The input to copy two should be the output of copy one."""
+    clip = "mv_main_0"
+    target = dict(clipId=clip, hash=digest)
+    with agent(project) as call:
+        duplicate = call("shader_apply", **target, params={"amount": 0.95, "tint": "#FF0000"},
+                         enabled=False)
+        second = stage(call, "duplicate", duplicate)["effectId"]
+    assert second != first
+    approve(project, "duplicate")
+    with agent(project) as call:
+        def preview(effect, before):
+            return call("shader_preview", **target, effectId=effect, frame=20,
+                        before=before)["report"]["png"]
+
+        assert preview(first, True) != preview(first, False) == preview(second, True)
+        assert preview(second, True) != preview(second, False)
+        update = call("shader_apply", **target, effectId=second, params={"amount": 0.75})
+        stage(call, "adjust_second", update)
+    approve(project, "adjust_second")
+    with agent(project) as call:
+        remove = call("shader_remove", clipId=clip, effectId=first)
+        stage(call, "remove", remove)
+    approve(project, "remove")
+    saved = json.loads((project / "project.json").read_bytes())
+    shot = saved["sequences"]["main"]["clips"][clip]
+    assert first not in shot["effects"] and first not in shot["effectOrder"]
+    remaining = shot["effects"][second]
+    assert remaining["params"]["amount"] == 0.75 and remaining["enabled"] is False
+    print("Independent preview, update and removal of two copies verified.", flush=True)
+
+
+def verify_numbered_cuts(tmp):
+    """Use 24 continuous frames as the pixel oracle for a shuffled edit of the same roll."""
+    project = tmp / "Numbered.ovp"
+    clip = ROOT / "OVP-Developer-Kit-v4/fixture/media/numbered.mov"
+    cli("project", "init", project, "--id", "film", "--name", "Numbered cuts",
+        "--size", "320x180", "--fps", "24")
+    cli("project", "import", project, clip, "--asset-id", "roll", "--copy")
+    fps = 24000 / 1001
+    order = [i * 7 % 24 for i in range(24)]
+    shots = [{"src": "roll", "start": 0, "dur": 24 / fps}]
+    shots.extend({"src": "roll", "start": (24 + i) / fps, "dur": 1 / fps, "in": v / fps}
+                 for i, v in enumerate(order))
+    shots.extend([
+        {"src": "roll", "start": 48 / fps, "dur": 8 / fps, "in": 5 / fps, "rev": True},
+        {"src": "roll", "start": 56 / fps, "dur": 8 / fps, "in": 2 / fps, "speed": 1.5},
+    ])
+    with agent(project) as call:
+        result = call("music_video_import", edl={"main": shots}, width=320, height=180,
+                      song=dict(fps=fps, duration=64 / fps))
+        stage(call, "cuts", result)
+    approve(project, "cuts")
+    seq = json.loads((project / "project.json").read_bytes())["sequences"]["main"]
+    assert seq["fps"] == {"n": 24000, "d": 1001}, seq["fps"]
+    movie = tmp / "Cuts.mov"
+    cli("render", "export", project, "--preset", "lossless-png-mov", "--out", movie)
+    hashes = run("ffmpeg", "-v", "error", "-i", movie, "-map", "0:v:0",
+                 "-fps_mode", "passthrough", "-f", "framemd5", "-")
+    frames = [line.split(b",")[-1].strip() for line in hashes.splitlines()
+              if line and not line.startswith(b"#")]
+    reference = frames[:24]
+    assert len(frames) == 64 and len(set(reference)) == 24, (len(frames), len(set(reference)))
+    expected = order + list(range(12, 4, -1)) + [2 + i * 3 // 2 for i in range(8)]
+    for frame, source in enumerate(expected, 24):
+        assert frames[frame] == reference[source], f"Frame {frame} should show source frame {source}"
+    print("Numbered cuts matched at 24000/1001 including reverse and 1.5x playback.", flush=True)
+
+
 def verify(tmp):
     home = tmp / "profile"
     home.mkdir()
     os.environ.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"), XDG_CACHE_HOME=str(home / "cache"))
     os.environ.pop("OVP_PAIRING_ID", None)
+    verify_numbered_cuts(tmp)
     project = tmp / "Montage – QA.ovp"
     assemble(project)
     digest, draft = install(project, home)
     effect = apply_effects(project, digest, draft)
     verify_exports(project)
-    with agent(project) as call:
-        remove = call("shader_remove", clipId="mv_main_0", effectId=effect)
-        stage(call, "remove", remove)
-    approve(project, "remove")
-    saved = json.loads((project / "project.json").read_text())
-    assert effect not in saved["sequences"]["main"]["clips"]["mv_main_0"]["effects"]
+    verify_shader_copies(project, digest, effect)
 
 
 if __name__ == "__main__":

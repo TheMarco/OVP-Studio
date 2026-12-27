@@ -1510,15 +1510,41 @@ impl SceneRenderer {
         depth: usize,
         visited: &mut Vec<String>,
     ) -> OvpResult<(ScenePlan, Vec<String>)> {
+        self.plan_scene_until(
+            project,
+            sequence_id,
+            frame_idx,
+            project_dir,
+            depth,
+            visited,
+            None,
+        )
+    }
+
+    // An adjustment's input is the stack strictly below it. Reuse the normal
+    // lane and transition resolution for earlier frames and smaller previews.
+    #[allow(clippy::too_many_arguments)]
+    fn plan_scene_until(
+        &mut self,
+        project: &Project,
+        sequence_id: &str,
+        frame_idx: i64,
+        project_dir: &Path,
+        depth: usize,
+        visited: &mut Vec<String>,
+        below: Option<(&str, u32, u32)>,
+    ) -> OvpResult<(ScenePlan, Vec<String>)> {
         let seq = project
             .sequences
             .get(sequence_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let cw = seq.width as u32;
-        let ch = seq.height as u32;
+        let (cw, ch) = below
+            .map(|(_, w, h)| (w, h))
+            .unwrap_or((seq.width as u32, seq.height as u32));
         let fps = Rational::from_wire_positive(seq.fps)?;
         let mut warnings = Vec::new();
-        if depth == 0 {
+        // Partial plans share the parent frame's shader and nesting budgets.
+        if depth == 0 && below.is_none() {
             self.nested_frames.clear();
             self.nested_bytes = 0;
             self.nested_renders = 0;
@@ -1539,8 +1565,11 @@ impl SceneRenderer {
             .upgrade()
             .is_some_and(|p| std::ptr::eq(p.as_ref(), project));
         for tid in &seq.track_order {
+            if below.is_some_and(|(limit, _, _)| tid == limit) {
+                break;
+            }
             let tr = &seq.tracks[tid];
-            if !tr.enabled {
+            if !tr.enabled || (below.is_some() && tr.kind != TrackKind::Video) {
                 continue;
             }
             let current = if indexed {
@@ -2740,6 +2769,13 @@ impl SceneRenderer {
     }
 }
 
+fn fitted_size(sw: usize, sh: usize, w: usize, h: usize) -> (usize, usize) {
+    let scale = (w as f64 / sw as f64).min(h as f64 / sh as f64);
+    let dw = ((sw as f64 * scale).round() as usize).clamp(1, w);
+    let dh = ((sh as f64 * scale).round() as usize).clamp(1, h);
+    (dw, dh)
+}
+
 fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> OvpResult<Vec<u8>> {
     if sw == 0
         || sh == 0
@@ -2756,9 +2792,7 @@ fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> 
         return Ok(pixels);
     }
     // Center the proposed canvas in the original monitor without stretching it.
-    let scale = (w as f64 / sw as f64).min(h as f64 / sh as f64);
-    let dw = ((sw as f64 * scale).round() as usize).clamp(1, w);
-    let dh = ((sh as f64 * scale).round() as usize).clamp(1, h);
+    let (dw, dh) = fitted_size(sw, sh, w, h);
     let mut out = [0, 0, 0, 255].repeat(w * h);
     for y in 0..dh {
         let sy = (2 * y + 1) * sh / (2 * dh);

@@ -7,7 +7,8 @@ A shader is one small function that returns the color of a pixel. Studio turns t
 1. Open a project, select a video clip and open **Motion → Shader Studio**.
 2. Pick **Velvet Bloom** for a soft glow. Adjust the controls and Mix. Compare the preview with the original, then apply it to the clip.
 3. Move the playhead, open the shader again and use the diamond beside a slider to set a keyframe. Update the effect to keep the change. Use Disable to bypass it or Remove to take it off the clip.
-4. To make a variant, open the editor, change the name, version or source, then validate and preview. Install the version you want to keep. Export writes a new file. Import opens a package for review.
+4. If the same shader appears more than once on a clip, choose **Effect copy**. The list follows the order on the clip. **Original** shows the input to that copy, including earlier enabled effects.
+5. To make a variant, open the editor, change the name, version or source, then validate and preview. Install the version you want to keep. Export writes a new file. Import opens a package for review.
 
 For a fresh layer, try **Aurora**. For a music-driven layer, try **Beat Rings** with a song on an enabled audio track. Draft and library previews use a demo scene with synthetic audio levels unless the preview targets a clip. Check the actual cut before exporting.
 
@@ -103,7 +104,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 | `audio.bass`, `audio.mid`, `audio.high` | Low, middle and high energy from the timeline mix |
 | `audio.beat`, `audio.rms` | Decaying beat response and mix level. No audio yields zero |
 
-The runtime uses straight sRGB RGBA8 with bilinear sampling and clamped edges. Each pass clamps its output. For history, rendering a frame recomputes up to two earlier frames from the same stack prefix, clipped to the start of the clip. This keeps seeks independent of playback order. Audio is analyzed in 20 ms hops with a fixed preroll. Preview images are 320 × 180. Resolution-dependent effects can differ at export size. Rendering requires an available wgpu adapter using Metal, Vulkan or Direct3D 12. This is an SDR effect stage.
+The runtime uses straight sRGB RGBA8 with bilinear sampling and clamped edges. Each pass clamps its output. For history, rendering a frame recomputes up to two earlier frames from the same stack prefix, clipped to the start of the clip. On an adjustment layer, each of those frames uses the picture on the tracks below the adjustment. This keeps seeks independent of playback order. Audio is analyzed in 20 ms hops with a fixed preroll. Preview images are 320 × 180. Clip previews preserve the sequence aspect ratio and use transparent padding around the picture. Resolution-dependent effects can differ at export size. Rendering requires an available wgpu adapter using Metal, Vulkan or Direct3D 12. This is an SDR effect stage.
 
 Keep the source to one function and at most 8192 ASCII bytes. Studio owns all bindings and entry points. Use local variables, arithmetic, standard math functions and short conditionals. Omit includes, directives, external resources, helper functions, loops, recursion, arrays, derivatives and discard. Each pass permits up to 16 image sampling calls and 16 `if` statements. Keep parentheses within 24 levels, braces within 8 levels and expressions short. Validation runs the language parser and checks the generated shader. Preview also checks the device pipeline. A compiler diagnostic includes the generated line where your function begins.
 

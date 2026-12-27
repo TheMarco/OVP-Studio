@@ -55,6 +55,7 @@ struct ShaderStudioSheet: View {
     @State private var plugins: [ShaderPlugin] = []
     @State private var pending: [ShaderPlugin] = []
     @State private var selectedHash: String?
+    @State private var preferredEffect: String?
     @State private var search = ""
     @State private var category = "All"
     @State private var favsOnly = false
@@ -63,6 +64,7 @@ struct ShaderStudioSheet: View {
     @State private var mix = 1.0
     @State private var before = false
     @State private var preview: NSImage?
+    @State private var loadThumbnails = false
     @State private var busy = false
     @State private var message = ""
     @State private var showEditor = false
@@ -123,7 +125,8 @@ struct ShaderStudioSheet: View {
         .frame(minWidth: 760, minHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { refresh() }
-        .onChange(of: selectedHash) { _, _ in resetParams(); queuePreview() }
+        .onChange(of: selectedHash) { _, _ in selectEffect(nil) }
+        .onChange(of: videoClipId) { _, _ in selectEffect(nil) }
         .onChange(of: auxClip) { _, _ in queuePreview() }
         .onChange(of: enableNewLayer) { _, _ in queuePreview() }
         .onDisappear { previewTask?.cancel() }
@@ -151,7 +154,7 @@ struct ShaderStudioSheet: View {
 
     private var browserPane: some View {
         List(filtered) { p in
-            ShaderRow(store: store, plugin: p, fav: favorites.contains(p.id),
+            ShaderRow(store: store, plugin: p, fav: favorites.contains(p.id), loadThumbnails: loadThumbnails,
                 toggleFav: { toggleFav(p) }, select: { selectedHash = p.id })
             .listRowBackground(p.id == selectedHash ? Color.accentColor.opacity(0.2) : Color.clear)
         }
@@ -162,6 +165,7 @@ struct ShaderStudioSheet: View {
             if let p = selected {
                 VStack(alignment: .leading, spacing: 8) {
                     detailHeader(p)
+                    if !enableNewLayer { effectPicker(p) }
                     previewView(p)
                     presetRow(p)
                     mixRow
@@ -191,7 +195,8 @@ struct ShaderStudioSheet: View {
                     .cornerRadius(6).frame(maxWidth: 480)
             } else {
                 RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06))
-                    .frame(width: 320, height: 180).overlay(Text("Preview").foregroundStyle(.secondary))
+                    .aspectRatio(16 / 9, contentMode: .fit).frame(maxWidth: 480)
+                    .overlay(Text("Preview").foregroundStyle(.secondary))
             }
             if enableNewLayer || videoClipId == nil {
                 Text("Demo scene · sample audio levels").foregroundStyle(.secondary)
@@ -344,6 +349,7 @@ struct ShaderStudioSheet: View {
 
     private func resetParams() {
         guard let p = selected else { params = [:]; return }
+        preferredEffect = updateTarget(p)
         newStart = Int64(store.currentFrame)
         enableNewLayer = updateTarget(p) == nil && (p.type == "generator" || p.type == "visualizer" || (p.type == "overlay" && videoClipId == nil))
         enabledFlag = true
@@ -385,6 +391,9 @@ struct ShaderStudioSheet: View {
                 if let b64 = report["png"] as? String { preview = shaderImage(b64) }
                 if let error = report["error"] as? String { preview = nil; message = error }
             }
+            // The engine processes requests serially. Submit the selected
+            // frame before the first batch of gallery thumbnails.
+            loadThumbnails = true
         }
     }
 
@@ -416,9 +425,37 @@ struct ShaderStudioSheet: View {
         return (obj["ovpMix"] as? Double) ?? ((obj["ovpMix"] as? NSNumber)?.doubleValue)
     }
 
+    private func copies(of plugin: ShaderPlugin) -> [(id: String, fx: EffectModel)] {
+        clipShaderEffects.filter { effectHash($0.fx) == plugin.id }
+    }
+
     private func updateTarget(_ p: ShaderPlugin) -> String? {
-        for (id, fx) in clipShaderEffects where effectHash(fx) == p.id { return id }
-        return nil
+        let matches = copies(of: p)
+        return matches.first { $0.id == preferredEffect }?.id ?? matches.first?.id
+    }
+
+    private func selectEffect(_ id: String?) {
+        preferredEffect = id
+        preview = nil
+        before = false
+        resetParams()
+        queuePreview()
+    }
+
+    @ViewBuilder
+    private func effectPicker(_ plugin: ShaderPlugin) -> some View {
+        let matches = copies(of: plugin)
+        if matches.count > 1 {
+            Picker("Effect copy", selection: Binding(
+                get: { updateTarget(plugin) ?? "" },
+                set: { selectEffect($0) }
+            )) {
+                ForEach(Array(matches.enumerated()), id: \.element.id) { index, item in
+                    Text("\(index + 1) · \(item.fx.enabled ? "Enabled" : "Disabled") · \(item.id)")
+                        .tag(item.id)
+                }
+            }
+        }
     }
 
     private func applyShader(_ p: ShaderPlugin, update: String?) {
@@ -444,7 +481,9 @@ struct ShaderStudioSheet: View {
 
     private func removeEffect(effectId: String) {
         guard let cid = videoClipId else { return }
-        run(["action": "shader_remove", "clipId": cid, "effectId": effectId]) { _ in resetParams(); queuePreview() }
+        run(["action": "shader_remove", "clipId": cid, "effectId": effectId]) { _ in
+            selectEffect(effectId == preferredEffect ? nil : preferredEffect)
+        }
     }
 
     private func reject(hash: String) {
@@ -590,6 +629,7 @@ private struct ShaderRow: View {
     @Bindable var store: StudioStore
     let plugin: ShaderPlugin
     let fav: Bool
+    let loadThumbnails: Bool
     let toggleFav: () -> Void
     let select: () -> Void
     @State private var thumb: NSImage?
@@ -607,7 +647,9 @@ private struct ShaderRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
-        .onAppear { loadThumb(frame: 0) }
+        .task(id: loadThumbnails) {
+            if loadThumbnails && thumb == nil { loadThumb(frame: 0) }
+        }
         .onHover { hovering in
             hover = hovering
             if hovering { animateThumb() }

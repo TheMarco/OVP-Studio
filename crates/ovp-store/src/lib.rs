@@ -3174,6 +3174,35 @@ mod tests {
     }
 
     #[test]
+    fn slider_precision_survives_journal_replay_and_redo() {
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("journal.sqlite");
+        let store = WorkspaceStore::open(&db, Some(&base_project())).unwrap();
+        let mut tx = load_tx("examples/grade.json");
+        tx.base_revision = 0;
+        // A computed slider step. Rounding it by one ULP while decoding the
+        // patch changes the canonical digest, blocking the next project open.
+        let value = 0.15_f64 + 0.8;
+        let Operation::EffectPut { effect, .. } = &mut tx.operations[0] else {
+            unreachable!()
+        };
+        effect.params.insert("stops".into(), Value::from(value));
+        let receipt = store.direct_commit(&tx, "human").unwrap();
+        drop(store);
+
+        let store = WorkspaceStore::open(&db, None).unwrap();
+        let project = store.snapshot(None, "main").unwrap();
+        assert_eq!(digest_serialize(&project).unwrap(), receipt.result_digest);
+        store.step_history(false, 1, "human").unwrap();
+        store.step_history(true, 2, "human").unwrap();
+        drop(store);
+        let store = WorkspaceStore::open(&db, None).unwrap();
+        let project = store.snapshot(None, "main").unwrap();
+        let stops = &project.sequences["main"].clips["opening"].effects["light"].params["stops"];
+        assert_eq!(stops.as_f64(), Some(value));
+    }
+
+    #[test]
     fn selective_revert_integral_float_after_image_matches() {
         let tmp = TempDir::new().unwrap();
         let db = tmp.path().join("journal.sqlite");
