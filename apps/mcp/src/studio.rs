@@ -171,10 +171,16 @@ impl Client {
         format!("agent_{}_{}", label, &self.binding[..16])
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ApprovalState {
+    Waiting,
+    SaveFailed,
+}
 struct Pending {
     client: Client,
     id: String,
     deadline: Instant,
+    state: ApprovalState,
 }
 
 #[derive(Default)]
@@ -252,9 +258,15 @@ impl ProjectAccess {
             .ok_or_else(stale)?;
         let client = d.waiting[pos].client.clone();
         if allow {
-            let key =
-                host.session
-                    .approve_desktop_client(&client.actor(), &client.binding, minutes)?;
+            let key = host
+                .session
+                .approve_desktop_client(&client.actor(), &client.binding, minutes)
+                .inspect_err(|_| {
+                    // The editor can display the local reason and retry this prompt.
+                    // Unapproved callers only learn that saving failed.
+                    d.waiting[pos].state = ApprovalState::SaveFailed;
+                    self.changed.notify_all();
+                })?;
             d.approved.insert(client.binding, key);
         } else {
             d.denied
@@ -283,9 +295,14 @@ impl ProjectAccess {
         if d.denied.contains_key(&client.denial_key) {
             return denied();
         }
-        let waiting = |d: &Decisions| d.waiting.iter().any(|p| p.client.binding == client.binding);
+        let pending = |d: &Decisions| {
+            d.waiting
+                .iter()
+                .find(|p| p.client.binding == client.binding)
+                .map(|p| p.state)
+        };
         let mut current_grant = None;
-        if !waiting(&d) {
+        if pending(&d).is_none() {
             if !d.approved.contains_key(&client.binding) {
                 // On reopen, recover only a matching active grant from this lineage.
                 let Ok(list) = host.session.pairing_list() else {
@@ -317,6 +334,7 @@ impl ProjectAccess {
                     client: client.clone(),
                     id: uuid::Uuid::new_v4().to_string(),
                     deadline: Instant::now() + Duration::from_secs(300),
+                    state: ApprovalState::Waiting,
                 });
             }
         }
@@ -326,10 +344,12 @@ impl ProjectAccess {
         if req["method"] != "tools/call" {
             return denied();
         }
-        if waiting(&d) {
+        if pending(&d) == Some(ApprovalState::Waiting) {
             let (guard, _) = self
                 .changed
-                .wait_timeout_while(d, Duration::from_secs(20), |d| !d.closed && waiting(d))
+                .wait_timeout_while(d, Duration::from_secs(20), |d| {
+                    !d.closed && pending(d) == Some(ApprovalState::Waiting)
+                })
                 .unwrap();
             d = guard;
         }
@@ -338,6 +358,13 @@ impl ProjectAccess {
         }
         if d.denied.contains_key(&client.denial_key) {
             return denied();
+        }
+        if pending(&d) == Some(ApprovalState::SaveFailed) {
+            return failure(
+                req,
+                "APPROVAL_FAILED",
+                "Studio couldn't save this approval. Check the message in OVP Studio and try Allow again before retrying this tool.",
+            );
         }
         let Some(id) = d.approved.get(&client.binding).cloned() else {
             return failure(
@@ -603,16 +630,32 @@ mod tests {
         let request = project.requests().remove(0);
         let id = request["id"].as_str().unwrap();
         assert_eq!(request["project"], "Test.ovp");
-        assert!(project.decide(id, true, 0).is_err());
         let processing = {
             let p = project.clone();
             let req = inspect.clone();
             let c = a.clone();
             std::thread::spawn(move || p.request(c, &req))
         };
+        // A failed save (here forced by an invalid duration) must release a
+        // waiting call, disclose no local details and leave the prompt usable.
+        let start = Instant::now();
+        assert!(project.decide(id, true, 0).is_err());
+        let failed = processing.join().unwrap();
+        assert_eq!(
+            failed["result"]["structuredContent"]["code"],
+            "APPROVAL_FAILED"
+        );
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(failed["id"], inspect["id"]);
+        assert_eq!(failed["result"]["isError"], true);
+        assert!(!failed.to_string().contains("Test.ovp"));
+        assert!(!failed.to_string().contains("Invalid Studio approval"));
+        assert_eq!(project.request(a.clone(), &inspect), failed);
+        assert_eq!(project.requests(), vec![request.clone()]);
+        assert!(first.session.pairing_list().unwrap().is_empty());
         project.decide(id, true, 5).unwrap();
         assert!(project.decide(id, true, 5).is_err());
-        let reply = processing.join().unwrap();
+        let reply = project.request(a.clone(), &inspect);
         assert_eq!(reply["result"]["isError"], false, "{reply}");
         assert!(!reply.to_string().contains("desktopClient"));
         let grants = first.session.pairing_list().unwrap();
