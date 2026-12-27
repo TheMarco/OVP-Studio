@@ -211,6 +211,7 @@ jobs:
           cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
+          cargo build --release --locked -p ovp-ffi
           cargo test --release --locked -p ovp-mcp -p ovp-ffi --lib
           python -m venv .ci-kit
           .ci-kit/Scripts/python.exe -m pip install jsonschema==4.26.0
@@ -236,6 +237,13 @@ jobs:
         run: |
           Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"
           python scripts/verify_desktop_agent.py "$env:RUNNER_TEMP/portable/OVP Studio"
+      - name: Exercise shader approval, restoration and export with the extracted Windows tools
+        shell: pwsh
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          $env:OVP_TEST_BIN_DIR = "$env:RUNNER_TEMP/portable/OVP Studio"
+          python -u scripts/verify_shader_workflow.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name != 'pull_request'
         with:

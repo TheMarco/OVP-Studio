@@ -183,7 +183,7 @@ pub fn import(path: &Path) -> OvpResult<Value> {
     };
     Ok(json!({"manifest":manifest,"source":read(&path.join(filename))?}))
 }
-fn write_new(path: &Path, value: &Value) -> OvpResult<()> {
+fn stage_package(path: &Path, value: &Value) -> OvpResult<tempfile::NamedTempFile> {
     let mut file = tempfile::NamedTempFile::new_in(
         path.parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -193,9 +193,31 @@ fn write_new(path: &Path, value: &Value) -> OvpResult<()> {
     serde_json::to_writer(&mut file, value).map_err(io)?;
     file.flush().map_err(io)?;
     file.as_file().sync_all().map_err(io)?;
-    file.persist_noclobber(path).map_err(io)?;
+    Ok(file)
+}
+
+fn write_new(path: &Path, value: &Value) -> OvpResult<()> {
+    stage_package(path, value)?
+        .persist_noclobber(path)
+        .map_err(io)?;
     Ok(())
 }
+
+// Only an explicit local installation can repair the path for its own
+// verified hash. Keep the old bytes even if publication is interrupted.
+fn repair(path: &Path, raw: &Value) -> OvpResult<String> {
+    if !path.symlink_metadata().map_err(io)?.is_file() {
+        return Err(invalid("The installed shader is not a regular file."));
+    }
+    let staged = stage_package(path, raw)?;
+    let suffix = staged.path().file_name().unwrap().to_string_lossy();
+    let backup = path.with_extension(format!("{}.backup", suffix.trim_start_matches('.')));
+    fs::hard_link(path, &backup)
+        .map_err(|e| io(format!("Could not preserve the damaged shader: {e}")))?;
+    staged.persist(path).map_err(|e| io(e.error))?;
+    Ok(backup.file_name().unwrap().to_string_lossy().into_owned())
+}
+
 pub fn export(package: &Value, path: &Path) -> OvpResult<()> {
     validate(package)?;
     if path.extension().is_none_or(|e| e != "ovpshader") {
@@ -300,7 +322,11 @@ pub fn list() -> OvpResult<Value> {
     for h in files(false)? {
         match installed(&h) {
             Ok(p) => plugins.push(p.entry(false)),
-            Err(e) => warnings.push(e.message),
+            Err(e) => warnings.push(format!(
+                "Shader {} is unavailable. Reinstall the original .ovpshader package. {}",
+                &h[..12],
+                e.message
+            )),
         }
     }
     for h in files(true)? {
@@ -317,6 +343,7 @@ pub(crate) fn save(raw: &Value, pending: bool) -> OvpResult<Value> {
     if pending && installed(&p.hash).is_ok() {
         return Ok(json!({"hash":p.hash,"installed":true}));
     }
+    let mut report = json!({"hash":p.hash,"installed":!pending});
     if !builtins().iter().any(|b| b.hash == p.hash) {
         let dir = root(pending)?;
         fs::create_dir_all(&dir).map_err(io)?;
@@ -324,7 +351,12 @@ pub(crate) fn save(raw: &Value, pending: bool) -> OvpResult<Value> {
             return Err(invalid("Invalid shader library folder"));
         }
         if path.try_exists().map_err(io)? {
-            vetted(&path, &p.hash)?;
+            if let Err(err) = vetted(&path, &p.hash) {
+                if pending {
+                    return Err(err);
+                }
+                report["backupName"] = json!(repair(&path, raw)?);
+            }
         } else {
             if pending && files(true)?.len() >= 32 {
                 return Err(invalid("Review or dismiss pending shaders first"));
@@ -336,7 +368,7 @@ pub(crate) fn save(raw: &Value, pending: bool) -> OvpResult<Value> {
         register(&p);
         reject(&p.hash)?;
     }
-    Ok(json!({"hash":p.hash,"installed":!pending}))
+    Ok(report)
 }
 pub(crate) fn reject(hash: &str) -> OvpResult<Value> {
     let path = file(hash, true)?;

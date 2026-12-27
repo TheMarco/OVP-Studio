@@ -30,7 +30,7 @@ interface StudioProps {
 
 type Report = {
   plugins?: PluginEntry[]; pending?: PendingEntry[]; package?: ShaderPackage; hash?: string;
-  warnings?: string[]; png?: string; clipId?: string; effectId?: string;
+  warnings?: string[]; png?: string; clipId?: string; effectId?: string; backupName?: string;
 };
 const request = (branch: string, body: Dictionary) =>
   invoke<{ report: Report; transaction?: Transaction }>('studio_request', { branch, body });
@@ -363,6 +363,7 @@ export function ShaderStudioModal(props: StudioProps) {
         if (!await commit(tx.description, tx.operations)) throw Error('Could not apply edit.');
       }
       if (report.clipId) setMessage('Applied to timeline.');
+      if (report.backupName) setMessage('Shader restored. The previous file is saved as ' + report.backupName + ' in your shader library.');
       await refresh();
       return report;
     } catch (e) { setError(String(e)); }

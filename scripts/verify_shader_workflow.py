@@ -4,13 +4,17 @@
 Use OVP_TEST_APP for a macOS bundle or OVP_TEST_BIN_DIR for a macOS/Linux
 directory containing ovp, ovp-mcp and the engine library. No client setup,
 persistent grants or changes to the user's shader library are required.
+Windows uses a disposable GitHub-hosted runner because its known folders
+are independent of HOME. Test the extracted executables with the matching
+engine DLL built for local approval calls.
 """
 import base64
 import ctypes as c
 import json
 import os
 from pathlib import Path
-import select
+from queue import Empty, SimpleQueue
+from threading import Thread
 import subprocess
 import sys
 import tempfile
@@ -18,15 +22,20 @@ from contextlib import contextmanager
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = sys.platform == "win32"
+EXE = ".exe" if WINDOWS else ""
 APP = os.getenv("OVP_TEST_APP")
 BIN = (Path(APP) / "Contents/MacOS" if APP else
        Path(os.getenv("OVP_TEST_BIN_DIR", ROOT / "target/release"))).resolve()
-LIB = (Path(APP) / "Contents/Frameworks/libovp_engine.dylib" if APP else
-       BIN / ("libovp_engine.so" if sys.platform == "linux" else "libovp_engine.dylib"))
+if WINDOWS:
+    LIB = ROOT / "target/release/ovp_engine.dll"
+else:
+    LIB = (Path(APP) / "Contents/Frameworks/libovp_engine.dylib" if APP else
+           BIN / ("libovp_engine.so" if sys.platform == "linux" else "libovp_engine.dylib"))
 
 
 def run(tool, *args, stdin=None):
-    binary = BIN / tool
+    binary = BIN / (tool + EXE)
     cmd = [binary if binary.is_file() else tool, *args]
     result = subprocess.run(cmd, capture_output=True, input=stdin, timeout=240)
     if result.returncode:
@@ -71,17 +80,32 @@ def studio(project, action, **args):
 @contextmanager
 def agent(project):
     """Reconnect at each revision, as independent clients do after local review."""
-    proc = subprocess.Popen([BIN / "ovp-mcp", "--project", project, "--ephemeral-agent", "shadercheck"],
+    proc = subprocess.Popen([BIN / ("ovp-mcp" + EXE), "--project", project, "--ephemeral-agent", "shadercheck"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     serial = 0
+    # Windows select() cannot poll a subprocess pipe. Consume replies on
+    # one reader thread and keep the same bounded RPC timeout everywhere.
+    replies = SimpleQueue()
+
+    def read_replies():
+        try:
+            for line in proc.stdout:
+                replies.put(line)
+        finally:
+            replies.put(None)
+
+    reader = Thread(target=read_replies, daemon=True)
+    reader.start()
 
     def rpc(method, params):
         nonlocal serial
         serial += 1
         message = dict(jsonrpc="2.0", id=serial, method=method, params=params)
         print(json.dumps(message), file=proc.stdin, flush=True)
-        assert select.select([proc.stdout], [], [], 60)[0], f"{method} timed out"
-        line = proc.stdout.readline()
+        try:
+            line = replies.get(timeout=60)
+        except Empty as exc:
+            raise TimeoutError(f"{method} timed out") from exc
         assert line, f"Unexpected EOF during {method}, status {proc.poll()}"
         data = json.loads(line)
         assert data["id"] == serial and "result" in data, str(data)[:400]
@@ -116,6 +140,7 @@ def agent(project):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        reader.join(timeout=5)
         proc.stdout.close()
 
 
@@ -218,6 +243,32 @@ def apply_effects(project, digest, draft):
         stage(call, "echo", echo)
     approve(project, "echo")
     return effect["effectId"]
+
+
+def verify_preview_refresh(project, home, digest):
+    """Use the same client and revision through a package removal and restore."""
+    package, = home.rglob(digest + ".ovpshader")
+    saved = package.with_suffix(".disabled")
+    revision = json.loads((project / "project.json").read_bytes())["revision"]
+    with agent(project) as call:
+        def preview():
+            frames = []
+            for name, args in (("preview_get_frame", dict(frame=20, maxWidth=320)),
+                               ("preview_contact_sheet", dict(frames=[20, 49, 73]))):
+                report = call(name, sequenceId="main", revision=revision, **args)
+                frames.append(((project / report["uri"]).read_bytes(), report["warnings"]))
+            return frames
+
+        original = preview()
+        package.rename(saved)
+        try:
+            missing = preview()
+        finally:
+            saved.rename(package)
+        for (pixels, _), (bypassed, warnings) in zip(original, missing):
+            assert pixels != bypassed and any("unavailable" in w.lower() for w in warnings)
+        assert preview() == original, "Restoring a shader must restore the original preview"
+    print("Live frame and contact sheet followed shader removal and restoration.", flush=True)
 
 
 def verify_exports(project):
@@ -329,17 +380,30 @@ def verify(tmp):
     home.mkdir()
     os.environ.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"), XDG_CACHE_HOME=str(home / "cache"))
     os.environ.pop("OVP_PAIRING_ID", None)
+    library_root = home
+    if WINDOWS:
+        if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            raise SystemExit("Only run the Windows install check on a disposable GitHub-hosted runner.")
+        library_root = Path(os.environ["LOCALAPPDATA"]) / "OVP Studio" / "plugins"
+        if any(library_root.rglob("*.ovpshader")):
+            raise SystemExit("Expected an empty shader library on the test runner.")
+        os.environ["PATH"] = str(BIN) + os.pathsep + os.environ["PATH"]
     verify_numbered_cuts(tmp)
     project = tmp / "Montage – QA.ovp"
     assemble(project)
-    digest, draft = install(project, home)
+    digest, draft = install(project, library_root)
     effect = apply_effects(project, digest, draft)
+    verify_preview_refresh(project, library_root, digest)
     verify_exports(project)
     verify_shader_copies(project, digest, effect)
 
 
 if __name__ == "__main__":
-    if sys.platform not in ("darwin", "linux"):
-        raise SystemExit("This check requires a disposable HOME on macOS or Linux.")
+    if sys.platform not in ("darwin", "linux", "win32"):
+        raise SystemExit("Expected a Mac, Linux or hosted Windows test runner.")
     with tempfile.TemporaryDirectory(prefix="ovp-shaders-") as directory:
-        verify(Path(directory).resolve())
+        if WINDOWS:
+            with os.add_dll_directory(str(BIN)):
+                verify(Path(directory).resolve())
+        else:
+            verify(Path(directory).resolve())

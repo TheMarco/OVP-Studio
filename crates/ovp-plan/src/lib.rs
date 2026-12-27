@@ -270,6 +270,38 @@ pub struct PreflightResult {
     pub warnings: Vec<String>,
 }
 
+/// Plugin installation can change without an edit. Keep this local state
+/// out of the portable project digest, but include it in preview cache keys.
+/// Check each distinct package only once, including nested sequences.
+pub fn missing_preview_packages(project: &Project) -> Vec<&str> {
+    let mut packages = std::collections::BTreeSet::new();
+    for seq in project.sequences.values() {
+        for clip in seq.clips.values() {
+            if !clip.enabled || !seq.tracks.get(&clip.track_id).is_some_and(|t| t.enabled) {
+                continue;
+            }
+            for fx in clip.effects.values().filter(|fx| fx.enabled) {
+                if let Some(hash) = fx.package_hash.as_deref() {
+                    if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
+                        packages.insert((fx.effect_type == ovp_domain::shader::KIND, hash));
+                    }
+                }
+            }
+        }
+    }
+    packages
+        .into_iter()
+        .filter_map(|(shader, hash)| {
+            let missing = if shader {
+                shaders::installed(hash).is_err()
+            } else {
+                plugins::installed(hash).is_err()
+            };
+            missing.then_some(hash)
+        })
+        .collect()
+}
+
 /// Compute a versioned render dependency digest excluding editorial-only metadata (names, markers).
 pub fn render_dependency_digest(project: &Project, sequence_id: &str) -> OvpResult<String> {
     let seq = project.sequences.get(sequence_id).ok_or_else(|| {

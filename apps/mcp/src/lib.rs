@@ -847,6 +847,7 @@ impl McpServer {
                     "frame_{}",
                     digest_json(&json!([
                         ovp_format::digest_serialize(&snap)?,
+                        ovp_plan::missing_preview_packages(&snap),
                         pid,
                         br,
                         rev,
@@ -899,6 +900,7 @@ impl McpServer {
                     "sheet_{}",
                     digest_json(&json!([
                         ovp_format::digest_serialize(&snap)?,
+                        ovp_plan::missing_preview_packages(&snap),
                         pid,
                         br,
                         rev,

@@ -334,7 +334,7 @@ struct ShaderStudioSheet: View {
         }
     }
 
-    private func refresh() {
+    private func refresh(backupName: String? = nil) {
         run(["action": "shader_list"]) { report in
             let list = report["plugins"] as? [[String: Any]] ?? []
             plugins = list.compactMap(ShaderPlugin.from)
@@ -343,7 +343,11 @@ struct ShaderStudioSheet: View {
                 let attached = clipShaderEffects.map { effectHash($0.fx) }
                 selectedHash = plugins.first { attached.contains($0.id) }?.id ?? plugins.first?.id
             } else { resetParams(); queuePreview() }
-            if let warnings = report["warnings"] as? [String] { message = warnings.joined(separator: "\n") }
+            var notices = report["warnings"] as? [String] ?? []
+            if let name = backupName {
+                notices.insert("Shader restored. The previous file is saved as \(name) in your shader library.", at: 0)
+            }
+            message = notices.joined(separator: "\n")
         }
     }
 
@@ -534,7 +538,7 @@ struct ShaderStudioSheet: View {
         run(["action": "shader_install", "package": pkg]) { report in
             selectedHash = report["hash"] as? String
             showEditor = false
-            refresh()
+            refresh(backupName: report["backupName"] as? String)
         }
     }
 

@@ -648,6 +648,23 @@ fn shader_approval_keyframes_seek_export_and_remove() {
         crate::preflight_export(&project, &sid, d).is_err(),
         "cached shader must not mask a changed file"
     );
+    let damaged = std::fs::read(&path).unwrap();
+    let submit = action(
+        &project,
+        json!({"action":"shader_submit","package":package}),
+    )
+    .unwrap();
+    assert_eq!(submit["report"]["installed"], false);
+    assert_eq!(std::fs::read(&path).unwrap(), damaged);
+    let repair = action(
+        &project,
+        json!({"action":"shader_install","package":package}),
+    )
+    .unwrap();
+    let backup = path.with_file_name(repair["report"]["backupName"].as_str().unwrap());
+    assert_eq!(std::fs::read(backup).unwrap(), damaged);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    crate::preflight_export(&project, &sid, d).unwrap();
     std::fs::remove_file(&path).unwrap();
     let (_, warnings) = renderer
         .render_frame_rgba(&project, &sid, 1, d, true, None)
