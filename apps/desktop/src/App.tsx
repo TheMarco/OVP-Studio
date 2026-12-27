@@ -1,8 +1,7 @@
 import { open, message, save, confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createOvpClient, type DesktopExportPreset } from './api';
+import { createOvpClient } from './api';
 import { AgentDialogs } from './components/AgentDialogs';
 import { AgentReviewPanel } from './components/AgentReviewPanel';
 import {
@@ -20,12 +19,10 @@ import { clipFrameBounds, frameSample, sequenceTotalFrames } from './timecode';
 import type {
   AudioAnalysis,
   BranchCompare,
-  ExportReport,
   HostMode,
   InspectResponse,
   OpenProjectResponse,
   InspectorRegistry,
-  PreflightResult,
   Project,
   Proposal,
   Receipt,
@@ -81,10 +78,8 @@ export function App() {
 
   // Dialog states
   const [exportOpen, setExportOpen] = useState(false);
-  const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [exportReport, setExportReport] = useState<ExportReport | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
@@ -175,8 +170,7 @@ export function App() {
     setSelectedClipId(null);
     setReview(null);
     setBranchCompare(null);
-    setExportReport(null);
-    setPreflight(null);
+    setExportOpen(false);
     setHistory([]);
     setProposals([]);
     setWaveforms({});
@@ -250,9 +244,16 @@ export function App() {
     let unlisten: (() => void) | undefined;
     client.onEvents((event, payload) => {
       if (disposed) return;
-      if (event === 'job.progress') { setProgress((payload as {percent: number}).percent); return; }
-      if (event === 'session.warning') { setSaveWarning(String(payload)); return; }
-      if (event === 'job.completed') { setProgress(100); return; }
+      if (event === 'media-progress') {
+        if (typeof payload === 'number') setImportProgress(prev => prev === null ? null : payload);
+        return;
+      }
+      if (event === 'job-progress') { setProgress((payload as {percent: number}).percent); return; }
+      if (event === 'session-warning') { setSaveWarning(String(payload)); return; }
+      if (event === 'job-completed') {
+        setProgress((payload as { success: boolean }).success ? 100 : 0);
+        return;
+      }
       void refreshState(activeBranch);
     }).then((u) => {
       if (disposed) u(); else unlisten = u;
@@ -755,37 +756,6 @@ export function App() {
     [client, project, activeBranch, refreshState, notify]
   );
 
-  const handleOpenExport = useCallback(async () => {
-    if (!project) return;
-    setExportReport(null);
-    setPreflight(null);
-    setExportOpen(true);
-    try {
-      const pf = await client.exportPreflight(project.mainSequenceId, activeBranch);
-      setPreflight(pf);
-    } catch (e) {
-      notify('err', `Preflight failed: ${String(e)}`);
-    }
-  }, [client, project, activeBranch, notify]);
-
-  const handleRunExport = useCallback(
-    async (preset: DesktopExportPreset, outPath: string) => {
-      if (!project) return;
-      setProgress(0);
-      setExporting(true);
-      try {
-        const rep = await client.renderExport(project.mainSequenceId, preset, outPath, activeBranch);
-        setExportReport(rep);
-        notify('ok', `Export verified (${rep.verifiedDecodedFrames} frames) → ${rep.outputPath}`);
-      } catch (e) {
-        notify('err', `Export failed: ${String(e)}`);
-      } finally {
-        setExporting(false);
-      }
-    },
-    [client, project, activeBranch, notify]
-  );
-
   // Global NLE keyboard shortcuts (Space, J, K, L, arrows, I, O, S, B, Cmd+Z)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -945,13 +915,14 @@ export function App() {
                 } catch (error) {notify('err', String(error));}
               }}>Collect Media…</button>
           </>}
-          <button type="button" className="btn btn-sm" onClick={() => setImportOpen(true)}>
+          <button type="button" className="btn btn-sm" disabled={!project || exporting || activeBranch !== 'main'}
+            title={activeBranch !== 'main' ? 'Switch to main to import media' : 'Import Media'} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
           {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
             Connect Agent
           </button>}
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleOpenExport()}>
+          <button type="button" className="btn btn-sm btn-primary" disabled={!project || exporting} onClick={() => setExportOpen(true)}>
             Export Master…
           </button>
           <button type="button" className="btn btn-sm" aria-label="Editor help" title="Open the editor manual" onClick={() => {
@@ -1282,26 +1253,21 @@ export function App() {
       </footer>
 
       {/* Native <dialog> Modals */}
-      <ExportDialog
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        preflight={preflight}
-        exporting={exporting} progress={progress} onCancel={client.cancelExport ? () => void client.cancelExport!() : undefined}
-        report={exportReport}
-        onRunExport={handleRunExport}
-        onRunInterchange={async (fmt, outPath) => {
-          if (!project) return;
-          try {
-            const res = await client.interchangeExport(project.mainSequenceId, fmt, outPath, activeBranch);
-            notify(
-              'ok',
-              `Exported ${fmt.toUpperCase()} (${res.lossReport.preservedClips} clips, ${res.lossReport.losses.length} losses) → ${res.outputPath}`
-            );
-          } catch (e) {
-            notify('err', `Interchange export failed: ${String(e)}`);
-          }
-        }}
-      />
+      {exportOpen && project && (
+        <ExportDialog
+          client={client}
+          sequenceId={project.mainSequenceId}
+          branch={activeBranch}
+          onClose={failedPreflight => {
+            setExportOpen(false);
+            // Media can disappear after opening a project. Refresh the relink controls.
+            if (failedPreflight) void refreshState(activeBranch).catch(e => notify('err', String(e)));
+          }}
+          progress={progress}
+          onRenderingChange={running => { if (running) setProgress(0); setExporting(running); }}
+          onSuccess={text => notify('ok', text)}
+        />
+      )}
       <RejectDialog
         open={Boolean(rejectTarget)}
         proposalId={rejectTarget}
@@ -1312,20 +1278,17 @@ export function App() {
         open={importOpen}
         progress={importProgress}
         onClose={() => setImportOpen(false)}
+        assets={project?.assets ?? {}}
         onImport={async (mediaPath, assetId, copy) => {
+          setImportProgress(-1);
           try {
-            setImportProgress(-1);
-            let unlisten: (() => void) | undefined;
-            try {
-              if (client.isTauri) unlisten = await listen<number>('media.progress', e => setImportProgress(e.payload));
-              await client.mediaImport(mediaPath, assetId, copy);
-            } finally { unlisten?.(); setImportProgress(null); }
-            setImportOpen(false);
-            await refreshState(activeBranch);
-            notify('ok', `Imported asset ${assetId}`);
-          } catch (e) {
-            notify('err', String(e));
-          }
+            await client.mediaImport(mediaPath, assetId, copy);
+          } finally { setImportProgress(null); }
+          setImportOpen(false);
+          try {
+            await refreshState('main');
+            notify('ok', 'Media imported');
+          } catch (error) { notify('err', 'Media imported. Could not refresh the bin. ' + String(error)); }
         }}
       />
       {client.isTauri && project && <AgentDialogs

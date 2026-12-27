@@ -4,13 +4,12 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use ovp_audio::{AudioBuffer48k, AudioClockController};
 use ovp_format::{
-    migrate_v3_to_v4, parse_dto, parse_strict_json, to_pretty_json, BlendSpace, ColorConfig,
-    ErrorCode, Operation, OvpError, OvpResult, Project, SdrView, Sequence, Track, TrackKind,
-    TrackMix, Transaction, SCHEMA_VERSION,
+    migrate_v3_to_v4, parse_dto, parse_strict_json, BlendSpace, ColorConfig, ErrorCode, OvpError,
+    OvpResult, Project, SdrView, Sequence, Track, TrackKind, TrackMix, Transaction,
 };
 use ovp_io::{export_cmx3600_edl, export_fcpxml, export_otio, write_interchange};
 use ovp_mcp::McpServer;
-use ovp_media::{probe_media_asset, VideoDecoder};
+use ovp_media::VideoDecoder;
 use ovp_metal::{MetalCompositor, MetalLayer, TransferMode};
 use ovp_plan::{ExportPreset, SceneRenderer};
 use ovp_session::{Grant, SessionHost};
@@ -1259,34 +1258,15 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
             } => {
                 let (host, human) = open_session(&dir)?;
                 host.cli_reviewer()?;
-                let (actual_path, uri) =
-                    ovp_format::media_path::prepare_import(&dir, &media, copy)?;
-                let probed = probe_media_asset(&actual_path, &uri, None)?;
-                ovp_format::media_path::approve_import(&dir, &actual_path, &probed.asset.sha256)?;
-                for (_, (hash, idx_doc)) in &probed.vfr_indices {
-                    fs::create_dir_all(dir.join("timing"))
-                        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                    fs::write(
-                        dir.join("timing").join(format!("{hash}.json")),
-                        to_pretty_json(idx_doc)?,
-                    )
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                }
-                let head = host.snapshot(&human, None, "main")?;
-                let tx = Transaction {
-                    api_version: SCHEMA_VERSION.into(),
-                    project_id: head.project_id,
-                    branch_id: "main".into(),
-                    base_revision: head.revision,
-                    transaction_id: format!("import_{}_{}", asset_id, head.revision),
-                    description: format!("Import asset {}", probed.asset.name),
-                    operations: vec![Operation::AssetAdd {
-                        asset_id: asset_id.clone(),
-                        asset: probed.asset.clone(),
-                    }],
-                };
-                let rc = host.commit_tx(&human, &tx)?;
-                Ok(json!({ "assetId": asset_id, "asset": probed.asset, "receipt": rc }))
+                ovp_suite::media_import::import_media(
+                    &host,
+                    &human,
+                    &dir,
+                    &media,
+                    &asset_id,
+                    copy,
+                    |_| {},
+                )
             }
             ProjectCmd::Validate {
                 dir, transaction, ..
@@ -1483,6 +1463,7 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
             } => {
                 let (host, human) = open_session(&dir)?;
                 let snap = host.snapshot(&human, None, &branch)?;
+                ovp_format::media_path::check_output(&dir, &snap, &out)?;
                 if format == "aaf" {
                     return Ok(
                         json!({"outputPath":out,"lossReport":ovp_io::export_aaf(&snap,&sequence,&out)?}),

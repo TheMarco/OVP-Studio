@@ -414,25 +414,6 @@ fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
     Ok(dir)
 }
 
-fn timing_index(root: &Path, hash: &str, body: &str) -> OvpResult<()> {
-    let timing = local_folder(root, "timing")?;
-    let dest = timing.join(format!("{hash}.json"));
-    let mut temp = tempfile::NamedTempFile::new_in(timing).map_err(io_error)?;
-    temp.write_all(body.as_bytes()).map_err(io_error)?;
-    temp.as_file().sync_all().map_err(io_error)?;
-    match temp.persist_noclobber(&dest) {
-        Ok(_) => Ok(()),
-        Err(e)
-            if e.error.kind() == io::ErrorKind::AlreadyExists
-                && dest.symlink_metadata().is_ok_and(|m| m.is_file())
-                && fs::read_to_string(&dest).is_ok_and(|s| s == body) =>
-        {
-            Ok(())
-        }
-        Err(e) => Err(io_error(e.error)),
-    }
-}
-
 impl ProjectAccess {
     fn import_files(
         &self,
@@ -514,7 +495,7 @@ impl ProjectAccess {
                 continue;
             }
             for (_, (hash, index)) in probe.vfr_indices {
-                indices.insert(hash, ovp_format::to_pretty_json(&index)?);
+                indices.insert(hash, index);
             }
             let aid = format!("a_{}", uuid::Uuid::new_v4().simple());
             assets.push(entry(&aid, &asset));
@@ -525,8 +506,8 @@ impl ProjectAccess {
             });
         }
         let added = operations.len();
-        for (hash, body) in indices {
-            timing_index(&root, &hash, &body)?;
+        for (hash, index) in indices {
+            ovp_suite::media_import::publish_index(&root, &hash, &index)?;
         }
         let d = self.decisions.lock().unwrap();
         if d.closed || !d.imports.iter().any(|j| j.id == id) {

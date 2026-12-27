@@ -370,6 +370,31 @@ pub fn preflight_export(
     })?;
 
     let mut verified_assets = Vec::new();
+    let mut verify_asset = |id: &str| -> OvpResult<()> {
+        if verified_assets.iter().any(|s| s == id) {
+            return Ok(());
+        }
+        let asset = &project.assets[id];
+        let path = ovp_format::media_path::resolve(project_dir, &asset.uri, Some(&asset.sha256))
+            .map_err(|err| {
+                if err.code == ErrorCode::MediaMissing {
+                    OvpError::new(err.code, format!(
+                        "Media {id} ({}) is offline. Reconnect the drive or relink this file before exporting.",
+                        asset.name
+                    )).with_path(id)
+                } else {
+                    err.with_path(id)
+                }
+            })?;
+        if sha256_file(&path)? != asset.sha256 {
+            return Err(OvpError::new(
+                ErrorCode::HashMismatch,
+                format!("Media {id} ({}) has changed on disk. Restore the original file before exporting.", asset.name),
+            ).with_path(id));
+        }
+        verified_assets.push(id.to_owned());
+        Ok(())
+    };
     let mut font_warnings = std::collections::BTreeSet::new();
     let mut has_audio = false;
     let mut pending = vec![sequence_id];
@@ -403,17 +428,8 @@ pub fn preflight_export(
                 }
                 if matches!(fx.effect_type.as_str(), "motion.mask" | "motion.depth") {
                     let aid = ovp_domain::motion::option(fx, "assetId");
-                    if !aid.is_empty() && !verified_assets.iter().any(|s| s == aid) {
-                        let a = &project.assets[aid];
-                        let path =
-                            ovp_format::media_path::resolve(project_dir, &a.uri, Some(&a.sha256))?;
-                        if sha256_file(&path)? != a.sha256 {
-                            return Err(OvpError::new(
-                                ErrorCode::HashMismatch,
-                                format!("map {aid} SHA-256 mismatch"),
-                            ));
-                        }
-                        verified_assets.push(aid.to_owned());
+                    if !aid.is_empty() {
+                        verify_asset(aid)?;
                     }
                 }
                 if fx.effect_type == "color.lut" {
@@ -440,25 +456,7 @@ pub fn preflight_export(
                     )
                     .with_path(cid));
                 }
-                ClipSource::Asset { asset_id, .. } => {
-                    if !verified_assets.contains(asset_id) {
-                        let asset = &project.assets[asset_id];
-                        let path = ovp_format::media_path::resolve(
-                            project_dir,
-                            &asset.uri,
-                            Some(&asset.sha256),
-                        )?;
-                        let disk_hash = sha256_file(&path)?;
-                        if disk_hash != asset.sha256 {
-                            return Err(OvpError::new(
-                                ErrorCode::HashMismatch,
-                                format!("asset {asset_id} SHA-256 mismatch on disk"),
-                            )
-                            .with_path(asset_id));
-                        }
-                        verified_assets.push(asset_id.clone());
-                    }
-                }
+                ClipSource::Asset { asset_id, .. } => verify_asset(asset_id)?,
                 ClipSource::Sequence {
                     sequence_id: child, ..
                 } => {
@@ -1875,6 +1873,7 @@ impl SceneRenderer {
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
         let (rgba, warnings) =
             self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
+        ovp_format::media_path::check_output(project_dir, project, out_png)?;
         write_png_rgba(out_png, seq.width as u32, seq.height as u32, &rgba)?;
         Ok(warnings)
     }
@@ -2136,6 +2135,7 @@ impl SceneRenderer {
                 }
             }
         }
+        ovp_format::media_path::check_output(project_dir, project, out_png)?;
         write_png_rgba(out_png, cw, ch, &sheet)?;
         Ok(warnings)
     }
@@ -2228,6 +2228,7 @@ impl SceneRenderer {
         t0: std::time::Instant,
         mut progress: impl FnMut(i64, i64) -> OvpResult<()>,
     ) -> OvpResult<ExportReport> {
+        ovp_format::media_path::check_output(project_dir, project, out_path)?;
         progress(0, 0)?;
         let preflight = preflight_export(project, sequence_id, project_dir)?;
         self.timing.clear();
@@ -2734,6 +2735,7 @@ impl SceneRenderer {
             std::process::exit(76);
         }
         progress(total, total)?;
+        ovp_format::media_path::check_output(project_dir, project, out_path)?;
         fs::rename(&tmp_out, out_path)
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         #[cfg(test)]
@@ -2825,17 +2827,23 @@ pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpR
                 .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         }
     }
-    let file =
-        File::create(path).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-    let mut enc = png::Encoder::new(file, width, height);
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let png = |e: png::EncodingError| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    // A failed PNG write must leave the previous image intact. Publishing
+    // by rename also avoids truncating the target of a link.
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+    let mut enc = png::Encoder::new(&mut file, width, height);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    let mut writer = enc
-        .write_header()
-        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-    writer
-        .write_image_data(rgba)
-        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let mut writer = enc.write_header().map_err(png)?;
+    writer.write_image_data(rgba).map_err(png)?;
+    writer.finish().map_err(png)?;
+    file.as_file().sync_all().map_err(io)?;
+    file.persist(path).map_err(|e| io(e.error))?;
     Ok(())
 }
 
@@ -2848,6 +2856,25 @@ mod tests {
 
     fn kit_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
+    }
+
+    #[test]
+    fn export_preflight_identifies_missing_and_changed_media() {
+        let dir = TempDir::new().unwrap();
+        let raw = fs::read_to_string(kit_root().join("fixture/project.json")).unwrap();
+        let project: Project = parse_dto(&raw).unwrap();
+        let (id, asset) = project.assets.first_key_value().unwrap();
+        let path = dir.path().join(&asset.uri);
+        for code in [ErrorCode::MediaMissing, ErrorCode::HashMismatch] {
+            let err = preflight_export(&project, "main", dir.path()).unwrap_err();
+            assert_eq!(err.code, code);
+            assert_eq!(err.path.as_ref(), Some(id));
+            assert!(err.message.contains(id) && err.message.contains(&asset.name));
+            if code == ErrorCode::MediaMissing {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, b"a different clip with the same name").unwrap();
+            }
+        }
     }
 
     #[test]

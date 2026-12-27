@@ -268,7 +268,7 @@ class TauriOvpClient implements OvpClient {
     const subscriptions: UnlistenFn[] = [];
     const dispose = () => { for (const stop of subscriptions.splice(0)) stop(); };
     try {
-      for (const topic of ['job.progress', 'session.warning', 'job.completed', 'project.changed', 'proposal.updated']) {
+      for (const topic of ['job-progress', 'session-warning', 'job-completed', 'project-changed', 'proposal-updated', 'media-progress']) {
         subscriptions.push(await listen(topic, (e) => cb(topic, e.payload)));
       }
       return dispose;
@@ -879,7 +879,7 @@ class BrowserPreviewOvpClient implements OvpClient {
       branchId: tx.branchId,
     };
     (this.history.get(tx.branchId) ?? []).unshift(rc);
-    this.listeners.forEach((l) => l('project.changed', rc));
+    this.listeners.forEach((l) => l('project-changed', rc));
     return rc;
   }
   async compileEdit(branch: string, baseRevision: number, txId: string, intent: Record<string, unknown>) {

@@ -661,6 +661,7 @@ pub fn bounce_checked(
     output: &Path,
     mut check: impl FnMut() -> OvpResult<()>,
 ) -> OvpResult<f32> {
+    ovp_format::media_path::check_output(dir, project, output)?;
     let mut peak = 0.0f32;
     let chunks = mix_chunks(project, sequence_id, start, end, dir)?.map(|part| {
         check()?;
@@ -676,6 +677,7 @@ pub fn bounce_checked(
     let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     ovp_audio::write_wav_chunks(staged.path(), (end - start) as usize, chunks)?;
     staged.as_file().sync_all().map_err(io)?;
+    ovp_format::media_path::check_output(dir, project, output)?;
     staged.persist(output).map_err(|e| io(e.error))?;
     Ok(peak)
 }
@@ -2368,6 +2370,17 @@ mod tests {
             required_features: vec![],
             extensions: None,
         };
+
+        // A stem bounce may replace an old delivery, never one of its inputs.
+        let source = dir.path().join("a.wav");
+        let original = std::fs::read(&source).unwrap();
+        let bounce = |out: &Path| bounce_sequence(&project, "main", 0, 24_000, dir.path(), out);
+        assert_eq!(bounce(&source).unwrap_err().code, ErrorCode::InvalidInput);
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+        let delivery = dir.path().join("earlier.wav");
+        std::fs::write(&delivery, b"previous mix").unwrap();
+        bounce(&delivery).unwrap();
+        assert_eq!(decode_audio_48k(&delivery, 0).unwrap().len(), 24_000);
 
         // In-memory reference with fully-decoded sources.
         let full_a = decode_audio_48k(&dir.path().join("a.wav"), 0).unwrap();

@@ -4,6 +4,7 @@
 
 pub mod handoff;
 pub mod jobs;
+pub mod media_import;
 pub mod ocio;
 pub mod plugin_host;
 

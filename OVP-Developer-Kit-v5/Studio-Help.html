@@ -48,7 +48,7 @@ code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.
 <h2>Bring in media</h2>
 <p>Keep the original footage available. Studio uses the contents of each file to identify missing media, so another clip with the same name cannot replace a shot by mistake.</p>
 <ol>
-<li>Choose <strong>File → Import Media Files…</strong> on Mac or <strong>Import Media</strong> on Windows and Ubuntu and select footage or sound.</li>
+<li>On Mac choose <strong>File → Import Media Files…</strong>. On Windows and Ubuntu switch to <strong>main</strong>, choose <strong>Import Media</strong>, then use <strong>Browse…</strong> to select footage or sound. Studio suggests an unused asset ID, even when two takes have the same filename. Keep <strong>Copy this file into the project</strong> selected to keep a local copy.</li>
 <li>In the media pool, use the plus button on a shot to append it to the timeline.</li>
 <li>After a move, approve external files again when Studio asks.</li>
 <li>When shots go offline, open <strong>Locate offline assets</strong> on Mac or <strong>Locate offline media</strong> on Windows and Ubuntu and select the enclosing folder.</li>
@@ -168,7 +168,12 @@ code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.
 <section id="export">
 <h2>Share and export</h2>
 <h3>Export a finished film</h3>
-<p>Choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Check the sequence and preflight results, select the preset and destination, then choose <strong>Render Checked Master</strong>. Wait for the frame verification result before sharing the movie.</p>
+<p>Check the active sequence and the preflight results. If a file is offline, reconnect its drive or <a href="#media">relink the original</a> before you render.</p>
+<ul>
+<li>On Mac choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Select the preset and destination, then choose <strong>Render Checked Master</strong>.</li>
+<li>On Windows and Ubuntu choose <strong>Export Master…</strong>, select a preset and choose <strong>Save master as…</strong>. Confirm the filename and folder in the system window to start rendering. If you chose the destination with <strong>Browse…</strong>, use <strong>Render master</strong> to start.</li>
+</ul>
+<p>Choose a separate output file. Studio protects the open project and its source media. You can replace a previous export. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
 <p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
 <h3>Share an editable project</h3>
 <p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>

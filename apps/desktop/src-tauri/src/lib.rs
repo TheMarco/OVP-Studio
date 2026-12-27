@@ -9,9 +9,9 @@ mod monitor;
 
 use ovp_audio::{write_wav_f32, AudioAnalysis, AudioBuffer48k, WaveformTile};
 use ovp_format::{
-    to_pretty_json, BlendSpace, Clip, ClipFades, ClipSource, ColorConfig, EditorialIntent,
-    ErrorCode, Operation, OvpError, OvpResult, Project, Proposal, Receipt, ReviewResult, SdrView,
-    Sequence, Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
+    BlendSpace, Clip, ClipFades, ClipSource, ColorConfig, EditorialIntent, ErrorCode, OvpError,
+    OvpResult, Project, Proposal, Receipt, ReviewResult, SdrView, Sequence, Track, TrackKind,
+    TrackMix, Transaction,
 };
 use ovp_io::{export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio};
 use ovp_media::probe_media_asset;
@@ -131,11 +131,11 @@ fn wire_events(host: &SessionHost, app: AppHandle) {
             if let Ok(mut payload) = serde_json::to_value(ev) {
                 // Conservative full invalidation also covers changes in nested sequences.
                 payload["invalidatedRanges"] = json!([{"start":0, "end":ovp_time::MAX_SAFE_INT}]);
-                let _ = app.emit("project.changed", payload);
+                let _ = app.emit("project-changed", payload);
             }
         }
         SessionEvent::ProposalUpdated { .. } => {
-            let _ = app.emit("proposal.updated", ev);
+            let _ = app.emit("proposal-updated", ev);
         }
     }));
 }
@@ -768,7 +768,7 @@ fn project_inspect(
             .editor_inspect(&ws.human, branch.as_deref().unwrap_or("main"))
     })?;
     if let Some(message) = info.get("warning") {
-        let _ = app.emit("session.warning", message);
+        let _ = app.emit("session-warning", message);
     }
     Ok(info)
 }
@@ -1077,38 +1077,17 @@ async fn media_import(
     copy_into_project: bool,
 ) -> Result<Value, String> {
     with_ws(&state, |ws| {
-        let src = PathBuf::from(&media_path);
-        let (actual_path, uri) =
-            ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
-        let probed =
-            ovp_media::probe_media_asset_with_progress(&actual_path, &uri, None, |percent| {
-                let _ = app.emit("media.progress", percent);
-            })?;
-        ovp_format::media_path::approve_import(&ws.dir, &actual_path, &probed.asset.sha256)?;
-        for (_, (hash, idx_doc)) in &probed.vfr_indices {
-            fs::create_dir_all(ws.dir.join("timing"))
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            fs::write(
-                ws.dir.join("timing").join(format!("{hash}.json")),
-                to_pretty_json(idx_doc)?,
-            )
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-        }
-        let head = ws.host.snapshot(&ws.human, None, "main")?;
-        let tx = Transaction {
-            api_version: SCHEMA_VERSION.into(),
-            project_id: head.project_id,
-            branch_id: "main".into(),
-            base_revision: head.revision,
-            transaction_id: format!("import_{}_{}", asset_id, head.revision),
-            description: format!("Import {}", probed.asset.name),
-            operations: vec![Operation::AssetAdd {
-                asset_id: asset_id.clone(),
-                asset: probed.asset.clone(),
-            }],
-        };
-        let rc = ws.host.commit_tx(&ws.human, &tx)?;
-        Ok(json!({ "assetId": asset_id, "asset": probed.asset, "receipt": rc }))
+        ovp_suite::media_import::import_media(
+            &ws.host,
+            &ws.human,
+            &ws.dir,
+            Path::new(&media_path),
+            &asset_id,
+            copy_into_project,
+            |percent| {
+                let _ = app.emit("media-progress", percent);
+            },
+        )
     })
 }
 
@@ -1433,7 +1412,7 @@ fn render_preview(
 
     let stats = renderer.gpu_stats();
     let _ = app.emit(
-        "preview.presented",
+        "preview-presented",
         json!({ "frame": frame, "revision": proj.revision, "generation": generation, "gpuMs": stats.last_gpu_ms }),
     );
 
@@ -1577,7 +1556,7 @@ async fn job_submit(
                         .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
                         .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))?;
                     if last != percent {
-                        let _ = events.emit("job.progress", json!({"percent":percent}));
+                        let _ = events.emit("job-progress", json!({"percent":percent}));
                     }
                     Ok(())
                 },
@@ -1587,7 +1566,7 @@ async fn job_submit(
     .await;
     progress.store(-1, SeqCst);
     let _ = app.emit(
-        "job.completed",
+        "job-completed",
         json!({"success": matches!(&result, Ok(Ok(_)))}),
     );
     result.map_err(|err| err.to_string())?
@@ -1698,6 +1677,7 @@ fn interchange_export(
         let snap = ws
             .host
             .snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
+        ovp_format::media_path::check_output(&ws.dir, &snap, Path::new(&out_path))?;
         let (text, report) = match format.as_str() {
             "fcpxml" => export_fcpxml(&snap, &sequence_id)?,
             "edl" => export_cmx3600_edl(&snap, &sequence_id)?,

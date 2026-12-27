@@ -34,6 +34,40 @@ fn permission(project: &Path, file: &Path, hash: &str) -> OvpResult<PathBuf> {
 /// Stage a complete copy before publishing it without clobbering any file.
 /// Canonicalize both sides so a relative project or a symlink stays portable.
 pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(PathBuf, String)> {
+    with_prepared_import(project, source, copy, |path, uri| {
+        Ok((path.to_owned(), uri.to_owned()))
+    })
+}
+
+/// Keep only a successfully imported copy. Never clean up a linked source,
+/// pre-existing project media or a file replaced or edited during the probe.
+pub fn with_prepared_import<T>(
+    project: &Path,
+    source: &Path,
+    copy: bool,
+    import: impl FnOnce(&Path, &str) -> OvpResult<T>,
+) -> OvpResult<T> {
+    struct NewCopy {
+        path: PathBuf,
+        stamp: Stamp,
+        committed: bool,
+    }
+    impl Drop for NewCopy {
+        fn drop(&mut self) {
+            if !self.committed
+                && !std::thread::panicking()
+                && self.path.symlink_metadata().is_ok_and(|m| m.is_file())
+                && fs::File::open(&self.path)
+                    .ok()
+                    .and_then(|file| stamp(&file))
+                    .as_ref()
+                    == Some(&self.stamp)
+            {
+                let _ = fs::remove_file(&self.path);
+            }
+        }
+    }
+    let mut pending = None;
     let root = project.canonicalize().map_err(io)?;
     #[cfg(windows)]
     if matches!(source.components().next(), Some(Component::Prefix(p)) if !matches!(p.kind(),
@@ -68,7 +102,25 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
             let mut dst = dir.join(path.file_name().ok_or_else(denied)?);
             for i in 2u64.. {
                 match staged.persist_noclobber(&dst) {
-                    Ok(_) => break,
+                    Ok(file) => {
+                        // Windows finalizes write timestamps on closing the writer.
+                        let written = stamp(&file);
+                        drop(file);
+                        if let Some(original) = written {
+                            if let Some(current) = fs::File::open(&dst).ok().and_then(|f| stamp(&f))
+                            {
+                                if (original.0, original.1) != (current.0, current.1) {
+                                    return Err(denied());
+                                }
+                                pending = Some(NewCopy {
+                                    path: dst.clone(),
+                                    stamp: current,
+                                    committed: false,
+                                });
+                            }
+                        }
+                        break;
+                    }
                     Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
                         staged = e.file;
                         let mut name = path.file_stem().ok_or_else(denied)?.to_owned();
@@ -103,7 +155,34 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
         .remove(b'~')
         .remove(b':');
     let uri = percent_encoding::utf8_percent_encode(&locator, SAFE).to_string();
-    Ok((path, uri))
+    let result = import(&path, &uri)?;
+    if let Some(copy) = &mut pending {
+        copy.committed = true;
+    }
+    Ok(result)
+}
+
+#[test]
+fn failed_import_only_removes_its_own_unchanged_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("take.mov");
+    let dest = root.path().join("media/take.mov");
+    fs::write(&source, b"original").unwrap();
+    let fail = |_: &Path, _: &str| -> OvpResult<()> { Err(denied()) };
+    assert!(with_prepared_import(root.path(), &source, true, fail).is_err());
+    assert!(!dest.exists());
+    assert!(with_prepared_import(root.path(), &source, false, fail).is_err());
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    let result = with_prepared_import(root.path(), &source, true, |path, uri| {
+        fs::rename(path, path.with_extension("away")).unwrap();
+        fs::write(path, b"new take").unwrap();
+        fail(path, uri)
+    });
+    assert!(result.is_err());
+    assert!(with_prepared_import(root.path(), &dest, true, fail).is_err());
+    assert!(with_prepared_import(root.path(), &source, true, fail).is_err());
+    assert_eq!(fs::read(&dest).unwrap(), b"new take");
+    assert!(!dest.with_file_name("take-2.mov").exists());
 }
 
 #[test]
@@ -237,6 +316,155 @@ pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<P
         }
     }
     Ok(file)
+}
+
+/// An export may replace an earlier delivery file, but it must not replace
+/// the working document, its sidecars, or original media (including bin-only
+/// assets). Check the current file identity too, for hard links and aliases.
+pub fn check_output(dir: &Path, project: &crate::Project, output: &Path) -> OvpResult<()> {
+    let conflict = || {
+        OvpError::new(
+            ErrorCode::InvalidInput,
+            "This file is part of the project. Choose a different export name or location.",
+        )
+    };
+    let Some(name) = output.file_name() else {
+        return Err(conflict());
+    };
+    let root = dir.canonicalize().map_err(io)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let documents = ["project.json", "history.json", "collection.json"];
+    let reserved = |path: &Path| {
+        (path.parent() == Some(root.as_path())
+            && path
+                .file_name()
+                .is_some_and(|n| documents.iter().any(|doc| n.eq_ignore_ascii_case(doc))))
+            || (path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                && (path.starts_with(root.join("timing"))
+                    || path.starts_with(root.join("segments"))))
+    };
+    if parent.canonicalize().is_ok_and(|p| reserved(&p.join(name))) {
+        return Err(conflict());
+    }
+    if !output.try_exists().map_err(io)? {
+        return if output.is_symlink() {
+            Err(conflict())
+        } else {
+            Ok(())
+        };
+    }
+    let target = output.canonicalize().map_err(io)?;
+    if !target.is_file() || reserved(&target) {
+        return Err(conflict());
+    }
+    let identity = |path: &Path| {
+        fs::File::open(path)
+            .ok()
+            .and_then(|f| stamp(&f))
+            .map(|s| (s.0, s.1))
+    };
+    let target_id = identity(&target);
+    let matches =
+        |path: &Path| path == target || (target_id.is_some() && target_id == identity(path));
+    for name in documents {
+        let path = root.join(name);
+        if path.is_file() && matches(&path) {
+            return Err(conflict());
+        }
+    }
+    let input = |uri: &str, hash: Option<&str>| {
+        // A copied project may still need approval for a linked source.
+        // Comparing the requested target itself doesn't require opening that source.
+        locator_path(uri).is_ok_and(|p| root.join(p) == target)
+            || resolve(&root, uri, hash).is_ok_and(|p| matches(&p))
+    };
+    for asset in project.assets.values() {
+        if input(&asset.uri, Some(&asset.sha256)) {
+            return Err(conflict());
+        }
+    }
+    for fx in project
+        .sequences
+        .values()
+        .flat_map(|s| s.clips.values())
+        .flat_map(|c| c.effects.values())
+    {
+        if fx.effect_type == "color.lut"
+            && fx
+                .params
+                .get("lutPath")
+                .and_then(|p| p.as_str())
+                .is_some_and(|path| input(path, None))
+        {
+            return Err(conflict());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn output_guard_preserves_document_and_media_aliases_but_allows_replacing_a_master() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("edit.ovp");
+    fs::create_dir_all(dir.join("media")).unwrap();
+    let document = dir.join("project.json");
+    let raw = include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json");
+    let mut p: crate::Project = crate::parse_dto(raw).unwrap();
+    fs::write(&document, raw).unwrap();
+    let source = dir.join("media/Shot #1.mov");
+    fs::write(&source, b"source").unwrap();
+    let asset = p.assets.values_mut().next().unwrap();
+    asset.uri = "media/Shot%20%231.mov".into();
+    let alias = tmp.path().join("alias.mov");
+    fs::hard_link(&source, &alias).unwrap();
+    let delivery = tmp.path().join("earlier.mov");
+    fs::write(&delivery, b"source").unwrap();
+    for path in [&source, &alias, &document] {
+        assert_eq!(
+            check_output(&dir, &p, path).unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+    }
+    #[cfg(unix)]
+    {
+        let link = tmp.path().join("camera");
+        std::os::unix::fs::symlink(dir.join("media"), &link).unwrap();
+        assert!(check_output(&dir, &p, &link.join("Shot #1.mov")).is_err());
+    }
+    let collection = dir.join("collection.json");
+    fs::write(&collection, b"collection").unwrap();
+    assert!(check_output(&dir, &p, &collection).is_err());
+    let lut = dir.join("grade.cube");
+    fs::write(&lut, b"look").unwrap();
+    let clip = p
+        .sequences
+        .get_mut("main")
+        .unwrap()
+        .clips
+        .values_mut()
+        .next()
+        .unwrap();
+    clip.effects.insert(
+        "look".into(),
+        crate::Effect {
+            effect_type: "color.lut".into(),
+            version: "1.0.0".into(),
+            enabled: false,
+            params: std::collections::BTreeMap::from([(
+                "lutPath".into(),
+                serde_json::json!("grade.cube"),
+            )]),
+            package_hash: None,
+        },
+    );
+    assert!(check_output(&dir, &p, &lut).is_err());
+    check_output(&dir, &p, &delivery).unwrap();
+    check_output(&dir, &p, &dir.join("new.mov")).unwrap();
 }
 
 // A cache entry is valid only for the same file generation. Platforms without

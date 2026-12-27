@@ -1,16 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { open as openFileDialog, save as saveFileDialog } from '@tauri-apps/plugin-dialog';
-import { isTauriEnv, type DesktopExportPreset } from '../api';
+import { isTauriEnv, type DesktopExportPreset, type OvpClient } from '../api';
 import type { ExportReport, PreflightResult } from '../types';
+import { mediaMessage, suggestAssetId } from '../mediaFile';
 
 interface ModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  busy?: boolean;
 }
 
-export function NativeModal({ open, onClose, title, children }: ModalProps) {
+export function NativeModal({ open, onClose, title, children, busy }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -32,7 +34,7 @@ export function NativeModal({ open, onClose, title, children }: ModalProps) {
       onCancel={(e) => {
         e.preventDefault();
         if (ref.current) ref.current.returnValue = '';
-        onClose();
+        if (!busy) onClose();
       }}
       onClose={() => {
         if (ref.current) ref.current.returnValue = '';
@@ -42,7 +44,7 @@ export function NativeModal({ open, onClose, title, children }: ModalProps) {
         <h1 id={titleId} style={{ fontSize: '14px', margin: 0 }}>
           {title}
         </h1>
-        <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close dialog">
+        <button type="button" className="btn btn-sm" onClick={onClose} disabled={busy} aria-label="Close dialog">
           Close
         </button>
       </div>
@@ -51,31 +53,110 @@ export function NativeModal({ open, onClose, title, children }: ModalProps) {
   );
 }
 
-export function ExportDialog(props: {
-  open: boolean;
-  onClose: () => void;
-  preflight: PreflightResult | null;
-  exporting: boolean;
+export function ExportDialog({ client, sequenceId, branch, onClose, progress, onRenderingChange, onSuccess }: {
+  client: OvpClient;
+  sequenceId: string;
+  branch: string;
+  onClose: (failedPreflight: boolean) => void;
   progress: number;
-  onCancel?: () => void;
-  report: ExportReport | null;
-  onRunExport: (preset: DesktopExportPreset, outPath: string) => void;
-  onRunInterchange?: (format: 'otio' | 'fcpxml' | 'edl' | 'aaf', outPath: string) => void;
+  onRenderingChange: (running: boolean) => void;
+  onSuccess: (message: string) => void;
 }) {
   const [preset, setPreset] = useState<DesktopExportPreset>('master-sdr');
-  const [outPath, setOutPath] = useState('/tmp/ovp-master-export.mov');
+  const [outPath, setOutPath] = useState(client.isTauri ? '' : 'OVP Master.mov');
+  const [confirmed, setConfirmed] = useState(false);
   const [interchangeFmt, setInterchangeFmt] = useState<'otio' | 'fcpxml' | 'edl' | 'aaf'>('otio');
+  const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [preflightError, setPreflightError] = useState('');
+  const [busy, setBusy] = useState<'master' | 'interchange' | null>(null);
+  const [report, setReport] = useState<ExportReport | null>(null);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    setPreflight(null);
+    setPreflightError('');
+    client.exportPreflight(sequenceId, branch).then(result => {
+      if (current) setPreflight(result);
+    }).catch(reason => { if (current) setPreflightError(mediaMessage(reason)); });
+    return () => { current = false; };
+  }, [client, sequenceId, branch]);
+
+  function clearResult() {
+    setReport(null);
+    setError('');
+    setStatus('');
+  }
+
+  async function chooseMaster() {
+    const path = await saveFileDialog({
+      title: 'Export master',
+      defaultPath: outPath.trim() || 'OVP Master.mov',
+      filters: [preset === 'master-sdr'
+        ? { name: 'QuickTime / MP4', extensions: ['mov', 'mp4'] }
+        : { name: 'QuickTime', extensions: ['mov'] }],
+    });
+    if (path) {
+      clearResult();
+      setOutPath(path);
+      setConfirmed(true);
+    }
+    return path;
+  }
+
+  async function exportMaster() {
+    if (!preflight || busy) return;
+    try {
+      // A typed path and every repeat export still need the system's overwrite prompt.
+      const path = client.isTauri && !confirmed ? await chooseMaster() : outPath;
+      if (!path) return;
+      setConfirmed(false);
+      clearResult();
+      setBusy('master');
+      onRenderingChange(true);
+      const result = await client.renderExport(sequenceId, preset, path, branch);
+      setReport(result);
+      onSuccess('Exported ' + result.verifiedDecodedFrames + ' frames to ' + result.outputPath);
+    } catch (reason) {
+      const message = mediaMessage(reason);
+      if (message === 'Export cancelled') setStatus(message);
+      else { setStatus(''); setError(message); }
+    } finally {
+      onRenderingChange(false);
+      setBusy(null);
+    }
+  }
+
+  async function exportInterchange() {
+    if (busy) return;
+    const ext = interchangeFmt === 'aaf' ? 'aaf.json' : interchangeFmt;
+    const filename = 'ovp-interchange.' + ext;
+    try {
+      const path = client.isTauri ? await saveFileDialog({
+        title: 'Export timeline', defaultPath: filename,
+        filters: [{ name: interchangeFmt.toUpperCase(), extensions: [ext.split('.').pop()!] }],
+      }) : filename;
+      if (!path) return;
+      clearResult();
+      setBusy('interchange');
+      const result = await client.interchangeExport(sequenceId, interchangeFmt, path, branch);
+      const note = 'Exported ' + interchangeFmt.toUpperCase() + ' (' + result.lossReport.preservedClips
+        + ' clips, ' + result.lossReport.losses.length + ' losses) to ' + result.outputPath;
+      setStatus(note);
+      onSuccess(note);
+    } catch (reason) {
+      setError(mediaMessage(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
-    <NativeModal open={props.open} onClose={props.onClose} title="Checked Master & Interchange Export">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          props.onRunExport(preset, outPath);
-        }}
-      >
+    <NativeModal open onClose={() => onClose(!!preflightError)} busy={!!busy} title="Checked Master & Interchange Export">
+      <form onSubmit={e => { e.preventDefault(); void exportMaster(); }}>
         <div className="dialog-body">
-          {props.preflight ? (
+          {preflight ? (
             <div className="card">
               <div className="card-title-row">
                 <span className="panel-title">Preflight Verification</span>
@@ -83,18 +164,20 @@ export function ExportDialog(props: {
               </div>
               <div className="meta-grid">
                 <span className="meta-label">Frames</span>
-                <span className="meta-val">{props.preflight.totalFrames} frames</span>
+                <span className="meta-val">{preflight.totalFrames} frames</span>
                 <span className="meta-label">Audio Samples</span>
-                <span className="meta-val">{props.preflight.totalAudioSamples.toLocaleString()} @ 48 kHz</span>
+                <span className="meta-val">{preflight.totalAudioSamples.toLocaleString()} @ 48 kHz</span>
                 <span className="meta-label">Verified Assets</span>
-                <span className="meta-val">{props.preflight.verifiedAssets.join(', ') || 'none'}</span>
+                <span className="meta-val">{preflight.verifiedAssets.join(', ') || 'none'}</span>
                 <span className="meta-label">Render Digest</span>
-                <span className="meta-val">{props.preflight.renderDigest.slice(0, 20)}…</span>
+                <span className="meta-val">{preflight.renderDigest.slice(0, 20)}…</span>
               </div>
-              {props.preflight.warnings.map(warning => <p role="status" key={warning}>{warning}</p>)}
+              {preflight.warnings.map(warning => <p role="status" key={warning}>{warning}</p>)}
             </div>
           ) : (
-            <div className="card">Running strict media SHA-256 and placeholder preflight…</div>
+            preflightError
+              ? <p role="alert" style={{ color: 'var(--accent-danger)', overflowWrap: 'anywhere' }}>{preflightError}</p>
+              : <div className="card">Checking project media…</div>
           )}
 
           <div className="field-group">
@@ -105,7 +188,15 @@ export function ExportDialog(props: {
               id="export-preset"
               className="select-input"
               value={preset}
-              onChange={(e) => setPreset(e.target.value as typeof preset)}
+              disabled={!!busy}
+              onChange={e => {
+                setPreset(e.target.value as typeof preset);
+                clearResult();
+                if (e.target.value !== 'master-sdr' && /\.mp4$/i.test(outPath)) {
+                  setOutPath(outPath.slice(0, -4) + '.mov');
+                  setConfirmed(false);
+                }
+              }}
             >
               <option value="master-sdr">Master SDR (H.264 Rec.709 1-1-1 + 48 kHz AAC/PCM)</option>
               <option value="prores-mezzanine">Apple ProRes 422 HQ Mezzanine (.mov + 48 kHz PCM)</option>
@@ -115,7 +206,7 @@ export function ExportDialog(props: {
 
           <div className="field-group">
             <label htmlFor="export-path" className="field-label">
-              Output File Path (Atomic Write + ffprobe Frame Check)
+              Save master to
             </label>
             <div style={{ display: 'flex', gap: '6px' }}>
               <input
@@ -124,20 +215,17 @@ export function ExportDialog(props: {
                 className="text-input mono"
                 style={{ flex: 1 }}
                 value={outPath}
-                onChange={(e) => setOutPath(e.target.value)}
-                required
+                placeholder="Choose where to save…"
+                onChange={e => { setOutPath(e.target.value); setConfirmed(false); clearResult(); }}
+                disabled={!!busy}
+                required={!client.isTauri}
               />
-              {isTauriEnv() && (
+              {client.isTauri && (
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={async () => {
-                    const picked = await saveFileDialog({
-                      defaultPath: outPath,
-                      filters: [{ name: 'QuickTime / MP4', extensions: ['mov', 'mp4'] }],
-                    });
-                    if (typeof picked === 'string' && picked) setOutPath(picked);
-                  }}
+                  disabled={!!busy}
+                  onClick={() => void chooseMaster().catch(reason => setError(mediaMessage(reason)))}
                 >
                   Browse…
                 </button>
@@ -145,73 +233,54 @@ export function ExportDialog(props: {
             </div>
           </div>
 
-          {props.onRunInterchange && (
-            <div className="card">
-              <div className="card-title-row">
-                <span className="panel-title">Editorial Interchange (P5 Loss Report)</span>
-              </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '6px' }}>
-                <label htmlFor="interchange-fmt" className="sr-only">
-                  Interchange Format
-                </label>
-                <select
-                  id="interchange-fmt"
-                  className="select-input mono"
-                  style={{ flex: 1 }}
-                  value={interchangeFmt}
-                  onChange={(e) => setInterchangeFmt(e.target.value as typeof interchangeFmt)}
-                >
-                  <option value="otio">OpenTimelineIO (.otio)</option>
-                  <option value="fcpxml">Final Cut Pro XML v1.11 (.fcpxml)</option>
-                  <option value="edl">CMX 3600 EDL (.edl)</option>
-                  <option value="aaf">AAF CompositionMob Manifest (.aaf.json)</option>
-                </select>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={async () => {
-                    const ext = interchangeFmt === 'aaf' ? 'aaf.json' : interchangeFmt;
-                    const filename = `ovp-interchange.${ext}`;
-                    const path = isTauriEnv() ? await saveFileDialog({
-                      title: 'Export timeline', defaultPath: filename,
-                      filters: [{ name: interchangeFmt.toUpperCase(), extensions: [ext.split('.').pop()!] }],
-                    }) : filename;
-                    if (path) props.onRunInterchange?.(interchangeFmt, path);
-                  }}
-                >
-                  Export {interchangeFmt.toUpperCase()}
-                </button>
-              </div>
+          <div className="card">
+            <div className="card-title-row">
+              <span className="panel-title">Editorial interchange</span>
             </div>
-          )}
-
-          {props.report && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '6px' }}>
+              <label htmlFor="interchange-fmt" className="sr-only">Interchange format</label>
+              <select id="interchange-fmt" className="select-input mono" style={{ flex: 1 }}
+                value={interchangeFmt} disabled={!!busy}
+                onChange={e => { setInterchangeFmt(e.target.value as typeof interchangeFmt); clearResult(); }}>
+                <option value="otio">OpenTimelineIO (.otio)</option>
+                <option value="fcpxml">Final Cut Pro XML v1.11 (.fcpxml)</option>
+                <option value="edl">CMX 3600 EDL (.edl)</option>
+                <option value="aaf">AAF CompositionMob Manifest (.aaf.json)</option>
+              </select>
+              <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void exportInterchange()}>
+                Export {interchangeFmt.toUpperCase()}
+              </button>
+            </div>
+          </div>
+          {error && <p role="alert" style={{ color: 'var(--accent-danger)', overflowWrap: 'anywhere' }}>{error}</p>}
+          {status && <p role="status" style={{ overflowWrap: 'anywhere' }}>{status}</p>}
+          {report && (
             <div className="card card-selected">
               <div className="card-title-row">
-                <strong>Export Verified &amp; Renamed Atomically</strong>
+                <strong>Export verified</strong>
                 <span className="pill pill-committed">
-                  {props.report.verifiedDecodedFrames}/{props.report.frames} frames
+                  {report.verifiedDecodedFrames}/{report.frames} frames
                 </span>
               </div>
               <div className="meta-grid">
                 <span className="meta-label">File</span>
-                <span className="meta-val">{props.report.outputPath}</span>
+                <span className="meta-val">{report.outputPath}</span>
                 <span className="meta-label">GPU</span>
-                <span className="meta-val">{props.report.gpuDevice}</span>
+                <span className="meta-val">{report.gpuDevice}</span>
                 <span className="meta-label">Elapsed</span>
-                <span className="meta-val">{props.report.elapsedMs} ms</span>
+                <span className="meta-val">{report.elapsedMs} ms</span>
               </div>
             </div>
           )}
         </div>
         <div className="dialog-footer">
-          <button type="button" className="btn" onClick={props.onClose}>
-            Cancel
-          </button>
-          {props.exporting && <><progress value={props.progress} max={100} aria-label="Export progress" />
-            {props.onCancel && <button type="button" className="btn" onClick={props.onCancel}>Cancel export</button>}</>}
-          <button type="submit" className="btn btn-primary" disabled={props.exporting || !props.preflight}>
-            {props.exporting ? 'Rendering Master…' : 'Render Checked Master'}
+          {busy === 'master' && <>
+            <progress value={progress} max={100} aria-label="Export progress" />
+            {client.cancelExport && <button type="button" className="btn"
+              onClick={() => void client.cancelExport!().catch(reason => setError(mediaMessage(reason)))}>Cancel export</button>}
+          </>}
+          <button type="submit" className="btn btn-primary" disabled={!!busy || !preflight}>
+            {busy === 'master' ? 'Rendering master…' : client.isTauri && !confirmed ? 'Save master as…' : 'Render master'}
           </button>
         </div>
       </form>
@@ -267,83 +336,73 @@ export function ImportDialog(props: {
   progress: number | null;
   open: boolean;
   onClose: () => void;
-  onImport: (path: string, assetId: string, copy: boolean) => void;
+  assets: Readonly<Record<string, unknown>>;
+  onImport: (path: string, assetId: string, copy: boolean) => Promise<void>;
 }) {
   const [mediaPath, setMediaPath] = useState('');
-  const [assetId, setAssetId] = useState('a_clip_new');
+  const [manualId, setManualId] = useState<string | null>(null);
   const [copy, setCopy] = useState(true);
+  const [error, setError] = useState('');
+  const busy = props.progress !== null;
+  const assetId = manualId ?? suggestAssetId(mediaPath, props.assets);
+  const issue = !/^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(assetId)
+    ? 'Start the ID with a letter and use up to 80 letters, digits, underscores or hyphens.'
+    : Object.hasOwn(props.assets, assetId) ? 'This asset ID is already in use. Choose a different ID.' : '';
+
+  function selectPath(path: string) {
+    setMediaPath(path);
+    setManualId(null);
+    setError('');
+  }
+  useEffect(() => { if (!props.open) selectPath(''); }, [props.open]);
 
   return (
-    <NativeModal open={props.open} onClose={props.onClose} title="Import Media Asset (ffprobe + SHA-256 + OVP-FP1)">
+    <NativeModal open={props.open} onClose={props.onClose} busy={busy} title="Import Media">
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          props.onImport(mediaPath.trim(), assetId.trim(), copy);
+          if (busy || issue || !mediaPath.trim()) return;
+          setError('');
+          try { await props.onImport(mediaPath.trim(), assetId, copy); }
+          catch (reason) { setError(mediaMessage(reason)); }
         }}
       >
         <div className="dialog-body">
           <div className="field-group">
-            <label htmlFor="import-path" className="field-label">
-              Media File Path (.mov, .mp4, .wav)
-            </label>
+            <label htmlFor="import-path" className="field-label">Media file</label>
             <div style={{ display: 'flex', gap: '6px' }}>
-              <input
-                id="import-path"
-                type="text"
-                className="text-input mono"
-                style={{ flex: 1 }}
-                value={mediaPath}
-                onChange={(e) => setMediaPath(e.target.value)}
-                required
-              />
+              <input id="import-path" type="text" className="text-input mono" style={{ flex: 1 }}
+                value={mediaPath} disabled={busy} onChange={(e) => selectPath(e.target.value)} required />
               {isTauriEnv() && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
+                <button type="button" className="btn btn-sm" disabled={busy}
                   onClick={async () => {
-                    const picked = await openFileDialog({
-                      multiple: false,
-                      filters: [{ name: 'Media Files', extensions: ['mov', 'mp4', 'm4v', 'mkv', 'wav', 'aiff', 'mp3', 'm4a'] }],
-                    });
-                    if (typeof picked === 'string' && picked) {
-                      setMediaPath(picked);
-                      const base = picked.split('/').pop()?.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]/g, '_') || 'clip';
-                      setAssetId(`a_${base.slice(0, 24)}`);
-                    }
-                  }}
-                >
+                    try {
+                      const picked = await openFileDialog({ multiple: false, title: 'Choose a media file' });
+                      if (typeof picked === 'string' && picked) selectPath(picked);
+                    } catch (reason) { setError(mediaMessage(reason)); }
+                  }}>
                   Browse…
                 </button>
               )}
             </div>
           </div>
           <div className="field-group">
-            <label htmlFor="import-asset-id" className="field-label">
-              Asset Identifier (a-zA-Z0-9_-)
-            </label>
-            <input
-              id="import-asset-id"
-              type="text"
-              className="text-input mono"
-              value={assetId}
-              onChange={(e) => setAssetId(e.target.value)}
-              required
-            />
+            <label htmlFor="import-asset-id" className="field-label">Asset ID</label>
+            <input id="import-asset-id" type="text" className="text-input mono"
+              value={assetId} disabled={busy} required
+              onChange={(e) => { setManualId(e.target.value); setError(''); }} />
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-            <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
-            Copy file into project media/ directory for portability
+            <input type="checkbox" disabled={busy} checked={copy} onChange={(e) => setCopy(e.target.checked)} />
+            Copy this file into the project
           </label>
+          {(error || issue) && <p role="alert" style={{ color: 'var(--accent-danger)', overflowWrap: 'anywhere' }}>{error || issue}</p>}
         </div>
         <div className="dialog-footer">
-          <button type="button" className="btn" onClick={props.onClose}>
-            Cancel
-          </button>
-          {props.progress !== null && <span role="status">{props.progress < 0 ? "Preparing media…" :
-            (props.progress < 80 ? "Hashing " : "Probing streams ") + props.progress + "%"}</span>}
-          <button type="submit" disabled={props.progress !== null} className="btn btn-primary">
-            Probe &amp; Import
-          </button>
+          <button type="button" className="btn" disabled={busy} onClick={props.onClose}>Cancel</button>
+          {props.progress !== null && <span role="status">{props.progress < 0 ? 'Preparing media…' :
+            (props.progress < 80 ? 'Hashing ' : 'Probing streams ') + props.progress + '%'}</span>}
+          <button type="submit" disabled={busy || !!issue || !mediaPath.trim()} className="btn btn-primary">Import</button>
         </div>
       </form>
     </NativeModal>

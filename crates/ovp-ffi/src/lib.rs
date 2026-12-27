@@ -5,9 +5,9 @@ use ovp_audio::{write_wav_f32, AudioBuffer48k};
 #[cfg(test)]
 use ovp_domain::ProjectReducer;
 use ovp_format::{
-    parse_dto, to_pretty_json, BlendSpace, Clip, ClipFades, ClipSource, ColorConfig,
-    EditorialIntent, ErrorCode, Operation, OvpError, OvpResult, Project, SdrView, Sequence, Stream,
-    Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
+    parse_dto, BlendSpace, Clip, ClipFades, ClipSource, ColorConfig, EditorialIntent, ErrorCode,
+    OvpError, OvpResult, Project, SdrView, Sequence, Stream, Track, TrackKind, TrackMix,
+    Transaction,
 };
 use ovp_io::{
     export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio, import_fcpxml, import_otio,
@@ -1599,39 +1599,18 @@ pub unsafe extern "C" fn ovp_media_import_json(
         let mp = cstr_or(media_path, "");
         let aid = cstr_or(asset_id, "");
         let res = eng.with_ws(|ws| {
-            let src = PathBuf::from(&mp);
-            let (actual_path, uri) =
-                ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
-            let probed =
-                ovp_media::probe_media_asset_with_progress(&actual_path, &uri, None, |value| {
+            ovp_suite::media_import::import_media(
+                &ws.host,
+                &ws.human,
+                &ws.dir,
+                Path::new(&mp),
+                &aid,
+                copy_into_project,
+                |value| {
                     eng.import_progress
                         .store(value, std::sync::atomic::Ordering::Relaxed)
-                })?;
-            ovp_format::media_path::approve_import(&ws.dir, &actual_path, &probed.asset.sha256)?;
-            for (_, (hash, idx_doc)) in &probed.vfr_indices {
-                fs::create_dir_all(ws.dir.join("timing"))
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                fs::write(
-                    ws.dir.join("timing").join(format!("{hash}.json")),
-                    to_pretty_json(idx_doc)?,
-                )
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            }
-            let head = ws.host.snapshot(&ws.human, None, "main")?;
-            let tx = Transaction {
-                api_version: SCHEMA_VERSION.into(),
-                project_id: head.project_id,
-                branch_id: "main".into(),
-                base_revision: head.revision,
-                transaction_id: format!("import_{}_{}", aid, head.revision),
-                description: format!("Import {}", probed.asset.name),
-                operations: vec![Operation::AssetAdd {
-                    asset_id: aid.clone(),
-                    asset: probed.asset.clone(),
-                }],
-            };
-            let rc = ws.host.commit_tx(&ws.human, &tx)?;
-            Ok(json!({ "assetId": aid, "asset": probed.asset, "receipt": rc }))
+                },
+            )
         });
         wrap_result(res)
     })
@@ -2726,6 +2705,7 @@ pub unsafe extern "C" fn ovp_interchange_export_json(
         let br = cstr_or(branch, "main");
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, &br)?;
+            ovp_format::media_path::check_output(&ws.dir, &proj, Path::new(&out))?;
             let (text, report) = match fmt.as_str() {
                 "fcpxml" => export_fcpxml(&proj, &sid)?,
                 "edl" => export_cmx3600_edl(&proj, &sid)?,
@@ -3102,7 +3082,7 @@ mod tests {
                 }
             });
             let tx_json = serde_json::to_string(&json!({
-                "apiVersion": SCHEMA_VERSION,
+                "apiVersion": ovp_format::SCHEMA_VERSION,
                 "projectId": snap["data"]["projectId"],
                 "branchId": "main",
                 "baseRevision": cur_rev,
