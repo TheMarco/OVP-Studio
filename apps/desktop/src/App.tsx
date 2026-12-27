@@ -1,7 +1,7 @@
 import { open, message, save, confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createOvpClient } from './api';
+import { choosePackageHistory, createOvpClient } from './api';
 import { AgentDialogs } from './components/AgentDialogs';
 import { AgentReviewPanel } from './components/AgentReviewPanel';
 import {
@@ -256,7 +256,7 @@ export function App() {
             fpsNum: 24000, fpsDen: 1001, width: 1920, height: 1080,
           })
         : await client.openProject(dir);
-      await activateProject(opened);
+      if (opened) await activateProject(opened);
     } catch (error) { notify('err', String(error)); }
   }
 
@@ -977,7 +977,8 @@ export function App() {
                 try {
                   const out = await chooseProjectPath('Collect Project and Media', 'Project Copy.ovp');
                   if (!out) return;
-                  const history = await confirmDialog('Include the entire edit history and all branches, including private drafts?', {okLabel:'Include history',cancelLabel:'Current cut only'});
+                  const history = await choosePackageHistory('collect');
+                  if (history === null) return;
                   await invoke('project_collect', {out, history});
                   notify('ok', 'Collected project and media in ' + out);
                 } catch (error) {notify('err', String(error));}

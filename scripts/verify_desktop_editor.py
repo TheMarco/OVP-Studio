@@ -392,6 +392,64 @@ def private_take(ui):
     print("Kept a take private, reviewed it on main, committed it, then verified undo and redo.", flush=True)
 
 
+def transfer_history(ui):
+    # GTK uses its own windows. Only send keys to a dialog belonging to the test editor.
+    def dialog_input(title, *args):
+        def dialog_id():
+            out = subprocess.run(["xdotool", "search", "--onlyvisible", "--all", "--pid",
+                                  str(ui.app.pid), "--name", "^" + title + "$"],
+                                 capture_output=True, text=True)
+            return next((i for i in out.stdout.splitlines() if i.isdecimal() and i != ui.wid), None)
+        wid = wait_for(title, dialog_id)
+        subprocess.run(["xdotool", "windowfocus", "--sync", wid], check=True)
+        assert int(subprocess.check_output(["xdotool", "getwindowfocus", "getwindowpid"])) == ui.app.pid
+        subprocess.run(["xdotool", *args], check=True)
+
+    def collect():
+        ui.click("Collect Media…")
+        ui.click("Save", ui.named("Collect Project and Media", "file chooser"))
+        ui.named("Include History", "push button")
+
+    def open_copy():
+        ui.click("Open…")
+        picker = ui.named("Open Project", "file chooser")
+        dialog_input("Open Project", "key", "alt+Home")
+        row = ui.named(package.name, "table cell", picker)
+        rect = Atspi.Component.get_extents(row, Atspi.CoordType.SCREEN)
+        assert rect.x > 0 and rect.width > 0
+        dialog_input("Open Project", "mousemove", str(rect.x + 15), str(rect.y + rect.height // 2), "click", "1")
+        wait_for("project folder selection", lambda: row.get_state_set().contains(Atspi.StateType.SELECTED))
+        ui.click("Open", picker)
+        ui.named("Restore History", "push button")
+
+    before = ui.snapshot()
+    assert "a_Private_Take_4" in before["assets"]
+    journals = set(ui.tmp.rglob("journal.sqlite"))
+    package = ui.tmp / "Project Copy.ovp"
+    collect()
+    dialog_input("Collect Project and Media", "key", "Escape")
+    wait_for("cancel collection", lambda: not ui.find("Include History", "push button"))
+    assert not package.exists()
+    collect()
+    ui.click("Include History")
+    wait_for("collected history", (package / "history.json").is_file)
+    document = package / "project.json"
+    initial = document.read_bytes()
+    open_copy()
+    dialog_input("Open Project", "key", "Escape")
+    wait_for("cancel restore", lambda: not ui.find("Restore History", "push button"))
+    assert ui.snapshot() == before and document.read_bytes() == initial
+    assert set(ui.tmp.rglob("journal.sqlite")) == journals
+    open_copy()
+    ui.click("Restore History")
+    wait_for("opened transfer", lambda: has_text(ui.window, str(package)))
+    ui.named(f"MEDIA BIN ({len(before['assets'])})", "heading")
+    ui.keys("ctrl+z")
+    wait_for("undo in copy", lambda: "a_Private_Take_4" not in json.loads(document.read_text())["assets"])
+    assert ui.snapshot() == before
+    print("Cancelled collection and first open, restored history, then undid the merge only in the copy.", flush=True)
+
+
 def editor_export(ui):
     master = ui.tmp / "Checked master #1.mp4"
     ui.click("Export Master…")
@@ -426,5 +484,6 @@ if __name__ == "__main__":
             shader_authoring(ui)
             editor_photo(ui)
             private_take(ui)
+            transfer_history(ui)
         finally:
             ui.close()

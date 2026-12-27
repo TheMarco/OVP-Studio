@@ -1,4 +1,4 @@
-import { confirm } from '@tauri-apps/plugin-dialog';
+import { message } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AUDIO_RATE, frameSample } from './timecode';
@@ -38,7 +38,7 @@ export interface OvpClient {
   readonly isTauri: boolean;
   inspectorRegistry(): Promise<InspectorRegistry>;
   openDemo(reset?: boolean): Promise<OpenProjectResponse>;
-  openProject(dir: string): Promise<OpenProjectResponse>;
+  openProject(dir: string): Promise<OpenProjectResponse | null>;
   saveProject?(): Promise<string>;
   snapshot(branch?: string, revision?: number): Promise<Project>;
   inspect(branch?: string): Promise<InspectResponse>;
@@ -89,6 +89,23 @@ export function isTauriEnv(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export async function choosePackageHistory(action: 'open' | 'collect'): Promise<boolean | null> {
+  const opening = action === 'open';
+  // Keep sharing private drafts an explicit, non-default choice.
+  const buttons = opening
+    ? { yes: 'Restore History', no: 'Current Cut Only', cancel: 'Cancel' }
+    : { yes: 'Current Cut Only', no: 'Include History', cancel: 'Cancel' };
+  const choice = await message(opening
+    ? 'Restore the edit history and private branches in this package? Choosing Current Cut Only starts a new history for this copy.'
+    : 'Share only the current cut? Include History also copies earlier edits and all private branches.', {
+    title: opening ? 'Open Project' : 'Collect Project and Media',
+    buttons,
+  });
+  if (choice === buttons.yes || choice === 'Yes') return opening;
+  if (choice === buttons.no || choice === 'No') return !opening;
+  return null;
+}
+
 class TauriOvpClient implements OvpClient {
   readonly isTauri = true;
 
@@ -102,9 +119,12 @@ class TauriOvpClient implements OvpClient {
     return invoke<string>('project_save');
   }
   async openProject(dir: string) {
-    if (await invoke<boolean>('project_package_history', {dir, restore: false}) &&
-        await confirm('Restore the edit history and private branches included in this package? Decline to open only the current cut.')) {
-      await invoke('project_package_history', {dir, restore: true});
+    if (await invoke<boolean>('project_package_history', { dir, restore: false })) {
+      const restore = await choosePackageHistory('open');
+      if (restore === null) return null;
+      if (restore && !await invoke<boolean>('project_package_history', { dir, restore: true })) {
+        throw new Error('The package history is no longer available. Reopen the project to check again.');
+      }
     }
     return invoke<OpenProjectResponse>('project_open', { dir });
   }
