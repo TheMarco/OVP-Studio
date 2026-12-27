@@ -429,8 +429,8 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                     report.add_loss(
                         "approximated",
                         cid,
-                        "clip.placeholder",
-                        "Exported placeholder clip as FCPXML gap",
+                        if matches!(clip.source,ClipSource::Generator){"clip.generator"}else{"clip.placeholder"},
+                        if matches!(clip.source,ClipSource::Generator){"Exported procedural layer as FCPXML gap"}else{"Exported placeholder clip as FCPXML gap"},
                     );
                     xml.push_str(&format!(
                         "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",

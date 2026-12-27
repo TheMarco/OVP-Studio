@@ -2,6 +2,8 @@
 //! 3-way color grading, `.cube` 3D LUT sampling, real-time GPU video scopes, and a
 //! portable wgpu compositor with a CPU fallback on Windows and Linux.
 
+pub mod motion;
+
 use ovp_format::{ErrorCode, OvpError, OvpResult};
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;

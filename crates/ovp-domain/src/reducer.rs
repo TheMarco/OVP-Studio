@@ -77,6 +77,23 @@ fn shift_clips(seq: &mut Sequence, track_id: &str, at: i64, delta: i64, ignore: 
 fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
     if offset != 0 {
         for fx in clip.effects.values_mut() {
+            // Cue order is significant even when a trim moves a word off screen.
+            let pair_field = match fx.effect_type.as_str() {
+                "motion.type" => Some(("words",2)),
+                "motion.mask"|"motion.depth" => Some(("maps",1)),
+                _ => None,
+            };
+            if let Some((field,count))=pair_field {
+                if let Some(rows)=fx.params.get_mut(field).and_then(Value::as_array_mut){
+                    for row in rows {
+                        for n in row.as_array_mut().into_iter().flatten().take(count){
+                            let moved=n.as_i64().ok_or_else(||OvpError::new(ErrorCode::SchemaInvalid,"invalid cue"))? as i128-offset as i128;
+                            if moved.abs()>MAX_SAFE_INT as i128{return Err(OvpError::new(ErrorCode::NumberRange,"motion cue overflow"))}
+                            *n=Value::from(moved as i64);
+                        }
+                    }
+                }
+            }
             for val in fx.params.values_mut() {
                 if let Some(keys) = val.get_mut("keys").and_then(Value::as_array_mut) {
                     for k in keys {
@@ -873,6 +890,12 @@ impl ProjectReducer {
             draft.required_features.push("core.timewarp".into());
         } else if !warp && crate::validate::uses_timewarp(project) {
             draft.required_features.retain(|id| id != "core.timewarp");
+        }
+        let motion=crate::motion::required(&draft);
+        if motion && !draft.required_features.iter().any(|id|id==crate::motion::FEATURE) {
+            draft.required_features.push(crate::motion::FEATURE.into());
+        } else if !motion && crate::motion::required(project) {
+            draft.required_features.retain(|id| id!=crate::motion::FEATURE);
         }
         // Renaming cannot change timing, dependencies or rendering. Validate
         // only final names on a previously validated V5 head. All topology,

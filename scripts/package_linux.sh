@@ -20,7 +20,7 @@ for program in ovp ovp-mcp ovp-desktop; do
     if ldd "$root/usr/bin/$program" | grep -F 'not found'; then exit 1; fi
 done
 install -m 644 apps/desktop/src-tauri/icons/128x128.png "$root/usr/share/icons/hicolor/128x128/apps/ovp-studio.png"
-install -m 644 THIRD_PARTY_NOTICES.md SPDX-INVENTORY.json crates/ovp-io/vendor/pyaaf2-LICENSE "$doc/"
+install -m 644 THIRD_PARTY_NOTICES.md SPDX-INVENTORY.json crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$doc/"
 cat > "$doc/copyright" <<'COPYRIGHT'
 OVP Studio
 Copyright Marco van Hylckama Vlieg and contributors

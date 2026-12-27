@@ -128,7 +128,12 @@ impl Grant {
         let needed = match tool_name {
             "project_inspect" | "timeline_query" | "history_list" | "project_diff"
             | "schema_get" | "proposal_get" | "proposal_list" | "proposal_review"
-            | "branch_compare" | "audio_summary" => Capability::Read,
+            | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze" => Capability::Read,
+            "motion_compile" | "music_video_import" | "vision_compile" => {
+                return self.capabilities.contains(&Capability::Read)
+                    && self.capabilities.contains(&Capability::Compile)
+                    && (tool_name!="vision_compile" || self.capabilities.contains(&Capability::PreviewRead));
+            }
             "edit_compile" | "project_validate" => Capability::Compile,
             "proposal_stage" => Capability::Stage,
             "branch_create" => Capability::BranchWrite,
@@ -141,7 +146,7 @@ impl Grant {
             "run_revert" => Capability::Revert,
             "claim_range" => Capability::ClaimWrite,
             "note_put" => Capability::NoteWrite,
-            "preview_contact_sheet" | "preview_get_frame" => Capability::PreviewRead,
+            "preview_contact_sheet" | "preview_get_frame" | "visual_qc" => Capability::PreviewRead,
             "job_status" => Capability::JobRead,
             _ => return false,
         };

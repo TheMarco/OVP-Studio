@@ -370,6 +370,44 @@ final class StudioStore {
     var rippleMode: Bool = true
     var linkSelectionEnabled: Bool = true
     var snapEnabled: Bool = true
+    var beatSnap = "Beats"
+    var musicMarkers: [TimelineMarker] {
+        (sequence?.markers ?? [:]).filter { $0.key.hasPrefix("music_beat_") }.map(\.value)
+    }
+
+    func motionRequest(_ body: [String: Any], done: @escaping ([String: Any]) -> Void) {
+        guard let ptr = engine, let proj = project,
+              let data = try? JSONSerialization.data(withJSONObject: body),
+              let input = String(data: data, encoding: .utf8) else { done([:]); return }
+        let address = Int(bitPattern: ptr)
+        let branch = activeBranch, directory = projectDir, revision = proj.revision
+        derivativeQueue.async { [weak self] in
+            let raw = Self.takeCString(ovp_studio_request_json(OpaquePointer(bitPattern: address), input, branch))
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard self.activeBranch == branch, self.projectDir == directory, self.project?.revision == revision else {
+                    done(["error":"Project changed. Run again on the current edit."]); return
+                }
+                guard let envelope = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                      let result = envelope["data"] as? [String: Any] else {
+                    if case .failure(let err) = self.decodeFfi(raw, as: AnyCodable.self) {
+                        done(["error":err.message])
+                    } else { done(["error":"Could not read analysis."]) }
+                    return
+                }
+                var report = result["report"] as? [String: Any] ?? [:]
+                if let tx = result["transaction"] as? [String: Any],
+                   let ops = tx["operations"] as? [[String: Any]] {
+                    if !self.commitOperations(description:tx["description"] as? String ?? "Motion", operations:ops) {
+                        done(["error":self.errorMessage ?? "Unable to apply changes."]); return
+                    }
+                    if let id = report["clipId"] as? String { self.selectedClipId = id }
+                    report["applied"] = true
+                }
+                done(report)
+            }
+        }
+    }
     var showDraftOverlay: Bool = true
     var showSafeGuides: Bool = true
     var showTimecodeHud: Bool = true
@@ -1437,6 +1475,14 @@ final class StudioStore {
         guard snapEnabled, let seq = sequence else { return (candidate, nil) }
         let group = linkSelectionEnabled ? excludingClipId.flatMap { seq.clips[$0]?.linkGroup } : nil
         let target = timelineIndex.snap(candidate, playhead: currentFrame, excluding: excludingClipId, group: group, pixelsPerFrame: pixelsPerFrame)
+        if beatSnap != "Off" {
+            let beats = musicMarkers.filter { beatSnap == "Beats" || $0.label.hasPrefix("Bar ") }
+            if let near = beats.min(by: { abs($0.frame-candidate) < abs($1.frame-candidate) }),
+               CGFloat(abs(near.frame-candidate))*pixelsPerFrame <= 6,
+               abs(near.frame-candidate) <= abs((target ?? (candidate+1000))-candidate) {
+                return (near.frame,near.frame)
+            }
+        }
         return (target ?? candidate, target)
     }
 

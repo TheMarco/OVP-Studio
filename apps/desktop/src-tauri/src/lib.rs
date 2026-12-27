@@ -961,6 +961,13 @@ fn waveform_tiles(
 }
 
 #[tauri::command]
+async fn studio_request(state: State<'_, AppState>, body:Value, branch:String)->Result<Value,String>{
+    let (proj,dir)=with_ws(&state,|ws|Ok((ws.host.snapshot(&ws.human,None,&branch)?,ws.dir.clone())))?;
+    tauri::async_runtime::spawn_blocking(move||ovp_plan::studio::request(&proj,&dir,&branch,&body).map_err(err_str))
+        .await.map_err(|e|e.to_string())?
+}
+
+#[tauri::command]
 fn audio_summary(
     state: State<'_, AppState>,
     sequence_id: String,
@@ -1437,6 +1444,7 @@ pub fn run() {
             recover_folder,
             media_import,
             waveform_tiles,
+            studio_request,
             audio_summary,
             preview_configure,
             preview_detach,

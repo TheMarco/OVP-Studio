@@ -101,6 +101,12 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                         "metadata": { "ovp": { "assetId": asset_id, "sha256": project.assets.get(asset_id).map(|a| &a.sha256) } }
                     })
                 }
+                ClipSource::Generator => {
+                    report.add_loss("approximated",format!("/sequences/{sequence_id}/clips/{cid}"),
+                        "clip.generator","OTIO carries a reference only. Render the motion layer for interchange.");
+                    json!({"OTIO_SCHEMA":"MissingReference.1","name":clip.name,
+                        "metadata":{"ovp":{"generator":true}}})
+                }
                 ClipSource::Placeholder { brief, .. } => {
                     report.add_loss(
                         "approximated",

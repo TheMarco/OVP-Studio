@@ -1,0 +1,534 @@
+{
+  "format": "ovp",
+  "schemaVersion": "5.0.0-draft.1",
+  "projectId": "afterglow",
+  "revision": 0,
+  "name": "Afterglow",
+  "blendSpace": "linear",
+  "audioRate": 48000,
+  "color": {
+    "kind": "sdr",
+    "working": "linear-rec709",
+    "view": "rec709-bt1886"
+  },
+  "mainSequenceId": "main",
+  "assets": {},
+  "sequences": {
+    "main": {
+      "name": "Afterglow",
+      "fps": {
+        "n": 24,
+        "d": 1
+      },
+      "width": 960,
+      "height": 540,
+      "trackOrder": [
+        "v1",
+        "v2",
+        "v3",
+        "v4",
+        "v5",
+        "v6",
+        "v7"
+      ],
+      "tracks": {
+        "v1": {
+          "name": "Horizon",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v2": {
+          "name": "Dust",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v3": {
+          "name": "Signature",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v4": {
+          "name": "Afterglow",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v5": {
+          "name": "Backing",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v6": {
+          "name": "Words",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        },
+        "v7": {
+          "name": "Finish",
+          "kind": "video",
+          "enabled": true,
+          "locked": false
+        }
+      },
+      "clips": {
+        "horizon": {
+          "name": "Horizon",
+          "trackId": "v1",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "generator"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "field",
+            "ribbon",
+            "ripple"
+          ],
+          "effects": {
+            "field": {
+              "type": "motion.background",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "kind": "plasma",
+                "color": "#090820FF",
+                "accent": "#331986FF",
+                "speed": 0.9,
+                "scale": 5
+              }
+            },
+            "ribbon": {
+              "type": "motion.shader",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "program": "rgb 0.72 0.052 0.022 vec3 y x 4 mul time add sin 0.23 mul add 0.53 sub abs 3.6 mul invert saturate a mul mix",
+                "a": 0.96
+              }
+            },
+            "ripple": {
+              "type": "motion.camera",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "shockwave": 0.95,
+                "radius": {
+                  "keys": [
+                    {
+                      "at": 0,
+                      "value": 0,
+                      "toNext": "linear"
+                    },
+                    {
+                      "at": 44,
+                      "value": 0.75,
+                      "toNext": "linear"
+                    },
+                    {
+                      "at": 45,
+                      "value": 0,
+                      "toNext": "linear"
+                    },
+                    {
+                      "at": 95,
+                      "value": 0.77,
+                      "toNext": "linear"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "dust": {
+          "name": "Dust",
+          "trackId": "v2",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "generator"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "stars",
+            "light"
+          ],
+          "effects": {
+            "stars": {
+              "type": "motion.graphic",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "kind": "particles",
+                "width": 1,
+                "height": 1,
+                "count": 106,
+                "color": "#FFCF9EEC",
+                "accent": "#E9FBFFEE",
+                "seed": 7
+              }
+            },
+            "light": {
+              "type": "motion.blend",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "mode": "screen",
+                "mix": 0.48
+              }
+            }
+          }
+        },
+        "signature": {
+          "name": "Signature",
+          "trackId": "v3",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "text",
+            "text": "OVP   /   MOTION STUDY",
+            "styleId": "v3"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "style"
+          ],
+          "effects": {
+            "style": {
+              "type": "motion.type",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "mode": "plain",
+                "tracking": 38,
+                "y": 0.285
+              }
+            }
+          }
+        },
+        "afterglow": {
+          "name": "Afterglow",
+          "trackId": "v4",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "text",
+            "text": "AFTERGLOW",
+            "styleId": "v4"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "style"
+          ],
+          "effects": {
+            "style": {
+              "type": "motion.type",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "mode": "rise",
+                "tracking": {
+                  "keys": [
+                    {
+                      "at": 0,
+                      "value": -3,
+                      "toNext": "linear"
+                    },
+                    {
+                      "at": 95,
+                      "value": 8,
+                      "toNext": "linear"
+                    }
+                  ]
+                },
+                "progress": {
+                  "keys": [
+                    {
+                      "at": 0,
+                      "value": 0,
+                      "toNext": "linear"
+                    },
+                    {
+                      "at": 21,
+                      "value": 1,
+                      "toNext": "linear"
+                    }
+                  ]
+                },
+                "amount": 0.56,
+                "y": 0.47,
+                "maxWidth": 0.86
+              }
+            }
+          }
+        },
+        "backing": {
+          "name": "Backing",
+          "trackId": "v5",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "generator"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "ink",
+            "mask"
+          ],
+          "effects": {
+            "ink": {
+              "type": "motion.background",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "color": "#0D0A25DE"
+              }
+            },
+            "mask": {
+              "type": "motion.mask",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "shape": "rectangle",
+                "width": 0.338,
+                "height": 0.087,
+                "y": 0.68,
+                "feather": 0
+              }
+            }
+          }
+        },
+        "words": {
+          "name": "Words",
+          "trackId": "v6",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "text",
+            "text": "LET THE LIGHT IN",
+            "styleId": "v6"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "style"
+          ],
+          "effects": {
+            "style": {
+              "type": "motion.type",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "mode": "karaoke",
+                "words": [
+                  [
+                    24,
+                    42
+                  ],
+                  [
+                    42,
+                    51
+                  ],
+                  [
+                    51,
+                    71
+                  ],
+                  [
+                    71,
+                    96
+                  ]
+                ],
+                "accent": "#FFE557FF",
+                "y": 0.68,
+                "tracking": 15
+              }
+            }
+          }
+        },
+        "finish": {
+          "name": "Finish",
+          "trackId": "v7",
+          "start": 0,
+          "length": 96,
+          "source": {
+            "kind": "generator"
+          },
+          "sourceIn": {
+            "n": 0,
+            "d": 1
+          },
+          "speed": {
+            "n": 1,
+            "d": 1
+          },
+          "enabled": true,
+          "effectOrder": [
+            "master",
+            "film"
+          ],
+          "effects": {
+            "master": {
+              "type": "motion.adjustment",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {}
+            },
+            "film": {
+              "type": "motion.finish",
+              "version": "1.0.0",
+              "enabled": true,
+              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "params": {
+                "bloom": 0.07,
+                "vignette": 0.68,
+                "halation": 0.07,
+                "grain": 0.024
+              }
+            }
+          }
+        }
+      },
+      "markers": {
+        "music_beat_0": {
+          "kind": "note",
+          "label": "Bar 1",
+          "frame": 0,
+          "length": 0
+        },
+        "music_beat_1": {
+          "kind": "note",
+          "label": "Beat 2",
+          "frame": 12,
+          "length": 0
+        },
+        "music_beat_2": {
+          "kind": "note",
+          "label": "Beat 3",
+          "frame": 24,
+          "length": 0
+        },
+        "music_beat_3": {
+          "kind": "note",
+          "label": "Beat 4",
+          "frame": 36,
+          "length": 0
+        },
+        "music_beat_4": {
+          "kind": "note",
+          "label": "Bar 2",
+          "frame": 48,
+          "length": 0
+        },
+        "music_beat_5": {
+          "kind": "note",
+          "label": "Beat 6",
+          "frame": 60,
+          "length": 0
+        },
+        "music_beat_6": {
+          "kind": "note",
+          "label": "Beat 7",
+          "frame": 72,
+          "length": 0
+        },
+        "music_beat_7": {
+          "kind": "note",
+          "label": "Beat 8",
+          "frame": 84,
+          "length": 0
+        }
+      },
+      "transitions": {}
+    }
+  },
+  "styles": {
+    "v3": {
+      "family": "OVP Manrope",
+      "fontHash": "2c6676b83f409840e9bbc9df9a6c315b2bb3f6a48f9074522a13087585fad7c6",
+      "sizePx": 16,
+      "rgba": "#FFFFFFFF",
+      "align": "center"
+    },
+    "v4": {
+      "family": "OVP Manrope",
+      "fontHash": "2c6676b83f409840e9bbc9df9a6c315b2bb3f6a48f9074522a13087585fad7c6",
+      "sizePx": 118,
+      "rgba": "#FFFFFFFF",
+      "align": "center"
+    },
+    "v6": {
+      "family": "OVP Manrope",
+      "fontHash": "2c6676b83f409840e9bbc9df9a6c315b2bb3f6a48f9074522a13087585fad7c6",
+      "sizePx": 24,
+      "rgba": "#E7DDFFFF",
+      "align": "center"
+    }
+  },
+  "requiredFeatures": [
+    "studio.motion"
+  ]
+}

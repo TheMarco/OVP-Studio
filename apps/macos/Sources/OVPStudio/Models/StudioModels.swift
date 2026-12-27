@@ -117,12 +117,14 @@ enum SidebarTab: String, CaseIterable, Identifiable {
 
 enum RightPanelTab: String, CaseIterable, Identifiable {
     case inspector = "Inspector"
+    case motion = "Motion"
     case review    = "Agent Review"
     var id: String { rawValue }
 
     var icon: String {
         switch self {
         case .inspector: return "slider.horizontal.3"
+        case .motion: return "waveform"
         case .review:    return "sparkles.rectangle.stack"
         }
     }
@@ -478,7 +480,10 @@ struct TransitionModel: Codable, Equatable {
     let after: Int64
 }
 
+struct TimelineMarker: Codable, Equatable { let frame: Int64; let label: String }
+
 struct SequenceModel: Codable, Equatable {
+    var markers: [String: TimelineMarker]? = nil
     var name: String
     var fps: WireRational
     var width: Int

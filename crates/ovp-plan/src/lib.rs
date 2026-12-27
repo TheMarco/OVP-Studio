@@ -14,6 +14,7 @@ use ovp_metal::{ColorGradeParams, CubeLut3D, MetalCompositor, MetalLayer, Transf
 use ovp_time::{frame_sample, Rational};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(target_os = "macos")]
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::Write;
@@ -23,6 +24,11 @@ use std::process::Command;
 use std::process::Stdio;
 pub mod plugins;
 pub mod ocio;
+mod titles;
+mod graphics;
+mod motion;
+pub mod visual_qc;
+pub mod studio;
 
 #[cfg(target_os = "macos")]
 extern "C" {
@@ -53,55 +59,20 @@ fn parse_rgba_hex(hex: &str) -> (u8, u8, u8, u8) {
     }
 }
 
-/// Rasterize a `ClipSource::Text` using macOS CoreText (or deterministic fallback on non-macOS)
-/// into straight RGBA8 matching `width x height`.
-pub fn rasterize_text_rgba(width: u32, height: u32, text: &str, style: &TextStyle) -> Vec<u8> {
-    let mut out = vec![0u8; (width as usize) * (height as usize) * 4];
-    let (r, g, b, a) = parse_rgba_hex(&style.rgba);
+/// Rasterize native CoreText on Mac and shaped, antialiased outlines elsewhere.
+pub fn rasterize_text_rgba(width:u32, height:u32, text:&str, style:&TextStyle)->Vec<u8>{
     #[cfg(target_os = "macos")]
     {
-        let align_mode = match style.align {
-            TextAlign::Left => 0u32,
-            TextAlign::Center => 1u32,
-            TextAlign::Right => 2u32,
-        };
-        if let (Ok(c_text), Ok(c_fam)) = (CString::new(text), CString::new(style.family.as_str())) {
-            unsafe {
-                let _ = ovp_rasterize_text_rgba(
-                    width,
-                    height,
-                    c_text.as_ptr(),
-                    c_fam.as_ptr(),
-                    style.size_px as f32,
-                    r,
-                    g,
-                    b,
-                    a,
-                    align_mode,
-                    out.as_mut_ptr(),
-                );
-            }
+        let mut out = vec![0; width as usize * height as usize * 4];
+        let (r,g,b,a)=parse_rgba_hex(&style.rgba);
+        let align = match style.align {TextAlign::Left=>0,TextAlign::Center=>1,TextAlign::Right=>2};
+        if let (Ok(t),Ok(family))=(CString::new(text),CString::new(style.family.as_str())) {
+            let rc=unsafe { ovp_rasterize_text_rgba(width,height,t.as_ptr(),family.as_ptr(),
+                style.size_px as f32,r,g,b,a,align,out.as_mut_ptr()) };
+            if rc==0 { return out; }
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Portable deterministic centered banner strip fallback when CoreText is unavailable
-        let _ = (&text, CString::new(""));
-        let band_h = ((style.size_px as u32).clamp(16, height / 2)).min(height);
-        let y0 = (height - band_h) / 2;
-        let x0 = width / 10;
-        let x1 = width - x0;
-        for y in y0..(y0 + band_h) {
-            for x in x0..x1 {
-                let off = ((y * width + x) * 4) as usize;
-                out[off] = r;
-                out[off + 1] = g;
-                out[off + 2] = b;
-                out[off + 3] = a;
-            }
-        }
-    }
-    out
+    titles::draw(width,height,text,style,&titles::Motion::default())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,6 +281,15 @@ pub fn preflight_export(
             if let Some(hash) = &fx.package_hash {
                 if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
                     plugins::installed(hash)?;
+                }
+            }
+            if matches!(fx.effect_type.as_str(),"motion.mask"|"motion.depth") {
+                let aid=ovp_domain::motion::option(fx,"assetId");
+                if !aid.is_empty() && !verified_assets.iter().any(|s|s==aid) {
+                    let a=&project.assets[aid];
+                    let path=ovp_format::media_path::resolve(project_dir,&a.uri,Some(&a.sha256))?;
+                    if sha256_file(&path)?!=a.sha256 {return Err(OvpError::new(ErrorCode::HashMismatch,format!("map {aid} SHA-256 mismatch")))}
+                    verified_assets.push(aid.to_owned());
                 }
             }
             if fx.effect_type == "color.lut" {
@@ -626,6 +606,7 @@ fn render_placeholder_slate(width: u32, height: u32) -> Vec<u8> {
 type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
 pub struct SceneRenderer {
     workers: plugins::WorkerPool,
+    motion: ovp_metal::motion::Engine,
     indexed: std::sync::Weak<Project>,
     lanes: TimelineLanes,
     gpu: MetalCompositor,
@@ -645,6 +626,7 @@ impl SceneRenderer {
     pub fn new(try_hardware: bool) -> OvpResult<Self> {
         Ok(Self {
             workers: Default::default(),
+            motion: Default::default(),
             indexed: Default::default(), lanes: Default::default(),
             gpu: MetalCompositor::new()?,
             timing: BTreeMap::new(),
@@ -857,6 +839,9 @@ impl SceneRenderer {
             }
         }
         let clip = available.as_ref().unwrap_or(clip);
+        if ovp_domain::motion::uses(clip) {
+            return self.motion_item(project,project_dir,clip,frame_idx,fps,w,h,depth,visited,warnings,None);
+        }
         let ops: Vec<_> = clip.effect_order.iter().filter(|id| {
             let fx = &clip.effects[*id];
             fx.enabled && fx.effect_type != "core.timewarp"
@@ -991,6 +976,7 @@ impl SceneRenderer {
                     src: SceneSource::Frame(decoded), sw, sh, transfer_in: tr_in, params, lut })
                 }
             }
+            ClipSource::Generator => Ok(SceneItem::transparent(canvas_w, canvas_h)),
             ClipSource::Text { text, style_id } => {
                 let default_style = TextStyle {
                     family: "HelveticaNeue-Bold".into(),
@@ -1000,7 +986,9 @@ impl SceneRenderer {
                     align: TextAlign::Center,
                 };
                 let st = project.styles.get(style_id).unwrap_or(&default_style);
-                let rgba = self.rasterize_text_cached(canvas_w, canvas_h, text, st);
+                let rgba = if let Some(motion) = motion::title(clip, local) {
+                    titles::draw(canvas_w,canvas_h,text,st,&motion)
+                } else { self.rasterize_text_cached(canvas_w, canvas_h, text, st) };
                 Ok(SceneItem {
                     #[cfg(target_os = "macos")] passes: Vec::new(),
                     src: SceneSource::Pixels(rgba),
@@ -1151,7 +1139,7 @@ impl SceneRenderer {
                 continue;
             }
             if let Some(clip) = current {
-                let item = self.decode_item(project, project_dir, clip, frame_idx, fps, cw, ch, depth, visited, &mut warnings)?;
+                let item = self.motion_layer(project, project_dir, clip, frame_idx, fps, cw, ch, depth, visited, &mut warnings, &mut contributions)?;
                 contributions.push(Contribution::Single { clip: clip.clone(), item });
             }
         }

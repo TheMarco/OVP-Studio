@@ -193,6 +193,10 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
                 );
                 "BL".into()
             }
+            ClipSource::Generator => {
+                report.add_loss("dropped", *cid, "clip.generator", "Motion generator exported as a BL black slug");
+                "BL".into()
+            }
             ClipSource::Text { .. } => {
                 report.add_loss(
                     "dropped",

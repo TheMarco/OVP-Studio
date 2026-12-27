@@ -11,6 +11,7 @@ import {
   NewBranchDialog,
   RejectDialog,
 } from './components/Dialogs';
+import { MotionPanel } from './components/MotionPanel';
 import { Inspector } from './components/Inspector';
 import { ProgramMonitor } from './components/ProgramMonitor';
 import { Timeline } from './components/Timeline';
@@ -58,7 +59,8 @@ export function App() {
 
   const [selection, setSelection] = useState<string[]>(['c1']);
   const [selectedClipId, setSelectedClipId] = useState<string | null>('c1');
-  const [rightTab, setRightTab] = useState<'inspector' | 'review'>('review');
+  const [rightTab, setRightTab] = useState<'inspector' | 'motion' | 'review'>('review');
+  const [beatSnap,setBeatSnap] = useState('Beats');
   const [editMode, setEditMode] = useState<'ripple' | 'place'>('ripple');
   const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
   const [showDraftOverlay, setShowDraftOverlay] = useState<boolean>(true);
@@ -1053,11 +1055,17 @@ export function App() {
               aria-selected={rightTab === 'inspector'}
               onClick={() => setRightTab('inspector')}
             >
-              Inspector {selectedClipId ? `(${selectedClipId})` : ''}
+              Inspector
             </button>
+            {client.isTauri && <button type="button" className="tab-btn" role="tab" aria-selected={rightTab === 'motion'}
+              onClick={()=>setRightTab('motion')}>Motion</button>}
           </div>
           <div className="panel-scroll">
-            {rightTab === 'inspector' && sequence ? (
+            {rightTab === 'motion' && project && sequence ? (
+              <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}
+                onSelect={id=>{setSelectedClipId(id);setSelection([id])}} onSeek={setFrame}
+                commit={submitCommit} snap={beatSnap} setSnap={setBeatSnap}/>
+            ) : rightTab === 'inspector' && sequence ? (
               <Inspector
                 sequence={sequence}
                 onPlayback={client.isTauri && project?.schemaVersion === '5.0.0-draft.1' ? async (id, freeze) => {
@@ -1159,6 +1167,7 @@ export function App() {
           waveforms={waveforms}
           editMode={editMode}
           snapEnabled={snapEnabled}
+          beatSnap={beatSnap}
           showDraftOverlay={showDraftOverlay}
           activeProposalTx={activeProposalTx}
           onSelectClip={(cid, extend) => {

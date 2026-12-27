@@ -1,0 +1,176 @@
+{
+  "id": "studio.ovp.motion",
+  "version": "1.0.0",
+  "effects": {
+    "motion.blend": {
+      "title": "Layer blend",
+      "params": {
+        "mode": {"type":"choice","values":["normal","screen","add","lighten","difference","multiply","overlay"],"default":"normal"},
+        "mix": {"type":"number","min":0,"max":1,"default":1}
+      }
+    },
+    "motion.mask": {
+      "title": "Mask and matte",
+      "params": {
+        "shape": {"type":"choice","values":["ellipse","rectangle","luma","alpha"],"default":"ellipse"},
+        "x": {"type":"number","min":-2,"max":3,"default":0.5},
+        "y": {"type":"number","min":-2,"max":3,"default":0.5},
+        "width": {"type":"number","min":0.001,"max":4,"default":0.6},
+        "height": {"type":"number","min":0.001,"max":4,"default":0.24},
+        "feather": {"type":"number","min":0,"max":1,"default":0.03},
+        "invert": {"type":"choice","values":["off","on"],"default":"off"},
+        "maps": {"type":"maps","default":[]},
+        "assetId": {"type":"asset","default":""},
+        "streamId": {"type":"id","default":"picture"}
+      }
+    },
+    "motion.adjustment": {
+      "title": "Adjustment layer",
+      "params": {
+        "mix": {"type":"number","min":0,"max":1,"default":1}
+      }
+    },
+    "motion.finish": {
+      "title": "Light and film",
+      "params": {
+        "bloom": {"type":"number","min":0,"max":3,"default":0.35},
+        "halation": {"type":"number","min":0,"max":3,"default":0},
+        "threshold": {"type":"number","min":0,"max":1,"default":0.55},
+        "grain": {"type":"number","min":0,"max":1,"default":0},
+        "vignette": {"type":"number","min":0,"max":1,"default":0},
+        "aberration": {"type":"number","min":0,"max":0.08,"default":0},
+        "scanlines": {"type":"number","min":0,"max":1,"default":0},
+        "glints": {"type":"number","min":0,"max":2,"default":0},
+        "sharpen": {"type":"number","min":0,"max":2,"default":0},
+        "flash": {"type":"number","min":0,"max":1,"default":0},
+        "invert": {"type":"number","min":0,"max":1,"default":0},
+        "glass": {"type":"number","min":0,"max":1,"default":0}
+      }
+    },
+    "motion.camera": {
+      "title": "Camera accents",
+      "params": {
+        "shake": {"type":"number","min":0,"max":0.25,"default":0},
+        "punch": {"type":"number","min":0.5,"max":4,"default":1},
+        "glitch": {"type":"number","min":0,"max":1,"default":0},
+        "shockwave": {"type":"number","min":0,"max":1,"default":0},
+        "radius": {"type":"number","min":0,"max":1.5,"default":0.32},
+        "mirror": {"type":"choice","values":["off","x","y","fold"],"default":"off"},
+        "segments": {"type":"number","min":1,"max":16,"default":1},
+        "x": {"type":"number","min":-2,"max":3,"default":0.5},
+        "y": {"type":"number","min":-2,"max":3,"default":0.5}
+      }
+    },
+    "motion.trail": {
+      "title": "Echo and trails",
+      "params": {
+        "decay": {"type":"number","min":0,"max":1,"default":0.55},
+        "count": {"type":"number","min":1,"max":8,"default":3},
+        "step": {"type":"number","min":1,"max":24,"default":1},
+        "mode": {"type":"choice","values":["echo","lighten","screen"],"default":"echo"}
+      }
+    },
+    "motion.transition": {
+      "title": "Cut accent",
+      "params": {
+        "style": {"type":"choice","values":["flash","glitch","punch","shockwave"],"default":"flash"},
+        "edge": {"type":"choice","values":["in","out","both"],"default":"in"},
+        "frames": {"type":"number","min":1,"max":240,"default":6},
+        "strength": {"type":"number","min":0,"max":1,"default":1}
+      }
+    },
+    "motion.depth": {
+      "title": "Depth treatment",
+      "params": {
+        "maps": {"type":"maps","default":[]},
+        "assetId": {"type":"asset","default":""},
+        "streamId": {"type":"id","default":"picture"},
+        "mode": {"type":"choice","values":["focus","haze","contours","relight","scan","shafts"],"default":"focus"},
+        "focus": {"type":"number","min":0,"max":1,"default":0.7},
+        "amount": {"type":"number","min":0,"max":1,"default":0.6},
+        "color": {"type":"color","default":"#FFEAD2FF"},
+        "x": {"type":"number","min":-2,"max":3,"default":0.5},
+        "y": {"type":"number","min":-2,"max":3,"default":0.5}
+      }
+    },
+    "motion.pin": {
+      "title": "Tracked screen",
+      "params": {
+        "x0": {"type":"number","min":-4,"max":5,"default":0},
+        "y0": {"type":"number","min":-4,"max":5,"default":0},
+        "x1": {"type":"number","min":-4,"max":5,"default":1},
+        "y1": {"type":"number","min":-4,"max":5,"default":0},
+        "x2": {"type":"number","min":-4,"max":5,"default":1},
+        "y2": {"type":"number","min":-4,"max":5,"default":1},
+        "x3": {"type":"number","min":-4,"max":5,"default":0},
+        "y3": {"type":"number","min":-4,"max":5,"default":1}
+      }
+    },
+    "motion.type": {
+      "title": "Animated title",
+      "params": {
+        "mode": {"type":"choice","values":["rise","reveal","wave","karaoke","plain"],"default":"rise"},
+        "x": {"type":"number","min":-2,"max":3,"default":0.5},
+        "y": {"type":"number","min":-2,"max":3,"default":0.5},
+        "maxWidth": {"type":"number","min":0.05,"max":2,"default":0.88},
+        "progress": {"type":"number","min":0,"max":1,"default":1},
+        "phase": {"type":"number","min":-3600,"max":3600,"default":0},
+        "amount": {"type":"number","min":0,"max":4,"default":0.35},
+        "tracking": {"type":"number","min":-20,"max":100,"default":0},
+        "weight": {"type":"number","min":1,"max":1000,"default":700},
+        "width": {"type":"number","min":25,"max":200,"default":100},
+        "accent": {"type":"color","default":"#FFDA34FF"},
+        "words": {"type":"cues","default":[]}
+      }
+    },
+    "motion.graphic": {
+      "title": "Motion graphics",
+      "params": {
+        "kind": {"type":"choice","values":["badge","bubble","lowerThird","endCard","arrow","diagram","bars","particles"],"default":"badge"},
+        "x": {"type":"number","min":-2,"max":3,"default":0.5},
+        "y": {"type":"number","min":-2,"max":3,"default":0.5},
+        "width": {"type":"number","min":0.001,"max":4,"default":0.6},
+        "height": {"type":"number","min":0.001,"max":4,"default":0.24},
+        "color": {"type":"color","default":"#1464FFFF"},
+        "accent": {"type":"color","default":"#FFFFFFFF"},
+        "progress": {"type":"number","min":0,"max":1,"default":1},
+        "seed": {"type":"number","min":0,"max":3600,"default":1},
+        "count": {"type":"number","min":1,"max":1000,"default":100},
+        "points": {"type":"points","default":[]}
+      }
+    },
+    "motion.background": {
+      "title": "Background",
+      "params": {
+        "kind": {"type":"choice","values":["solid","grid","plasma","tunnel"],"default":"solid"},
+        "color": {"type":"color","default":"#0C152AFF"},
+        "accent": {"type":"color","default":"#00DEBCFF"},
+        "speed": {"type":"number","min":-20,"max":20,"default":1},
+        "scale": {"type":"number","min":0.1,"max":80,"default":8}
+      }
+    },
+    "motion.shader": {
+      "title": "Custom shader",
+      "params": {
+        "program": {"type":"program","default":"rgb time sin 0.25 mul 1 add mul"},
+        "amount": {"type":"number","min":0,"max":1,"default":1},
+        "a": {"type":"number","min":-100,"max":100,"default":0},
+        "b": {"type":"number","min":-100,"max":100,"default":0},
+        "c": {"type":"number","min":-100,"max":100,"default":0},
+        "d": {"type":"number","min":-100,"max":100,"default":0}
+      }
+    },
+    "motion.link": {
+      "title": "Link to audio",
+      "params": {
+        "target": {"type":"id","default":""},
+        "param": {"type":"id","default":""},
+        "source": {"type":"choice","values":["kick","snare","hat","rms","band","beat"],"default":"kick"},
+        "band": {"type":"number","min":0,"max":47,"default":0},
+        "low": {"type":"number","min":-3600,"max":3600,"default":0},
+        "high": {"type":"number","min":-3600,"max":3600,"default":1},
+        "envelope": {"type":"number","min":0,"max":1,"default":0}
+      }
+    }
+  }
+}

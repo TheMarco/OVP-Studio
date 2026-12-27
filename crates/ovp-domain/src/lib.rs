@@ -3,6 +3,7 @@
 
 pub mod diff;
 pub mod intent;
+pub mod motion;
 pub mod reducer;
 pub mod validate;
 pub mod routing;

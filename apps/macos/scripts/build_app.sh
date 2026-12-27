@@ -27,6 +27,7 @@ cp "${REPO_ROOT}/target/release/ovp-mcp" "${APP_BUNDLE}/Contents/MacOS/ovp-mcp"
 cp "${REPO_ROOT}/target/release/ovp" "${APP_BUNDLE}/Contents/MacOS/ovp"
 cp "${REPO_ROOT}/target/release/libovp_engine.dylib" "${APP_BUNDLE}/Contents/Frameworks/libovp_engine.dylib"
 
+cp "${REPO_ROOT}/website/assets/fonts/Manrope-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/crates/ovp-io/vendor/pyaaf2-LICENSE" "${APP_BUNDLE}/Contents/Resources/"
 # Bundle SPDX inventory & third-party notices for clean-machine distribution (SHIP-001)
 [ -f "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" ] && cp "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${APP_BUNDLE}/Contents/Resources/"

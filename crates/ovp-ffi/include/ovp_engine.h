@@ -39,6 +39,7 @@ char *ovp_clip_updates_json(OvpEngine *eng, const char *branch, int64_t previous
 char *ovp_inspect_json(OvpEngine *eng, const char *branch);
 char *ovp_history_list_json(OvpEngine *eng, const char *branch, int32_t limit);
 char *ovp_waveform_tiles_json(OvpEngine *eng, const char *asset_id, const char *stream_id, int32_t bins);
+char *ovp_studio_request_json(OvpEngine *eng, const char *body, const char *branch);
 char *ovp_audio_summary_json(OvpEngine *eng, const char *seq_id, int64_t start_frame, int64_t end_frame, const char *branch);
 
 // Transactions, intents, undo/restore, branches

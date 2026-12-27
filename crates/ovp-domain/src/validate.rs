@@ -40,7 +40,7 @@ pub fn param_spec(effect_type: &str, param: &str) -> Option<(f64, f64)> {
         ("color.lut", "intensity") => Some((0.0, 1.0)),
         // Built-in variable speed ramp retime (P5 IO-001)
         ("core.timewarp", "rate") => Some((0.05, 16.0)),
-        _ => None,
+        _ => crate::motion::range(effect_type,param),
     }
 }
 
@@ -99,6 +99,7 @@ pub fn sequence_duration(seq: &Sequence) -> OvpResult<Rational> {
 /// Identity of the shipped, explicitly trusted descriptor. Studio effects use
 /// the v4 external-effect shape, never new unversioned wire built-ins.
 pub fn studio_package(kind: &str) -> Option<String> {
+    if crate::motion::definition(kind).is_some() { return Some(crate::motion::package_hash().to_owned()); }
     if !matches!(kind, "color.grade" | "color.lut" | "core.timewarp") { return None; }
     static HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     Some(HASH.get_or_init(|| ovp_format::sha256_hex(include_bytes!("studio-effects.json"))).clone())
@@ -127,7 +128,7 @@ pub fn prepare_inspector_tx(tx: &mut ovp_format::Transaction) {
 }
 
 pub fn clip_handle(seq: &Sequence, clip: &Clip, offset: i64) -> OvpResult<Rational> {
-    if matches!(clip.source, ClipSource::Text { .. } | ClipSource::Placeholder { .. }) {
+    if matches!(clip.source, ClipSource::Generator | ClipSource::Text { .. } | ClipSource::Placeholder { .. }) {
         return Ok(Rational::ZERO);
     }
     mapped_source_time(clip, offset, track_rate(seq, clip)?)
@@ -335,6 +336,7 @@ fn validate_effect(
     cid: &str,
     verified_plugins: &BTreeSet<(String, String)>,
 ) -> OvpResult<()> {
+    if crate::motion::definition(&fx.effect_type).is_some() { return crate::motion::validate(fx,track_kind); }
     if let Some(expected) = studio_package(&fx.effect_type) {
         if fx.package_hash.as_ref() != Some(&expected) {
             return Err(OvpError::new(ErrorCode::SchemaInvalid, "studio effect requires its registered packageHash"));
@@ -429,7 +431,7 @@ pub(crate) fn valid_text(s: &str, limit: usize) -> bool {
 }
 
 pub fn missing_features(p: &Project) -> Vec<String> {
-    p.required_features.iter().filter(|id| id.as_str() != "core.timewarp").cloned().collect()
+    p.required_features.iter().filter(|id| id.as_str() != "core.timewarp" && id.as_str() != crate::motion::FEATURE).cloned().collect()
 }
 
 pub fn uses_timewarp(p: &Project) -> bool {
@@ -719,6 +721,7 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
             lanes.get_mut(&c.track_id).unwrap().push((c.start, c_end, cid.clone()));
 
             check_perm(&c.effect_order, c.effects.keys())?;
+            crate::motion::check_clip(p,c)?;
             for (fx_id, fx) in &c.effects {
                 if !is_valid_id(fx_id) {
                     return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("invalid effect id {fx_id}")));
@@ -812,6 +815,12 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
                     seq_deps.push(child_id.clone());
                     Some((Rational::ZERO, sequence_duration(child)?))
                 }
+                ClipSource::Generator => {
+                    if tr.kind != TrackKind::Video {
+                        return Err(OvpError::new(ErrorCode::StreamType,"generator requires a video track"));
+                    }
+                    None
+                }
                 ClipSource::Text { text, style_id } => {
                     if text.is_empty() || text.chars().count() > 16384 {
                         return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid text clip content"));
@@ -858,11 +867,14 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
 
         let mut tspans: BTreeMap<String, Vec<(i64, i64)>> = BTreeMap::new();
         for (tid, x) in &seq.transitions {
-            if !is_valid_id(tid) || x.before < 1 || x.after < 1 {
+            if !is_valid_id(tid) || x.before < if v5 && x.kind==TransitionKind::Dissolve {0} else {1} || x.after < 1 {
                 return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("invalid transition {tid}")));
             }
             let a = seq.clips.get(&x.left).ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("left clip {}", x.left)))?;
             let b = seq.clips.get(&x.right).ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("right clip {}", x.right)))?;
+            if [a,b].iter().any(|c| c.effects.values().any(|f| f.enabled && matches!(f.effect_type.as_str(),"motion.adjustment"|"motion.blend"))) {
+                return Err(OvpError::new(ErrorCode::InvalidTransition,"use fades on blend and adjustment layers"));
+            }
             let cut_pos = clip_end(a)?;
             if a.track_id != b.track_id || cut_pos != b.start || x.before > a.length || x.after > b.length {
                 return Err(OvpError::new(ErrorCode::InvalidTransition, format!("transition {tid} geometry invalid")).with_path(tid));

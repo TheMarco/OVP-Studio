@@ -97,7 +97,7 @@ def build(args):
     shutil.copytree(HERE / "assets", OUT / "assets", ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copytree(SCHEMA, OUT / "spec/schemas")
     (OUT / "spec/examples").mkdir()
-    reference = [KIT / SPEC, KIT / "studio-effects.json", KIT / "examples/timewarp.json"]
+    reference = [KIT / SPEC, KIT / "studio-effects.json", KIT / "examples/timewarp.json", KIT / "motion.json", KIT / "examples/motion.json"]
     for source in reference:
         shutil.copyfile(source, OUT / "spec" / source.relative_to(KIT))
     inherited = Path("OVP-Developer-Kit-v4/docs/normative.md")

@@ -247,6 +247,7 @@ pub struct ClipFades {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum ClipSource {
+    Generator,
     #[serde(rename_all = "camelCase")]
     Placeholder {
         brief: String,

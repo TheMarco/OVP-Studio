@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "OVP-Studio-0.1.3",
-  "documentNamespace": "https://ovp.studio/spdx/89ee7e82c2d4b89d30c7a020044d9db072166404a479e001a8452377348f5281",
+  "documentNamespace": "https://ovp.studio/spdx/8be5f97b2b20bde7109adae744ee6c70e5105ce2d49f2f4d77225e8d994d651c",
   "creationInfo": {
-    "created": "2026-12-26T21:18:06Z",
+    "created": "2026-12-26T23:50:36Z",
     "creators": [
       "Tool: ovp-inventory-1"
     ]
@@ -1297,6 +1297,23 @@
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
     },
     {
+      "name": "core_maths",
+      "versionInfo": "0.1.1",
+      "SPDXID": "SPDXRef-Cargo-8c1a7125651f2e2dd42b9722",
+      "downloadLocation": "https://crates.io/api/v1/crates/core_maths/0.1.1/download",
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
       "name": "coreaudio-rs",
       "versionInfo": "0.11.3",
       "SPDXID": "SPDXRef-Cargo-1425f781f64366e3dfe6db96",
@@ -2329,6 +2346,57 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "font-types",
+      "versionInfo": "0.12.7",
+      "SPDXID": "SPDXRef-Cargo-ca21970b57cf437593061429",
+      "downloadLocation": "https://crates.io/api/v1/crates/font-types/0.12.7/download",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "fontconfig-parser",
+      "versionInfo": "0.5.9",
+      "SPDXID": "SPDXRef-Cargo-edd31d35155fabeb27ab4a52",
+      "downloadLocation": "https://crates.io/api/v1/crates/fontconfig-parser/0.5.9/download",
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "fontdb",
+      "versionInfo": "0.23.0",
+      "SPDXID": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "downloadLocation": "https://crates.io/api/v1/crates/fontdb/0.23.0/download",
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -4250,6 +4318,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "libm",
+      "versionInfo": "0.2.16",
+      "SPDXID": "SPDXRef-Cargo-446b98d4951febfa03a87395",
+      "downloadLocation": "https://crates.io/api/v1/crates/libm/0.2.16/download",
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -6322,6 +6407,23 @@
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
     },
     {
+      "name": "read-fonts",
+      "versionInfo": "0.47.0",
+      "SPDXID": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "downloadLocation": "https://crates.io/api/v1/crates/read-fonts/0.47.0/download",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
       "name": "redox_syscall",
       "versionInfo": "0.5.18",
       "SPDXID": "SPDXRef-Cargo-604192801551739d08c3539a",
@@ -6538,6 +6640,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "fe47b720588c8702e34b5979cb3271a8b1842c7cb6f57408efa70c779363488c"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "roxmltree",
+      "versionInfo": "0.21.3",
+      "SPDXID": "SPDXRef-Cargo-8696da201af679969526c4e6",
+      "downloadLocation": "https://crates.io/api/v1/crates/roxmltree/0.21.3/download",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -7223,6 +7342,23 @@
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
     },
     {
+      "name": "skrifa",
+      "versionInfo": "0.50.0",
+      "SPDXID": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "downloadLocation": "https://crates.io/api/v1/crates/skrifa/0.50.0/download",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
       "name": "slab",
       "versionInfo": "0.4.12",
       "SPDXID": "SPDXRef-Cargo-83f4dca38fbf216af46c87a3",
@@ -7524,6 +7660,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "4c6bee85a5a24955dc440386795aa378cd9cf82acd5f764469152d2270e581be"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "swash",
+      "versionInfo": "0.2.11",
+      "SPDXID": "SPDXRef-Cargo-3f3221a9e6263077d26f8781",
+      "downloadLocation": "https://crates.io/api/v1/crates/swash/0.2.11/download",
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -8425,6 +8578,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "ttf-parser",
+      "versionInfo": "0.25.1",
+      "SPDXID": "SPDXRef-Cargo-9d599c7b1e9eb092f0b47e0a",
+      "downloadLocation": "https://crates.io/api/v1/crates/ttf-parser/0.25.1/download",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -10402,6 +10572,23 @@
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
     },
     {
+      "name": "yazi",
+      "versionInfo": "0.2.2",
+      "SPDXID": "SPDXRef-Cargo-948108f6c2ac444f7f9e9925",
+      "downloadLocation": "https://crates.io/api/v1/crates/yazi/0.2.2/download",
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
       "name": "yoke",
       "versionInfo": "0.8.4",
       "SPDXID": "SPDXRef-Cargo-67caf5796f3bf881414d123b",
@@ -10431,6 +10618,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "zeno",
+      "versionInfo": "0.3.3",
+      "SPDXID": "SPDXRef-Cargo-d28ae66b88915fb86ff738b2",
+      "downloadLocation": "https://crates.io/api/v1/crates/zeno/0.3.3/download",
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -13410,6 +13614,21 @@
       "relatedSpdxElement": "SPDXRef-Cargo-d384d6834ea806f17be4a7a5"
     },
     {
+      "spdxElementId": "SPDXRef-Cargo-3f3221a9e6263077d26f8781",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-3f3221a9e6263077d26f8781",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-948108f6c2ac444f7f9e9925"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-3f3221a9e6263077d26f8781",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-d28ae66b88915fb86ff738b2"
+    },
+    {
       "spdxElementId": "SPDXRef-Cargo-3f8565801fd572ffe6cf1a48",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-c52c4cae7707584fd10e1c44"
@@ -14617,6 +14836,11 @@
     {
       "spdxElementId": "SPDXRef-Cargo-5b88957dee4116d9034dcfa4",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-3f3221a9e6263077d26f8781"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-5b88957dee4116d9034dcfa4",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-43ed191b0ef25c1dc12c5083"
     },
     {
@@ -14678,6 +14902,11 @@
       "spdxElementId": "SPDXRef-Cargo-5b88957dee4116d9034dcfa4",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-e1ff032e485c8498cb5a2ffc"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-5b88957dee4116d9034dcfa4",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-e755a4113c55404ec41a6380"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-5b88957dee4116d9034dcfa4",
@@ -15013,6 +15242,31 @@
       "spdxElementId": "SPDXRef-Cargo-604e6c4606e96186a2db1ecf",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-f72772c7d1cbb93171025766"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-5b2fab6d745fd0e7d78fcc13"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-67caf5796f3bf881414d123b"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-8185d9576328f2881ea2c248"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-e959f09abe577a3f96086ea1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-f475b53a64e1a4362e779a10"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-617c721086dd545a9f6c7bf8",
@@ -16335,9 +16589,14 @@
       "relatedSpdxElement": "SPDXRef-Cargo-def40a920a30cc4f2dedfb29"
     },
     {
+      "spdxElementId": "SPDXRef-Cargo-8696da201af679969526c4e6",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-0d2aaf353858bc52db457e4b"
+    },
+    {
       "spdxElementId": "SPDXRef-Cargo-86ecd43caa42ee1b2fd453d2",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Cargo-a48a6614b958116d352ebce3"
+      "relatedSpdxElement": "SPDXRef-Cargo-77a3ab31c7f2d005144dd5de"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-8877434477cf18b796c9722b",
@@ -16523,6 +16782,11 @@
       "spdxElementId": "SPDXRef-Cargo-8c1726a2b120f74fc0ad9a8b",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-fa8d7b0262276a0cab0b04bd"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-8c1a7125651f2e2dd42b9722",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-446b98d4951febfa03a87395"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-8c5c6679ed423362aaa18296",
@@ -17118,6 +17382,11 @@
       "spdxElementId": "SPDXRef-Cargo-9c04808f9bb33927cfa1b448",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-756cfd355c9f0d69a7bda20a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-9d599c7b1e9eb092f0b47e0a",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-8c1a7125651f2e2dd42b9722"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-9d949f5349d90bd9c24d48fc",
@@ -18950,6 +19219,11 @@
       "relatedSpdxElement": "SPDXRef-Cargo-17eb755276a79bc5a4f72e6b"
     },
     {
+      "spdxElementId": "SPDXRef-Cargo-ca21970b57cf437593061429",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-f475b53a64e1a4362e779a10"
+    },
+    {
       "spdxElementId": "SPDXRef-Cargo-ca3c76d12329f569b7e4cba9",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-1b1a3de5fbd127a3dd880c89"
@@ -19795,6 +20069,36 @@
       "relatedSpdxElement": "SPDXRef-Cargo-3f01de156f06ed5cd0432cd1"
     },
     {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-0bb2ce2c906c3276d8e6d877"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-63ff3d970ad7e89562753962"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-95278b4c1055711d70a856c0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-9d599c7b1e9eb092f0b47e0a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-cd61cbc3e21a3be4eb44258a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-edd31d35155fabeb27ab4a52"
+    },
+    {
       "spdxElementId": "SPDXRef-Cargo-e889566766611d6b1d11a359",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-015f8afeeb4909b57b251caf"
@@ -19863,6 +20167,36 @@
       "spdxElementId": "SPDXRef-Cargo-e9551ed3981c84131cd4aef6",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-647573e971f24e413947cfeb"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-5b2fab6d745fd0e7d78fcc13"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-67caf5796f3bf881414d123b"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-8185d9576328f2881ea2c248"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-a95bee4859a88b3fc2d26d9c"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-ca21970b57cf437593061429"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-f475b53a64e1a4362e779a10"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-e967018b68ffa8fca09a9943",
@@ -20123,6 +20457,11 @@
       "spdxElementId": "SPDXRef-Cargo-ed47390bfbf7e8a10611d970",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-cbebb05b2c34e8a777353c94"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-edd31d35155fabeb27ab4a52",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-8696da201af679969526c4e6"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-ee0b6779d2c0e080014c7c83",
@@ -21755,6 +22094,12 @@
     {
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-3f3221a9e6263077d26f8781",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-3f8565801fd572ffe6cf1a48",
       "comment": "Listed in the workspace Cargo.lock."
     },
@@ -21846,6 +22191,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-4415f126faf43925853374f4",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-446b98d4951febfa03a87395",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -22242,6 +22593,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-604e6c4606e96186a2db1ecf",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-604efb668936a0c4a8b4c30a",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -22745,6 +23102,12 @@
     {
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-8696da201af679969526c4e6",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-86ecd43caa42ee1b2fd453d2",
       "comment": "Listed in the workspace Cargo.lock."
     },
@@ -22830,6 +23193,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-8c1726a2b120f74fc0ad9a8b",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-8c1a7125651f2e2dd42b9722",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -22949,6 +23318,12 @@
     {
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-948108f6c2ac444f7f9e9925",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-94f4954c5604b61cc093883a",
       "comment": "Listed in the workspace Cargo.lock."
     },
@@ -23034,6 +23409,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-9c95e4f5241dc7f77a1c5bed",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-9d599c7b1e9eb092f0b47e0a",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -23747,6 +24128,12 @@
     {
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-ca21970b57cf437593061429",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-ca3c76d12329f569b7e4cba9",
       "comment": "Listed in the workspace Cargo.lock."
     },
@@ -23862,6 +24249,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-d26888e6e22a1812678cb067",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-d28ae66b88915fb86ff738b2",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -24119,6 +24512,12 @@
     {
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-e755a4113c55404ec41a6380",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-e86323d317ec2a666a84dbb6",
       "comment": "Listed in the workspace Cargo.lock."
     },
@@ -24150,6 +24549,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-e9551ed3981c84131cd4aef6",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-e959f09abe577a3f96086ea1",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {
@@ -24210,6 +24615,12 @@
       "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-ed47390bfbf7e8a10611d970",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-17a4ea9ce3465adf68f6e17e",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-edd31d35155fabeb27ab4a52",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {

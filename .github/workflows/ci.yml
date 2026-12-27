@@ -101,6 +101,7 @@ jobs:
         run: |
           cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop
           cargo test --release --locked -p ovp-mcp --lib
+          OVP_COMPOSITOR=cpu cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text
           bash scripts/package_linux.sh target/release
           sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
@@ -111,7 +112,7 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP"
           # Explicitly exercise WGSL even on Mesa's software Vulkan driver.
-          OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification
+          OVP_REQUIRE_GPU=1 OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification
           cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture
           cargo build --release --locked -p ovp-plan --example playback_probe
           python3 scripts/verify_playback.py
@@ -160,6 +161,7 @@ jobs:
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
           cargo test --release --locked -p ovp-mcp --lib
+          OVP_COMPOSITOR=cpu cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
         run: |

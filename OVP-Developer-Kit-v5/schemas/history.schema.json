@@ -1365,6 +1365,18 @@
                 "styleId"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "generator"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -2263,7 +2275,7 @@
         },
         "before": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": 0,
           "maximum": 9007199254740991
         },
         "after": {
@@ -2279,7 +2291,21 @@
         "before",
         "after"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "before": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "dissolve"
+          }
+        }
+      }
     },
     "marker": {
       "type": "object",

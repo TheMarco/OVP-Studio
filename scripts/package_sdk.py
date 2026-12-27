@@ -24,6 +24,8 @@ def build(output):
         copy_tree(output, crate + '/src')
         shutil.copyfile(ROOT/crate/'Cargo.toml', output/crate/'Cargo.toml')
     copy_tree(output, KIT)
+    (output/"scripts").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT/"scripts/setup_vision.py",output/"scripts/setup_vision.py")
     for name in ['docs', 'schemas', 'fixture']:
         copy_tree(output, V4 + '/' + name)
     for name in ['examples/grade.json', 'evidence/rehearsal.json']:

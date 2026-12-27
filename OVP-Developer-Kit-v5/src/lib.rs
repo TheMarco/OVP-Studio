@@ -1,6 +1,6 @@
 //! OVP editing core, deliberately independent of the player, GPU and desktop.
 pub use ovp_domain::{
-    compile_intent, routing, semantic, validate_transaction_header, ProjectReducer,
+    compile_intent, motion, routing, semantic, validate_transaction_header, ProjectReducer,
 };
 pub use ovp_format::{
     self as format, segments, ErrorCode, OvpError, OvpResult, Project, Transaction,
@@ -191,6 +191,24 @@ mod tests {
         assert_eq!(parse(&format::to_pretty_json(&q).unwrap()).unwrap(), q);
         assert!(edit(&q, &tx).is_err());
     }
+    #[test]
+    fn registered_motion_is_standalone_and_required() {
+        let p = parse(include_str!("../examples/project.json")).unwrap();
+        let tx = format::parse_dto(include_str!("../examples/motion.json")).unwrap();
+        let mut q = edit(&p, &tx).unwrap();
+        let digest = format::sha256_hex(include_bytes!("../motion.json"));
+        assert_eq!(digest, motion::package_hash());
+        assert_eq!(q.required_features, [motion::FEATURE]);
+        assert_eq!(parse(&format::to_pretty_json(&q).unwrap()).unwrap(), q);
+        let mut bad = q.clone();
+        bad.required_features.clear();
+        assert!(parse(&format::to_pretty_json(&bad).unwrap()).is_err());
+        let fx = q.sequences.get_mut("main").unwrap().clips.get_mut("pulse").unwrap()
+            .effects.get_mut("tone").unwrap();
+        fx.params.insert("program".into(),json!("rgb add"));
+        assert!(parse(&format::to_pretty_json(&q).unwrap()).is_err());
+    }
+
     #[test]
     fn unsupported_features_and_unknown_metadata() {
         let mut p = parse(include_str!("../examples/project.json")).unwrap();

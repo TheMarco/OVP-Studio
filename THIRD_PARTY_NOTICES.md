@@ -2,6 +2,8 @@
 
 OVP Studio is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**, except where individual schemas/specifications in `OVP-Developer-Kit-v4/` carry their own notices.
 
+The fallback typeface is Manrope Bold (Latin), copyright 2019 The Manrope Project Authors, distributed under the [SIL Open Font License 1.1](website/assets/fonts/Manrope-LICENSE.txt). The renderer uses the decompressed TrueType outlines from the website font.
+
 ## Inventory scope
 
 Run `python3 scripts/generate_inventory.py` with Python 3.11 or newer to regenerate the workspace inventory. It covers the Cargo lockfile, the production npm graph, SQLite, FFmpeg and the AAF bridge. Build-only and optional packages appear in the lockfile. The application bundle adds the nested helper and library checksums. `NOASSERTION` marks unresolved licenses or provenance. The inventory does not certify distribution rights or availability of corresponding sources.

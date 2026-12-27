@@ -14,6 +14,7 @@ interface TimelineProps {
   waveforms: Record<string, WaveformTile>;
   editMode: 'ripple' | 'place';
   snapEnabled: boolean;
+  beatSnap?: string;
   showDraftOverlay: boolean;
   activeProposalTx: Transaction | null;
   onSelectClip: (clipId: string, extend?: boolean) => void;
@@ -40,6 +41,7 @@ export function Timeline({
   waveforms,
   editMode,
   snapEnabled,
+  beatSnap='Beats',
   showDraftOverlay,
   activeProposalTx,
   onSelectClip,
@@ -118,6 +120,8 @@ export function Timeline({
   const visibleMaxFrame = Math.ceil((scrollLeft + viewportWidth) / pxPerFrame) + 48;
 
   // All clips sorted chronologically for accessible list view
+  const markers = useMemo(()=>Object.entries(sequence.markers??{}).filter(([id])=>id.startsWith('music_beat_')).map(([,m])=>m),[sequence]);
+  const beats = useMemo(()=>markers.filter(m=>beatSnap==='Beats'||(beatSnap==='Bars'&&m.label.startsWith('Bar '))),[markers,beatSnap]);
   const sortedClips = useMemo(() => {
     return Object.entries(sequence.clips)
       .map(([id, clip]) => ({ id, clip, bounds: clipFrameBounds(clip, sequence) }))
@@ -132,6 +136,10 @@ export function Timeline({
     let target = Math.max(0, Math.min(totalFrames, Math.round(x / pxPerFrame)));
     if (snapEnabled && !bypass) {
       let best = 6;
+      for (const m of beats) {
+        const distance = Math.abs(m.frame*pxPerFrame-x);
+        if (distance<=best) {best=distance;target=m.frame}
+      }
       for (const item of sortedClips) {
         for (const edge of [item.bounds.startFrame, item.bounds.endFrame]) {
           const distance = Math.abs(edge * pxPerFrame - x);
@@ -407,6 +415,7 @@ export function Timeline({
                     }}
                   />
                 )}
+                {markers.map((m,i)=><i key={'beat'+i} className={'music-tick'+(m.label.startsWith('Bar ')?' bar':'')} style={{left:m.frame*pxPerFrame}}/>)}
                 {ticks.map((f) => (
                   <div key={f} className="ruler-tick" style={{ left: `${f * pxPerFrame}px` }}>
                     {formatSmpte(f, sequence.fps)}
@@ -473,6 +482,7 @@ export function Timeline({
                                 }
                               };
                               test(frame);
+                              for (const m of beats) test(m.frame);
                               for (const other of sortedClips) {
                                 if (other.id === id || (drag.group && drag.group === other.clip.linkGroup)) continue;
                                 test(other.bounds.startFrame);

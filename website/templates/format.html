@@ -90,6 +90,11 @@
       <div class="snippet"><pre><code id="route">@route@</code></pre><button class="icon copy" data-copy="route" aria-label="Copy routing graph">{{copy}}</button></div>
       <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. The format accepts any positive rational audio speed. Studio’s stereo mixer renders constant speeds from 0.25× to 4× while preserving pitch.</p>
     </section>
+    <section id="motion">
+      <h2>Motion layers and music</h2>
+      <p>The current V5 draft declares <code>studio.motion</code> when a timeline needs generated layers or registered motion effects. The <a href="../spec/motion.json">motion descriptor</a> gives editors and agents the same parameters, ranges and defaults. Try the <a href="../spec/examples/motion.json">pulsing grid transaction</a> on the SDK example.</p>
+      <p>Keep title words, tracked corners, beat markers and audio response curves editable. Straight linear light, an ordered effect stack and a compact shader language define compositing across devices. Embedded analysis maps travel with the document. The <a href="../spec/index.html#section-9">motion specification</a> explains evaluation order and limits.</p>
+    </section>
     <section id="history">
       <h2>History and merge</h2>
       <p>Studio keeps a local SQLite journal so an editor can undo an operation without rewriting the footage. A collected snapshot carries the main cut by default. For a full transfer, include history, then choose <strong>Restore History</strong> on the receiving computer before making edits.</p>

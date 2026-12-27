@@ -375,6 +375,14 @@ private struct TimelineRulerCanvas: View {
 
         Canvas { ctx, size in
             let maxF = Int(ceil((size.width + offset) / store.pixelsPerFrame))
+            for marker in store.musicMarkers {
+                let x = CGFloat(marker.frame) * store.pixelsPerFrame - offset
+                if x >= 0 && x <= size.width {
+                    let bar = marker.label.hasPrefix("Bar ")
+                    let h: CGFloat = bar ? 9 : 4
+                    ctx.fill(Path(CGRect(x:x,y:size.height-h,width:bar ? 2 : 1,height:h)), with: .color(StudioTheme.studioCyan.opacity(bar ? 1 : 0.6)))
+                }
+            }
             let tickStep = max(1, stepFrames)
             var f = max(0, Int((offset - 100) / store.pixelsPerFrame) / tickStep * tickStep)
             while f <= maxF {

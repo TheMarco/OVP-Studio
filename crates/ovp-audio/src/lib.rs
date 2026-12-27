@@ -1,6 +1,7 @@
 //! Single authoritative 48 kHz planar f32 OVP audio mixer, BS.1770 loudness & RMS silence analyzer,
 //! waveform tile generator, PCM WAV writer, and lock-free CPAL playback clock.
 
+pub mod music;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ovp_domain::{eval_param, parse_param_value, routing};
 use ovp_format::{

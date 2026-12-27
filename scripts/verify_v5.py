@@ -65,6 +65,10 @@ def verify_native_document(tmp):
         project = call(lib.ovp_create_project_json, *params)["project"]
         assert project["schemaVersion"] == V5 and project["name"] == "Opening Cut"
         call(lib.ovp_media_import_json, bytes(source), b"roll", c.c_bool(True))
+        title = dict(action="layer",name="Animated lyric",text="Hold it",length=24,
+                     effects=[dict(type="motion.type",params=dict(mode="karaoke",words=[[0,12],[12,24]]))])
+        compiled = call(lib.ovp_studio_request_json,json.dumps(title).encode(),b"main")
+        call(lib.ovp_commit_tx_json,json.dumps(compiled["transaction"]).encode())
         call(lib.ovp_save_project_json)
         saved = (doc / "project.json").read_bytes()
         assert "roll" in json.loads(saved)["assets"]
@@ -76,6 +80,9 @@ def verify_native_document(tmp):
     try:
         reopened = call(lib.ovp_open_project_json, path)["project"]
         assert reopened == json.loads(saved)
+        assert "studio.motion" in reopened["requiredFeatures"]
+        clip = reopened["sequences"][reopened["mainSequenceId"]]["clips"][compiled["report"]["clipId"]]
+        assert clip["effects"]["fx_1"]["params"]["words"] == [[0,12],[12,24]]
         collected = tmp / "Native collected.ovp"
         assert call(lib.ovp_collect_project_json, bytes(collected), c.c_bool(True))
     finally:

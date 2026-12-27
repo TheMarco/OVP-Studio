@@ -14,7 +14,7 @@ root="$stage/OVP Studio"
 mkdir -p "$root/Notices"
 cp target/release/{ovp,ovp-mcp,ovp-desktop}.exe "$root/"
 cp "$MSYSTEM_PREFIX"/bin/{ffmpeg,ffprobe}.exe "$root/"
-cp SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE "$root/"
+cp SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$root/"
 # Resolve the complete runtime graph without copying arbitrary DLLs from PATH.
 queue=("$root"/*.exe)
 declare -A seen=()

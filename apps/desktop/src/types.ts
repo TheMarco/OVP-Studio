@@ -68,7 +68,8 @@ export interface Effect {
   type: string;
   version: string;
   enabled: boolean;
-  params: Record<string, number | { interpolation: string; keys: Array<{ at: number; value: number }> }>;
+  packageHash?: string;
+  params: Record<string, unknown>;
 }
 
 export interface ClipFades {
@@ -77,6 +78,8 @@ export interface ClipFades {
 }
 
 export type ClipSource =
+  | { kind: 'generator' }
+  | { kind: 'text'; text: string; styleId: string }
   | { kind: 'asset'; assetId: string; streamId: string }
   | { kind: 'placeholder'; brief: string }
   | { kind: 'sequence'; sequenceId: string };
@@ -112,7 +115,7 @@ export interface Sequence {
   trackOrder: string[];
   tracks: Record<string, Track>;
   clips: Record<string, Clip>;
-  markers: Record<string, { at: number; label: string; color?: string }>;
+  markers: Record<string, { frame: number; label: string; length: number; kind: string }>;
   transitions: Record<string, Transition>;
   extensions?: Record<string, Record<string, unknown>>;
 }

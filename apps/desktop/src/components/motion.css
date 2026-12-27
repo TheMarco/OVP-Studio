@@ -1,0 +1,15 @@
+.motion-panel { border:0; padding:12px; min-width:0; font-size:12px; color:#ccd4e2; overflow-wrap:anywhere }
+.motion-panel h3 { margin:14px 0 8px; font-size:12px; color:#eef3f8; font-weight:600 }
+.motion-panel div { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:6px 0 }
+.motion-panel details { padding:8px 4px; border-bottom:1px solid #36404c }
+.motion-panel summary { cursor:pointer; color:#d2dbe6 }
+.motion-panel p { color:#9baabd; line-height:1.5 }
+.motion-panel button,.motion-panel input,.motion-panel select { background:#252c35; border:1px solid #3e4a58; border-radius:5px; color:inherit; font:inherit; padding:5px; min-width:0; max-width:100% }
+.motion-panel input,.motion-panel select { flex:1; background:#151a23 }
+.motion-panel input[type=number] { width:58px; flex-grow:0 }
+.motion-panel button { cursor:pointer }
+.motion-panel button:hover,.motion-panel button:focus-visible { border-color:#21d2bb }
+.motion-panel output { white-space:pre-line; color:#2ed7bf }
+.motion-param span { flex:1; min-width:50px }
+.music-tick { position:absolute; bottom:0; height:4px; width:1px; background:#24d2bd; pointer-events:none }
+.music-tick.bar { height:9px; width:2px }

@@ -673,6 +673,20 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_studio_request_json(eng:*mut OvpEngine, body:*const c_char, branch:*const c_char)->*mut c_char {
+    guard_json(|| {
+        if eng.is_null(){return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")))}
+        let br=cstr_or(branch,"main");
+        let res=(||{
+            let args:serde_json::Value=parse_dto(&cstr_or(body,""))?;
+            let (p,dir)=(&*eng).with_ws(|ws| Ok((ws.host.snapshot(&ws.human,None,&br)?,ws.dir.clone())))?;
+            ovp_plan::studio::request(&p,&dir,&br,&args)
+        })();
+        wrap_result(res)
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_audio_summary_json(
     eng: *mut OvpEngine,
     seq_id: *const c_char,

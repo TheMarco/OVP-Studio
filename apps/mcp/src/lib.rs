@@ -390,6 +390,24 @@ impl McpServer {
                     "pathCount": count, "changes": all
                 }), "changes", 128)
             }
+            "motion_catalog" | "motion_compile" | "music_analyze" | "visual_qc" | "music_video_import" | "vision_compile" => {
+                let br=Self::req_str(args,"branchId")?;
+                let pid=Self::req_str(args,"projectId")?;
+                grant.check(pid,Some(br),Capability::Read)?;
+                if matches!(name,"vision_compile"|"visual_qc") {
+                    grant.check(pid,Some(br),Capability::PreviewRead)?;
+                }
+                let project=self.session.preview_head(&grant,br)?;
+                let mut body=args.clone();
+                match name {
+                    "motion_catalog"=>body["action"]=json!("catalog"),
+                    "music_analyze"=>body["action"]=json!("music"),
+                    "visual_qc"=>body["action"]=json!("qc"),
+                    "music_video_import"=>body["action"]=json!("import"),
+                    _=>{}
+                }
+                ovp_plan::studio::request(&project,&self.project_dir,br,&body)
+            }
             "edit_compile" => {
                 let pid = Self::req_str(args, "projectId")?;
                 let br = Self::req_str(args, "branchId")?;
@@ -719,6 +737,21 @@ mod tests {
 
     fn kit_fixture_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture")
+    }
+
+    #[test]
+    fn motion_discovery_compilation_and_agent_review() {
+        let dir=TempDir::new().unwrap();
+        fs::write(dir.path().join("project.json"),include_str!("../../../OVP-Developer-Kit-v5/examples/project.json")).unwrap();
+        let srv=McpServer::open(dir.path(),dir.path().join("test.sqlite"),None).unwrap();
+        let agent=Grant::agent_default("editor","film",5);
+        let call=|name,args:Value|srv.execute(agent.clone(),name,&args);
+        let catalog=call("motion_catalog",json!({"projectId":"film","branchId":"main"})).unwrap();
+        assert_eq!(catalog["report"]["effects"]["motion.shader"]["params"]["program"]["type"],"program");
+        let result=call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","text":"Title","length":48,"effects":[{"type":"motion.type","params":{"mode":"wave"}}]})).unwrap();
+        call("proposal_stage",json!({"proposalId":"animated","runId":"mv","transaction":result["transaction"]})).unwrap();
+        assert_eq!(srv.session.preview_head(&agent,"main").unwrap().revision,0);
+        assert!(call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","effects":[{"type":"motion.shader","params":{"program":"add"}}]})).is_err());
     }
 
     #[test]

@@ -1,0 +1,81 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "pulse",
+  "description": "Screen a pulsing grid over the shot",
+  "operations": [
+    {
+      "op": "track.add",
+      "sequenceId": "main",
+      "trackId": "lights",
+      "index": 1,
+      "track": {
+        "name": "Light",
+        "kind": "video",
+        "locked": false,
+        "enabled": true
+      }
+    },
+    {
+      "op": "clip.insert",
+      "sequenceId": "main",
+      "clipId": "pulse",
+      "clip": {
+        "name": "Pulse",
+        "trackId": "lights",
+        "source": {
+          "kind": "generator"
+        },
+        "start": 0,
+        "length": 48,
+        "sourceIn": {
+          "n": 0,
+          "d": 1
+        },
+        "speed": {
+          "n": 1,
+          "d": 1
+        },
+        "enabled": true,
+        "effects": {
+          "plate": {
+            "type": "motion.background",
+            "version": "1.0.0",
+            "enabled": true,
+            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "params": {
+              "kind": "grid"
+            }
+          },
+          "tone": {
+            "type": "motion.shader",
+            "version": "1.0.0",
+            "enabled": true,
+            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "params": {
+              "program": "rgb time sin 0.4 mul 0.6 add mul"
+            }
+          },
+          "screen": {
+            "type": "motion.blend",
+            "version": "1.0.0",
+            "enabled": true,
+            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "params": {
+              "mode": "screen",
+              "mix": 0.5
+            }
+          }
+        },
+        "effectOrder": [
+          "plate",
+          "tone",
+          "screen"
+        ]
+      },
+      "mode": "place"
+    }
+  ]
+}

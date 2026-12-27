@@ -62,6 +62,27 @@ Package validation reads the current document and checks the structure of any ar
 
 The companion Studio CLI handles media collection, local journals, rendering and permissions. Use `ovp project package SOURCE --out Film.ovp` for a portable copy. Add `--history` only when every branch may be shared. Use `ovp project verify-package Film.ovp` to check media and timing. Run `ovp project restore-package-history Film.ovp` before the first open on the receiving machine to adopt the included edit graph.
 
+## Motion and music video edits
+
+Open [Afterglow.ovp](examples/motion/Afterglow.ovp/project.json) in Studio for a self-contained four-second study with seven editable layers. It has a silent soundtrack.
+
+Use [the motion example](examples/motion.json) with the original example project. It screens a pulsing grid over the picture. The standalone validator checks the whole transaction including the shader stack, parameter bounds, source kind, feature declaration and descriptor hash.
+
+```sh
+target/release/ovp-check apply OVP-Developer-Kit-v5/examples OVP-Developer-Kit-v5/examples/motion.json motion-cut.json
+target/release/ovp-check validate motion-cut.json
+```
+
+In Rust, `ovp_sdk::motion::catalog()` returns the [registered motion effects](motion.json) with defaults, ranges, options, the package digest and shader tokens. Call `motion::effect("motion.finish", serde_json::json!({"grain":0.2}))` to construct an instance. Submit it in an ordinary `effect.put` through `edit`. The reducer manages the `studio.motion` feature bit. No GPU, model download or interpreter is needed to validate or edit saved maps and automation.
+
+Agents start with `project_inspect`, then call `motion_catalog`. This example creates an editable title. Replace the project ID and branch with the values returned by inspection. Use the returned transaction in `proposal_stage`, then review it in Studio.
+
+```json
+{"projectId":"film","branchId":"main","action":"layer","start":24,"length":48,"text":"Hold it","effects":[{"type":"motion.type","params":{"mode":"karaoke","words":[[0,24],[24,48]]}}]}
+```
+
+Send this object to `motion_compile`. Use `action: "title"` with `clipId` and `text` to change copy. The karaoke action times a selected title to marked beats and otherwise divides its duration between words. For audio links supply the target effect ID, parameter name, channel and range. Read [the V5 specification](OVP-Architecture-v5.md) for the compositing order, shader language, local sampling, analysis interchange and limits. The optional `scripts/setup_vision.py` installer is included in the archive for Studio users.
+
 ## Versioned contracts
 
 - [Project](schemas/project.schema.json), [transactions](schemas/transaction.schema.json), [receipts](schemas/receipt.schema.json) and [errors](schemas/error.schema.json)
