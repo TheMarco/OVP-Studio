@@ -39,3 +39,37 @@ it('submits linked picture and sound in one move using frame and sample units', 
   expect(clips.c3.start).toBe(start + 7);
   expect(clips[soundId].start - sound.start).toBe(frameSample(start + 7, seq.fps) - frameSample(start, seq.fps));
 });
+
+it('keeps picture and sound independent on either side of a linked split', async () => {
+  const client = createOvpClient();
+  await client.openDemo(true);
+  const split = { kind: 'split.linked', sequenceId: 'main', clipId: 'c1', atFrame: 48,
+    rightIds: { c1: 'vr', a_c1: 'ar' } };
+  const invalid = await client.compileEdit('main', 0, 'bad', { ...split, rightIds: { c1: 'vr', a_c1: 'c2' } });
+  await expect(client.commit(invalid.transaction)).rejects.toThrow(/split ID/);
+  expect((await client.snapshot()).revision).toBe(0);
+  await client.commit((await client.compileEdit('main', 0, 'razor', split)).transaction);
+  const clips = (await client.snapshot()).sequences.main.clips;
+  expect(clips.c1.linkGroup).toBe(clips.a_c1.linkGroup);
+  expect(clips.vr.linkGroup).toBeTruthy();
+  expect(clips.vr.linkGroup).toBe(clips.ar.linkGroup);
+  expect(clips.vr.linkGroup).not.toBe(clips.c1.linkGroup);
+  expect(clips.vr.sourceIn).toEqual({ n: 3003, d: 1000 });
+  expect(clips.ar.sourceIn).toEqual({ n: 1001, d: 500 });
+  expect(clips.a_c1.fades).toEqual({ head: 480 });
+  expect(clips.ar.fades).toEqual({ tail: 480 });
+
+  const remove = await client.compileEdit('main', 1, 'delete_pair', {
+    kind: 'remove.linked', sequenceId: 'main', clipId: 'vr', mode: 'ripple',
+  });
+  await client.commit(remove.transaction);
+  const remaining = (await client.snapshot()).sequences.main.clips;
+  expect(remaining.vr).toBeUndefined();
+  expect(remaining.ar).toBeUndefined();
+  expect(remaining.c1).toEqual(clips.c1);
+  expect(remaining.a_c1).toEqual(clips.a_c1);
+  expect(remaining.c2.start).toBe(48);
+  expect(remaining.a_c2.start).toBe(96096);
+  await client.historyStep(false, 2, 'main');
+  expect((await client.snapshot()).sequences.main.clips).toEqual(clips);
+});

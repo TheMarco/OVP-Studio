@@ -845,17 +845,36 @@ enum AnyCodable: Codable, Equatable {
 let ovpAudioRate: Int64 = 48_000
 
 func frameSample(_ frame: Int64, fps: WireRational) -> Int64 {
-    guard fps.n > 0 else { return 0 }
-    // Exact half-to-even rounding matching Rust ovp-time::frame_sample
-    let num = Double(frame) * Double(ovpAudioRate) * Double(fps.d)
-    let val = num / Double(fps.n)
-    return Int64(val.rounded(.toNearestOrEven))
+    guard fps.n > 0, fps.d > 0 else { return 0 }
+    // B(f) = floor(f * 48000 * fps.d / fps.n), including negative frames.
+    // Divide whole seconds first so even large rational rates fit on macOS 14.
+    let divisor = UInt64(fps.n), rate = UInt64(ovpAudioRate)
+    let product = frame.magnitude.multipliedFullWidth(by: UInt64(fps.d))
+    let limit: Int64 = frame < 0 ? .min : .max
+    guard product.high < divisor else { return limit }
+    let (seconds, remainder) = divisor.dividingFullWidth(product)
+    guard seconds <= UInt64(Int64.max) / rate else { return limit }
+    let (samples, fraction) = divisor.dividingFullWidth(remainder.multipliedFullWidth(by: rate))
+    let magnitude = seconds * rate + samples
+    guard magnitude <= UInt64(Int64.max) else { return limit }
+    return frame < 0 ? -Int64(magnitude) - (fraction == 0 ? 0 : 1) : Int64(magnitude)
 }
 
 func sampleToFrame(_ sample: Int64, fps: WireRational) -> Int64 {
     guard fps.d > 0 else { return 0 }
     let f = (Double(sample) * Double(fps.n)) / (Double(ovpAudioRate) * Double(fps.d))
-    return Int64(f.rounded())
+    let rounded = f.rounded()
+    return Int64(exactly: rounded) ?? (rounded < 0 ? .min : .max)
+}
+
+// Sequence duration includes the last partial picture frame of an audio tail.
+// Clip handles still snap to the nearest picture frame.
+func audioEndFrame(_ endSample: Int64, fps: WireRational) -> Int64 {
+    guard endSample > 0, fps.n > 0, fps.d > 0 else { return 0 }
+    let nearest = sampleToFrame(endSample, fps: fps)
+    if nearest < .max, frameSample(nearest, fps: fps) < endSample { return nearest + 1 }
+    if nearest > 0, frameSample(nearest - 1, fps: fps) >= endSample { return nearest - 1 }
+    return nearest
 }
 
 func formatSmpte(_ frame: Int64, fps: WireRational, format: TimeDisplayFormat = .smpte) -> String {
@@ -888,8 +907,9 @@ func clipFrameBounds(_ clip: ClipModel, in seq: SequenceModel) -> (start: Int64,
 func sequenceTotalFrames(_ seq: SequenceModel) -> Int64 {
     var maxF: Int64 = 1
     for clip in seq.clips.values {
-        let b = clipFrameBounds(clip, in: seq)
-        if b.end > maxF { maxF = b.end }
+        let end = clip.start + clip.length
+        let frames = seq.tracks[clip.trackId]?.kind == "audio" ? audioEndFrame(end, fps: seq.fps) : end
+        maxF = max(maxF, frames)
     }
     return maxF
 }

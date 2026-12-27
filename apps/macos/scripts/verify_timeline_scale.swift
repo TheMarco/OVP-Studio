@@ -21,6 +21,14 @@ enum IndexBench {
 
     static func main() throws {
         try checkKeyframes()
+        let ntsc = WireRational(n: 30_000, d: 1_001)
+        precondition((Int64(-2)...5).map { frameSample($0, fps: ntsc) }
+            == [-3204, -1602, 0, 1601, 3203, 4804, 6406, 8008])
+        precondition(frameSample(1, fps: .init(n: 60_000, d: 1_001)) == 800)
+        precondition(audioEndFrame(3203, fps: ntsc) == 2)
+        precondition(audioEndFrame(3204, fps: ntsc) == 3)
+        let distant = Int64(1) << 40
+        precondition(frameSample(distant, fps: ntsc) == distant * 8008 / 5)
         let fixture = URL(fileURLWithPath: "OVP-Developer-Kit-v4/fixture/project.json")
         let project = try JSONDecoder().decode(ProjectModel.self, from: Data(contentsOf: fixture))
         var seq = project.sequences["main"]!

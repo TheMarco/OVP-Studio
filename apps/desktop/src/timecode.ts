@@ -2,24 +2,12 @@ import type { Clip, Sequence, WireRational } from './types';
 
 export const AUDIO_RATE = 48_000;
 
-/**
- * Exact half-to-even BigInt rounding matching `ovp-time::frame_sample` (`B(f)`):
- *   B(f) = round_half_even(f * 48000 * fps.den / fps.num)
- */
+/** B(f) = floor(f * 48000 * fps.d / fps.n), including negative frames. */
 export function frameSample(frame: number, fps: WireRational): number {
+  if (fps.n <= 0 || fps.d <= 0) return 0;
   const num = BigInt(Math.trunc(frame)) * BigInt(AUDIO_RATE) * BigInt(fps.d);
   const den = BigInt(fps.n);
-  if (den <= 0n) return 0;
-  const neg = num < 0n;
-  const absNum = neg ? -num : num;
-  const q = absNum / den;
-  const r = absNum % den;
-  const twiceR = r * 2n;
-  let rounded = q;
-  if (twiceR > den || (twiceR === den && q % 2n !== 0n)) {
-    rounded = q + 1n;
-  }
-  return Number(neg ? -rounded : rounded);
+  return Number(num / den - (num % den < 0n ? 1n : 0n));
 }
 
 export function sampleToFrame(sample: number, fps: WireRational): number {
@@ -44,6 +32,14 @@ export function formatSmpte(frame: number, fps: WireRational): string {
   return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
 }
 
+// Include the last partial picture frame for playback and export. Timeline
+// handles continue to snap to the nearest picture frame in clipFrameBounds.
+export function audioEndFrame(endSample: number, fps: WireRational): number {
+  if (endSample <= 0 || fps.n <= 0 || fps.d <= 0) return 0;
+  const den = BigInt(AUDIO_RATE) * BigInt(fps.d);
+  return Number((BigInt(endSample) * BigInt(fps.n) + den - 1n) / den);
+}
+
 export function sequenceTotalFrames(seq: Sequence): number {
   let maxFrame = 1;
   for (const clip of Object.values(seq.clips)) {
@@ -51,7 +47,7 @@ export function sequenceTotalFrames(seq: Sequence): number {
     if (!tr) continue;
     const endFrame =
       tr.kind === 'audio'
-        ? sampleToFrame(clip.start + clip.length, seq.fps)
+        ? audioEndFrame(clip.start + clip.length, seq.fps)
         : clip.start + clip.length;
     if (endFrame > maxFrame) maxFrame = endFrame;
   }

@@ -217,6 +217,20 @@ final class StudioStore {
         return nil
     }
 
+    // Use the same picture edge as the single linked intent. Audio can be
+    // offset by a fraction of a frame (or several frames) from that edge.
+    private func linkedPictures(_ seq: SequenceModel, ids: [String], primary: String) -> [String: ClipModel] {
+        guard linkSelectionEnabled else { return [:] }
+        var pictures: [String: ClipModel] = [:]
+        for id in ids {
+            if let clip = seq.clips[id], let group = clip.linkGroup,
+               seq.tracks[clip.trackId]?.kind == "video", pictures[group] == nil || id == primary {
+                pictures[group] = clip
+            }
+        }
+        return pictures
+    }
+
     /// Move every selected clip (plus linked partners) by the primary's frame delta in one transaction.
     /// Audio destinations use sample-exact frame mapping; others keep their own tracks.
     func moveSelectedClips(primaryClipId: String, targetTrackId: String, newStartFrame: Int64) {
@@ -237,11 +251,18 @@ final class StudioStore {
         }
         let pBounds = clipFrameBounds(primary, in: seq)
         var delta = max(0, newStartFrame) - pBounds.start
-        var minStart = Int64.max
-        for id in expanded {
-            if let c = seq.clips[id] { minStart = min(minStart, clipFrameBounds(c, in: seq).start) }
+        let anchors = linkedPictures(seq, ids: expanded, primary: primaryClipId)
+        func origin(_ clip: ClipModel) -> Int64 {
+            if seq.tracks[clip.trackId]?.kind != "audio" { return clip.start }
+            return clip.linkGroup.flatMap { anchors[$0]?.start } ?? sampleToFrame(clip.start, fps: seq.fps)
         }
-        if minStart != Int64.max { delta = max(delta, -minStart) }
+        for id in expanded {
+            guard let clip = seq.clips[id] else { continue }
+            let from = origin(clip)
+            let earliest = seq.tracks[clip.trackId]?.kind == "audio"
+                ? audioEndFrame(frameSample(from, fps: seq.fps) - clip.start, fps: seq.fps) : 0
+            delta = max(delta, earliest - from)
+        }
         if delta == 0 && targetTrackId == primary.trackId { return }
         // Apply in travel order: the leading edge moves first in the direction of travel.
         let ordered = expanded.sorted {
@@ -253,11 +274,10 @@ final class StudioStore {
         var ops: [[String: Any]] = []
         for id in ordered {
             guard let c = seq.clips[id] else { continue }
-            let b = clipFrameBounds(c, in: seq)
+            let from = origin(c)
             let destTrack = (id == primaryClipId) ? targetTrackId : c.trackId
-            let destFrame = max(0, b.start + delta)
             let destNative: Int64 = seq.tracks[destTrack]?.kind == "audio"
-                ? frameSample(destFrame, fps: seq.fps) : destFrame
+                ? c.start + frameSample(from + delta, fps: seq.fps) - frameSample(from, fps: seq.fps) : c.start + delta
             ops.append(["op": "clip.move", "sequenceId": proj.mainSequenceId,
                         "clipId": id, "trackId": destTrack, "start": destNative])
         }
@@ -289,9 +309,11 @@ final class StudioStore {
             }
         }
         var ops: [[String: Any]] = []
+        let anchors = linkedPictures(seq, ids: expanded, primary: primaryClipId)
         for id in expanded.sorted() {
             guard let c = seq.clips[id] else { continue }
-            let b = clipFrameBounds(c, in: seq)
+            let reference = c.linkGroup.flatMap { anchors[$0] } ?? c
+            let b = clipFrameBounds(reference, in: seq)
             let isAudio = seq.tracks[c.trackId]?.kind == "audio"
             let deltaNative: Int64
             if isAudio {
@@ -1601,7 +1623,10 @@ final class StudioStore {
         }
 
         let isAudio = seq.tracks[targetTrackId]?.kind == "audio"
-        let startNative = isAudio ? frameSample(clampedStart, fps: seq.fps) : clampedStart
+        let from = clipFrameBounds(clip, in: seq).start
+        let startNative = isAudio
+            ? max(0, clip.start + frameSample(clampedStart, fps: seq.fps) - frameSample(from, fps: seq.fps))
+            : clampedStart
         if clip.trackId == targetTrackId && clip.start == startNative { return }
         commitOperations(description: "Move \(clip.name) → \(targetTrackId.uppercased())", operations: [[
             "op": "clip.move",
@@ -1638,7 +1663,9 @@ final class StudioStore {
         }
 
         let isAudio = seq.tracks[clip.trackId]?.kind == "audio"
-        let delta = isAudio ? frameSample(deltaFrames, fps: seq.fps) : deltaFrames
+        let bounds = clipFrameBounds(clip, in: seq)
+        let from = edge == "head" ? bounds.start : bounds.end
+        let delta = isAudio ? frameSample(from + deltaFrames, fps: seq.fps) - frameSample(from, fps: seq.fps) : deltaFrames
         commitOperations(description: "Trim \(clip.name) \(edge) \(deltaFrames > 0 ? "+" : "")\(deltaFrames)f", operations: [[
             "op": "clip.trim",
             "sequenceId": proj.mainSequenceId,
@@ -1665,7 +1692,7 @@ final class StudioStore {
         if linkSelectionEnabled && isVideo, let lg = clip.linkGroup {
             var rightIds: [String: String] = [:]
             for (cid, c) in seq.clips where c.linkGroup == lg {
-                rightIds[cid] = "\(cid)_r\(proj.revision + 1)"
+                rightIds[cid] = "right_\(UUID().uuidString)"
             }
             if !rightIds.isEmpty {
                 let intent: [String: Any] = [
@@ -1682,7 +1709,7 @@ final class StudioStore {
 
         let isAudio = seq.tracks[clip.trackId]?.kind == "audio"
         let atNative = isAudio ? frameSample(atFrame, fps: seq.fps) : atFrame
-        let rightId = "\(clipId)_r\(proj.revision + 1)"
+        let rightId = "right_\(UUID().uuidString)"
         commitOperations(description: "Razor split \(clip.name) at f\(atFrame)", operations: [[
             "op": "clip.split",
             "sequenceId": proj.mainSequenceId,
@@ -2710,67 +2737,64 @@ final class StudioStore {
         let s0 = max(0, startFrame)
         let s1 = max(s0 + 1, endFrame)
 
-        // Find the primary video clip overlapping [s0, s1]
-        let vClipEntry = seq.clips.first { _, c in
-            seq.tracks[c.trackId]?.kind == "video" && c.enabled && s0 < (c.start + c.length) && s1 > c.start
-        }
-        guard let (vClipId, vClip) = vClipEntry else {
-            errorMessage = "No video clip spans frames f\(s0)..f\(s1)."
+        guard activeBranch == "main" else {
+            errorMessage = "Switch to main to stage a transcript cut."
             return
         }
-        let clipEndF = vClip.start + vClip.length
-        let cutStart = max(vClip.start, s0)
-        let cutEnd = min(clipEndF, s1)
-        guard cutEnd > cutStart else { return }
-
-        // Collect linked audio clip(s) if present
-        let linkedAudio: [(String, ClipModel)] = {
-            guard let lg = vClip.linkGroup else { return [] }
-            return seq.clips.filter { cid, c in
-                cid != vClipId && c.linkGroup == lg && seq.tracks[c.trackId]?.kind == "audio"
-            }
-        }()
-
+        // Never pick an arbitrary overlay or silently cut only part of a word.
+        let pictures = seq.clips.filter { _, clip in
+            let track = seq.tracks[clip.trackId]
+            return track?.kind == "video" && track?.enabled == true && clip.enabled
+                && clip.start <= s0 && s1 <= clip.start + clip.length
+        }
+        guard !pictures.isEmpty else {
+            errorMessage = "Choose a range within a single picture clip. This range crosses a cut or gap."
+            return
+        }
+        let selected = selectedClipId.flatMap { pictures[$0] == nil ? nil : $0 }
+        guard let primary = selected ?? (pictures.count == 1 ? pictures.keys.first : nil),
+              let picture = pictures[primary] else {
+            errorMessage = "Several picture clips cover this word. Select the picture you want to cut."
+            return
+        }
+        let cutStart = s0, cutEnd = s1
+        let tag = UUID().uuidString
         var ops: [[String: Any]] = []
-        let tag = "\(proj.revision + 1)_\(UUID().uuidString)"
-
-        if cutStart > vClip.start && cutEnd < clipEndF {
-            // Interior cut: split at cutStart -> mid, split mid at cutEnd -> tail, ripple-remove mid
-            let vMid = "\(vClipId)_cutm_\(tag)"
-            let vTail = "\(vClipId)_cutt_\(tag)"
-            ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": vClipId, "at": cutStart, "rightId": vMid])
-            ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": vMid, "at": cutEnd, "rightId": vTail])
-            ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": vMid, "mode": "ripple"])
-
-            let aAt0 = frameSample(cutStart, fps: seq.fps)
-            let aAt1 = frameSample(cutEnd, fps: seq.fps)
-            for (aid, ac) in linkedAudio {
-                if aAt0 > ac.start && aAt1 < ac.start + ac.length {
-                    let aMid = "\(aid)_cutm_\(tag)"
-                    let aTail = "\(aid)_cutt_\(tag)"
-                    ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": aid, "at": aAt0, "rightId": aMid])
-                    ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": aMid, "at": aAt1, "rightId": aTail])
-                    ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": aMid, "mode": "ripple"])
-                }
+        let members = seq.clips.filter { id, clip in
+            id == primary || (picture.linkGroup != nil && picture.linkGroup == clip.linkGroup)
+        }
+        let startSample = frameSample(cutStart, fps: seq.fps)
+        let endSample = frameSample(cutEnd, fps: seq.fps)
+        let needsRightGroup = picture.linkGroup != nil && members.values.contains {
+            $0.start < (seq.tracks[$0.trackId]?.kind == "audio" ? startSample : cutStart)
+        }
+        for id in members.keys.sorted() {
+            guard let clip = members[id] else { continue }
+            let audio = seq.tracks[clip.trackId]?.kind == "audio"
+            let lo = audio ? startSample : cutStart
+            let hi = audio ? endSample : cutEnd
+            let end = clip.start + clip.length
+            guard clip.start <= lo, hi <= end, lo < hi else {
+                errorMessage = "The word extends outside a linked clip. Adjust the selection or edit the clips on the timeline."
+                return
             }
-        } else if cutStart == vClip.start && cutEnd < clipEndF {
-            let delta = cutEnd - vClip.start
-            ops.append(["op": "clip.trim", "sequenceId": proj.mainSequenceId, "clipId": vClipId, "edge": "head", "delta": delta, "mode": "ripple"])
-            for (aid, _) in linkedAudio {
-                let dS = frameSample(delta, fps: seq.fps)
-                ops.append(["op": "clip.trim", "sequenceId": proj.mainSequenceId, "clipId": aid, "edge": "head", "delta": dS, "mode": "ripple"])
+            var right = id
+            if clip.start < lo && hi < end {
+                let middle = "middle_\(UUID().uuidString)"
+                right = "right_\(UUID().uuidString)"
+                ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": id, "at": lo, "rightId": middle])
+                ops.append(["op": "clip.split", "sequenceId": proj.mainSequenceId, "clipId": middle, "at": hi, "rightId": right])
+                ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": middle, "mode": "ripple"])
+            } else if clip.start == lo && end == hi {
+                ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": id, "mode": "ripple"])
+            } else {
+                let head = clip.start == lo
+                ops.append(["op": "clip.trim", "sequenceId": proj.mainSequenceId, "clipId": id,
+                            "edge": head ? "head" : "tail", "delta": head ? hi - lo : lo - hi, "mode": "ripple"])
             }
-        } else if cutEnd == clipEndF && cutStart > vClip.start {
-            let delta = -(clipEndF - cutStart)
-            ops.append(["op": "clip.trim", "sequenceId": proj.mainSequenceId, "clipId": vClipId, "edge": "tail", "delta": delta, "mode": "ripple"])
-            for (aid, _) in linkedAudio {
-                let dS = frameSample(delta, fps: seq.fps)
-                ops.append(["op": "clip.trim", "sequenceId": proj.mainSequenceId, "clipId": aid, "edge": "tail", "delta": dS, "mode": "ripple"])
-            }
-        } else {
-            ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": vClipId, "mode": "ripple"])
-            for (aid, _) in linkedAudio {
-                ops.append(["op": "clip.remove", "sequenceId": proj.mainSequenceId, "clipId": aid, "mode": "ripple"])
+            if hi < end && needsRightGroup {
+                ops.append(["op": "clip.link", "sequenceId": proj.mainSequenceId,
+                            "clipId": right, "linkGroup": "splice_\(tag)"])
             }
         }
 

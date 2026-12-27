@@ -393,8 +393,7 @@ mod tests {
         elapsed_ms
     }
 
-    #[test]
-    fn all_five_intents_compile_and_commit_cleanly() {
+    fn linked_interview() -> Project {
         let mut p = base_project();
         let s = p.sequences.get_mut("main").unwrap();
         s.fps = WireRational::from_reduced(30000, 1001);
@@ -438,6 +437,61 @@ mod tests {
         };
         line.length = 16016;
         s.clips.insert("line".into(), line);
+        p
+    }
+
+    #[test]
+    fn linked_split_at_mic_change_preserves_each_side_and_avoids_existing_groups() {
+        let mut p = linked_interview();
+        let clips = &mut p.sequences.get_mut("main").unwrap().clips;
+        for clip in clips.values_mut() {
+            clip.link_group = Some("split_cut".into());
+        }
+        let mut second = clips["line"].clone();
+        second.start = 1601; // frame one at 30000/1001
+        second.length -= second.start;
+        clips.get_mut("line").unwrap().length = second.start;
+        clips.insert("newmic".into(), second);
+        let split = compile_intent(
+            &p,
+            "cut",
+            &EditorialIntent::SplitLinked {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                at_frame: 1,
+                right_ids: BTreeMap::from([("opening".into(), "next".into())]),
+            },
+            "main",
+        )
+        .unwrap();
+        let mut m = ProjectReducer::new(p, "main").unwrap();
+        m.submit(&split.transaction, "human", false, None).unwrap();
+        let clips = &m.project.sequences["main"].clips;
+        assert_eq!(clips["line"].link_group, clips["opening"].link_group);
+        assert_ne!(clips["newmic"].link_group, clips["line"].link_group);
+        assert_eq!(clips["newmic"].link_group, clips["next"].link_group);
+        assert_eq!(clips["newmic"].start, 1601);
+        let lift = compile_intent(
+            &m.project,
+            "lift",
+            &EditorialIntent::RemoveLinked {
+                sequence_id: "main".into(),
+                clip_id: "next".into(),
+                mode: RemoveMode::Lift,
+            },
+            "main",
+        )
+        .unwrap();
+        m.submit(&lift.transaction, "human", false, None).unwrap();
+        let kept = &m.project.sequences["main"].clips;
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept["opening"].length, 1);
+        assert_eq!(kept["line"].length, 1601);
+    }
+
+    #[test]
+    fn all_five_intents_compile_and_commit_cleanly() {
+        let p = linked_interview();
 
         // 1. trim.linked (deltaFrames at frame 0)
         let c1 = compile_intent(
@@ -492,29 +546,14 @@ mod tests {
         m.submit(&c3.transaction, "human", false, None).unwrap();
         assert_eq!(m.project.sequences["main"].clips["line_r"].start, 8008);
 
-        // 4. roll.cut with linked audio
-        m.submit(
-            &tx(
-                "relink",
-                1,
-                vec![
-                    Operation::ClipLink {
-                        sequence_id: "main".into(),
-                        clip_id: "opening_r".into(),
-                        link_group: Some("g2".into()),
-                    },
-                    Operation::ClipLink {
-                        sequence_id: "main".into(),
-                        clip_id: "line_r".into(),
-                        link_group: Some("g2".into()),
-                    },
-                ],
-            ),
-            "human",
-            false,
-            None,
-        )
-        .unwrap();
+        let clips = &m.project.sequences["main"].clips;
+        assert_eq!(clips["opening"].link_group.as_deref(), Some("g"));
+        assert_eq!(clips["line"].link_group, clips["opening"].link_group);
+        assert_ne!(clips["opening_r"].link_group, clips["opening"].link_group);
+        assert!(clips["opening_r"].link_group.is_some());
+        assert_eq!(clips["line_r"].link_group, clips["opening_r"].link_group);
+
+        // 4. Roll directly after the split, without manual relinking.
         let c4 = compile_intent(
             &m.project,
             "i4",

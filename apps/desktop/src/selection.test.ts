@@ -9,12 +9,13 @@ it('moves linked partners once and converts audio at the original frame boundary
   seq.fps = {n:30000,d:1001};
   const [soundId,sound] = Object.entries(seq.clips).find(([,c]) =>
     c.linkGroup === seq.clips.c3.linkGroup && c.trackId === 'a1')!;
+  const f = clipFrameBounds(seq.clips.c3, seq).startFrame;
+  sound.start = frameSample(f + 1, seq.fps) + 337;
   const selected = ['c3','c1',soundId];
   const edit = { op:'clip.move', sequenceId:'main', clipId:'c3', deltaFrames:3 };
   const tx = groupEdit(seq,selected,edit);
   expect(new Set(tx.map(row => row.clipId)).size).toBe(tx.length);
   expect(tx.length).toBeGreaterThanOrEqual(4);
-  const f = clipFrameBounds(sound,seq).startFrame;
   expect(tx.find(op => op.clipId === soundId)).toMatchObject({
     start:sound.start + frameSample(f+3,seq.fps)-frameSample(f,seq.fps),
   });

@@ -62,6 +62,12 @@ The sequence must have no clips, markers, transitions, locked tracks or referenc
 
 MCP validates input types and bounds, then simplifies typed time fractions for `project_validate`, `proposal_stage` and `project_commit` before calculating any transaction digest. For example, `0/24000` becomes `0/1`. A denominator must be positive. Extension fields are opaque. Portable documents, the SDK and direct transactions still require reduced fractions.
 
+### Linked edits and sample boundaries
+
+The 48 kHz boundary at frame f is B(f) = floor(f × 48000 × fps.d / fps.n), including for negative offsets. For [a,b), use [B(a),B(b)). A trim by k frames at f changes the edge by B(f+k) − B(f) samples. The full sequence duration includes any partial final picture frame of audio.
+
+A low-level `clip.split` copies the clip's link membership. The `split.linked` intent uses a picture clip and an absolute interior frame. Split each linked member whose interior contains the cut and give every right-hand piece a fresh common group distinct from all existing groups in the sequence. Members beginning at or after the cut join that group without a split. Members ending at or before the cut stay on the left. Unlinked inputs stay unlinked. The splits and `clip.link` operations form one atomic, undoable transaction. Existing project groups are unchanged until an edit is applied.
+
 ### Playback timing
 
 Video and caption timeline coordinates are integral sequence frames. Audio timeline coordinates are integral sample frames at 48,000 Hz. Intervals are half-open. For rate N/D, picture boundary f corresponds to floor(f × 48000 × D / N) audio samples. Convert both endpoints separately. Preserve intentional offsets.

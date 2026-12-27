@@ -483,7 +483,10 @@ export function App() {
     if (!clip) return;
     const isAudio = sequence.tracks[clip.trackId]?.kind === 'audio';
     const at = isAudio ? frameSample(frame, sequence.fps) : frame;
-    const rightId = `${selectedClipId}_r${project.revision + 1}`;
+    // Repeated razor cuts must not grow a clip ID past the format limit.
+    const base = 'right_' + (project.revision + 1);
+    let rightId = base;
+    for (let i = 1; sequence.clips[rightId]; i++) rightId = base + '_' + i;
     await submitCommit(`Split ${selectedClipId} at f${frame}`, [
       {
         op: 'clip.split',

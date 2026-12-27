@@ -13,8 +13,9 @@ Read this guide through `resources/read` at `ovp://studio/guide`. It is static a
 
 Use `schema_get` with an operation or tool name such as `clip.insert`, `clip.trim`, `sequence.settings` or `motion_compile`. For a supported editorial intent use `edit_compile`. For a precise assembly construct an ordered transaction matching the active schema. Preserve existing material unless replacement was requested.
 
-- Video positions and durations use integer timeline frames. Represent exact source times as reduced rational seconds. Use 0/1 for zero. Audio placement and lengths use 48,000 samples per second. Round absolute boundaries once and subtract adjacent boundaries for lengths.
+- Video positions and durations use integer timeline frames. Represent exact source times as reduced rational seconds. Use 0/1 for zero. Audio placement and lengths use 48,000 samples per second. At frame `f`, use `B(f) = floor(f × 48000 × fps.d / fps.n)`. For a range, subtract its absolute boundaries. At 30000/1001 fps the first two frames take 1601 and 1602 samples respectively.
 - To change FPS or canvas on an empty V5 sequence, put `sequence.settings` before the first clip insertion. Keep the main sequence ID. Check source bounds and dissolve handles. Do not delete an occupied sequence to work around an error.
+- To cut linked picture and audio, use `edit_compile` with `{"kind":"split.linked","sequenceId":"main","clipId":"picture","atFrame":48,"rightIds":{"picture":"new_picture","voice":"new_voice"}}`. Substitute real IDs and give each clip crossing the cut a fresh right ID. Validate and stage the entire transaction, including its link operations. After approval, a linked trim, move or removal on the right preserves the left pair. The low-level `clip.split` alone copies the existing group.
 - Query an existing clip and its effect IDs before updating it. Keep unrelated controls, automation, linked clips and locked tracks intact. Use editable layers where practical. Planning, art direction, file sourcing and rights checks stay with the user and agent.
 
 ## Motion, sound and analysis

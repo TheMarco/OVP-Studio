@@ -202,9 +202,39 @@ struct StudioUIBench {
                       clips.count == (index == 2 ? 4 : 2) else {
                     throw StudioError(message: "Linked intent \(index) changed sync")
                 }
-            } else if !clips.isEmpty { // V4 split retains the link group on both sides.
-                throw StudioError(message: "Linked remove changed the wrong clips")
+            } else {
+                guard clips.count == 2, clips["opening"] == nil, clips["voice"] == nil,
+                      let video = clips.values.first(where: { $0.trackId == "v1" }),
+                      let audio = clips.values.first(where: { $0.trackId == "a1" }),
+                      video.start == 48, audio.start == 48 * 2002,
+                      video.linkGroup != nil, video.linkGroup == audio.linkGroup else {
+                    throw StudioError(message: "Linked removal crossed a split")
+                }
             }
+        }
+        store.undoLast()
+        let beforeSplice = store.sequence!.clips
+        guard beforeSplice.count == 4 else { throw StudioError(message: "Undo lost a linked pair") }
+        store.stageRemoveTranscriptRange(startFrame: 44, endFrame: 51, label: "Crosses a cut")
+        guard store.errorMessage != nil, store.proposals.isEmpty else {
+            throw StudioError(message: "A transcript range across a cut must not stage a partial word")
+        }
+        store.stageRemoveTranscriptRange(startFrame: 20, endFrame: 24, label: "Remove filler")
+        guard let pending = store.selectedProposalId, store.sequence?.clips == beforeSplice else {
+            throw StudioError(message: store.errorMessage ?? "Transcript review did not stage")
+        }
+        store.decideProposal(pid: pending, decision: "accept", reason: "QA")
+        let spliced = store.sequence!.clips
+        let pairs = Dictionary(grouping: spliced.values, by: { $0.linkGroup })
+        guard spliced.count == 6, pairs.count == 3, pairs[nil] == nil,
+              pairs.values.allSatisfy({ $0.count == 2 }),
+              spliced.values.contains(where: { $0.trackId == "v1" && $0.start == 20 && $0.length == 24 }),
+              spliced.values.contains(where: { $0.trackId == "a1" && $0.start == 20 * 2002 && $0.length == 24 * 2002 }) else {
+            throw StudioError(message: store.errorMessage ?? "Transcript ripple lost picture/sound pairing")
+        }
+        store.undoLast()
+        guard store.sequence?.clips == beforeSplice else {
+            throw StudioError(message: "Undo did not restore transcript cut")
         }
     }
 
@@ -222,6 +252,8 @@ struct StudioUIBench {
         video["linkGroup"] = "paired"
         var sound = video
         sound["trackId"] = "a1"
+        // A lav mic can be offset between video frame boundaries.
+        sound["start"] = 337
         sound["length"] = 144 * 2002
         sound["source"] = ["kind":"asset", "assetId":"roll", "streamId":"audio"]
         sequence["clips"] = ["opening":video, "voice":sound]
@@ -289,7 +321,7 @@ struct StudioUIBench {
         }
         guard let v = frameSeq(full).clips["opening"], let a = frameSeq(full).clips["voice"],
               clipFrameBounds(v, in: frameSeq(full)).start == 8,
-              a.start == frameSample(8, fps: frameSeq(full).fps) else {
+              a.start == 337 + frameSample(8, fps: frameSeq(full).fps) else {
             throw StudioError(message: "Grouped move lost picture/sound sync")
         }
         store.undoLast()
@@ -298,6 +330,14 @@ struct StudioUIBench {
               clipFrameBounds(frameSeq(full).clips["opening"]!, in: frameSeq(full)).start == 0 else {
             throw StudioError(message: "One Undo must restore the full grouped move")
         }
+        store.linkSelectionEnabled = false
+        store.selectClip("voice", extending: false)
+        store.moveClip(clipId: "voice", targetTrackId: "a1", startFrame: 1)
+        guard store.sequence?.clips["voice"]?.start == 337 + 2002 else {
+            throw StudioError(message: "Direct audio move quantized the microphone offset")
+        }
+        store.undoLast()
+        store.linkSelectionEnabled = true
         // One grouped tail trim keeps both sides in sync at sample-exact edges.
         store.selectClip("opening", extending: false)
         store.selectClip("voice", extending: true)
@@ -335,11 +375,11 @@ struct StudioUIBench {
         ]]) else { throw StudioError(message: store.errorMessage ?? "Unlock failed") }
         // Mixed-value inspector: split picture into two video halves, diverge one
         // param, see Mixed, apply once across both (engine rejects video FX on audio).
-        let splitRev = store.project!.revision
-        let rightId = "opening_r\(splitRev + 1)"
+        let beforeSplit = Set(store.sequence!.clips.keys)
         store.selectClip("opening", extending: false)
         store.splitClip(clipId: "opening", atFrame: 48)
-        guard store.errorMessage == nil, store.sequence?.clips[rightId] != nil else {
+        guard store.errorMessage == nil,
+              let rightId = store.sequence?.clips.first(where: { !beforeSplit.contains($0.key) && $0.value.trackId == "v1" })?.key else {
             throw StudioError(message: store.errorMessage ?? "Split for mixed test failed")
         }
         func putExposure(_ clipId: String, stops: Double) throws {

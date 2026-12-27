@@ -1,7 +1,7 @@
 import { confirm } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { frameSample } from './timecode';
+import { AUDIO_RATE, frameSample } from './timecode';
 import type {
   AudioAnalysis,
   BranchCompare,
@@ -20,6 +20,7 @@ import type {
   Receipt,
   RenderedFramePayload,
   ReviewResult,
+  Sequence,
   Transaction,
   ViewerRect,
   ViewerTelemetry,
@@ -509,6 +510,22 @@ function buildInitialDemoProject(): Project {
   };
 }
 
+// The native editor uses ovp-domain. Keep the in-browser demo's constant-rate
+// clip offsets exact, even after dozens of fractional-frame cuts.
+function advanceSource(clip: Clip, seq: Sequence, offset: number) {
+  const rate = seq.tracks[clip.trackId].kind === 'audio' ? { n: AUDIO_RATE, d: 1 } : seq.fps;
+  const { sourceIn, speed } = clip;
+  const divisor = BigInt(rate.n) * BigInt(speed.d);
+  const n = BigInt(sourceIn.n) * divisor + BigInt(offset) * BigInt(speed.n) * BigInt(rate.d) * BigInt(sourceIn.d);
+  const d = BigInt(sourceIn.d) * divisor;
+  let a = n, b = d;
+  while (b !== 0n) [a, b] = [b, a % b];
+  if (n < 0n || d <= 0n || n / a > BigInt(Number.MAX_SAFE_INTEGER) || d / a > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('Source time outside the supported range');
+  }
+  clip.sourceIn = { n: Number(n / a), d: Number(d / a) };
+}
+
 class BrowserPreviewOvpClient implements OvpClient {
   readonly isTauri = false;
   private branches = new Map<string, Project[]>();
@@ -557,7 +574,24 @@ class BrowserPreviewOvpClient implements OvpClient {
       const seq = next.sequences[seqId];
       if (!seq) continue;
       if (op.clipId && seq.tracks[seq.clips[op.clipId]?.trackId]?.locked) throw new Error('TRACK_LOCKED');
+      const ripple = (clip: Clip, end: number, delta: number) => {
+        if (op.mode !== 'ripple') return;
+        for (const [cid, other] of Object.entries(seq.clips)) {
+          if (other.trackId === clip.trackId && cid !== op.clipId && other.start >= end) {
+            other.start += delta;
+            paths.push('/sequences/' + seqId + '/clips/' + cid + '/start');
+          }
+        }
+      };
       switch (op.op) {
+        case 'clip.link': {
+          const clip = seq.clips[op.clipId];
+          if (!clip || op.linkGroup === undefined) throw new Error('Invalid link');
+          if (op.linkGroup === null) delete clip.linkGroup;
+          else clip.linkGroup = op.linkGroup;
+          paths.push('/sequences/' + seqId + '/clips/' + op.clipId + '/linkGroup');
+          break;
+        }
         case 'clip.move': {
           const clip = seq.clips[op.clipId];
           if (!clip || op.start < 0) throw new Error('Invalid move');
@@ -575,18 +609,13 @@ class BrowserPreviewOvpClient implements OvpClient {
             if (newLen <= 0) throw new Error(JSON.stringify({ code: 'RANGE', message: 'trimmed clip length <= 0' }));
             const oldEnd = clip.start + clip.length;
             clip.length = newLen;
-            if (op.mode === 'ripple') {
-              for (const [cid, other] of Object.entries(seq.clips)) {
-                if (other.trackId === clip.trackId && cid !== op.clipId && other.start >= oldEnd) {
-                  other.start += delta;
-                  paths.push(`/sequences/${seqId}/clips/${cid}/start`);
-                }
-              }
-            }
+            ripple(clip, oldEnd, delta);
             paths.push(`/sequences/${seqId}/clips/${op.clipId}/length`);
           } else {
             const newLen = clip.length - delta;
             if (newLen <= 0) throw new Error(JSON.stringify({ code: 'RANGE', message: 'trimmed clip length <= 0' }));
+            advanceSource(clip, seq, delta);
+            ripple(clip, clip.start + clip.length, -delta);
             clip.length = newLen;
             if (op.mode === 'place') clip.start += delta;
             paths.push(`/sequences/${seqId}/clips/${op.clipId}`);
@@ -597,17 +626,27 @@ class BrowserPreviewOvpClient implements OvpClient {
           const clip = seq.clips[op.clipId];
           if (!clip) throw new Error(JSON.stringify({ code: 'NOT_FOUND', message: `clip ${op.clipId} not found` }));
           const at = Number(op.at);
-          if (at <= clip.start || at >= clip.start + clip.length) {
+          const rid = op.rightId ?? op.rightClipId;
+          if (typeof rid !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(rid) || seq.clips[rid]) {
+            throw new Error('Invalid or duplicate split ID');
+          }
+          if (!Number.isSafeInteger(at) || at <= clip.start || at >= clip.start + clip.length) {
             throw new Error(JSON.stringify({ code: 'RANGE', message: 'split point outside clip' }));
           }
           const leftLen = at - clip.start;
           const rightLen = clip.length - leftLen;
           const right: Clip = structuredClone(clip);
-          right.name = `${clip.name} (B)`;
+          advanceSource(right, seq, leftLen);
+          if (clip.fades) {
+            const { head, tail } = clip.fades;
+            if (head === undefined) delete clip.fades;
+            else clip.fades = { head };
+            if (tail === undefined) delete right.fades;
+            else right.fades = { tail };
+          }
           right.start = at;
           right.length = rightLen;
           clip.length = leftLen;
-          const rid = String(op.rightId ?? op.rightClipId);
           seq.clips[rid] = right;
           paths.push(`/sequences/${seqId}/clips/${op.clipId}/length`, `/sequences/${seqId}/clips/${rid}`);
           break;
@@ -618,6 +657,12 @@ class BrowserPreviewOvpClient implements OvpClient {
           break;
         }
         case 'clip.remove': {
+          const clip = seq.clips[op.clipId];
+          if (!clip) throw new Error('Clip not found');
+          ripple(clip, clip.start + clip.length, -clip.length);
+          for (const [id, transition] of Object.entries(seq.transitions)) {
+            if (transition.left === op.clipId || transition.right === op.clipId) delete seq.transitions[id];
+          }
           delete seq.clips[op.clipId];
           paths.push(`/sequences/${seqId}/clips/${op.clipId}`);
           break;
@@ -891,6 +936,19 @@ class BrowserPreviewOvpClient implements OvpClient {
       const target = seq.clips[String(intent.clipId)];
       const atFrame = Number(intent.atFrame);
       const to = Number(intent.toStartFrame);
+      let rightGroup: string | undefined;
+      if (intent.kind === 'split.linked') {
+        if (!target || seq.tracks[target.trackId].kind !== 'video' || !Number.isSafeInteger(atFrame)
+            || atFrame <= target.start || atFrame >= target.start + target.length) {
+          throw new Error('Choose a cut inside the picture clip');
+        }
+        if (target.linkGroup) {
+          const used = new Set(Object.values(seq.clips).map(clip => clip.linkGroup));
+          const prefix = 'split_' + txId.slice(0, 48);
+          rightGroup = prefix;
+          for (let i = 1; used.has(rightGroup); i++) rightGroup = prefix + '_' + i;
+        }
+      }
       for (const [id, clip] of Object.entries(seq.clips).sort(([, a], [, b]) => b.start - a.start)) {
         if (id !== intent.clipId && (!target.linkGroup || target.linkGroup !== clip.linkGroup)) continue;
         const audio = seq.tracks[clip.trackId].kind === 'audio';
@@ -901,7 +959,12 @@ class BrowserPreviewOvpClient implements OvpClient {
         } else if (intent.kind === 'split.linked') {
           const at = audio ? frameSample(atFrame, seq.fps) : atFrame;
           if (clip.start < at && at < clip.start + clip.length) {
-            ops.push({ ...base, op: 'clip.split', at, rightId: (intent.rightIds as Record<string, string>)[id] });
+            const rightId = (intent.rightIds as Record<string, string>)?.[id];
+            if (!rightId) throw new Error('Missing split ID for ' + id);
+            ops.push({ ...base, op: 'clip.split', at, rightId });
+            if (rightGroup) ops.push({ ...base, op: 'clip.link', clipId: rightId, linkGroup: rightGroup });
+          } else if (rightGroup && clip.start >= at) {
+            ops.push({ ...base, op: 'clip.link', linkGroup: rightGroup });
           }
         } else ops.push({ ...base, op: 'clip.remove', mode: intent.mode });
       }

@@ -272,11 +272,55 @@ pub fn compile_intent(
             let fps = Rational::from_wire_positive(seq.fps)?;
             let at_sample = frame_sample(*at_frame, fps)?;
 
+            // A raw split copies clip properties. The linked intent must also
+            // detach the right side from the left or a later linked delete,
+            // move or trim will affect both sides of the cut.
+            let right_group = primary.link_group.as_ref().map(|_| {
+                let used: std::collections::BTreeSet<_> = seq
+                    .clips
+                    .values()
+                    .filter_map(|c| c.link_group.as_deref())
+                    .collect();
+                let base = format!(
+                    "split_{}",
+                    transaction_id.chars().take(48).collect::<String>()
+                );
+                let mut group = base.clone();
+                let mut i = 1;
+                while used.contains(group.as_str()) {
+                    group = format!("{base}_{i}");
+                    i += 1;
+                }
+                group
+            });
+            let relink = |id: &str| Operation::ClipLink {
+                sequence_id: sequence_id.clone(),
+                clip_id: id.to_owned(),
+                link_group: right_group.clone(),
+            };
             for (name, v) in linked_members(&seq.clips, clip_id)? {
                 let audio = seq.tracks[&v.track_id].kind == TrackKind::Audio;
                 let cut_pos = if audio { at_sample } else { *at_frame };
                 let v_end = clip_end(v)?;
-                if !(v.start < cut_pos && cut_pos < v_end) {
+                // A delayed mic wholly on the right follows that side. A
+                // member ending at the cut stays with the left side.
+                if v.start >= cut_pos {
+                    ops.push(relink(name));
+                    changes.push(CompiledChange {
+                        clip_id: name.clone(),
+                        unit: if audio {
+                            RangeUnit::Sample
+                        } else {
+                            RangeUnit::Frame
+                        },
+                        before: v.start,
+                        after: v.start,
+                        edge: None,
+                        action: Some("link".into()),
+                    });
+                    continue;
+                }
+                if cut_pos >= v_end {
                     continue;
                 }
                 let rid = right_ids.get(name).ok_or_else(|| {
@@ -291,6 +335,9 @@ pub fn compile_intent(
                     at: cut_pos,
                     right_id: rid.clone(),
                 });
+                if right_group.is_some() {
+                    ops.push(relink(rid));
+                }
                 changes.push(CompiledChange {
                     clip_id: name.clone(),
                     unit: if audio {

@@ -84,6 +84,12 @@ class Editor:
         button = self.named(name, "push button", root)
         assert button.do_action(0), name
 
+    def keys(self, *keys):
+        subprocess.run(["xdotool", "windowfocus", "--sync", self.wid], check=True)
+        focused = subprocess.check_output(["xdotool", "getwindowfocus", "getwindowpid"], text=True)
+        assert int(focused) == self.app.pid, "Editor lost focus"
+        subprocess.run(["xdotool", "key", "--delay", "150", *keys], check=True)
+
     def fill(self, name, value):
         field = self.named(name, "entry")
         subprocess.run(["xdotool", "windowfocus", "--sync", self.wid], check=True)
@@ -103,6 +109,49 @@ def write_sound(path, frames=48000):
     with wave.open(str(path), "wb") as file:
         file.setparams((2, 2, 48000, 0, "NONE", ""))
         file.writeframes(b"\0" * frames * 4)
+
+
+def linked_edit(ui):
+    before = ui.snapshot()
+    original = before["sequences"]["main"]["clips"]
+
+    def at_revision(delta):
+        expected = before["revision"] + delta
+        wait_for(f"revision {expected}", lambda: ui.snapshot()["revision"] == expected)
+        wait_for("editor refresh", lambda: has_text(ui.window, f"rev r{expected}"))
+        return ui.snapshot()["sequences"]["main"]["clips"]
+
+    def select(frames):
+        clip = ui.named(f"Opening shot on Picture, {frames} frames", "toggle button")
+        assert clip.do_action(0)
+        wait_for("selection", lambda: clip.get_state_set().contains(Atspi.StateType.PRESSED))
+
+    def timecode():
+        counter = ui.find("Current timecode", "panel")
+        return counter and Atspi.Text.get_text(counter, 0, -1)
+
+    select(144)
+    ui.keys("shift+Left", "shift+Left", "shift+Left")
+    wait_for("start", lambda: timecode() == "00:00:00:00")
+    ui.keys("shift+Right", "shift+Right", "shift+Right", "shift+Right")
+    wait_for("f40", lambda: timecode() == "00:00:01:16")
+    ui.click("Split at Playhead (B)")
+    split = at_revision(1)
+    added = split.keys() - original.keys()
+    assert len(added) == 2 and len({split[k]["linkGroup"] for k in added}) == 1
+    assert split["c1"]["linkGroup"] == split["a_c1"]["linkGroup"] != split[next(iter(added))]["linkGroup"]
+    assert split["c1"]["length"] == 40 and split["a_c1"]["length"] == 80080
+    select(104)
+    ui.click("Remove")
+    kept = at_revision(2)
+    assert kept.keys() == original.keys()
+    assert kept["c1"] == split["c1"] and kept["a_c1"] == split["a_c1"]
+    assert kept["c2"]["start"] == 40 and kept["a_c2"]["start"] == 80080
+    for revision, key, expected in [(3, "ctrl+z", split), (4, "ctrl+shift+z", kept),
+                                    (5, "ctrl+z", split), (6, "ctrl+z", original)]:
+        ui.keys(key)
+        assert at_revision(revision) == expected
+    print("Split, removed one linked pair, checked ripple and restored all clips with undo/redo.", flush=True)
 
 
 def editor_import(ui):
@@ -243,6 +292,7 @@ if __name__ == "__main__":
         ui = Editor(Path(sys.argv[1]).resolve(), Path(directory))
         try:
             ui.ready()
+            linked_edit(ui)
             editor_import(ui)
             relay_edit(ui)
             editor_export(ui)

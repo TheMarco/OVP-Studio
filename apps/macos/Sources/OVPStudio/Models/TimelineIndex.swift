@@ -22,7 +22,9 @@ struct TimelineIndex {
         edges.reserveCapacity(2 * sequence.clips.count)
         for (id, clip) in sequence.clips {
             let (start, end) = clipFrameBounds(clip, in: sequence)
-            duration = max(duration, end)
+            let last = sequence.tracks[clip.trackId]?.kind == "audio"
+                ? audioEndFrame(clip.start + clip.length, fps: sequence.fps) : end
+            duration = max(duration, last)
             lanes[clip.trackId, default: []].append(Span(id: id, start: start, end: end))
             edges.append(Edge(frame: start, id: id, group: clip.linkGroup))
             edges.append(Edge(frame: end, id: id, group: clip.linkGroup))
