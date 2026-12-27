@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import type { Project, Transaction } from '../types';
+import { ShaderStudioModal } from './ShaderStudio';
 import './motion.css';
 
 type Spec = { type: string; default: unknown; min?: number; max?: number; values?: string[] };
@@ -75,6 +76,7 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
   const [low,setLow]=useState(0);
   const [high,setHigh]=useState(1);
   const [busy,setBusy]=useState(false);
+  const [shaderOpen,setShaderOpen]=useState(false);
   const [message,setMessage]=useState('');
   const [report,setReport]=useState<Report>({});
   useEffect(()=>{request(branch,{action:'catalog'}).then(v=>setDefs(v.report.effects??{})).catch(e=>setMessage(String(e)))},[branch]);
@@ -101,13 +103,15 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
       await run('import',{edl:await read('edl.json'),song:await read('song.json')});
     }catch(e){setMessage(String(e))}
   }
-  return <fieldset className="motion-panel" disabled={busy}>
+  return <>
+  <fieldset className="motion-panel" disabled={busy}>
     <output aria-live="polite">{busy?'Working…':message}</output>
     <h3>Music & review</h3>
     <div><button onClick={()=>run('music')}>Analyze mix</button><button onClick={()=>run('markers',{meter})}>Mark beats</button>
       <input aria-label="Beats per bar" type="number" min={1} max={16} value={meter} onChange={e=>setMeter(+e.target.value)}/>/ bar</div>
     <div>Snap<select value={snap} onChange={e=>setSnap(e.target.value)}>{['Beats','Bars','Off'].map(k=><option key={k}>{k}</option>)}</select>
       <button onClick={()=>run('qc',{start:frame,end:frame+240})}>Check next 240 frames</button></div>
+    <div><button onClick={()=>setShaderOpen(true)}>Shader Studio</button></div>
     {report.findings?.map((f,i)=><button key={i} onClick={()=>onSeek(f.start)}>f{f.start} · {f.detail}</button>)}
     <details><summary>Import music video edit</summary>
       <p>Import source clips and the soundtrack first. Choose edl.json and song.json together on an empty timeline.</p>
@@ -170,5 +174,5 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
           <button onClick={()=>{try{void run('track',{points:JSON.parse(corners),sourceClipId:source||undefined,stride:1})}catch{setMessage('Check the four [x,y] corners.')}}}>Track</button></div>
       </details>
     </>}
-  </fieldset>;
-}
+  </fieldset>
+  {shaderOpen&&<ShaderStudioModal project={project} branch={branch} frame={frame} selected={selected} commit={commit} onSelect={onSelect} onClose={()=>setShaderOpen(false)}/>}</>;}

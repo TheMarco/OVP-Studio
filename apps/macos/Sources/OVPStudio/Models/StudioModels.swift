@@ -441,6 +441,7 @@ struct EffectModel: Codable, Equatable {
     var version: String
     var enabled: Bool
     var params: [String: AnyCodable]
+    var packageHash: String? = nil
 }
 
 struct ClipFadesModel: Codable, Equatable {

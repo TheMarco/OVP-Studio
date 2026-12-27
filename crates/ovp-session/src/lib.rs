@@ -149,10 +149,15 @@ impl Grant {
         let needed = match tool_name {
             "project_inspect" | "timeline_query" | "history_list" | "project_diff"
             | "schema_get" | "proposal_get" | "proposal_list" | "proposal_review"
-            | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze" => {
-                Capability::Read
+            | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze"
+            | "shader_list" => Capability::Read,
+            "shader_submit" => {
+                return self.capabilities.contains(&Capability::Read)
+                    && self.capabilities.contains(&Capability::Compile)
+                    && self.capabilities.contains(&Capability::Stage)
             }
-            "motion_compile" | "music_video_import" | "vision_compile" => {
+            "shader_apply" | "shader_remove" | "shader_validate" | "motion_compile"
+            | "music_video_import" | "vision_compile" => {
                 return self.capabilities.contains(&Capability::Read)
                     && self.capabilities.contains(&Capability::Compile)
                     && (tool_name != "vision_compile"
@@ -170,7 +175,9 @@ impl Grant {
             "run_revert" => Capability::Revert,
             "claim_range" => Capability::ClaimWrite,
             "note_put" => Capability::NoteWrite,
-            "preview_contact_sheet" | "preview_get_frame" | "visual_qc" => Capability::PreviewRead,
+            "preview_contact_sheet" | "preview_get_frame" | "visual_qc" | "shader_preview" => {
+                Capability::PreviewRead
+            }
             "job_status" => Capability::JobRead,
             _ => return false,
         };

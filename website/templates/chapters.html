@@ -84,8 +84,14 @@
 <li>Blend a layer over the picture below it with a blend mode such as screen and a mix value.</li>
 <li>Shape a panel with a mask such as a rectangle with width, height and feather.</li>
 <li>Place an adjustment above the picture and finish with bloom, vignette, halation and grain.</li>
-<li>Shaders carry a short program line. Keep the shipped programs or port custom code to the supported controls and check the result on the target machine.</li>
+<li>The built-in Shader effect uses a short expression. For GLSL or WGSL, open Shader Studio.</li>
 </ol>
+<h3>Use and share shaders</h3>
+<p>Open <strong>Motion → Shader Studio</strong> in a build that includes Shader Studio. Start with <strong>Velvet Bloom</strong> on a video clip or <strong>Beat Rings</strong> on a new layer above music. Hover over a look, choose a preset and adjust Mix. Compare with the original before applying. For <strong>Ink Wipe</strong>, select a second video clip. The wipe spans the selected clip and reads the second clip from its first frame.</p>
+<p>Use the diamond beside a slider to set a keyframe at the playhead. Move the playhead, open the shader again and update the next value. Disable bypasses the effect. Remove takes it off the clip. Removing an effect from a generated layer leaves the layer itself in place.</p>
+<p>Choose <strong>New</strong> or load an example in the editor. Validate the function, preview a frame and install it to keep the new version. A draft preview uses a demo scene. Check the applied effect with your own footage and soundtrack. Rendering needs a compatible Metal, Vulkan or Direct3D 12 adapter.</p>
+<p>Export a <code>.ovpshader</code> file to send with a project. On another machine, import the file, review its source and install it. Use the exact package. Editing the source creates a different version even when its name stays the same. A missing effect is skipped in preview and must be restored or removed before export.</p>
+<p>An agent can submit a package for review. Open Shader Studio, review the waiting package and choose whether to install it. The agent can then propose a timeline edit for approval in Agent Review. Download the <a href="../files/OVP-Shader-SDK.zip">Shader SDK</a> for the authoring guide, package schema and ten editable examples.</p>
 <h3>Follow the music</h3>
 <ol>
 <li>Import your footage and soundtrack first.</li>

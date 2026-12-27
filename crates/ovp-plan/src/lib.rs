@@ -26,6 +26,7 @@ mod graphics;
 mod motion;
 pub mod ocio;
 pub mod plugins;
+pub mod shaders;
 pub mod studio;
 mod titles;
 pub mod visual_qc;
@@ -394,7 +395,9 @@ pub fn preflight_export(
             }
             for fx in clip.effects.values().filter(|fx| fx.enabled) {
                 if let Some(hash) = &fx.package_hash {
-                    if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
+                    if fx.effect_type == ovp_domain::shader::KIND {
+                        shaders::installed(hash)?;
+                    } else if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
                         plugins::installed(hash)?;
                     }
                 }
@@ -770,6 +773,8 @@ pub struct SceneRenderer {
     nested_frames: BTreeMap<(String, i64), std::sync::Arc<Vec<u8>>>,
     nested_bytes: usize,
     nested_renders: usize,
+    shader_work: usize,
+    shader_audio: Option<(String, i64, Vec<[f32; 5]>)>,
     workers: plugins::WorkerPool,
     motion: ovp_metal::motion::Engine,
     indexed: std::sync::Weak<Project>,
@@ -793,6 +798,8 @@ impl SceneRenderer {
             nested_frames: BTreeMap::new(),
             nested_bytes: 0,
             nested_renders: 0,
+            shader_work: 0,
+            shader_audio: None,
             workers: Default::default(),
             motion: Default::default(),
             indexed: Default::default(),
@@ -1066,7 +1073,12 @@ impl SceneRenderer {
         for (id, fx) in &clip.effects {
             if fx.enabled && ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
                 if let Some(hash) = &fx.package_hash {
-                    if !plugins::root()?.join(hash).is_dir() {
+                    let missing = if fx.effect_type == ovp_domain::shader::KIND {
+                        shaders::installed(hash).is_err()
+                    } else {
+                        !plugins::root()?.join(hash).is_dir()
+                    };
+                    if missing {
                         warnings.push(format!(
                             "Effect unavailable: {} on {}",
                             fx.effect_type, clip.name
@@ -1510,6 +1522,7 @@ impl SceneRenderer {
             self.nested_frames.clear();
             self.nested_bytes = 0;
             self.nested_renders = 0;
+            self.shader_work = 0;
             self.frame_decoders.clear();
             if let Err(error) = self.ensure_display(project) {
                 warnings.push(format!(

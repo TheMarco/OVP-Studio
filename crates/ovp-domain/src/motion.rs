@@ -72,7 +72,7 @@ pub fn uses(clip: &Clip) -> bool {
         || clip
             .effects
             .values()
-            .any(|f| definition(&f.effect_type).is_some())
+            .any(|f| f.effect_type == crate::shader::KIND || definition(&f.effect_type).is_some())
 }
 pub fn required(p: &Project) -> bool {
     p.sequences.values().any(|s| s.clips.values().any(uses))

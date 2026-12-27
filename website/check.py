@@ -54,6 +54,15 @@ def check():
         assert (SITE / "assets" / name).is_file(), name
     guide = (SITE / "assets/MCP-GUIDE.md").read_bytes()
     assert guide == (SITE / "llms.txt").read_bytes() and b"motion_compile" in guide
+    with ZipFile(SITE / "files/OVP-Shader-SDK.zip") as z:
+        assert b"shader_submit" in z.read("OVP-Shader-SDK/README.md")
+        schema = json.loads(z.read("OVP-Shader-SDK/package.schema.json"))
+        assert set(schema["required"]) == {"manifest", "source"}
+        manifests = [p for p in z.namelist() if p.endswith("/manifest.json")]
+        assert len(manifests) == 10
+        for path in manifests:
+            language = json.loads(z.read(path)).get("language", "glsl")
+            assert b"effect(" in z.read(path.replace("manifest.json", f"shader.{language}"))
     with ZipFile(SITE / "files/Studio-Help.zip") as z:
         assert guide == z.read("MCP-GUIDE.md")
         assert b'id="motion"' in z.read("Studio-Help.html")

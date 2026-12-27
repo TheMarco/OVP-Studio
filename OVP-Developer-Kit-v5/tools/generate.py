@@ -57,6 +57,9 @@ def studio_tools():
     data=dict(type="object")
     known=dict(enum=list(json.loads(motion)["effects"]))
     effects=array(dict(type="object",properties=dict(type=known,params=data),required=["type"],additionalProperties=False),0,128)
+    package=obj(dict(manifest=data,source=dict(type="string",minLength=1,maxLength=8192)))
+    shader_hash=dict(type="string",pattern="^[0-9a-f]{64}$")
+    shader_args=dict(params=data,preset=text,mix=dict(type="number",minimum=0,maximum=1),clipId=ID,effectId=ID,auxClipId=ID)
     def tool(name,description,props,required=()):
         args=obj(dict(projectId=ID,branchId=ID))
         args["properties"].update(sequenceId=ID,**props)
@@ -64,7 +67,14 @@ def studio_tools():
         out=obj(dict(report=data))
         out["properties"].update(revision=frame,transaction=data)
         return dict(name=name,description=description,inputSchema=args,outputSchema=out)
+    preview=tool("shader_preview","Render a 320x180 PNG from either a draft package or an approved hash. Frame is a sequence frame with clipId, otherwise a demo frame.",dict(package=package,hash=shader_hash,frame=frame,before=flag,**shader_args))
     return [
+        tool("shader_list","List approved GPU shaders, package hashes, controls, presets and built-in source examples. See ovp://studio/shaders and ovp://studio/shaders/schema to author a package.",{}),
+        tool("shader_validate","Validate a GLSL or WGSL package, returning its hash or diagnostics. No installation.",dict(package=package),["package"]),
+        preview,
+        tool("shader_submit","Queue a validated package for human review in Motion > Shader Studio. This never installs it. Wait for its hash to appear in shader_list before applying.",dict(package=package),["package"]),
+        tool("shader_apply","Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it, auxClipId for a second input, or start and length for a new layer.",dict(hash=shader_hash,enabled=flag,start=frame,length=frame,**shader_args),["hash"]),
+        tool("shader_remove","Compile removal of a shader effect for proposal_stage.",dict(clipId=ID,effectId=ID),["clipId","effectId"]),
         tool("motion_catalog","Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Pass family to resolve report.font.fontHash. OVP Manrope travels with Studio. Use motion_compile, then proposal_stage.",dict(family=text)),
         tool("motion_compile","Compile a layer, title update, karaoke timing, effect, removal, audio link or markers. Returns a validated transaction for proposal_stage. Frames are local for keyframes and karaoke words. For a layer provide optional text and ordered effects. For a link use target effect ID, param, source and low/high.",
             dict(action=dict(enum=["layer","title","karaoke","effect","remove","link","markers"]),clipId=ID,effectId=ID,type=known,params=data,enabled=flag,

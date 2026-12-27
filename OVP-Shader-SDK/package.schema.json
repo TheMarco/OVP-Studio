@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OVP shader package",
+  "description": "Package object for a .ovpshader file. Directory packages carry the same manifest in manifest.json with source in shader.glsl or shader.wgsl. The host validates every package before use. Range relations the schema grammar cannot express, such as slider min below max with default inside range and choice default matching one values entry, are host enforced and documented per field.",
+  "type": "object",
+  "required": [
+    "manifest",
+    "source"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {
+      "$ref": "#/$defs/manifest"
+    },
+    "source": {
+      "type": "string",
+      "description": "Shader source text. At most 8192 ASCII bytes. Holds exactly one effect function and nothing else at global scope.",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "^[\\x00-\\x7F]*$"
+    }
+  },
+  "$defs": {
+    "nonBlank80": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": ".*\\S.*"
+    },
+    "controlId": {
+      "description": "ASCII letter followed by 0 to 31 ASCII letters, digits, or underscores. No ovp prefix in any letter case. Host names and language keywords are host rejected.",
+      "type": "string",
+      "pattern": "^(?![Oo][Vv][Pp])[A-Za-z][A-Za-z0-9_]{0,31}$",
+      "not": {
+        "enum": [
+          "effect",
+          "source",
+          "original",
+          "aux",
+          "previous",
+          "resolution",
+          "progress",
+          "time",
+          "passIndex",
+          "audio",
+          "uv"
+        ]
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/nonBlank80",
+          "description": "Display name. 1 to 80 characters with a nonblank character."
+        },
+        "version": {
+          "type": "string",
+          "description": "Numeric major.minor.patch with 1 to 5 digits per part.",
+          "pattern": "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "effect",
+            "generator",
+            "overlay",
+            "transition",
+            "visualizer"
+          ]
+        },
+        "author": {
+          "$ref": "#/$defs/nonBlank80",
+          "description": "Optional author. 1 to 80 characters with a nonblank character."
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "glsl",
+            "wgsl"
+          ],
+          "default": "glsl"
+        },
+        "passes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "history": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 0
+        },
+        "controls": {
+          "type": "object",
+          "description": "At most 8 controls keyed by control identifier.",
+          "default": {},
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/controlId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/control"
+          }
+        },
+        "presets": {
+          "type": "object",
+          "description": "At most 32 named partial control maps. Each entry sets a subset of controls with values matching the control value shape.",
+          "default": {},
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/nonBlank80"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/preset"
+          }
+        }
+      }
+    },
+    "control": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "default",
+            "min",
+            "max"
+          ],
+          "properties": {
+            "type": {
+              "const": "slider"
+            },
+            "label": {
+              "$ref": "#/$defs/nonBlank80",
+              "description": "Optional label. 1 to 80 characters with a nonblank character."
+            },
+            "min": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            "max": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Optional positive step."
+            },
+            "default": {
+              "type": "number",
+              "description": "Numeric default inside min through max. Host enforced with min below max."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "default"
+          ],
+          "properties": {
+            "type": {
+              "const": "toggle"
+            },
+            "label": {
+              "$ref": "#/$defs/nonBlank80",
+              "description": "Optional label. 1 to 80 characters with a nonblank character."
+            },
+            "default": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "default"
+          ],
+          "properties": {
+            "type": {
+              "const": "color"
+            },
+            "label": {
+              "$ref": "#/$defs/nonBlank80",
+              "description": "Optional label. 1 to 80 characters with a nonblank character."
+            },
+            "default": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "default",
+            "values"
+          ],
+          "properties": {
+            "type": {
+              "const": "choice"
+            },
+            "label": {
+              "$ref": "#/$defs/nonBlank80",
+              "description": "Optional label. 1 to 80 characters with a nonblank character."
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/nonBlank80"
+              }
+            },
+            "default": {
+              "type": "string",
+              "description": "Must match one values entry. Host enforced."
+            }
+          }
+        }
+      ]
+    },
+    "preset": {
+      "type": "object",
+      "description": "Partial control map keyed by control identifier.",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/controlId"
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "boolean",
+          "string"
+        ]
+      }
+    }
+  }
+}

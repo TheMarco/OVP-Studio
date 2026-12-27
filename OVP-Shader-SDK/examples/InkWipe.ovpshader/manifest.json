@@ -1,0 +1,1 @@
+{"name": "Ink Wipe", "version": "1.0.0", "author": "OVP Studio", "type": "transition", "language": "glsl", "passes": 1, "history": 0, "controls": {"softEdge": {"type": "slider", "label": "Softness", "min": 0, "max": 1, "step": 0.01, "default": 0.35}, "edgeTint": {"type": "color", "default": "#141414"}}, "presets": {"Clean": {"softEdge": 0.2}, "Soft": {"softEdge": 0.45}}}

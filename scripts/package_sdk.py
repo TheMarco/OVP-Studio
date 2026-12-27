@@ -25,6 +25,7 @@ def build(output):
         copy_tree(output, crate + '/src')
         shutil.copyfile(ROOT/crate/'Cargo.toml', output/crate/'Cargo.toml')
     copy_tree(output, KIT)
+    copy_tree(output, "OVP-Shader-SDK")
     (output/"scripts").mkdir(exist_ok=True)
     for name in ("setup_vision.py", "vision.lock", "vision-tracking.lock"):
         shutil.copyfile(ROOT/"scripts"/name, output/"scripts"/name)
@@ -38,6 +39,7 @@ def build(output):
         '# OVP V5 SDK\n\nStart with the [developer guide](OVP-Developer-Kit-v5/README.md) '
         'and [specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md). '
         'Build and run the examples from this folder. The V4 reference is included for compatibility.\n\n'
+        '[Shader SDK](OVP-Shader-SDK/README.md) · '
         '[MCP editing guide](OVP-Developer-Kit-v5/MCP-GUIDE.md) · '
         '[Offline editor manual](OVP-Developer-Kit-v5/Studio-Help.html)\n')
     manifest = (ROOT/'Cargo.toml').read_text()

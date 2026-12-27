@@ -1,5 +1,6 @@
 //! Motion layers use the same decoded pictures and ordered stack in preview and export.
 use super::*;
+mod shader;
 use ovp_domain::motion::{definition, number, option, program, value};
 use ovp_format::Effect;
 use ovp_metal::motion::{Kind, Pass};
@@ -366,6 +367,18 @@ impl SceneRenderer {
                 continue;
             }
             let n = |key| number(fx, key, at);
+            if kind == ovp_domain::shader::KIND {
+                let package = shaders::installed(fx.package_hash.as_deref().unwrap_or(""))?;
+                let mut prefix = original.clone();
+                prefix.effect_order.truncate(index);
+                prefix.fades = None;
+                let pixels = self.shader_pixels(
+                    project, dir, &prefix, &package, &fx.params, &img, frame, fps, w, h, depth,
+                    visited, warnings,
+                )?;
+                img = item(w, h, pixels, TransferMode::Srgb);
+                continue;
+            }
             if definition(kind).is_none() {
                 step.effect_order = vec![id.clone()];
                 img.params = eval_clip_video_params(&step, at);

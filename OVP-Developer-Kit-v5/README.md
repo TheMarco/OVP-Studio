@@ -4,7 +4,7 @@ This kit targets `5.0.0-draft.1`. It includes a Rust SDK, the `ovp-check` comman
 
 ## Quick start
 
-For an assistant editing in Studio, start with the [MCP editing guide](MCP-GUIDE.md). Studio 0.2.0 also serves it as `ovp://studio/guide`. The [offline editor manual](Studio-Help.html) walks through the same features in the desktop interface.
+For an assistant editing in Studio, start with the [MCP editing guide](MCP-GUIDE.md). Studio also serves it as `ovp://studio/guide`. The [offline editor manual](Studio-Help.html) walks through the same features in the desktop interface.
 
 Use Rust 1.93 or newer. After extracting the ZIP, run these commands from `OVP-SDK-5`, the workspace root. The first build needs the locked Cargo dependencies or a populated local cache.
 
@@ -84,6 +84,10 @@ Agents start with `project_inspect`, then call `motion_catalog`. This example cr
 ```
 
 Send this object to `motion_compile`. Use `action: "title"` with `clipId` and `text` to change copy. The karaoke action times a selected title to marked beats and otherwise divides its duration between words. For audio links supply the target effect ID, parameter name, channel and range. Read [the V5 specification](OVP-Architecture-v5.md) for the compositing order, shader language, local sampling, analysis interchange and limits. The optional `scripts/setup_vision.py` installer is included in the archive for Studio users.
+
+## Installed shaders
+
+Start with the [Shader SDK](../OVP-Shader-SDK/README.md), [schema](../OVP-Shader-SDK/package.schema.json) and [ten editable examples](../OVP-Shader-SDK/examples). Use `ovp shader validate` on a package and `ovp shader preview` for a GPU check. The standalone domain library can preserve unavailable effect references. Validating an installed `shader.plugin` requires the host to register its approved manifest. Studio owns compilation and rendering. The [MCP guide](MCP-GUIDE.md) covers draft review and staging.
 
 ## Versioned contracts
 

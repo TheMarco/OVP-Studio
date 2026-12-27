@@ -78,6 +78,10 @@ enum TopCmd {
         #[command(subcommand)]
         sub: BranchCmd,
     },
+    Shader {
+        #[command(subcommand)]
+        sub: ShaderCmd,
+    },
 }
 
 #[derive(Subcommand)]
@@ -300,6 +304,30 @@ enum BranchCmd {
         #[arg(long, default_value = "p_merge_1")]
         proposal_id: String,
     },
+}
+
+#[derive(Subcommand)]
+enum ShaderCmd {
+    /// Scaffold a new shader package directory with manifest.json and shader.glsl.
+    New { directory: PathBuf },
+    /// Validate a shader package directory or packed .ovpshader file.
+    Validate { path: PathBuf },
+    /// Render a 320x180 demo frame to a PNG file (never overwrites).
+    Preview {
+        path: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        frame: i64,
+    },
+    /// Pack a shader package directory into a new .ovpshader file.
+    Pack {
+        directory: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// List installed shader packages.
+    List,
 }
 
 #[derive(Subcommand)]
@@ -936,6 +964,48 @@ fn run_view001_benchmark() -> OvpResult<serde_json::Value> {
     }))
 }
 
+fn shader_scaffold_manifest() -> serde_json::Value {
+    json!({
+        "name": "My Tint",
+        "version": "1.0.0",
+        "type": "effect",
+        "language": "glsl",
+        "controls": {
+            "strength": {"type": "slider", "min": 0, "max": 1, "step": 0.01, "default": 0.5},
+            "tint": {"type": "color", "default": "#77FFEE"}
+        },
+        "presets": {
+            "Soft": {"strength": 0.2}
+        }
+    })
+}
+
+const SHADER_SCAFFOLD_GLSL: &str = "vec4 effect(vec2 uv) { vec4 c = source(uv); return vec4(mix(c.rgb, c.rgb * tint.rgb, strength), c.a); }\n";
+
+fn shader_new(dir: &Path) -> OvpResult<serde_json::Value> {
+    if dir.exists() {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "directory already exists",
+        ));
+    }
+    fs::create_dir(dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let write_new = |name: &str, bytes: &[u8]| -> OvpResult<()> {
+        let mut file = fs::File::options()
+            .create_new(true)
+            .write(true)
+            .open(dir.join(name))
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        std::io::Write::write_all(&mut file, bytes)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))
+    };
+    let manifest = serde_json::to_string_pretty(&shader_scaffold_manifest())
+        .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))?;
+    write_new("manifest.json", format!("{manifest}\n").as_bytes())?;
+    write_new("shader.glsl", SHADER_SCAFFOLD_GLSL.as_bytes())?;
+    Ok(json!({"created": true, "dir": dir}))
+}
+
 fn run(cli: Cli) -> OvpResult<serde_json::Value> {
     ovp_plan::plugins::refresh()?;
     match cli.cmd {
@@ -1492,6 +1562,34 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
                 )?;
                 Ok(serde_json::to_value(staged).unwrap())
             }
+        },
+        TopCmd::Shader { sub } => match sub {
+            ShaderCmd::New { directory } => shader_new(&directory),
+            ShaderCmd::Validate { path } => {
+                let package = ovp_plan::shaders::import(&path)?;
+                let hash = ovp_plan::shaders::validate(&package)?;
+                Ok(json!({"valid": true, "path": path, "hash": hash}))
+            }
+            ShaderCmd::Preview { path, out, frame } => {
+                if out.exists() {
+                    return Err(OvpError::new(
+                        ErrorCode::InvalidInput,
+                        "output file already exists",
+                    ));
+                }
+                let package = ovp_plan::shaders::import(&path)?;
+                let png = ovp_plan::shaders::preview_png(&package, &json!({}), frame)?;
+                fs::File::create_new(&out)
+                    .and_then(|mut file| std::io::Write::write_all(&mut file, &png))
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                Ok(json!({"path": path, "out": out, "frame": frame, "bytes": png.len()}))
+            }
+            ShaderCmd::Pack { directory, out } => {
+                let package = ovp_plan::shaders::import(&directory)?;
+                ovp_plan::shaders::export(&package, &out)?;
+                Ok(json!({"packed": true, "dir": directory, "out": out}))
+            }
+            ShaderCmd::List => ovp_plan::shaders::list(),
         },
     }
 }

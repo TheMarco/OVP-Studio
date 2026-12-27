@@ -428,6 +428,9 @@ fn validate_effect(
     cid: &str,
     verified_plugins: &BTreeSet<(String, String)>,
 ) -> OvpResult<()> {
+    if fx.effect_type == crate::shader::KIND {
+        return crate::shader::validate_effect(fx, track_kind);
+    }
     if crate::motion::definition(&fx.effect_type).is_some() {
         return crate::motion::validate(fx, track_kind);
     }
@@ -1036,6 +1039,7 @@ fn validate_inner(
 
             check_perm(&c.effect_order, c.effects.keys())?;
             crate::motion::check_clip(p, c)?;
+            crate::shader::check_inputs(seq, cid, c)?;
             for (fx_id, fx) in &c.effects {
                 if !is_valid_id(fx_id) {
                     return Err(OvpError::new(

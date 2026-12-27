@@ -230,6 +230,30 @@ fn import_soundtrack_analyze_and_link_to_a_visible_effect() {
             .0[0]
     };
     assert!(frame(&mut r, 12) > 230 && frame(&mut r, 20) < 10);
+    // At 24 fps the click at 0.5s lands exactly on frame 12. Use the actual
+    // mixed track, then seek back so a stale envelope cannot pass the test.
+    let meter = |f| {
+        let v = request(
+            &p,
+            d,
+            "main",
+            &json!({"action":"shader_preview","frame":f,"clipId":"mv_main_0",
+          "package":{"manifest":{"name":"Meter","version":"1.0.0","type":"effect"},
+          "source":"vec4 effect(vec2 uv){return vec4(audio.rms * 8.0,0.0,0.0,1.0);}"}}),
+        )
+        .unwrap();
+        use base64::Engine;
+        let image = base64::engine::general_purpose::STANDARD
+            .decode(v["report"]["png"].as_str().unwrap())
+            .unwrap();
+        let mut png = png::Decoder::new(std::io::Cursor::new(image))
+            .read_info()
+            .unwrap();
+        let mut buf = vec![0; 320 * 180 * 4];
+        png.next_frame(&mut buf).unwrap();
+        buf[0]
+    };
+    assert!(meter(12) > 100 && meter(20) == 0 && meter(36) > 100 && meter(12) > 100);
 }
 
 #[test]
@@ -291,4 +315,133 @@ fn title_retiming_and_split_preserve_word_indices() {
             .word,
         Some(1)
     );
+}
+
+#[test]
+fn shader_approval_keyframes_seek_export_and_remove() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    crate::plugins::TEST_ROOT.with(|r| *r.borrow_mut() = Some(d.join("plugins")));
+    let mut project = fixture();
+    let sid = project.main_sequence_id.clone();
+    let seq = project.sequences.get_mut(&sid).unwrap();
+    seq.width = 320;
+    seq.height = 180;
+    let package = json!({"manifest":{"name":"Chromatic","version":"1.0.0","type":"generator","controls":{
+        "amp":{"type":"slider","min":0,"max":1,"default":0.5},
+        "channel":{"type":"choice","values":["red","blue"],"default":"red"},
+        "onVal":{"type":"toggle","default":true}
+    }},"source":"vec4 effect(vec2 uv){ return vec4(amp * onVal, uv.y, channel, 1.0); }"});
+    let action = |p: &Project, v: Value| request(p, d, "main", &v);
+    let r = action(
+        &project,
+        json!({"action":"shader_submit","package":package}),
+    )
+    .unwrap();
+    let hash = &r["report"]["hash"];
+    let add = json!({"action":"shader_apply","hash":hash,"start":0,"length":6,"params":{"amp":{"keys":[{"at":0,"value":0,"toNext":"linear"},{"at":5,"value":1,"toNext":"linear"}]}}});
+    assert!(action(&project, add.clone()).is_err());
+    action(&project, json!({"action":"shader_reject","hash":hash})).unwrap();
+    assert!(crate::shaders::list().unwrap()["pending"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    action(
+        &project,
+        json!({"action":"shader_submit","package":package}),
+    )
+    .unwrap();
+    action(
+        &project,
+        json!({"action":"shader_install","package":package}),
+    )
+    .unwrap();
+    assert!(crate::shaders::list().unwrap()["pending"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let ids = apply(&mut project, d, add);
+    let (cid, eid) = (&ids["clipId"], &ids["effectId"]);
+    let update = json!({"action":"shader_apply","hash":hash,"clipId":cid,"effectId":eid,"params":{"channel":"blue"}});
+    apply(&mut project, d, update);
+    let mut renderer = SceneRenderer::new(false).unwrap();
+    let mut draw = |f| {
+        renderer
+            .render_frame_rgba(&project, &sid, f, d, true, None)
+            .unwrap()
+            .0
+    };
+    let end = draw(5);
+    let first = draw(0);
+    let middle = draw(2);
+    assert!(first[0] < 5 && end[0] > 245 && middle[0] > 50 && middle[0] < 220);
+    assert!(
+        first[2] > 245 && first[1] < 12 && first[first.len() - 3] > 245,
+        "top {:?} bottom {:?}",
+        &first[..4],
+        &first[first.len() - 4..]
+    );
+    assert!(end == draw(5));
+    let preview = action(
+        &project,
+        json!({"action":"shader_preview","frame":2,"package":package,"clipId":cid,"effectId":eid}),
+    )
+    .unwrap();
+    assert!(preview["report"]["png"]
+        .as_str()
+        .unwrap()
+        .starts_with("iVBOR"));
+    let by_hash = action(
+        &project,
+        json!({"action":"shader_preview","frame":2,"hash":hash,"clipId":cid,"effectId":eid}),
+    )
+    .unwrap();
+    assert_eq!(by_hash["report"]["png"], preview["report"]["png"]);
+    assert!(action(
+        &project,
+        json!({"action":"shader_preview","frame":2,"hash":hash,"package":package})
+    )
+    .is_err());
+    let dest = d.join("shader.mov");
+    renderer
+        .export_master(
+            &project,
+            &sid,
+            d,
+            &dest,
+            ExportPreset::LosslessPngMov,
+            false,
+        )
+        .unwrap();
+    let mut decoded = ovp_media::VideoDecoder::open(&dest, 0, false).unwrap();
+    let (rgba, _) = decoded.decode_rgba_at_pts(decoded.start_pts()).unwrap();
+    assert!(rgba[0] < 5 && rgba[2] > 245);
+    let path = d
+        .join("plugins/shaders")
+        .join(format!("{}.ovpshader", hash.as_str().unwrap()));
+    let bytes = std::fs::read(&path).unwrap();
+    let mut changed = package.clone();
+    changed["manifest"]["name"] = json!("Different");
+    std::fs::write(&path, changed.to_string()).unwrap();
+    assert!(
+        crate::preflight_export(&project, &sid, d).is_err(),
+        "cached shader must not mask a changed file"
+    );
+    std::fs::remove_file(&path).unwrap();
+    let (_, warnings) = renderer
+        .render_frame_rgba(&project, &sid, 1, d, true, None)
+        .unwrap();
+    assert!(warnings.iter().any(|s| s.contains("unavailable")));
+    assert!(crate::preflight_export(&project, &sid, d).is_err());
+    std::fs::write(&path, bytes).unwrap();
+    crate::preflight_export(&project, &sid, d).unwrap();
+    apply(
+        &mut project,
+        d,
+        json!({"action":"shader_remove","clipId":cid,"effectId":eid}),
+    );
+    assert!(project.sequences[&sid].clips[cid.as_str().unwrap()]
+        .effects
+        .is_empty());
+    crate::plugins::TEST_ROOT.with(|r| *r.borrow_mut() = None);
 }

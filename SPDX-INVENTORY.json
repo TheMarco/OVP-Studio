@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "OVP-Studio-0.2.0",
-  "documentNamespace": "https://ovp.studio/spdx/773f4edf5939f27b607615fa986d8deb08707f9e2278c8604f31b4cb8fb58359",
+  "documentNamespace": "https://ovp.studio/spdx/10b9dd3bc09b827828885ab67268c915f847d260be92537620eb7bebf151d50b",
   "creationInfo": {
-    "created": "2026-12-27T03:47:31Z",
+    "created": "2026-12-27T05:39:29Z",
     "creators": [
       "Tool: ovp-inventory-1"
     ]
@@ -6113,6 +6113,23 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+        }
+      ],
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
+      "name": "pp-rs",
+      "versionInfo": "0.2.1",
+      "SPDXID": "SPDXRef-Cargo-bfa446cbdbbabcdc7399c6ab",
+      "downloadLocation": "https://crates.io/api/v1/crates/pp-rs/0.2.1/download",
+      "licenseDeclared": "BSD-3-Clause",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bb458bb7f6e250e6eb79d5026badc10a3ebb8f9a15d1fff0f13d17c71f4d6dee"
         }
       ],
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
@@ -13448,6 +13465,11 @@
     {
       "spdxElementId": "SPDXRef-Cargo-3cce2aa4e318199eabb3d2ca",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-bfa446cbdbbabcdc7399c6ab"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-3cce2aa4e318199eabb3d2ca",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-c05c068db427766a69c98a60"
     },
     {
@@ -15458,7 +15480,17 @@
     {
       "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-233ea13f96b5da63c4089f86"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-2baf480c505fc636f615519c"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-3cce2aa4e318199eabb3d2ca"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
@@ -15533,12 +15565,27 @@
     {
       "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-e3c49ba143d96cf4fcbccf8a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-e755a4113c55404ec41a6380"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-ecb2fbd9247fa7b7455cf993"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-f357c219faf0b894924b834d"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-f475b53a64e1a4362e779a10"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-67bc05119b2b3bff986b4207",
@@ -18564,6 +18611,11 @@
       "spdxElementId": "SPDXRef-Cargo-bef78e61f35be5054f89b619",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-fc44765130f3dd44dc8cc0df"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-bfa446cbdbbabcdc7399c6ab",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-a25e1526f0675e128f9036e5"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-c02bed75cf534cbb0a13687d",
@@ -23992,6 +24044,12 @@
       "spdxElementId": "SPDXRef-Studio-74c84780caffa63bb52cb379",
       "relationshipType": "OTHER",
       "relatedSpdxElement": "SPDXRef-Cargo-bef78e61f35be5054f89b619",
+      "comment": "Listed in the workspace Cargo.lock."
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-74c84780caffa63bb52cb379",
+      "relationshipType": "OTHER",
+      "relatedSpdxElement": "SPDXRef-Cargo-bfa446cbdbbabcdc7399c6ab",
       "comment": "Listed in the workspace Cargo.lock."
     },
     {

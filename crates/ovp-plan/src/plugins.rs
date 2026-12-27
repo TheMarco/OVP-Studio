@@ -388,7 +388,7 @@ fn restricted_command(_: &Path) -> OvpResult<Command> {
 }
 
 #[cfg(test)]
-thread_local! { static TEST_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) }; }
+thread_local! { pub(crate) static TEST_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) }; }
 
 pub fn root() -> OvpResult<PathBuf> {
     #[cfg(test)]
@@ -429,6 +429,7 @@ pub fn installed(hash: &str) -> OvpResult<VerifiedPlugin> {
 }
 
 pub fn refresh() -> OvpResult<Vec<Value>> {
+    crate::shaders::refresh()?;
     let mut list = Vec::new();
     let dir = root()?;
     if !dir.exists() {

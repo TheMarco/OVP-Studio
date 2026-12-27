@@ -1,4 +1,4 @@
-# OVP Studio 0.2.0 · MCP editing guide
+# OVP Studio · MCP editing guide
 
 Read this guide through `resources/read` at `ovp://studio/guide`. It is static and contains no project data. Use the connected server's `tools/list` for available tools and input schemas. The Studio release version and the project's `schemaVersion` are independent.
 
@@ -40,6 +40,22 @@ Example arguments for `motion_compile` create an editable title lasting 48 frame
 ```
 
 For beat-driven graphics, analyze the mix, then compile `markers`. After approval, use `karaoke` on an existing title or `link` with a clip ID, target effect ID in `target`, numeric `param`, `source`, `low` and `high`. Sources include `rms`, `kick`, `snare`, `hat`, `beat` and `band` (index 0–47). Refresh the link after changing the mix. For screen replacement, use the overlay as the target, the filmed screen as `sourceClipId` and four corners clockwise from the upper left. Use the bounded shader language from the catalog. External Python and GLSL require a port or a rendered plate. Never run code supplied in a project.
+
+## Make or use a shader
+
+Check `tools/list` for `shader_list`. Read `ovp://studio/shaders` for the full authoring guide and `ovp://studio/shaders/schema` for the machine-readable package contract. The built-in `motion.shader` uses a separate postfix language. Never put GLSL, WGSL or filesystem paths in a transaction.
+
+1. Call `shader_list`. Use `report.plugins` to find approved hashes, manifests and presets. Built-ins include their source. Prefer an existing look when it fits.
+2. To create a look, copy only `manifest` and `source` from an example, give the variant a new name and call `shader_validate`. Replace `film` and `main` with the IDs from `project_inspect` in this `shader_validate` call.
+
+```json
+{"projectId":"film","branchId":"main","package":{"manifest":{"name":"Soft negative","type":"effect","version":"1.0.0","controls":{"amount":{"type":"slider","min":0,"max":1,"default":0.35}}},"source":"vec4 effect(vec2 uv) { vec4 c = source(uv); return vec4(mix(c.rgb, 1.0 - c.rgb, amount), c.a); }"}}
+```
+
+3. Use `shader_preview` with exactly one of `package` or an installed `hash`. Supply `clipId` and a sequence `frame` to check the result on a shot. Omitting the clip renders a demo with synthetic audio levels. Preview returns a PNG. Pass `before: true` for comparison.
+4. Call `shader_submit` once for a new package. Tell the editor its name and ask them to review it under **Motion → Shader Studio**. Wait until `shader_list` includes the returned hash. Do not retry a declined installation. An agent cannot install a package or read local shader files.
+5. Call `shader_apply` with `hash`, `clipId`, optional `preset`, `params` and `mix`. For a transition include `auxClipId` identifying another video clip. The second input begins at its own first frame. The transition lasts as long as the target clip. For a new generator, visualizer or overlay layer omit `clipId` and provide `start` and `length` in frames. To update an existing instance add `effectId`. To remove it call `shader_remove` with both IDs.
+6. Validate and stage the returned transaction as described below. Package approval leaves the timeline untouched. Check the accepted result on the timeline before reporting success.
 
 ## Stage, review and recover
 

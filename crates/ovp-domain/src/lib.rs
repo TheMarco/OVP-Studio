@@ -7,6 +7,7 @@ pub mod motion;
 pub mod reducer;
 pub mod routing;
 pub mod semantic;
+pub mod shader;
 pub mod validate;
 
 pub use diff::{changed_paths, json_equal, json_patches, read_pointer, write_pointer, PatchEntry};

@@ -108,7 +108,11 @@ def build(args):
     manual = KIT / "Studio-Help.html"
     study = KIT / "examples/motion/Afterglow.ovp/project.json"
     sdk_crates = ["crates/ovp-time", "crates/ovp-format", "crates/ovp-domain"]
+    shaders = ROOT / "OVP-Shader-SDK"
+    shader_files = sorted(p for p in shaders.rglob("*") if p.is_file()
+                          and p.suffix in {".md", ".json", ".glsl", ".wgsl"})
     sdk_sources = sorted((KIT / "src").rglob("*.rs"))
+    sdk_sources.extend(shader_files)
     sdk_sources.extend(ROOT / "scripts" / name for name in ("setup_vision.py", "vision.lock", "vision-tracking.lock"))
     for crate in sdk_crates:
         sdk_sources.extend(sorted((ROOT / crate / "src").rglob("*.rs")))
@@ -123,6 +127,9 @@ def build(args):
     with ZipFile(files / "Studio-Help.zip", "w") as docs:
         for path in [manual, guide]:
             docs.writestr(ZipInfo(path.name), path.read_bytes(), compress_type=ZIP_DEFLATED)
+    with ZipFile(files / "OVP-Shader-SDK.zip", "w") as kit:
+        for path in shader_files:
+            kit.writestr(ZipInfo(path.relative_to(ROOT).as_posix()), path.read_bytes(), compress_type=ZIP_DEFLATED)
     shutil.copyfile(kit_archive, files / kit_archive.name)
     with ZipFile(HERE / "assets/north-atlantic.zip") as sample:
         raw = sample.read("North Atlantic.ovp/project.json")

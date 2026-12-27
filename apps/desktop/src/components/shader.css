@@ -1,0 +1,36 @@
+.shader-sheet { border:1px solid #3e4a58; border-radius:10px; padding:0; min-width:0;
+  width:min(1060px,94vw); max-height:88vh; background:#10151d; color:#ccd4e2; font-size:12px }
+.shader-sheet::backdrop { background:rgba(0,0,0,.6) }
+.shader-body { display:flex; flex-direction:column; gap:10px; padding:12px; overflow:auto; max-height:calc(88vh - 48px) }
+.shader-header { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 12px; border-bottom:1px solid #2b333e }
+.shader-header h2 { margin:0; font-size:13px; color:#eef3f8; flex:1 }
+.shader-tabs { display:flex; gap:6px; flex-wrap:wrap }
+.shader-tabs button,.shader-header button,.shader-body button,.shader-body input,.shader-body select,.shader-body textarea {
+  background:#252c35; border:1px solid #3e4a58; border-radius:5px; color:inherit; font:inherit; padding:5px; min-width:0; max-width:100% }
+.shader-body input,.shader-body select { background:#151a23 }
+.shader-body input[type=number] { width:64px; flex-grow:0 }
+.shader-body button { cursor:pointer }
+.shader-body button:hover,.shader-body button:focus-visible,.shader-tabs button:hover { border-color:#21d2bb }
+.shader-tabs button[aria-pressed=true] { border-color:#21d2bb; color:#eef3f8 }
+.shader-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px }
+.shader-card { border:1px solid #36404c; border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; background:#151b24 }
+.shader-card[aria-current=true] { border-color:#21d2bb }
+.shader-card img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:5px; background:#0b0f15; display:block }
+.shader-thumb-empty { width:100%; aspect-ratio:16/9; border-radius:5px; background:linear-gradient(135deg,#182030,#0b0f15);
+  display:flex; align-items:center; justify-content:center; color:#5c6b7d; font-size:11px }
+.shader-card h4 { margin:0; font-size:12px; color:#eef3f8; overflow-wrap:anywhere }
+.shader-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.shader-pill { border:1px solid #3e4a58; border-radius:20px; padding:1px 8px; font-size:11px; color:#9baabd }
+.shader-main { display:grid; grid-template-columns:minmax(220px,340px) 1fr; gap:12px }
+.shader-preview img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:8px; background:#0b0f15; display:block }
+.shader-output { white-space:pre-line; color:#2ed7bf; min-height:1em }
+.shader-err { white-space:pre-line; color:#e08a8a }
+.shader-param { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:6px 0 }
+.shader-param label { flex:1; min-width:80px }
+.shader-mono { font-family:ui-monospace,Menlo,monospace }
+.shader-drop { border:1px dashed #3e4a58; border-radius:8px; padding:14px; text-align:center; color:#9baabd }
+.shader-drop-over { border-color:#21d2bb; color:#eef3f8 }
+.shader-sheet pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto }
+.shader-code { width:100%; min-height:120px; resize:vertical }
+.shader-diag { margin:4px 0; padding-left:18px; color:#9baabd }
+@media (max-width:720px) { .shader-main { grid-template-columns:1fr } }

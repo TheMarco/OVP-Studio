@@ -148,7 +148,13 @@ The **Motion** tab in Studio 0.2.0 adds editable titles, graphics, adjustments, 
 
 Run `python3 scripts/setup_vision.py` from the repository or extracted V5 SDK using Python 3.10–3.13. On Windows use `py -3.12 scripts/setup_vision.py`. The installer creates an isolated environment under `~/.ovp-studio/vision` and downloads OpenCV, NumPy, ONNX Runtime and two checksum-verified model files. Use `--tracking-only` to omit the models and runtime. Automatic masks use U²-Net human segmentation. Relative depth uses Depth Anything V2 Small. Frontal faces use OpenCV detection. Tracking uses optical flow and a fitted homography. All inference runs locally on the CPU. The editor does not upload footage. Install only where new analysis is needed. A saved edit renders without this environment. Use imported full-resolution maps for long shots and fine edges. Automatic embedded maps are sampled at 192×108 and limited to 1800 samples and 8 million hex characters per effect.
 
-The [motion specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) describes the bounded shader language and cross-platform renderer. Custom Python and GLSL from the skill need a rendered plate or a port to the supported controls. Review estimates, especially in low light, with changing tempo or when a face is obscured.
+The [motion specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) describes the bounded shader language and cross-platform renderer. Port GLSL to the Shader SDK below. Render custom Python visuals as plates. Review estimates, especially in low light, with changing tempo or when a face is obscured.
+
+## Shader Studio
+
+Open **Motion → Shader Studio** to browse ten built-in looks, preview one on a clip, adjust its controls and apply it. Try **Prism Echo** for a short color trail or **Beat Rings** on a new layer above music. The editor can create, inspect, install and export `.ovpshader` files. Packages are pinned by content hash. Share the package with collaborators alongside your project.
+
+The [Shader SDK](OVP-Shader-SDK/README.md) includes a working example, [package schema](OVP-Shader-SDK/package.schema.json), [sample sources](OVP-Shader-SDK/examples) and the supported GLSL and WGSL function signatures. Start with `ovp shader new MyLook.ovpshader`. Rendering requires a Metal, Vulkan or Direct3D 12 adapter and uses an SDR RGBA8 pass. An agent can read `ovp://studio/shaders`, check a draft and submit it for local review. Installing a shader and accepting a proposed edit are separate actions.
 
 ## Effects and interchange
 

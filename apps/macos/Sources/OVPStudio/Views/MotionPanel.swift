@@ -23,6 +23,7 @@ struct MotionPanel: View {
     @State private var stride = 3
     @State private var source = ""
     @State private var corners = "[[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]]"
+    @State private var showShaders = false
 
     private func run(_ request: [String:Any]) {
         busy = true
@@ -77,6 +78,10 @@ struct MotionPanel: View {
             VStack(alignment:.leading, spacing:12) {
                 if busy { ProgressView("Working…").controlSize(.small) }
                 if !message.isEmpty { Text(message).textSelection(.enabled).foregroundStyle(StudioTheme.studioCyan) }
+                Button { showShaders = true } label: {
+                    Label("Shader Studio…", systemImage: "wand.and.stars")
+                }
+                .help("Browse, preview and install shaders or review a package from an agent")
                 GroupBox("Music & review") { music }
                 GroupBox("New layer at playhead") { layers }
                 if let c = store.selectedClip, store.sequence?.tracks[c.trackId]?.kind != "audio" {
@@ -87,6 +92,7 @@ struct MotionPanel: View {
             .controlSize(.small).font(.system(size:11)).padding(10)
             .disabled(busy)
         }
+        .sheet(isPresented: $showShaders) { ShaderStudioSheet(store: store) }
         .onAppear { if definitions.isEmpty { run(["action":"catalog"]) } }
     }
     private var music: some View {

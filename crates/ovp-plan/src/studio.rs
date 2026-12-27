@@ -6,6 +6,7 @@ use ovp_format::*;
 use ovp_time::{frame_sample, Rational, WireRational};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
+mod shader;
 mod skill;
 mod vision;
 pub(crate) use vision::map_frame;
@@ -348,6 +349,7 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
     }
     let mut ops = vec![];
     let report = match action {
+        action if action.starts_with("shader_") => shader::command(p, dir, sid, a, &mut ops)?,
         "layer" => make_layer(p, sid, seq, a, start, &mut ops)?,
         "karaoke" => {
             let cid = string(a, "clipId")?;
@@ -637,7 +639,16 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
             project_id: p.project_id.clone(),
             branch_id: branch.into(),
             base_revision: p.revision,
-            transaction_id: format!("music_{}_{}", p.revision, &hash[..20]),
+            transaction_id: format!(
+                "{}_{}_{}",
+                if action.starts_with("shader_") {
+                    "shader"
+                } else {
+                    "music"
+                },
+                p.revision,
+                &hash[..20]
+            ),
             description: format!("Studio • {action}"),
             operations: ops,
         };

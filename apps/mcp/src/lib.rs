@@ -26,6 +26,10 @@ static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/pr
 static TRANSACTION_V5: &str =
     include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
 static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/mcp-tools.json");
+const SHADER_URI: &str = "ovp://studio/shaders";
+const SHADER_SCHEMA_URI: &str = "ovp://studio/shaders/schema";
+const SHADER_GUIDE: &str = include_str!("../../../OVP-Shader-SDK/README.md");
+const SHADER_SCHEMA: &str = include_str!("../../../OVP-Shader-SDK/package.schema.json");
 const GUIDE_URI: &str = "ovp://studio/guide";
 const GUIDE: &str = include_str!("../../../OVP-Developer-Kit-v5/MCP-GUIDE.md");
 
@@ -36,9 +40,20 @@ fn guide_resource(method: &str, params: &Value) -> Result<Value, (i32, String)> 
         "resources/list" => Ok(json!({"resources":[{
             "uri":GUIDE_URI, "name":"OVP Studio editing guide", "mimeType":"text/markdown",
             "description":"Inspect a cut, import media, build motion and music edits, and stage a proposal."
+        },{
+            "uri":SHADER_URI, "name":"Shader authoring guide", "mimeType":"text/markdown",
+            "description":"Write, validate and preview GLSL and WGSL packages, then request installation."
+        },{
+            "uri":SHADER_SCHEMA_URI, "name":"Shader package schema", "mimeType":"application/schema+json"
         }]})),
         "resources/templates/list" => Ok(json!({"resourceTemplates":[]})),
         "resources/read" => match params["uri"].as_str() {
+            Some(SHADER_URI) => Ok(
+                json!({"contents":[{"uri":SHADER_URI,"mimeType":"text/markdown","text":SHADER_GUIDE}]}),
+            ),
+            Some(SHADER_SCHEMA_URI) => Ok(
+                json!({"contents":[{"uri":SHADER_SCHEMA_URI,"mimeType":"application/schema+json","text":SHADER_SCHEMA}]}),
+            ),
             Some(GUIDE_URI) => Ok(json!({"contents":[{
                 "uri":GUIDE_URI, "mimeType":"text/markdown", "text":GUIDE
             }]})),
@@ -319,6 +334,9 @@ impl McpServer {
                             "content": [{ "type": "text", "text": text }],
                             "structuredContent": payload
                         });
+                        if name == "shader_preview" {
+                            res["content"] = json!([{"type":"image","mimeType":"image/png","data":payload["report"]["png"]}]);
+                        }
                         if proto == "2026-07-28" {
                             res.as_object_mut()
                                 .unwrap()
@@ -361,7 +379,7 @@ impl McpServer {
             },
             "capabilities": { "tools": { "listChanged": false }, "resources": {} },
             "serverInfo": { "name": "ovp-mcp", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Read ovp://studio/guide for editing examples. Start with project_inspect ({} on the desktop bridge), then media_list if available. Use schema_get for exact operations and motion_catalog for effects. Validate transactions and use proposal_stage for human review. Reinspect after imports or a revision change."
+            "instructions": "Read ovp://studio/guide for editing examples and ovp://studio/shaders for custom shaders. Start with project_inspect ({} on the desktop bridge), then media_list if available. Use schema_get for exact operations and motion_catalog for effects. Use shader_list for editable GLSL/WGSL examples and shader_submit for approval. Validate transactions and use proposal_stage for human review. Reinspect after imports or a revision change."
         })
     }
 
@@ -548,23 +566,51 @@ impl McpServer {
                 }), "changes", 128)
             }
             "motion_catalog" | "motion_compile" | "music_analyze" | "visual_qc"
-            | "music_video_import" | "vision_compile" => {
+            | "music_video_import" | "vision_compile" | "shader_list" | "shader_validate"
+            | "shader_submit" | "shader_preview" | "shader_apply" | "shader_remove" => {
                 let br = Self::req_str(args, "branchId")?;
                 let pid = Self::req_str(args, "projectId")?;
                 grant.check(pid, Some(br), Capability::Read)?;
-                if matches!(name, "vision_compile" | "visual_qc") {
+                if matches!(name, "vision_compile" | "visual_qc" | "shader_preview") {
                     grant.check(pid, Some(br), Capability::PreviewRead)?;
                 }
                 let project = self.session.preview_head(&grant, br)?;
                 let mut body = args.clone();
                 match name {
+                    "shader_list" | "shader_validate" | "shader_submit" | "shader_preview"
+                    | "shader_apply" | "shader_remove" => body["action"] = json!(name),
                     "motion_catalog" => body["action"] = json!("catalog"),
                     "music_analyze" => body["action"] = json!("music"),
                     "visual_qc" => body["action"] = json!("qc"),
                     "music_video_import" => body["action"] = json!("import"),
+                    // Local install and file commands must never dispatch through MCP.
+                    _ if body["action"]
+                        .as_str()
+                        .is_some_and(|a| a.starts_with("shader_")) =>
+                    {
+                        return Err(OvpError::new(
+                            ErrorCode::PermissionDenied,
+                            "Use the dedicated shader tools",
+                        ))
+                    }
                     _ => {}
                 }
-                ovp_plan::studio::request(&project, &self.project_dir, br, &body)
+                let mut result = ovp_plan::studio::request(&project, &self.project_dir, br, &body)?;
+                if name == "shader_list" {
+                    if let Some(report) = result["report"].as_object_mut() {
+                        report.remove("pending");
+                        report.remove("warnings");
+                        if let Some(items) = report.get_mut("plugins").and_then(Value::as_array_mut)
+                        {
+                            for item in items {
+                                if item["builtin"] != true {
+                                    item.as_object_mut().unwrap().remove("source");
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(result)
             }
             "edit_compile" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -1004,6 +1050,8 @@ mod tests {
             ("resources/list", json!({})),
             ("resources/templates/list", json!({})),
             ("resources/read", json!({"uri":GUIDE_URI})),
+            ("resources/read", json!({"uri":SHADER_URI})),
+            ("resources/read", json!({"uri":SHADER_SCHEMA_URI})),
             ("resources/read", json!({"uri":"file:///project.json"})),
             ("resources/read", json!({})),
         ] {
@@ -1017,6 +1065,12 @@ mod tests {
                 "resources/list" => assert_eq!(reply["result"]["resources"][0]["uri"], GUIDE_URI),
                 "resources/templates/list" => {
                     assert_eq!(reply["result"]["resourceTemplates"], json!([]))
+                }
+                _ if params["uri"] == SHADER_URI => {
+                    assert_eq!(reply["result"]["contents"][0]["text"], SHADER_GUIDE)
+                }
+                _ if params["uri"] == SHADER_SCHEMA_URI => {
+                    assert_eq!(reply["result"]["contents"][0]["text"], SHADER_SCHEMA)
                 }
                 _ if params["uri"] == GUIDE_URI => {
                     assert_eq!(reply["result"]["contents"][0]["text"], GUIDE)
@@ -1044,6 +1098,84 @@ mod tests {
         assert!(result["transaction"]["operations"]
             .as_array()
             .is_some_and(|ops| !ops.is_empty()));
+    }
+
+    #[test]
+    fn shader_tools_only_stage_and_cannot_dispatch_local_file_actions() {
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("project.json"),
+            include_str!("../../../OVP-Developer-Kit-v5/examples/project.json"),
+        )
+        .unwrap();
+        let srv = McpServer::open(dir.path(), dir.path().join("shader.sqlite"), None).unwrap();
+        let agent = Grant::agent_default("shader-editor", "film", 5);
+        let call = |name, args: Value| srv.execute(agent.clone(), name, &args);
+        let catalog = call("shader_list", json!({"projectId":"film","branchId":"main"})).unwrap();
+        assert!(catalog["report"].get("pending").is_none());
+        let item = catalog["report"]["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["manifest"]["type"] == "generator")
+            .unwrap();
+        let pkg = json!({"manifest":item["manifest"],"source":item["source"]});
+        let v = call(
+            "shader_validate",
+            json!({"projectId":"film","branchId":"main","package":pkg}),
+        )
+        .unwrap();
+        assert_eq!(v["report"]["hash"], item["hash"]);
+        let example = GUIDE
+            .split_once("## Make or use a shader")
+            .unwrap()
+            .1
+            .split_once("```json")
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0;
+        let draft: Value = serde_json::from_str(example).unwrap();
+        let valid = call("shader_validate", draft.clone()).unwrap();
+        assert!(valid["report"]["hash"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64));
+        let preview = call(
+            "shader_preview",
+            json!({"projectId":"film","branchId":"main","hash":item["hash"],"frame":10}),
+        )
+        .unwrap();
+        assert!(preview["report"]["png"]
+            .as_str()
+            .unwrap()
+            .starts_with("iVBOR"));
+        assert!(!agent.allows_tool("shader_install"));
+        assert!(!agent.allows_tool("shader_export"));
+        assert!(agent.allows_tool("shader_submit"));
+        let mut reader = agent.clone();
+        reader.capabilities.remove(&Capability::Stage);
+        assert!(!reader.allows_tool("shader_submit"));
+        assert!(call(
+            "motion_compile",
+            json!({"projectId":"film","branchId":"main","action":"shader_install","package":pkg})
+        )
+        .is_err());
+        let r = call(
+            "shader_apply",
+            json!({"projectId":"film","branchId":"main","hash":item["hash"],"start":1,"length":24}),
+        )
+        .unwrap();
+        let prop = call(
+            "proposal_stage",
+            json!({"proposalId":"test_shader","runId":"mv","transaction":r["transaction"]}),
+        )
+        .unwrap();
+        assert_eq!(prop["status"], "pending");
+        assert_eq!(
+            srv.session.preview_head(&agent, "main").unwrap().revision,
+            0
+        );
     }
 
     #[test]
