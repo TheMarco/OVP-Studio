@@ -1534,12 +1534,12 @@ async fn job_submit(
     branch: Option<String>,
     revision: Option<i64>,
 ) -> Result<ExportReport, String> {
-    let (proj, dir) = with_ws(&state, |ws| {
+    let (proj, dir, host) = with_ws(&state, |ws| {
         ws.host.flush_pending()?;
         let snap = ws
             .host
             .snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
-        Ok((snap, ws.dir.clone()))
+        Ok((snap, ws.dir.clone(), ws.host.clone()))
     })?;
     use std::sync::atomic::Ordering::SeqCst;
     let progress = state.export.clone();
@@ -1558,6 +1558,9 @@ async fn job_submit(
                 Path::new(&out_path),
                 preset,
                 |done, total| {
+                    if done == total {
+                        host.protect_retained_inputs(&dir, Path::new(&out_path))?;
+                    }
                     let percent = if total == 0 {
                         0
                     } else {
@@ -1688,6 +1691,8 @@ fn interchange_export(
         let snap = ws
             .host
             .snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
+        ws.host
+            .protect_retained_inputs(&ws.dir, Path::new(&out_path))?;
         ovp_format::media_path::check_output(&ws.dir, &snap, Path::new(&out_path))?;
         let (text, report) = match format.as_str() {
             "fcpxml" => export_fcpxml(&snap, &sequence_id)?,

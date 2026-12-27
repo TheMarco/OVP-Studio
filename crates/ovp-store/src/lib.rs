@@ -928,6 +928,58 @@ impl WorkspaceStore {
             .map_err(db_err)
     }
 
+    /// Gather original inputs across every branch and undo point. A normal
+    /// import has the entire asset in its add patch. Only reconstruct snapshots
+    /// for partial relinks, whole-bin replacements and changes involving LUTs.
+    pub fn retained_inputs(&self) -> OvpResult<BTreeSet<(String, Option<String>)>> {
+        let mut inputs = BTreeSet::new();
+        let collect = |out: &mut BTreeSet<_>, p: &Project| {
+            out.extend(
+                ovp_format::media_path::project_inputs(p)
+                    .map(|(uri, hash)| (uri.to_owned(), hash.map(str::to_owned))),
+            );
+        };
+        collect(&mut inputs, &self.initial);
+        // Commit patches are canonical JSON with RFC 6901 paths. Ordinary
+        // trims, moves and other timeline-only edits need no JSON decoding.
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT rev,branch_id,patches FROM commits
+             WHERE instr(patches, '/assets') OR instr(patches, 'lutPath')",
+            )
+            .map_err(db_err)?;
+        let mut rows = stmt.query([]).map_err(db_err)?;
+        while let Some(row) = rows.next().map_err(db_err)? {
+            let raw: String = row.get(2).map_err(db_err)?;
+            let mut need_snapshot = raw.contains("lutPath");
+            for PatchEntry(path, _, after) in parse_dto::<Vec<PatchEntry>>(&raw)? {
+                let Some(value) = after.first() else { continue };
+                if path == "/assets" {
+                    need_snapshot = true;
+                } else if let Some(tail) = path.strip_prefix("/assets/") {
+                    if !tail.contains('/') {
+                        if let (Some(uri), Some(hash)) =
+                            (value["uri"].as_str(), value["sha256"].as_str())
+                        {
+                            inputs.insert((uri.to_owned(), Some(hash.to_owned())));
+                        } else {
+                            need_snapshot = true;
+                        }
+                    } else if tail.ends_with("/uri") || tail.ends_with("/sha256") {
+                        need_snapshot = true;
+                    }
+                }
+            }
+            if need_snapshot {
+                let revision = row.get(0).map_err(db_err)?;
+                let branch: String = row.get(1).map_err(db_err)?;
+                collect(&mut inputs, &self.snapshot(Some(revision), &branch)?);
+            }
+        }
+        Ok(inputs)
+    }
+
     pub fn snapshot(&self, rev: Option<i64>, branch: &str) -> OvpResult<Project> {
         let br = self.get_branch_row(branch)?;
         let head = br.head_revision;
@@ -2634,6 +2686,63 @@ mod tests {
 
     fn load_tx(rel: &str) -> Transaction {
         parse_dto(&std::fs::read_to_string(kit_root().join(rel)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn retained_inputs_cover_a_private_relink_and_an_undone_lut_after_restart() {
+        let root = TempDir::new().unwrap();
+        let db = root.path().join("review.sqlite");
+        let project = base_project();
+        let original = &project.assets["roll"];
+        let store = WorkspaceStore::open(&db, Some(&project)).unwrap();
+        store.branch_create("alt", "main", "human", None).unwrap();
+        let mut tx = Transaction {
+            api_version: SCHEMA_VERSION.into(),
+            project_id: "film".into(),
+            branch_id: "alt".into(),
+            base_revision: 0,
+            transaction_id: "relocate".into(),
+            description: "Relink private take".into(),
+            operations: vec![Operation::AssetRelink {
+                asset_id: "roll".into(),
+                expected_hash: original.sha256.clone(),
+                uri: "media/other%20take.mov".into(),
+            }],
+        };
+        store.branch_commit("alt", &tx, "human").unwrap();
+        tx.branch_id = "main".into();
+        tx.transaction_id = "lut".into();
+        tx.operations = vec![Operation::EffectPut {
+            sequence_id: "main".into(),
+            clip_id: "opening".into(),
+            effect_id: "look".into(),
+            index: 0,
+            effect: Effect {
+                effect_type: "color.lut".into(),
+                version: "1.0.0".into(),
+                enabled: false,
+                params: BTreeMap::from([
+                    ("lutPath".into(), serde_json::json!("contrast.cube")),
+                    ("intensity".into(), serde_json::json!(1)),
+                ]),
+                package_hash: ovp_domain::validate::studio_package("color.lut"),
+            },
+        }];
+        let added = store.direct_commit(&tx, "human").unwrap();
+        store.step_history(false, added.revision, "human").unwrap();
+        drop(store);
+        let store = WorkspaceStore::open(&db, None).unwrap();
+        assert_eq!(
+            store.retained_inputs().unwrap(),
+            BTreeSet::from([
+                (original.uri.clone(), Some(original.sha256.clone())),
+                (
+                    "media/other%20take.mov".into(),
+                    Some(original.sha256.clone())
+                ),
+                ("contrast.cube".into(), None),
+            ])
+        );
     }
 
     #[test]

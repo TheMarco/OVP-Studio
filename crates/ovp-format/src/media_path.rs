@@ -322,6 +322,30 @@ pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<P
 /// the working document, its sidecars, or original media (including bin-only
 /// assets). Check the current file identity too, for hard links and aliases.
 pub fn check_output(dir: &Path, project: &crate::Project, output: &Path) -> OvpResult<()> {
+    check_output_for_inputs(dir, output, project_inputs(project))
+}
+
+/// Media and LUTs must survive an overwrite even if a clip or effect is disabled.
+pub fn project_inputs(project: &crate::Project) -> impl Iterator<Item = (&str, Option<&str>)> {
+    let assets = project
+        .assets
+        .values()
+        .map(|a| (a.uri.as_str(), Some(a.sha256.as_str())));
+    let luts = project
+        .sequences
+        .values()
+        .flat_map(|s| s.clips.values())
+        .flat_map(|c| c.effects.values())
+        .filter(|fx| fx.effect_type == "color.lut")
+        .filter_map(|fx| fx.params.get("lutPath")?.as_str().map(|p| (p, None)));
+    assets.chain(luts)
+}
+
+pub fn check_output_for_inputs<'a>(
+    dir: &Path,
+    output: &Path,
+    mut inputs: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+) -> OvpResult<()> {
     let conflict = || {
         OvpError::new(
             ErrorCode::InvalidInput,
@@ -390,26 +414,8 @@ pub fn check_output(dir: &Path, project: &crate::Project, output: &Path) -> OvpR
         locator_path(uri).is_ok_and(|p| root.join(p) == target)
             || resolve(&root, uri, hash).is_ok_and(|p| matches(&p))
     };
-    for asset in project.assets.values() {
-        if input(&asset.uri, Some(&asset.sha256)) {
-            return Err(conflict());
-        }
-    }
-    for fx in project
-        .sequences
-        .values()
-        .flat_map(|s| s.clips.values())
-        .flat_map(|c| c.effects.values())
-    {
-        if fx.effect_type == "color.lut"
-            && fx
-                .params
-                .get("lutPath")
-                .and_then(|p| p.as_str())
-                .is_some_and(|path| input(path, None))
-        {
-            return Err(conflict());
-        }
+    if inputs.any(|(uri, hash)| input(uri, hash)) {
+        return Err(conflict());
     }
     Ok(())
 }

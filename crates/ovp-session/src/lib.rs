@@ -518,6 +518,25 @@ impl SessionHost {
         store.snapshot(rev, branch_id)
     }
 
+    /// Lower-level renderers know only their current snapshot. Replacing an
+    /// existing delivery also needs to respect private branches and undo.
+    pub fn protect_retained_inputs(&self, dir: &Path, output: &Path) -> OvpResult<()> {
+        if !output
+            .try_exists()
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?
+        {
+            return Ok(());
+        }
+        let retained = self.store.lock().unwrap().retained_inputs()?;
+        ovp_format::media_path::check_output_for_inputs(
+            dir,
+            output,
+            retained
+                .iter()
+                .map(|(uri, hash)| (uri.as_str(), hash.as_deref())),
+        )
+    }
+
     pub fn timeline_query(
         &self,
         grant: &Grant,

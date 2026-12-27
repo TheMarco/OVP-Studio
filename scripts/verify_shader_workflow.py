@@ -48,8 +48,9 @@ def cli(*args, **kwargs):
     return json.loads(run("ovp", *args, **kwargs))
 
 
-def studio(project, action, **args):
-    """Exercise the local editor's real install path. Agents cannot install packages."""
+@contextmanager
+def editor(project):
+    """Use the packaged engine to perform the local editor's side of review."""
     lib = c.CDLL(str(LIB))
     lib.ovp_engine_create.restype = c.c_void_p
     for release in [lib.ovp_string_free, lib.ovp_engine_destroy]:
@@ -58,8 +59,9 @@ def studio(project, action, **args):
     engine = lib.ovp_engine_create()
     assert engine
 
-    def invoke(fn, *params):
-        fn.argtypes = [c.c_void_p] + [c.c_char_p] * len(params)
+    def invoke(fn, *params, reject=None):
+        types = {bytes: c.c_char_p, int: c.c_int64, bool: c.c_bool}
+        fn.argtypes = [c.c_void_p] + [types[type(p)] for p in params]
         fn.restype = c.c_void_p
         ptr = fn(engine, *params)
         assert ptr
@@ -67,15 +69,24 @@ def studio(project, action, **args):
             result = json.loads(c.string_at(ptr))
         finally:
             lib.ovp_string_free(ptr)
+        if reject:
+            assert not result["ok"] and result["error"]["code"] == reject, str(result)[:500]
+            return
         assert result["ok"], str(result)[:500]
         return result["data"]
 
     try:
         invoke(lib.ovp_open_project_json, os.fsencode(project))
-        body = json.dumps({"action": action, **args}).encode()
-        return invoke(lib.ovp_studio_request_json, body, b"main")["report"]
+        yield lib, invoke
     finally:
         lib.ovp_engine_destroy(engine)
+
+
+def studio(project, action, **args):
+    """Exercise the local editor's real install path. Agents cannot install packages."""
+    with editor(project) as (lib, invoke):
+        body = json.dumps({"action": action, **args}).encode()
+        return invoke(lib.ovp_studio_request_json, body, b"main")["report"]
 
 
 @contextmanager
@@ -422,6 +433,45 @@ def verify_numbered_cuts(tmp):
     for frame, source in enumerate(expected, 24):
         assert frames[frame] == reference[source], f"Frame {frame} should show source frame {source}"
     print("Numbered cuts matched at 24000/1001 including reverse and 1.5x playback.", flush=True)
+    verify_protected_sources(tmp, project, clip.read_bytes())
+
+
+def verify_protected_sources(tmp, project, original):
+    # Every potential overwrite target here is a disposable copy. This also
+    # exercises the same history after closing the editor and reopening via CLI.
+    source, previous = tmp / "Alt take.mov", tmp / "Undo take.mov"
+    source.write_bytes(original)
+    previous.write_bytes(original)
+    copied = project / "media" / source.name
+    with editor(project) as (lib, invoke):
+        invoke(lib.ovp_branch_create_json, b"alt", b"main")
+        invoke(lib.ovp_media_import_on_branch_json, b"alt", os.fsencode(source), b"private", True)
+        result = invoke(lib.ovp_media_import_json, os.fsencode(previous), b"earlier", False)
+        invoke(lib.ovp_history_step_on_branch_json, b"main", False, result["receipt"]["revision"])
+        current = invoke(lib.ovp_snapshot_json, b"main")
+        assert "earlier" not in current["assets"] and "private" not in current["assets"]
+        for path in (copied, previous):
+            assert path.read_bytes() == original
+            dest = os.fsencode(path)
+            invoke(lib.ovp_render_export_json, b"main", b"lossless-png-mov", dest, b"main",
+                   reject="INVALID_INPUT")
+            invoke(lib.ovp_interchange_export_json, b"main", b"otio", dest, b"main",
+                   reject="INVALID_INPUT")
+            invoke(lib.ovp_bounce_audio_wav_json, b"main", 0, 12, dest, b"main",
+                   reject="INVALID_INPUT")
+            assert path.read_bytes() == original
+    for path in (copied, previous):
+        try:
+            cli("preview", "frame", project, "--frame", "0", "--out", path)
+        except RuntimeError as exc:
+            assert "INVALID_INPUT" in str(exc), str(exc)
+        else:
+            raise AssertionError("A preview replaced a source in the journal")
+        assert path.read_bytes() == original
+    # A previous delivery with identical content is still safe to replace.
+    cli("preview", "frame", project, "--frame", "1", "--out", source)
+    assert source.read_bytes().startswith(b"\x89PNG")
+    print("Export preserved private and undo-only sources after a restart.", flush=True)
 
 
 def verify(tmp):

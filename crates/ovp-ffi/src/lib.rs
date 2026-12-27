@@ -1715,8 +1715,13 @@ pub unsafe extern "C" fn ovp_render_export_json(
                     ))
                 }
             };
-            let (proj, dir) =
-                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir, host) = eng.with_ws(|ws| {
+                Ok((
+                    ws.host.snapshot(&ws.human, None, &br)?,
+                    ws.dir.clone(),
+                    ws.host.clone(),
+                ))
+            })?;
             use std::sync::atomic::Ordering::SeqCst;
             eng.export_progress
                 .compare_exchange(-1, 0, SeqCst, SeqCst)
@@ -1726,6 +1731,9 @@ pub unsafe extern "C" fn ovp_render_export_json(
             let _reset = ExportReset(&eng.export_progress);
             SceneRenderer::new(true).and_then(|mut renderer| {
                 renderer.export_controlled(&proj, &sid, &dir, Path::new(&out), ep, |done, total| {
+                    if done == total {
+                        host.protect_retained_inputs(&dir, Path::new(&out))?;
+                    }
                     let percent = if total == 0 {
                         0
                     } else {
@@ -2247,8 +2255,13 @@ pub unsafe extern "C" fn ovp_bounce_audio_wav_json(
         let br = cstr_or(branch, "main");
         let out = cstr_or(out_wav_path, "");
         let res = (|| -> OvpResult<Value> {
-            let (proj, dir) =
-                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir, host) = eng.with_ws(|ws| {
+                Ok((
+                    ws.host.snapshot(&ws.human, None, &br)?,
+                    ws.dir.clone(),
+                    ws.host.clone(),
+                ))
+            })?;
             let seq = proj
                 .sequences
                 .get(&sid)
@@ -2256,7 +2269,16 @@ pub unsafe extern "C" fn ovp_bounce_audio_wav_json(
             let fps = Rational::from_wire_positive(seq.fps)?;
             let s0 = frame_sample(start_frame.max(0), fps)?;
             let s1 = frame_sample(end_frame.max(start_frame + 1), fps)?;
-            let peak = ovp_media::bounce_sequence(&proj, &sid, s0, s1, &dir, Path::new(&out))?;
+            let peak = ovp_media::bounce_guarded(
+                &proj,
+                &sid,
+                s0,
+                s1,
+                &dir,
+                Path::new(&out),
+                || Ok(()),
+                || host.protect_retained_inputs(&dir, Path::new(&out)),
+            )?;
             Ok(json!({
                 "wavPath": out,
                 "startSample": s0,
@@ -2358,11 +2380,9 @@ pub unsafe extern "C" fn ovp_generate_proxy_on_branch_json(
                     .assets
                     .get(&aid)
                     .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {aid}")))?;
-                ovp_format::media_path::check_output(
-                    &ws.dir,
-                    &proj,
-                    &proxy_path_for(&ws.dir, &asset.sha256),
-                )?;
+                let target = proxy_path_for(&ws.dir, &asset.sha256);
+                ws.host.protect_retained_inputs(&ws.dir, &target)?;
+                ovp_format::media_path::check_output(&ws.dir, &proj, &target)?;
                 Ok((
                     ws.dir.clone(),
                     ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?,
@@ -2756,6 +2776,7 @@ pub unsafe extern "C" fn ovp_interchange_export_json(
         let br = cstr_or(branch, "main");
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, &br)?;
+            ws.host.protect_retained_inputs(&ws.dir, Path::new(&out))?;
             ovp_format::media_path::check_output(&ws.dir, &proj, Path::new(&out))?;
             let (text, report) = match fmt.as_str() {
                 "fcpxml" => export_fcpxml(&proj, &sid)?,

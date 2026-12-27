@@ -685,8 +685,27 @@ pub fn bounce_checked(
     end: i64,
     dir: &Path,
     output: &Path,
-    mut check: impl FnMut() -> OvpResult<()>,
+    check: impl FnMut() -> OvpResult<()>,
 ) -> OvpResult<f32> {
+    bounce_guarded(project, sequence_id, start, end, dir, output, check, || {
+        Ok(())
+    })
+}
+
+/// Keep cancellation cheap per chunk. Check the export destination against
+/// the live journal only at the start and just before publication.
+#[allow(clippy::too_many_arguments)]
+pub fn bounce_guarded(
+    project: &Project,
+    sequence_id: &str,
+    start: i64,
+    end: i64,
+    dir: &Path,
+    output: &Path,
+    mut check: impl FnMut() -> OvpResult<()>,
+    mut protect: impl FnMut() -> OvpResult<()>,
+) -> OvpResult<f32> {
+    protect()?;
     ovp_format::media_path::check_output(dir, project, output)?;
     let mut peak = 0.0f32;
     let chunks = mix_chunks(project, sequence_id, start, end, dir)?.map(|part| {
@@ -703,6 +722,7 @@ pub fn bounce_checked(
     let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     ovp_audio::write_wav_chunks(staged.path(), (end - start) as usize, chunks)?;
     staged.as_file().sync_all().map_err(io)?;
+    protect()?;
     ovp_format::media_path::check_output(dir, project, output)?;
     staged.persist(output).map_err(|e| io(e.error))?;
     Ok(peak)

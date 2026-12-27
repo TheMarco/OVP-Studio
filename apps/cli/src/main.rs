@@ -1334,6 +1334,7 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
                 let (host, human) = open_session(&dir)?;
                 let snap = host.snapshot(&human, revision, &branch)?;
                 let mut renderer = SceneRenderer::new(true)?;
+                host.protect_retained_inputs(&dir, &out)?;
                 let warnings = renderer.write_frame_png(&snap, &sequence, frame, &dir, &out)?;
                 Ok(
                     json!({ "revision": snap.revision, "sequenceId": sequence, "frame": frame, "out": out, "warnings": warnings }),
@@ -1358,6 +1359,7 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
                     })
                     .collect::<OvpResult<Vec<_>>>()?;
                 let mut renderer = SceneRenderer::new(true)?;
+                host.protect_retained_inputs(&dir, &out)?;
                 let warnings =
                     renderer.write_contact_sheet_png(&snap, &sequence, &list, &dir, &out)?;
                 Ok(
@@ -1377,8 +1379,19 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
                 let (host, human) = open_session(&dir)?;
                 let snap = host.snapshot(&human, revision, &branch)?;
                 let mut renderer = SceneRenderer::new(true)?;
-                let rep =
-                    renderer.export_master(&snap, &sequence, &dir, &out, preset.into(), false)?;
+                let rep = renderer.export_controlled(
+                    &snap,
+                    &sequence,
+                    &dir,
+                    &out,
+                    preset.into(),
+                    |done, total| {
+                        if done == total {
+                            host.protect_retained_inputs(&dir, &out)?;
+                        }
+                        Ok(())
+                    },
+                )?;
                 Ok(serde_json::to_value(rep).unwrap())
             }
         },
@@ -1463,6 +1476,7 @@ fn run(cli: Cli) -> OvpResult<serde_json::Value> {
             } => {
                 let (host, human) = open_session(&dir)?;
                 let snap = host.snapshot(&human, None, &branch)?;
+                host.protect_retained_inputs(&dir, &out)?;
                 ovp_format::media_path::check_output(&dir, &snap, &out)?;
                 if format == "aaf" {
                     return Ok(
