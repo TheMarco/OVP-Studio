@@ -954,12 +954,12 @@ export function App() {
             className="btn btn-sm"
             disabled={history.length === 0 || activeBranch !== 'main'}
             onClick={() => void handleUndo()}
-            title="Restore previous revision as a new commit (Cmd+Z)"
+            aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
           >
             ↶ Undo
           </button>
           <button type="button" className="btn btn-sm" disabled={!history.length || activeBranch !== 'main'}
-            onClick={() => void handleUndo(true)} title="Redo (Cmd+Shift+Z)">↷ Redo</button>
+            onClick={() => void handleUndo(true)} aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
           <button
             type="button"
             className={`btn btn-sm ${pendingCount > 0 ? 'btn-pending' : ''}`}

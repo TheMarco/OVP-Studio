@@ -1,0 +1,102 @@
+# Operate only the packaged editor started by verify_desktop_agent.py.
+using namespace System.Windows.Automation
+param(
+    [Parameter(Mandatory = $true)][int]$EditorId,
+    [Parameter(Mandatory = $true)][string]$MediaPath,
+    [Parameter(Mandatory = $true)][string]$ProjectFile
+)
+
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'Only run on a disposable GitHub-hosted Windows runner.'
+}
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$editor = Get-Process -Id $EditorId
+if ($editor.ProcessName -ne 'ovp-desktop' -or $editor.MainWindowHandle -eq [IntPtr]::Zero) {
+    throw 'The test editor has no active window.'
+}
+$window = [AutomationElement]::FromHandle($editor.MainWindowHandle)
+$descendants = [TreeScope]::Descendants
+function Find-EditorControl([string]$Name, [ControlType]$Type) {
+    $condition = [AndCondition]::new(
+        [PropertyCondition]::new([AutomationElement]::NameProperty, $Name),
+        [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, $Type)
+    )
+    $until = [DateTime]::UtcNow.AddSeconds(25)
+    do {
+        if ($editor.HasExited) { throw 'Editor exited during the UI test.' }
+        try {
+            $control = $window.FindFirst($descendants, $condition)
+            if ($control -and $control.Current.IsEnabled) { return $control }
+        } catch [ElementNotAvailableException] {
+            # The webview replaced this control while switching views.
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $until)
+    $buttons = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::Button)
+    $names = $window.FindAll($descendants, $buttons) | ForEach-Object { $_.Current.Name }
+    throw "Expected $Name. Visible buttons included $($names -join ', ')"
+}
+
+function Invoke-EditorButton([string]$Name) {
+    $button = Find-EditorControl $Name ([ControlType]::Button)
+    $button.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+    Write-Output "Clicked $Name"
+}
+
+function Set-EditorText([string]$Name, [string]$Value) {
+    $inputField = Find-EditorControl $Name ([ControlType]::Edit)
+    $inputField.SetFocus()
+    $inputField.GetCurrentPattern([ValuePattern]::Pattern).SetValue($Value)
+}
+
+function Read-EditorProject {
+    return (Get-Content -LiteralPath $ProjectFile -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+
+function Wait-EditorSave([int]$Revision, [int]$ExpectedTakes) {
+    $until = [DateTime]::UtcNow.AddSeconds(25)
+    do {
+        $doc = Read-EditorProject
+        if ($doc.revision -eq $Revision) {
+            $take = $doc.assets.a_Windows_Take_1
+            $placed = @($doc.sequences.main.clips.PSObject.Properties |
+                Where-Object { $_.Value.source.assetId -eq 'a_Windows_Take_1' })
+            if ([bool]$take -ne ($ExpectedTakes -eq 1) -or $placed.Count -ne $ExpectedTakes) {
+                throw "Revision $Revision has the wrong assets or clips."
+            }
+            if ($placed.Count -and $placed[0].Value.length -ne 48000) {
+                throw 'The placed take does not have exactly one second of audio.'
+            }
+            Write-Output "Verified saved revision $Revision with $ExpectedTakes test takes."
+            return
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $until)
+    throw "Expected saved revision $Revision, got $($doc.revision)."
+}
+
+$original = Read-EditorProject
+if ($original.revision -ne 0 -or $original.assets.a_Windows_Take_1) {
+    throw 'Expected a fresh demo in the disposable editor.'
+}
+Invoke-EditorButton '+ New Branch'
+Set-EditorText 'Branch ID (forked from current head revision)' 'win_take'
+Invoke-EditorButton 'Create Branch'
+$null = Find-EditorControl 'Review on main' ([ControlType]::Button)
+Invoke-EditorButton 'Import Media'
+Set-EditorText 'Media file' $MediaPath
+Invoke-EditorButton 'Import'
+Invoke-EditorButton 'Append Windows Take #1.wav (a_Windows_Take_1) to timeline'
+$null = Find-EditorControl 'rev r2' ([ControlType]::Text)
+Wait-EditorSave 0 0
+Invoke-EditorButton 'Stage merge of win_take into main'
+$null = Find-EditorControl 'Approve & Commit' ([ControlType]::Button)
+Wait-EditorSave 0 0
+Invoke-EditorButton 'Approve & Commit'
+Wait-EditorSave 3 1
+Invoke-EditorButton 'Undo'
+Wait-EditorSave 4 0
+Invoke-EditorButton 'Redo'
+Wait-EditorSave 5 1

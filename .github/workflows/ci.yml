@@ -233,7 +233,7 @@ jobs:
           cargo test --release --locked -p ovp-media --lib
           cargo build --release --locked -p ovp-plan --example playback_probe
           python scripts/verify_playback.py
-      - name: Check the extracted editor and agent approval dialog
+      - name: Check the extracted editor, agent permission, private take, approval and undo
         shell: pwsh
         run: |
           Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"

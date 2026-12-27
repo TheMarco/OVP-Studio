@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 
 WINDOWS = sys.platform == "win32"
 
@@ -40,7 +41,12 @@ def check(folder, tmp):
     # Match Tauri's app_local_data_dir(). Windows resolves its per-user
     # known folder. On Linux keep the demo and relay entirely inside tmp.
     if WINDOWS:
+        if env.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            raise SystemExit("Windows UI checks require a disposable GitHub-hosted desktop.")
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--force-renderer-accessibility"
         data_dir = Path(env["LOCALAPPDATA"])
+        if (data_dir / "org.ovp.studio/ovp-studio-demo-5").exists():
+            raise SystemExit("Expected a clean Windows test profile.")
     else:
         data_dir = Path(tmp) / "data"
         env["XDG_DATA_HOME"] = str(data_dir)
@@ -96,7 +102,18 @@ def check(folder, tmp):
         assert pressed.is_set() and result.get("isError") and (
             result["structuredContent"]["code"] == "PERMISSION_DENIED"
         ), (pressed.is_set(), result)
-        print("The active editor declined the packaged relay. No project data returned.")
+        print("The active editor declined the packaged relay. No project data returned.", flush=True)
+        if WINDOWS:
+            take = Path(tmp) / "Windows Take #1.wav"
+            with wave.open(str(take), "wb") as audio:
+                audio.setparams((2, 2, 48000, 0, "NONE", ""))
+                audio.writeframes(bytes(48000 * 4))
+            subprocess.run([
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+                Path(__file__).with_name("verify_windows_editor.ps1").resolve(),
+                "-EditorId", str(editor.pid), "-MediaPath", take, "-ProjectFile", project,
+            ], check=True, env=env, timeout=180)
+            assert (project.parent / "media" / take.name).read_bytes() == take.read_bytes()
     finally:
         done.set()
         if relay is not None:
