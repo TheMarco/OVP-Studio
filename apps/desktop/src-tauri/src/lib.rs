@@ -1481,7 +1481,7 @@ mod tests {
     }
 
     #[test]
-    fn demo_fixture_media_exists_probes_and_renders_on_metal() {
+    fn embedded_monitor_renders_demo_and_evicts_old_preview_frames() {
         let tmp = tempfile::TempDir::new().unwrap();
         let proj = create_demo_workspace(tmp.path()).unwrap();
         let host = SessionHost::open(ovp_session::journal_path(tmp.path()).unwrap(), Some(&proj), Some(tmp.path().join("project.json"))).unwrap();
@@ -1489,7 +1489,7 @@ mod tests {
         let snap = host.snapshot(&human, None, "main").unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
         let (png, w, h, _) = renderer.render_frame_png_bytes(&snap, "main", 24, tmp.path()).unwrap();
-        assert!(png.len() > 2000, "rendered Metal PNG must be non-empty");
+        assert!(png.len() > 2000, "rendered preview PNG must be non-empty");
         assert!(w >= 320 && h >= 180);
         let state = AppState::default();
         let (first, _) = software_preview(&state, &mut renderer, &snap, "main", 24, tmp.path()).unwrap();

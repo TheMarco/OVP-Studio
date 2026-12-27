@@ -19,21 +19,27 @@ impl Monitor {
         let (Some(width),Some(height))=(NonZeroU32::new(size.width),NonZeroU32::new(size.height)) else {return Ok(())};
         self.surface.resize(width,height).map_err(error)?;
         let mut target=self.surface.buffer_mut().map_err(error)?;
-        let scale=(size.width as f64 / *w as f64).min(size.height as f64 / *h as f64);
-        let dw=((*w as f64*scale).round() as usize).clamp(1,size.width as usize);
-        let dh=((*h as f64*scale).round() as usize).clamp(1,size.height as usize);
-        let left=(size.width as usize-dw)/2;
-        let top=(size.height as usize-dh)/2;
-        target.fill(0);
-        for y in 0..dh {
-            let row=(y+top)*size.width as usize+left;
-            let sy=y*(*h as usize)/dh;
-            for x in 0..dw {
-                let pos=4*(sy*(*w as usize)+x*(*w as usize)/dw);
-                target[row+x]=u32::from_be_bytes([0,rgba[pos],rgba[pos+1],rgba[pos+2]]);
-            }
-        }
+        draw_frame(rgba, *w, *h, &mut target, size.width, size.height);
         target.present().map_err(error)
+    }
+}
+
+// Fit the last RGBA frame into the current softbuffer surface (0x00RRGGBB).
+// The caller skips minimized windows and validates the source before enqueueing.
+fn draw_frame(rgba: &[u8], w: u32, h: u32, target: &mut [u32], width: u32, height: u32) {
+    let scale = (width as f64 / w as f64).min(height as f64 / h as f64);
+    let dw = ((w as f64 * scale).round() as usize).clamp(1, width as usize);
+    let dh = ((h as f64 * scale).round() as usize).clamp(1, height as usize);
+    let left = (width as usize - dw) / 2;
+    let top = (height as usize - dh) / 2;
+    target.fill(0);
+    for y in 0..dh {
+        let row = (y + top) * width as usize + left;
+        let sy = y * h as usize / dh;
+        for x in 0..dw {
+            let pos = 4 * (sy * w as usize + x * w as usize / dw);
+            target[row + x] = u32::from_be_bytes([0, rgba[pos], rgba[pos + 1], rgba[pos + 2]]);
+        }
     }
 }
 
@@ -77,4 +83,27 @@ pub fn present(app:&AppHandle,w:u32,h:u32,rgba:Vec<u8>)->Result<(),String>{
         view.last=Some((w,h,rgba));
         view.draw()
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::draw_frame;
+
+    #[test]
+    fn detached_monitor_redraws_upright_rgb_and_clears_bars_on_resize() {
+        let frame = [
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 255, 255,
+        ];
+        let (r, g, b, w) = (0xff0000, 0x00ff00, 0x0000ff, 0xffffff);
+        let mut pixels = [u32::MAX; 8];
+        draw_frame(&frame, 2, 2, &mut pixels, 4, 2);
+        assert_eq!(pixels, [0, r, g, 0, 0, b, w, 0]);
+        draw_frame(&frame, 2, 2, &mut pixels, 2, 4);
+        assert_eq!(pixels, [0, 0, r, g, b, w, 0, 0]);
+
+        let mut enlarged = [0; 16];
+        draw_frame(&frame, 2, 2, &mut enlarged, 4, 4);
+        assert_eq!(enlarged, [r, r, g, g, r, r, g, g, b, b, w, w, b, b, w, w]);
+    }
 }

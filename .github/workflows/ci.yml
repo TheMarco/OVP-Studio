@@ -97,11 +97,17 @@ jobs:
           npm test
           npm run build
 
+      - name: Test titles, proxy export and both monitor modes
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
+          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview
+
       - name: Build, install and exercise the Linux package
         run: |
           cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop
           cargo test --release --locked -p ovp-mcp --lib
-          OVP_COMPOSITOR=cpu cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text
           bash scripts/package_linux.sh target/release
           sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
@@ -161,7 +167,14 @@ jobs:
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
           cargo test --release --locked -p ovp-mcp --lib
-          OVP_COMPOSITOR=cpu cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text
+      - name: Test titles, proxy export and both monitor modes
+        shell: msys2 {0}
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          set -e
+          cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
+          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
         run: |

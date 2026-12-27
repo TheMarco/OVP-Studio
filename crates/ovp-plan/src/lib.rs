@@ -2145,45 +2145,42 @@ mod tests {
         assert_eq!(err.code, ErrorCode::PlaceholderUnresolved);
     }
 
-    #[test]
-    fn coretext_vector_title_composites_upright_over_video_and_prores_proxy_works() {
-        let kit = kit_root();
-        let fixture_dir = kit.join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
-        let tmp = TempDir::new().unwrap();
-
-        // 1. Rasterize upright "T" via Apple CoreText and verify bright pixels appear in upper crossbar!
-        let style = TextStyle {
-            family: "HelveticaNeue-Bold".into(),
+    fn title_style() -> TextStyle {
+        TextStyle {
+            family: if cfg!(target_os = "macos") { "HelveticaNeue-Bold" } else { "OVP Manrope" }.into(),
             font_hash: "a".repeat(64),
             size_px: 140.0,
             rgba: "#FFFFFFFF".into(),
             align: TextAlign::Center,
-        };
-        let rgba_t = rasterize_text_rgba(320, 240, "T", &style);
-        let mut top_bright = 0usize;
-        let mut bot_bright = 0usize;
-        for y in 0..240u32 {
-            for x in 0..320u32 {
-                let off = ((y * 320 + x) * 4) as usize;
-                if rgba_t[off] > 200 && rgba_t[off + 3] > 200 {
-                    if y < 120 {
-                        top_bright += 1;
-                    } else {
-                        bot_bright += 1;
-                    }
-                }
-            }
         }
-        assert!(top_bright > 200, "CoreText 'T' should render bright pixels in upper half (got {top_bright})");
-        assert!(
-            top_bright > bot_bright,
-            "CoreText 'T' crossbar must sit in upper half (upright!), got top={top_bright} bot={bot_bright}"
-        );
+    }
 
-        // 2. Composite a CoreText title clip on overlay track v2 over v1 fixture media on Metal GPU!
+    #[test]
+    fn title_rendering_draws_an_upright_glyph() {
+        let style = title_style();
+        let check = |rgba: &[u8]| {
+            assert_eq!(rgba.len(), 320 * 240 * 4);
+            let (top, bottom) = rgba.split_at(320 * 120 * 4);
+            let bright = |half: &[u8]| half.chunks_exact(4).filter(|p| p[0] > 200 && p[3] > 200).count();
+            let (top, bottom) = (bright(top), bright(bottom));
+            assert!(top > 200 && bottom > 0, "missing T crossbar or stem, top={top} bottom={bottom}");
+            assert!(top > bottom, "T crossbar must be in the upper half, top={top} bottom={bottom}");
+        };
+        check(&rasterize_text_rgba(320, 240, "T", &style));
+        // Exercise the portable outlines on Mac as well, even when CoreText succeeds.
+        #[cfg(target_os = "macos")]
+        check(&titles::draw(320, 240, "T", &TextStyle {
+            family: "OVP Manrope".into(),
+            ..style
+        }, &titles::Motion::default()));
+    }
+
+    #[test]
+    fn title_rendering_composites_over_video_and_updates_scopes() {
+        let fixture_dir = kit_root().join("fixture");
+        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let mut proj = p0.clone();
-        proj.styles.insert("st_title".into(), style);
+        proj.styles.insert("st_title".into(), title_style());
         let seq = proj.sequences.get_mut("main").unwrap();
         seq.tracks.insert(
             "v2".into(),
@@ -2223,15 +2220,20 @@ mod tests {
         let mut renderer = SceneRenderer::new(true).unwrap();
         let (base_frame, _) = renderer.render_frame_rgba(&p0, "main", 0, &fixture_dir, true, None).unwrap();
         let (titled_frame, _) = renderer.render_frame_rgba(&proj, "main", 0, &fixture_dir, true, None).unwrap();
-        assert_ne!(base_frame, titled_frame, "CoreText overlay on v2 must visibly modify rendered frame");
+        assert!(base_frame != titled_frame, "title on v2 must visibly modify the rendered frame");
 
-        // 3. Compute GPU video scopes directly from rendered scene
         let scopes = renderer.compute_frame_scopes(&proj, "main", 0, &fixture_dir).unwrap();
         assert!(scopes.luma_wave.iter().any(|&v| v > 100));
         assert!(scopes.rgb_parade.iter().any(|&v| v > 100));
         assert!(scopes.vectorscope.iter().any(|&v| v > 100));
+    }
 
-        // 4. Generate VideoToolbox Apple ProRes 422 Proxy, toggle proxy preview, and verify master export locks to original!
+    #[test]
+    fn prores_proxy_preview_and_master_export_use_the_right_sources() {
+        let fixture_dir = kit_root().join("fixture");
+        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let tmp = TempDir::new().unwrap();
+        let mut renderer = SceneRenderer::new(true).unwrap();
         let asset_src = fixture_dir.join("media/numbered.mov");
         let sha = &p0.assets.values().next().unwrap().sha256;
         let proxy_dir = tmp.path().join("proj");

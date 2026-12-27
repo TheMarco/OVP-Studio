@@ -117,7 +117,8 @@ unsafe impl Sync for NativeViewer {}
 impl NativeViewer {
     /// Attach native `CAMetalLayer` viewer to a macOS `NSWindow*` (or null for detached monitor).
     /// # Safety
-    /// `ns_window` must be a valid `NSWindow*` or null (when `mode == HostMode::Detached`).
+    /// On macOS, pass a valid `NSWindow*` for embedded modes. Detached and
+    /// offscreen viewers can use null. Other platforms ignore this pointer.
     pub unsafe fn attach(ns_window: *mut c_void, mode: HostMode, rect: ViewerRect) -> Self {
         let raw = ovp_viewer_attach(
             ns_window,
@@ -225,6 +226,7 @@ impl Drop for NativeViewer {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn offscreen_metal_layer_present_resize_and_stale_cancellation() {
         let viewer = unsafe {
@@ -281,5 +283,40 @@ mod tests {
         assert_eq!(t.presented_frames, 2);
         assert_eq!(t.dropped_stale_frames, 1);
         assert_eq!(t.resizes, 1);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn detached_monitor_rejects_stale_tickets_and_counts_only_surface_presents() {
+        let rect = ViewerRect {
+            x: 0.0,
+            y: 0.0,
+            width: 640.0,
+            height: 360.0,
+            scale: 1.0,
+            visible: true,
+        };
+        let viewer = unsafe { NativeViewer::attach(std::ptr::null_mut(), HostMode::Detached, rect) };
+        assert!(viewer.metal_layer_ptr().is_null());
+        let mut compositor = MetalCompositor::new().unwrap();
+        let first = viewer.current_generation();
+        let current = viewer.bump_generation();
+        viewer.set_rect(ViewerRect { width: 960.0, height: 540.0, ..rect });
+
+        // Neither a stale ticket nor a missing Metal layer can claim a frame.
+        for ticket in [first, current] {
+            assert!(!viewer
+                .present_if_current(&mut compositor, ticket, 960, 540, &[], None, TransferMode::Srgb)
+                .unwrap());
+        }
+        assert_eq!(viewer.telemetry().presented_frames, 0);
+        // The desktop host records a successful softbuffer presentation separately.
+        viewer.record_presented();
+        let stats = viewer.telemetry();
+        assert_eq!(stats.host_mode, HostMode::Detached);
+        assert_eq!(stats.current_generation, first + 1);
+        assert_eq!(stats.presented_frames, 1);
+        assert_eq!(stats.dropped_stale_frames, 1);
+        assert_eq!(stats.resizes, 1);
     }
 }
