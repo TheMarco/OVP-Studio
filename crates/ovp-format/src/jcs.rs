@@ -45,6 +45,7 @@ pub fn to_pretty_json<T: Serialize>(value: &T) -> OvpResult<String> {
     let mut v = serde_json::to_value(value)
         .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("serialize error: {e}")))?;
     normalize_for_pretty(&mut v);
+    v.sort_all_objects();
     let mut s = serde_json::to_string_pretty(&v)
         .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("pretty error: {e}")))?;
     s.push('\n');

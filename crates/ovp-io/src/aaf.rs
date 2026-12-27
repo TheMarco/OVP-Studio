@@ -191,11 +191,21 @@ fn bridge(path: &Path, input: Option<&Value>) -> OvpResult<Vec<u8>> {
         .spawn()
         .map_err(|err| io(format!("AAF requires Python 3.9 or newer. {err}")))?;
     let written = if let Some(doc) = input {
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(doc.to_string().as_bytes())
+        let mut pipe = child.stdin.take().unwrap();
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::fd::AsRawFd;
+            // Protect this pipe alone when called from a Swift host.
+            extern "C" { fn fcntl(fd: i32, cmd: i32, ...) -> i32; }
+            const F_SETNOSIGPIPE: i32 = 73;
+            if unsafe { fcntl(pipe.as_raw_fd(), F_SETNOSIGPIPE, 1i32) } < 0 {
+                let error = std::io::Error::last_os_error();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io(error));
+            }
+        }
+        pipe.write_all(doc.to_string().as_bytes())
     } else {
         Ok(())
     };

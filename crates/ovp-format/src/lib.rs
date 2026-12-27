@@ -129,3 +129,22 @@ mod tests {
         assert_eq!(report.new_digest, digest_serialize(&v4).unwrap());
     }
 }
+
+/// Bound the actual stream, including a file growing after it was opened.
+pub const PROJECT_LIMIT: u64 = 64 << 20;
+pub const HISTORY_LIMIT: u64 = 256 << 20;
+pub fn read_document(path: &std::path::Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
+    let file = std::fs::File::open(path)?;
+    let meta = file.metadata()?;
+    let too_large = || Error::new(ErrorKind::InvalidData, format!("{} exceeds the document limit of {} MiB", path.display(), limit >> 20));
+    if !meta.is_file() || meta.len() > limit { return Err(too_large()); }
+    let mut data = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut data)?;
+    if data.len() as u64 > limit { return Err(too_large()); }
+    Ok(data)
+}
+pub fn read_project_text(path: &std::path::Path) -> std::io::Result<String> {
+    String::from_utf8(read_document(path, PROJECT_LIMIT)?)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}

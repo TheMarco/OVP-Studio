@@ -621,7 +621,8 @@ impl SessionHost {
         Ok(rc)
     }
 
-    pub fn restore_revision(&self, grant: &Grant, target_rev: i64, expected_rev: i64) -> OvpResult<Receipt> {
+    pub fn restore_revision(&self, grant: &Grant, branch: &str, target_rev: i64, expected_rev: i64) -> OvpResult<Receipt> {
+        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Restore requires main")); }
         self.restore(grant, Some(target_rev), false, expected_rev)
     }
 
@@ -631,7 +632,8 @@ impl SessionHost {
         store.choose_storage(archive)
     }
 
-    pub fn step_history(&self, grant: &Grant, redo: bool, expected_rev: i64) -> OvpResult<Receipt> {
+    pub fn step_history(&self, grant: &Grant, branch: &str, redo: bool, expected_rev: i64) -> OvpResult<Receipt> {
+        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Undo and redo require main")); }
         self.restore(grant, None, redo, expected_rev)
     }
 
@@ -738,11 +740,13 @@ impl SessionHost {
     pub fn revert_run(
         &self,
         grant: &Grant,
+        branch: &str,
         run_id: &str,
         expected_rev: i64,
         apply: bool,
         tx_id: Option<&str>,
     ) -> OvpResult<Receipt> {
+        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Run revert requires main")); }
         let rc = {
             let store = self.store.lock().unwrap();
             grant.check(store.project_id(), Some("main"), Capability::Revert)?;

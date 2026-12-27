@@ -40,14 +40,19 @@ char *ovp_inspect_json(OvpEngine *eng, const char *branch);
 char *ovp_history_list_json(OvpEngine *eng, const char *branch, int32_t limit);
 char *ovp_waveform_tiles_json(OvpEngine *eng, const char *asset_id, const char *stream_id, int32_t bins);
 char *ovp_studio_request_json(OvpEngine *eng, const char *body, const char *branch);
+/* The callback and context are borrowed only for the duration of this synchronous call. */
+char *ovp_audio_summary_controlled_json(OvpEngine *eng, const char *seq_id, int64_t start_frame, int64_t end_frame, const char *branch, bool (*keep_running)(void *), void *context);
+char *ovp_font_fingerprint(const char *family);
 char *ovp_audio_summary_json(OvpEngine *eng, const char *seq_id, int64_t start_frame, int64_t end_frame, const char *branch);
 
 // Transactions, intents, undo/restore, branches
 char *ovp_commit_tx_json(OvpEngine *eng, const char *tx_json);
 char *ovp_compile_edit_json(OvpEngine *eng, const char *branch, int64_t base_rev, const char *tx_id, const char *intent_json);
 char *ovp_append_asset_json(OvpEngine *eng, const char *branch, int64_t revision, const char *asset_id);
+char *ovp_history_step_on_branch_json(OvpEngine *eng, const char *branch, bool redo, int64_t expected_rev);
 char *ovp_history_step_json(OvpEngine *eng, bool redo, int64_t expected_rev);
 char *ovp_restore_revision_json(OvpEngine *eng, int64_t target_rev, int64_t expected_rev);
+char *ovp_restore_revision_on_branch_json(OvpEngine *eng, const char *branch, int64_t target_rev, int64_t expected_rev);
 char *ovp_branch_create_json(OvpEngine *eng, const char *branch_id, const char *from_branch);
 char *ovp_branch_compare_json(OvpEngine *eng, const char *branch_id, const char *target_branch);
 
@@ -58,6 +63,7 @@ char *ovp_proposal_tx_json(OvpEngine *eng, const char *proposal_id, const char *
 char *ovp_proposal_review_json(OvpEngine *eng, const char *proposal_id);
 char *ovp_proposal_decide_json(OvpEngine *eng, const char *proposal_id, int64_t expected_rev, const char *review_digest, const char *decision, const char *reason);
 char *ovp_run_revert_json(OvpEngine *eng, const char *run_id, int64_t expected_rev, bool apply);
+char *ovp_run_revert_on_branch_json(OvpEngine *eng, const char *branch, const char *run_id, int64_t expected_rev, bool apply);
 char *ovp_pairing_list_json(OvpEngine *eng);
 #ifdef __APPLE__
 char *ovp_mcp_start_json(OvpEngine *eng);

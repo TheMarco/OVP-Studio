@@ -205,8 +205,18 @@ fn ovp_eval_layer_wgsl(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var j = 0u; j < taps; j++) {
         for (var k = 0u; k < taps; k++) {
             let delta = ((vec2<f32>(f32(k),f32(j)) + 0.5) / f32(taps) - 0.5) * footprint;
-            let s = sample_pixel(center + rot * delta);
-            sum += vec4<f32>(decode_transfer(s.rgb, u.transfer_in) * s.a, s.a);
+            let position = center + rot * delta;
+            let p = select(floor(position), position - vec2<f32>(0.5), taps == 1u);
+            let f = fract(p);
+            for (var tap = 0u; tap < 4u; tap++) {
+                let corner = vec2<u32>(tap & 1u, tap >> 1u);
+                let weights = select(vec2<f32>(1.0) - f, f, corner == vec2<u32>(1u));
+                let weight = weights.x * weights.y;
+                if (weight > 0.0) {
+                    let s = sample_pixel(floor(p) + vec2<f32>(corner));
+                    sum += vec4<f32>(decode_transfer(s.rgb, u.transfer_in) * s.a, s.a) * weight;
+                }
+            }
         }
     }
     var lin = sum.rgb * exp2(u.exposure_stops) / max(sum.a, 1e-10);

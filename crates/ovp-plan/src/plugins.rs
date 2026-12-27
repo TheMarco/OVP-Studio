@@ -467,13 +467,22 @@ pub fn install(dir: &Path, expected: &str) -> OvpResult<Value> {
     }
     let root = root()?;
     fs::create_dir_all(&root).map_err(io)?;
-    let tmp = root.join(format!(".install-{}-{expected}", std::process::id()));
-    fs::create_dir(&tmp).map_err(io)?;
+    let destination = root.join(expected);
+    let installed = || -> OvpResult<Value> {
+        if destination.is_symlink() { return Err(denied()); }
+        load_verified_plugin(&destination, Some(expected))?;
+        Ok(serde_json::json!({"installed":p.manifest.id,"packageHash":expected}))
+    };
+    if destination.exists() { return installed(); }
+    let stage = tempfile::Builder::new().prefix(".install-").tempdir_in(&root).map_err(io)?;
+    let tmp = stage.path();
     fs::copy(dir.join("plugin.json"), tmp.join("plugin.json")).map_err(io)?;
     fs::copy(&p.component_path, tmp.join(&p.manifest.entry.component)).map_err(io)?;
     load_verified_plugin(&tmp, Some(expected))?;
-    fs::rename(tmp, root.join(expected)).map_err(io)?;
-    Ok(serde_json::json!({"installed":p.manifest.id,"packageHash":expected}))
+    if let Err(e) = fs::rename(tmp, &destination) {
+        if !destination.exists() { return Err(io(e)); }
+    }
+    installed()
 }
 
 #[cfg(all(test, target_os = "macos"))]

@@ -21,9 +21,12 @@ fn endpoint() -> io::Result<PathBuf> {
     // Keep below Darwin's 104-byte sockaddr_un limit even with a long home path.
     let uid = unsafe { libc::geteuid() };
     #[cfg(target_os = "linux")]
-    let dir = PathBuf::from(format!("/tmp/ovp-studio-{uid}"));
+    let base = dirs::runtime_dir().or_else(dirs::cache_dir).ok_or_else(denied)?;
     #[cfg(target_os = "macos")]
-    let dir = PathBuf::from(format!("/private/tmp/ovp-studio-{uid}"));
+    let base = dirs::cache_dir().ok_or_else(denied)?;
+    let dir = base.join("ovp-mcp");
+    if !dir.is_absolute() { return Err(denied()); }
+    fs::create_dir_all(&base)?;
     match fs::DirBuilder::new().mode(0o700).create(&dir) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
         _ => {}
@@ -178,7 +181,7 @@ fn identity(s: &UnixStream, reported: &str) -> io::Result<Client> {
     #[cfg(target_os = "linux")]
     let (exe, parent) = process(peer.pbi_ppid)?;
     #[cfg(target_os = "linux")]
-    if parent.start_ticks > peer.start_ticks {
+    if peer.pbi_ppid <= 1 || parent.start_ticks > peer.start_ticks {
         return Err(denied());
     }
     let metadata = exe.metadata()?;
@@ -211,6 +214,14 @@ fn identity(s: &UnixStream, reported: &str) -> io::Result<Client> {
         )
     };
     let name = known.unwrap_or(reported);
+    // A client cannot bypass a denial by changing its reported name.
+    // Keep the original, more specific grant binding for approvals.
+    let denial_key = ovp_format::sha256_hex(&serde_json::to_vec(&(
+        path.as_ref(),
+        metadata.dev(),
+        metadata.ino(),
+        &instance,
+    ))?);
     let binding = ovp_format::sha256_hex(&serde_json::to_vec(&(
         path.as_ref(),
         metadata.dev(),
@@ -221,6 +232,7 @@ fn identity(s: &UnixStream, reported: &str) -> io::Result<Client> {
     Ok(Client {
         name: name.to_owned(),
         launcher: path.into_owned(),
+        denial_key,
         binding,
     })
 }

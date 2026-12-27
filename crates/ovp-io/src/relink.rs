@@ -191,13 +191,24 @@ pub fn recover_folder(project:&Project, branch:&str, root:&Path, folder:&Path)->
     let io=|e:std::io::Error|OvpError::new(ErrorCode::IoFailure,e.to_string());
     let mut missing:Vec<_>=project.assets.iter().filter(|(_,asset)|
         ovp_format::media_path::verified(root,&asset.uri,&asset.sha256).is_err()).collect();
-    let mut dirs=vec![folder.canonicalize().map_err(io)?];
+    let root_dir=folder.canonicalize().map_err(io)?;
+    // An unreadable search root is a hard failure; unreadable subdirectories
+    // below it are skipped so one bad folder cannot block the recovery.
+    fs::read_dir(&root_dir).map_err(io)?;
+    let mut dirs=vec![root_dir.clone()];
     let mut operations=Vec::new();
     while let Some(dir)=dirs.pop(){
         if missing.is_empty(){break;}
-        for entry in fs::read_dir(dir).map_err(io)? {
-            let entry=entry.map_err(io)?;
-            let kind=entry.file_type().map_err(io)?;
+        let entries=match fs::read_dir(&dir){
+            Ok(entries)=>entries,
+            Err(e)=>{
+                if dir==root_dir{return Err(io(e));}
+                continue;
+            }
+        };
+        for entry in entries {
+            let Ok(entry)=entry else {continue;};
+            let Ok(kind)=entry.file_type() else {continue;};
             let path=entry.path();
             if kind.is_dir(){dirs.push(path);continue;}
             if !kind.is_file(){continue;}
@@ -285,4 +296,27 @@ mod tests {
             ErrorCode::HashMismatch
         );
     }
+
+    #[test]
+    fn folder_recovery_skips_bad_subdir_but_fails_bad_root() {
+        let fixture=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let p:Project=ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap()).unwrap();
+        assert!(recover_folder(&p,"main",Path::new("/nonexistent-ovp-root-xyz"),&Path::new("/nonexistent-ovp-root-xyz")).is_err());
+        let tmp=tempfile::tempdir().unwrap();
+        fs::copy(fixture.join("media/numbered.mov"),tmp.path().join("good.mov")).unwrap();
+        let bad=tmp.path().join("bad");
+        fs::create_dir_all(&bad).unwrap();
+        #[cfg(unix)]{
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&bad,fs::Permissions::from_mode(0o000)).unwrap();
+            if fs::read_dir(&bad).is_ok(){
+                fs::set_permissions(&bad,fs::Permissions::from_mode(0o755)).unwrap();
+                return;
+            }
+            let tx=recover_folder(&p,"main",tmp.path(),tmp.path()).unwrap();
+            fs::set_permissions(&bad,fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(!tx.operations.is_empty());
+        }
+    }
+
 }

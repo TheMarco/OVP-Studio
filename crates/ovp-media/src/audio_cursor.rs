@@ -7,6 +7,7 @@ extern "C" {
         path: *const std::os::raw::c_char,
         stream: i32,
         start: i64,
+        realtime: i32,
         out: *mut *mut c_void,
         mono: *mut i32,
     ) -> i32;
@@ -46,13 +47,21 @@ fn error(path: &Path, code: i64) -> OvpError {
 }
 
 impl Cursor {
-    fn open(path: &Path, stream: i32, start: i64) -> OvpResult<Self> {
+    fn open(path: &Path, stream: i32, start: i64, realtime: bool) -> OvpResult<Self> {
         let name = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "path contains NUL"))?;
         let mut raw = std::ptr::null_mut();
         let mut mono = 0;
-        let rc =
-            unsafe { ovp_audio_cursor_open(name.as_ptr(), stream, start, &mut raw, &mut mono) };
+        let rc = unsafe {
+            ovp_audio_cursor_open(
+                name.as_ptr(),
+                stream,
+                start,
+                realtime.into(),
+                &mut raw,
+                &mut mono,
+            )
+        };
         Ok(Self {
             raw: NonNull::new(raw).ok_or_else(|| error(path, rc.into()))?,
             path: path.to_owned(),
@@ -110,11 +119,18 @@ impl Cursor {
 #[derive(Default)]
 pub(super) struct Windows {
     cursors: VecDeque<Cursor>,
+    realtime: bool,
     #[cfg(test)]
     pub(super) opens: usize,
 }
 
 impl Windows {
+    pub(super) fn playback() -> Self {
+        Self {
+            realtime: true,
+            ..Self::default()
+        }
+    }
     // Only used inside one immutable project's mix. The caller verifies the
     // current file against its pinned hash before every mix interval.
     pub(super) fn read(
@@ -139,7 +155,7 @@ impl Windows {
             if self.cursors.len() == 16 {
                 self.cursors.pop_back();
             }
-            Cursor::open(path, stream, start)?
+            Cursor::open(path, stream, start, self.realtime)?
         };
         let result = cursor.read(start, count)?;
         self.cursors.push_front(cursor);

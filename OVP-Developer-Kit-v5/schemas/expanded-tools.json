@@ -19071,7 +19071,7 @@
     },
     {
       "name": "audio_summary",
-      "description": "Return measured loudness, silence and speech ranges.",
+      "description": "Return measured loudness, silence and speech ranges. Use a nonempty frame range [startFrame, endFrame): startFrame >= 0, endFrame <= sequence duration rounded up to frames, at most ceil(300 * fps) frames (5 minutes) per request.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "urn:ovp:input-audio_summary:5.0.0-draft.1",

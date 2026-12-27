@@ -168,9 +168,14 @@ export function ExportDialog(props: {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => {
+                  onClick={async () => {
                     const ext = interchangeFmt === 'aaf' ? 'aaf.json' : interchangeFmt;
-                    props.onRunInterchange?.(interchangeFmt, `/tmp/ovp-interchange.${ext}`);
+                    const filename = `ovp-interchange.${ext}`;
+                    const path = isTauriEnv() ? await saveFileDialog({
+                      title: 'Export timeline', defaultPath: filename,
+                      filters: [{ name: interchangeFmt.toUpperCase(), extensions: [ext.split('.').pop()!] }],
+                    }) : filename;
+                    if (path) props.onRunInterchange?.(interchangeFmt, path);
                   }}
                 >
                   Export {interchangeFmt.toUpperCase()}

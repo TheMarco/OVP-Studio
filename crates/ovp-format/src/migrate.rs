@@ -100,5 +100,11 @@ pub fn migrate_v4_to_v5(source: &Project) -> OvpResult<Project> {
     }
     let mut result = source.clone();
     result.schema_version = crate::V5_SCHEMA_VERSION.into();
+    if result.sequences.values().flat_map(|s| s.clips.values())
+        .any(|c| c.effects.values().any(|fx| fx.effect_type == "core.timewarp"))
+        && !result.required_features.iter().any(|f| f == "core.timewarp") {
+        result.required_features.push("core.timewarp".into());
+        result.required_features.sort();
+    }
     Ok(result)
 }

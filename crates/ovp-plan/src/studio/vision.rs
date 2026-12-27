@@ -121,9 +121,25 @@ fn analyze(
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|_| err(INSTALL))?;
+    let mut pipe = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let (stop, watchdog) = std::sync::mpsc::channel::<bool>();
+    let supervisor = std::thread::spawn(move || {
+        use std::time::Duration;
+        let deadline = std::time::Instant::now() + Duration::from_secs(300);
+        if !matches!(watchdog.recv_timeout(Duration::from_secs(300)), Ok(true)) {
+            let _ = child.kill();
+        }
+        loop {
+            if let Some(status) = child.try_wait()? { return Ok::<_, std::io::Error>(status); }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                return child.wait();
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
     let result = (|| {
-        let mut pipe = child.stdin.take().unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
         writeln!(pipe, "{settings}").map_err(|_| err(INSTALL))?;
         let mut values = vec![];
         let mut bytes = 0usize;
@@ -131,7 +147,7 @@ fn analyze(
             let (pixels, _, _, _) = r.render_monitor_rgba(&working, sid, c.start + frame, dir)?;
             pipe.write_all(&pixels).map_err(|_| err(INSTALL))?;
             let mut line = String::new();
-            bytes += output.read_line(&mut line).map_err(|_| err(INSTALL))?;
+            bytes += std::io::Read::take(&mut output, 7_900_001).read_line(&mut line).map_err(|_| err(INSTALL))?;
             if bytes > 7_900_000 {
                 return Err(err(
                     "analysis exceeds map budget, increase the stride or split this clip",
@@ -141,11 +157,10 @@ fn analyze(
         }
         Ok(values)
     })();
-    if result.is_err() {
-        let _ = child.kill();
-    }
-    let status = child
-        .wait()
+    drop(pipe);
+    drop(output);
+    let _ = stop.send(result.is_ok());
+    let status = supervisor.join().map_err(|_| err(INSTALL))?
         .map_err(|_| err("vision process unavailable"))?;
     if result.is_ok() && !status.success() {
         return Err(err(INSTALL));

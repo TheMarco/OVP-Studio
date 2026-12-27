@@ -10,7 +10,7 @@ use ovp_format::{
 };
 use ovp_time::{Rational, AUDIO_RATE};
 use ringbuf::{
-    traits::{Consumer, Observer, Producer, Split},
+    traits::{Consumer, Producer, Split},
     HeapRb,
 };
 use serde::{Deserialize, Serialize};
@@ -831,8 +831,7 @@ pub struct AudioAnalyzer {
     s1_r: Biquad,
     s2_r: Biquad,
     true_peak: f64,
-    hist: [(f64, f64); 3],
-    hist_len: usize,
+    hist: [(f64, f64); 12],
     kw_tail: Vec<(f64, f64)>,
     next_block_start: usize,
     block_powers: Vec<f64>,
@@ -849,14 +848,28 @@ const ANALYZER_STEP: usize = 4_800;
 const ANALYZER_WIN: usize = 960;
 const ANALYZER_MIN_SILENCE: i64 = 12_000;
 
-#[inline]
-fn catmull_rom(y0: f64, y1: f64, y2: f64, y3: f64, t: f64) -> f64 {
-    let t2 = t * t;
-    let t3 = t2 * t;
-    0.5 * ((2.0 * y1)
-        + (-y0 + y2) * t
-        + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2
-        + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
+// ITU-R BS.1770-5 Annex 2, four 12-tap phases at 48 kHz, Q13.
+// The second half is the time reversal of the first two phases.
+const PEAK_PHASES: [[i16; 12]; 4] = [
+    [14,90,-161,272,-487,1125,7964,-838,390,-218,122,-68],
+    [-239,240,-424,730,-1364,3810,6388,-1641,832,-477,271,-155],
+    [-155,271,-477,832,-1641,6388,3810,-1364,730,-424,240,-239],
+    [-68,122,-218,390,-838,7964,1125,-487,272,-161,90,14],
+];
+
+impl AudioAnalyzer {
+    fn observe_peak(&mut self, l: f64, r: f64) {
+        self.hist.rotate_left(1);
+        self.hist[11] = (l, r);
+        for phase in &PEAK_PHASES {
+            let (mut a, mut b) = (0., 0.);
+            for (&tap, &(x,y)) in phase.iter().zip(&self.hist) {
+                a += x * f64::from(tap);
+                b += y * f64::from(tap);
+            }
+            self.true_peak = self.true_peak.max(a.abs().max(b.abs()) / 8192.);
+        }
+    }
 }
 
 #[inline]
@@ -898,8 +911,7 @@ impl AudioAnalyzer {
             s1_r: Biquad::new(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585),
             s2_r: Biquad::new(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621),
             true_peak: 0.0,
-            hist: [(0.0, 0.0); 3],
-            hist_len: 0,
+            hist: [(0.0, 0.0); 12],
             kw_tail: Vec::new(),
             next_block_start: 0,
             block_powers: Vec::new(),
@@ -930,22 +942,7 @@ impl AudioAnalyzer {
                 self.next_block_start += ANALYZER_STEP;
             }
             self.true_peak = self.true_peak.max(l.abs()).max(r.abs());
-            if self.hist_len == 3 {
-                let (y0l, y0r) = self.hist[0];
-                let (y1l, y1r) = self.hist[1];
-                let (y2l, y2r) = self.hist[2];
-                for (y0, y1, y2, y3) in [(y0l, y1l, y2l, l), (y0r, y1r, y2r, r)] {
-                    for sub in [0.25, 0.5, 0.75] {
-                        self.true_peak = self.true_peak.max(catmull_rom(y0, y1, y2, y3, sub).abs());
-                    }
-                }
-                self.hist[0] = self.hist[1];
-                self.hist[1] = self.hist[2];
-                self.hist[2] = (l, r);
-            } else {
-                self.hist[self.hist_len] = (l, r);
-                self.hist_len += 1;
-            }
+            self.observe_peak(l,r);
             self.sil_sq += 0.5 * (l * l + r * r);
             self.sil_n += 1;
             if self.sil_n == ANALYZER_WIN {
@@ -973,6 +970,7 @@ impl AudioAnalyzer {
     }
 
     pub fn finish(mut self) -> AudioAnalysis {
+        for _ in 0..11 { self.observe_peak(0., 0.); }
         let end_sample = self.start_sample + self.total as i64;
         if self.total == 0 {
             return AudioAnalysis {
@@ -1126,15 +1124,55 @@ pub struct AudioPlaybackClock {
     played_samples: Arc<AtomicI64>,
     underruns: Arc<AtomicU64>,
     playing: Arc<AtomicBool>,
-    producer: ringbuf::HeapProd<f32>,
+    producer: ringbuf::HeapProd<[f32; 2]>,
     _stream: Option<cpal::Stream>,
     sample_rate: u32,
 }
 
+// Phase is integer, so the project clock remains in exact 48 kHz units
+// independently of the output rate and device callback buffer length.
+fn build_output<T: cpal::SizedSample + cpal::FromSample<f32>>(
+    device: &cpal::Device, cfg: &cpal::StreamConfig,
+    mut queue: ringbuf::HeapCons<[f32; 2]>, played: Arc<AtomicI64>,
+    playing: Arc<AtomicBool>, underruns: Arc<AtomicU64>,
+) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    let channels = cfg.channels as usize;
+    let rate = u64::from(cfg.sample_rate.0);
+    let mut phase = 0u64;
+    let mut current = None;
+    let mut next = None;
+    device.build_output_stream(cfg, move |data: &mut [T], _| {
+        data.fill(T::from_sample(0.0));
+        if !playing.load(Ordering::Relaxed) { return; }
+        let mut consumed = 0;
+        for dest in data.chunks_exact_mut(channels) {
+            if current.is_none() { current = queue.try_pop(); }
+            let Some(pair) = current else {
+                underruns.fetch_add(1, Ordering::Relaxed);
+                continue;
+            };
+            if next.is_none() { next = queue.try_pop(); }
+            let other = next.unwrap_or(pair);
+            let t = phase as f32 / rate as f32;
+            let l = pair[0] + (other[0]-pair[0])*t;
+            let r = pair[1] + (other[1]-pair[1])*t;
+            dest[0] = T::from_sample(if channels == 1 { (l+r)*0.5 } else { l });
+            if channels > 1 { dest[1] = T::from_sample(r); }
+            phase += AUDIO_RATE as u64;
+            while phase >= rate {
+                phase -= rate;
+                if current.is_some() { consumed += 1; }
+                current = next.take().or_else(|| queue.try_pop());
+            }
+        }
+        played.fetch_add(consumed, Ordering::Relaxed);
+    }, |e| eprintln!("Audio device error: {e}"), None)
+}
+
 impl AudioPlaybackClock {
     pub fn open_default_device() -> OvpResult<Self> {
-        let rb = HeapRb::<f32>::new(AUDIO_RATE as usize * 4); // 2 seconds interleaved stereo
-        let (producer, mut consumer) = rb.split();
+        let rb = HeapRb::<[f32; 2]>::new(AUDIO_RATE as usize * 2);
+        let (producer, consumer) = rb.split();
         let played = Arc::new(AtomicI64::new(0));
         let underruns = Arc::new(AtomicU64::new(0));
         let playing = Arc::new(AtomicBool::new(false));
@@ -1142,54 +1180,32 @@ impl AudioPlaybackClock {
         let host = cpal::default_host();
         let device = host.default_output_device();
         let mut active_rate = AUDIO_RATE as u32;
-        let stream = if let Some(dev) = device {
-            let cfg = cpal::StreamConfig {
-                channels: 2,
-                sample_rate: cpal::SampleRate(AUDIO_RATE as u32),
-                buffer_size: cpal::BufferSize::Default,
-            };
-            let played_c = played.clone();
-            let underruns_c = underruns.clone();
-            let playing_c = playing.clone();
-            match dev.build_output_stream(
-                &cfg,
-                move |data: &mut [f32], _| {
-                    if !playing_c.load(Ordering::Relaxed) {
-                        data.fill(0.0);
-                        return;
-                    }
-                    let mut frames_written = 0i64;
-                    for frame in data.chunks_exact_mut(2) {
-                        match (consumer.try_pop(), consumer.try_pop()) {
-                            (Some(l), Some(r)) => {
-                                frame[0] = l;
-                                frame[1] = r;
-                                frames_written += 1;
-                            }
-                            _ => {
-                                frame[0] = 0.0;
-                                frame[1] = 0.0;
-                                underruns_c.fetch_add(1, Ordering::Relaxed);
-                            }
-                        }
-                    }
-                    played_c.fetch_add(frames_written, Ordering::Relaxed);
-                },
-                |_err| {},
-                None,
-            ) {
-                Ok(s) => {
-                    let _ = s.play();
-                    Some(s)
-                }
-                Err(_) => {
-                    active_rate = AUDIO_RATE as u32;
-                    None
-                }
+        let stream = device.and_then(|dev| {
+            let supported = dev.default_output_config().map_err(|err| eprintln!("Audio device: {err}")).ok()?;
+            let cfg = supported.config();
+            if cfg.channels == 0 || cfg.sample_rate.0 == 0 { return None; }
+            macro_rules! output {
+                ($sample:ty) => {
+                    build_output::<$sample>(&dev, &cfg, consumer, played.clone(), playing.clone(), underruns.clone())
+                };
             }
-        } else {
-            None
-        };
+            let stream = match supported.sample_format() {
+                cpal::SampleFormat::F32 => output!(f32),
+                cpal::SampleFormat::F64 => output!(f64),
+                cpal::SampleFormat::I8 => output!(i8),
+                cpal::SampleFormat::I16 => output!(i16),
+                cpal::SampleFormat::I32 => output!(i32),
+                cpal::SampleFormat::I64 => output!(i64),
+                cpal::SampleFormat::U8 => output!(u8),
+                cpal::SampleFormat::U16 => output!(u16),
+                cpal::SampleFormat::U32 => output!(u32),
+                cpal::SampleFormat::U64 => output!(u64),
+                other => { eprintln!("Unsupported audio format {other:?}"); return None; }
+            }.map_err(|e| eprintln!("Cannot open audio output: {e}")).ok()?;
+            stream.play().map_err(|e| eprintln!("Cannot start audio output: {e}")).ok()?;
+            active_rate = cfg.sample_rate.0;
+            Some(stream)
+        });
 
         Ok(Self {
             played_samples: played,
@@ -1224,11 +1240,7 @@ impl AudioPlaybackClock {
     pub fn push_interleaved(&mut self, buf: &AudioBuffer48k) -> usize {
         let mut pushed = 0usize;
         for i in 0..buf.len() {
-            if self.producer.vacant_len() < 2 {
-                break;
-            }
-            let _ = self.producer.try_push(buf.left[i]);
-            let _ = self.producer.try_push(buf.right[i]);
+            if self.producer.try_push([buf.left[i], buf.right[i]]).is_err() { break; }
             pushed += 1;
         }
         pushed

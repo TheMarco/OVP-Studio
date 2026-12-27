@@ -473,7 +473,10 @@ struct InspectorReviewView: View {
     private func proposalCard(_ prop: ProposalModel) -> some View {
         let curRev = store.project?.revision ?? 0
         let isSelected = store.selectedProposalId == prop.proposalId
-        let rv = isSelected ? store.activeReview : nil
+        // Only this proposal's own review: a stale activeReview fetched for a
+        // previously selected proposal must neither render here nor authorize
+        // decisions below (ReviewResultModel.proposalId verified in StudioModels).
+        let rv = (isSelected && store.activeReview?.proposalId == prop.proposalId) ? store.activeReview : nil
         let isStale = rv != nil && rv!.expectedRevision != curRev
 
         let (badgeText, badgeColor): (String, Color) = {

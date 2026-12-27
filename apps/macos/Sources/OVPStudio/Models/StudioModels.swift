@@ -449,6 +449,7 @@ struct ClipFadesModel: Codable, Equatable {
 }
 
 struct ClipSourceModel: Codable, Equatable {
+    var sequenceId: String? = nil
     let kind: String
     let assetId: String?
     let streamId: String?

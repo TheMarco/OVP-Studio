@@ -1,11 +1,10 @@
 //! P4 SUITE-001: Audacity Studio & NeuralChroma `handoff.schema.json` round-trip bridge.
 
-use ovp_audio::{write_wav_f32, AudioBuffer48k};
 use ovp_format::{
     digest_serialize, is_valid_hash, is_valid_id, ClipSource, ErrorCode, Operation, OvpError,
     OvpResult, Project, Provenance, ProvenanceOrigin, TrackKind, Transaction, SCHEMA_VERSION,
 };
-use ovp_media::{decode_audio_48k, probe_media_asset, sha256_file};
+use ovp_media::{probe_media_asset, sha256_file};
 use ovp_plan::SceneRenderer;
 use ovp_time::{frame_sample, Rational, WireRational, AUDIO_RATE};
 use serde::{Deserialize, Serialize};
@@ -64,6 +63,28 @@ pub struct HandoffImportPlan {
     pub new_asset_id: String,
     pub trimmed_samples: Option<i64>,
     pub transaction: Transaction,
+}
+
+fn io(e: std::io::Error) -> OvpError { OvpError::new(ErrorCode::IoFailure, e.to_string()) }
+fn unsafe_handoff() -> OvpError { OvpError::new(ErrorCode::Scope, "Invalid or stale handoff. Export this clip again.") }
+
+fn local_directory(root: &Path, components: &[&str]) -> OvpResult<PathBuf> {
+    let root = root.canonicalize().map_err(io)?;
+    let mut path = root.clone();
+    for name in components {
+        path.push(name);
+        if path.is_symlink() { return Err(unsafe_handoff()); }
+        if !path.is_dir() { fs::create_dir(&path).map_err(io)?; }
+        if !path.canonicalize().map_err(io)?.starts_with(&root) { return Err(unsafe_handoff()); }
+    }
+    Ok(path)
+}
+
+fn new_handoff(root: &Path, id: &str) -> OvpResult<PathBuf> {
+    if !is_valid_id(id) || matches!(id, "." | "..") { return Err(unsafe_handoff()); }
+    let path = local_directory(root, &["handoffs"])?.join(id);
+    fs::create_dir(&path).map_err(io)?;
+    Ok(path)
 }
 
 pub fn validate_handoff(m: &HandoffManifest) -> OvpResult<()> {
@@ -149,11 +170,9 @@ pub fn export_audacity_stem_handoff(
     let pre = pre_roll_samples.max(0).min(first_sample);
     let post = post_roll_samples.max(0);
     let mix_start = first_sample - pre;
-    let mix_end = first_sample + length_samples + post;
+    let mix_end = first_sample.checked_add(length_samples).and_then(|s| s.checked_add(post)).ok_or_else(unsafe_handoff)?;
 
-    let handoff_dir = project_dir.join("handoffs").join(request_id);
-    fs::create_dir_all(&handoff_dir)
-        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let handoff_dir = new_handoff(project_dir, request_id)?;
     let wav_path = handoff_dir.join("audacity_stem_48k.wav");
 
     ovp_media::bounce_sequence(project, sequence_id, mix_start, mix_end, project_dir,&wav_path)?;
@@ -219,9 +238,7 @@ pub fn export_neuralchroma_plate_handoff(
         _ => digest_serialize(clip)?,
     };
 
-    let handoff_dir = project_dir.join("handoffs").join(request_id);
-    fs::create_dir_all(&handoff_dir)
-        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let handoff_dir = new_handoff(project_dir, request_id)?;
     let plate_path = handoff_dir.join(format!("neuralchroma_plate_f{frame:06}.png"));
     renderer.write_frame_png(project, sequence_id, frame, project_dir, &plate_path)?;
     let payload_hash = sha256_file(&plate_path)?;
@@ -267,14 +284,21 @@ pub fn build_handoff_return_transaction(
     manifest_path: &Path,
     returned_media_path: &Path,
 ) -> OvpResult<HandoffImportPlan> {
-    let raw = fs::read_to_string(manifest_path)
+    let raw = String::from_utf8(ovp_format::read_document(manifest_path, 65536).map_err(io)?)
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
     let manifest: HandoffManifest = serde_json::from_str(&raw)
         .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("handoff json: {e}")))?;
     validate_handoff(&manifest)?;
 
-    if manifest.project_id != project.project_id {
-        return Err(OvpError::new(ErrorCode::Scope, "handoff projectId mismatch"));
+    if manifest.project_id != project.project_id || manifest.branch_id != "main"
+        || manifest.base_revision != project.revision || matches!(manifest.request_id.as_str(), "." | "..") {
+        return Err(unsafe_handoff());
+    }
+    let original = |filename: &str| ovp_format::media_path::resolve(project_dir,
+        &format!("handoffs/{}/{}", manifest.request_id, filename), None);
+    let trusted = ovp_format::read_document(&original("handoff.json")?, 65536).map_err(io)?;
+    if serde_json::from_slice::<HandoffManifest>(&trusted).map_err(|_| unsafe_handoff())? != manifest {
+        return Err(unsafe_handoff());
     }
     let seq = project
         .sequences
@@ -285,15 +309,38 @@ pub fn build_handoff_return_transaction(
         .get(&manifest.clip_id)
         .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &manifest.clip_id))?;
 
+    let hash = match &clip.source {
+        ClipSource::Asset { asset_id, .. } => project.assets.get(asset_id).ok_or_else(unsafe_handoff)?.sha256.clone(),
+        _ => digest_serialize(clip)?,
+    };
+    if manifest.input_hash != hash || manifest.source_in != clip.source_in { return Err(unsafe_handoff()); }
+    let payload = match manifest.payload {
+        HandoffPayload::Audio { first_sample, length_samples, pre_roll_samples, post_roll_samples, .. } => {
+            let (start, len) = if seq.tracks[&clip.track_id].kind == TrackKind::Audio {
+                (clip.start, clip.length)
+            } else {
+                let fps = Rational::from_wire_positive(seq.fps)?;
+                let s = frame_sample(clip.start, fps)?;
+                (s, (frame_sample(clip.start.checked_add(clip.length).ok_or_else(unsafe_handoff)?, fps)? - s).max(1))
+            };
+            if (first_sample, length_samples) != (start, len) || pre_roll_samples > start ||
+                post_roll_samples.checked_add(len).is_none() { return Err(unsafe_handoff()); }
+            original("audacity_stem_48k.wav")?
+        }
+        HandoffPayload::Picture { frame, width, height, .. } => {
+            if (width, height) != (seq.width, seq.height) { return Err(unsafe_handoff()); }
+            original(&format!("neuralchroma_plate_f{frame:06}.png"))?
+        }
+    };
+    if sha256_file(&payload)? != manifest.payload_hash { return Err(unsafe_handoff()); }
     let parent_asset_ids: Vec<String> = match &clip.source {
         ClipSource::Asset { asset_id, .. } => vec![asset_id.clone()],
         _ => Vec::new(),
     };
     let recipe_hash = digest_serialize(&manifest)?;
 
-    let media_dir = project_dir.join("media").join("handoffs");
-    fs::create_dir_all(&media_dir)
-        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let media_dir = local_directory(project_dir, &["media", "handoffs"])?;
+    let staging = tempfile::NamedTempFile::new_in(&media_dir).map_err(io)?;
 
     let mut trimmed_samples = None;
     let (final_file, rel_uri, new_asset_id, target_stream_hint): (PathBuf, String, String, &str) =
@@ -304,27 +351,12 @@ pub fn build_handoff_return_transaction(
                 ..
             } => {
                 // Decode returned WAV and trim exact pre-roll / post-roll so timeline alignment stays sample-exact!
-                let decoded = decode_audio_48k(returned_media_path, 0)?;
-                let start = (*pre_roll_samples).max(0) as usize;
-                let want = (*length_samples).max(1) as usize;
-                let mut left = vec![0.0f32; want];
-                let mut right = vec![0.0f32; want];
-                for i in 0..want {
-                    let si = start + i;
-                    if si < decoded.len() {
-                        left[i] = decoded.left[si];
-                        right[i] = decoded.right[si];
-                    }
-                }
-                let compensated = AudioBuffer48k {
-                    left,
-                    right,
-                    is_mono: decoded.is_mono,
-                };
                 let fname = format!("ret_{}_48k.wav", manifest.request_id);
                 let dst = media_dir.join(&fname);
-                write_wav_f32(&dst, &compensated)?;
-                trimmed_samples = Some(want as i64);
+                ovp_media::trim_audio_to_wav(returned_media_path, *pre_roll_samples,
+                    *length_samples, staging.path())?;
+                staging.persist_noclobber(&dst).map_err(|e| io(e.error))?;
+                trimmed_samples = Some(*length_samples);
                 (
                     dst,
                     format!("media/handoffs/{fname}"),
@@ -340,8 +372,8 @@ pub fn build_handoff_return_transaction(
                 let fname = format!("ret_{}.{ext}", manifest.request_id);
                 let dst = media_dir.join(&fname);
                 let abs_src = project_dir.join(returned_media_path);
-                fs::copy(&abs_src, &dst)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                fs::copy(&abs_src, staging.path()).map_err(io)?;
+                staging.persist_noclobber(&dst).map_err(|e| io(e.error))?;
                 (
                     dst,
                     format!("media/handoffs/{fname}"),

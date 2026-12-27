@@ -87,13 +87,23 @@ impl Worker {
         let mut input = child.stdin.take().ok_or_else(crash)?;
         let mut output = BufReader::new(child.stdout.take().ok_or_else(crash)?);
         let (tx, rx) = sync_channel::<Exchange>(1);
-        // This thread owns both pipes, so the deadline also covers a blocked write.
+        // A worker can start emitting its result while consuming the input.
+        // Drain stdout concurrently, with the same request deadline on both pipes.
+        let (writes, requests) = sync_channel::<(Value, Vec<u8>, SyncSender<OvpResult<()>>)>(1);
         std::thread::spawn(move || {
-            for (header, mut data, reply) in rx {
+            for (header, data, done) in requests {
+                let result = writeln!(input, "{header}").and_then(|_| input.write_all(&data))
+                    .and_then(|_| input.flush()).map_err(io);
+                let failed = result.is_err();
+                if done.send(result).is_err() || failed { break; }
+            }
+        });
+        std::thread::spawn(move || {
+            for (header, input_frame, reply) in rx {
                 let result = (|| {
-                    writeln!(input, "{header}").map_err(io)?;
-                    input.write_all(&data).map_err(io)?;
-                    input.flush().map_err(io)?;
+                    let mut data = vec![0; input_frame.len()];
+                    let (sent, done) = sync_channel(1);
+                    writes.send((header.clone(), input_frame, sent)).map_err(|_| crash())?;
                     let mut line = Vec::new();
                     output
                         .by_ref()
@@ -120,6 +130,7 @@ impl Worker {
                         return Err(crash());
                     }
                     output.read_exact(&mut data).map_err(io)?;
+                    done.recv().map_err(|_| crash())??;
                     Ok(data)
                 })();
                 if reply.send(result).is_err() {

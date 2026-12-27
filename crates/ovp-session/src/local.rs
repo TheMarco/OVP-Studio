@@ -29,7 +29,7 @@ pub fn create_project_directory(dir: &Path) -> OvpResult<()> {
 pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
     use std::io::Write;
     let path = dir.join("project.json");
-    let raw = std::fs::read_to_string(&path).map_err(io)?;
+    let raw = ovp_format::read_project_text(&path).map_err(io)?;
     let doc = ovp_format::parse_strict_json(&raw)?;
     if doc["schemaVersion"] != ovp_format::V3_SCHEMA_VERSION {
         return serde_json::from_value(doc).map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()));
@@ -50,8 +50,13 @@ pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
     };
     let replacement = stage(ovp_format::to_pretty_json(&project)?.as_bytes())?;
     let backup = dir.join("project.v3.json");
-    stage(raw.as_bytes())?.persist_noclobber(backup).map_err(|e| io(e.error))?;
-    if std::fs::read(&path).map_err(io)? != raw.as_bytes() {
+    if let Err(e) = stage(raw.as_bytes())?.persist_noclobber(&backup) {
+        if e.error.kind() != std::io::ErrorKind::AlreadyExists || backup.is_symlink()
+            || ovp_format::read_project_text(&backup).map_err(io)? != raw {
+            return Err(io(e.error));
+        }
+    }
+    if ovp_format::read_project_text(&path).map_err(io)? != raw {
         return Err(OvpError::new(ErrorCode::RevisionConflict, "Project changed during migration. The original was backed up."));
     }
     replacement.persist(&path).map_err(|e| io(e.error))?;
@@ -71,10 +76,31 @@ fn migration_needs_explicit_choice_and_keeps_exact_original() {
     std::fs::write(&path, &original).unwrap();
     assert_eq!(load_editor_project(tmp.path(), false).unwrap_err().code, ErrorCode::UnsupportedFeature);
     assert_eq!(std::fs::read(&path).unwrap(), original);
+    std::fs::write(tmp.path().join("project.v3.json"), &original).unwrap();
     let migrated = load_editor_project(tmp.path(), true).unwrap();
     assert_eq!(migrated.schema_version, ovp_format::SCHEMA_VERSION);
     assert_eq!(std::fs::read(tmp.path().join("project.v3.json")).unwrap(), original);
     assert_eq!(load_editor_project(tmp.path(), false).unwrap(), migrated);
+}
+
+#[cfg(windows)]
+fn windows_identity(root: &Path, birth: std::time::SystemTime) -> OvpResult<String> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    #[repr(C)]
+    struct FileIdInfo { volume: u64, id: [u8; 16] }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandleEx(file: *mut std::ffi::c_void, class: i32,
+            info: *mut FileIdInfo, size: u32) -> i32;
+    }
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(0x02000000)
+        .open(root).map_err(io)?;
+    let mut id = FileIdInfo { volume: 0, id: [0; 16] };
+    // FileIdInfo (18) identifies a directory across renames and drive letter changes.
+    let ok = unsafe { GetFileInformationByHandleEx(file.as_raw_handle(), 18, &mut id,
+        std::mem::size_of::<FileIdInfo>() as u32) };
+    if ok == 0 { return Err(io(std::io::Error::last_os_error())); }
+    Ok(format!("win:{}:{}:{birth:?}", id.volume, hex::encode(id.id)))
 }
 
 /// A new directory is an independent import, even if it has the same project ID.
@@ -93,14 +119,18 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
         .join("OVP Studio/lineages");
     let legacy = lineages.join(sha256_hex(&key));
     let mut local = legacy.clone();
-    #[cfg(unix)]
+    #[cfg(any(unix,windows))]
     {
+        #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
         let meta = root.metadata().map_err(io)?;
         // A path-only lookup loses history on rename. Birth time distinguishes
         // an inode reused after deletion. Keep existing lineage paths intact.
         if let Ok(birth) = meta.created() {
-            let identity = format!("{}:{}:{birth:?}", meta.dev(), meta.ino());
+            #[cfg(unix)]
+            let identity = format!("unix:{}:{birth:?}", meta.ino());
+            #[cfg(windows)]
+            let identity = windows_identity(&root, birth)?;
             let bindings = lineages.join("directories");
             if bindings.starts_with(&root) { return Err(io("Invalid local data location")); }
             std::fs::create_dir_all(&bindings).map_err(io)?;
@@ -108,7 +138,19 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
             if !marker.exists() {
                 let mut staged = tempfile::NamedTempFile::new_in(&bindings).map_err(io)?;
                 use std::io::Write;
-                staged.write_all(sha256_hex(&key).as_bytes()).map_err(io)?;
+                // Preserve a pre-existing Unix directory binding across the upgrade.
+                // A Windows path alone never establishes authority over a new directory.
+                #[cfg(unix)]
+                let target = {
+                    let old = format!("{}:{}:{birth:?}", meta.dev(), meta.ino());
+                    let binding = bindings.join(sha256_hex(old.as_bytes()));
+                    if binding.exists() { std::fs::read_to_string(binding).map_err(io)? }
+                    else if legacy.join("journal.sqlite").exists() { sha256_hex(&key) }
+                    else { sha256_hex(identity.as_bytes()) }
+                };
+                #[cfg(windows)]
+                let target = sha256_hex(identity.as_bytes());
+                staged.write_all(target.as_bytes()).map_err(io)?;
                 staged.as_file().sync_all().map_err(io)?;
                 if let Err(err) = staged.persist_noclobber(&marker) {
                     if err.error.kind() != std::io::ErrorKind::AlreadyExists { return Err(io(err.error)); }
@@ -133,7 +175,7 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
     Ok(local.join("journal.sqlite"))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix,windows)))]
 #[test]
 fn renamed_project_keeps_lineage_but_a_copy_does_not() {
     let dir = tempfile::tempdir().unwrap();
@@ -375,6 +417,8 @@ impl SessionHost {
     /// The journal contains only public labels. Older IDs remain revocable,
     /// but are never matched to a launcher by probing the user's Keychain.
     pub fn pairing_list(&self) -> OvpResult<Vec<serde_json::Value>> {
+        let expired = self.store.lock().unwrap().expired_challenges(Utc::now().timestamp())?;
+        for id in expired { self.unpair_id(&id)?; }
         let rows = self.store.lock().unwrap().pairing_labels()?;
         let project = self.project_id();
         let mut grants = Vec::new();
@@ -396,6 +440,8 @@ impl SessionHost {
                 info["pairingId"] = serde_json::json!(id);
                 info["pending"] = serde_json::json!(pending);
                 grants.push(info);
+            } else {
+                self.unpair_id(&id)?;
             }
         }
         grants.extend(older);

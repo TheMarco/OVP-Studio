@@ -30,6 +30,47 @@ final class RenderTicketCoalescer: @unchecked Sendable {
     }
 }
 
+private final class LayerLease: @unchecked Sendable {
+    let layer: CAMetalLayer
+    init(_ layer: CAMetalLayer) { self.layer = layer }
+}
+
+private final class SummaryRequest: Sendable {
+    let tickets: RenderTicketCoalescer
+    let ticket: UInt64
+    init(_ tickets: RenderTicketCoalescer, _ ticket: UInt64) {
+        self.tickets = tickets
+        self.ticket = ticket
+    }
+    var current: Bool { tickets.isCurrent(ticket) }
+}
+
+private struct MixInputs: Equatable {
+    let branch: String
+    let sequence: String
+    let end: Int64
+    let sequences: [String: SequenceModel]
+    let assets: [String: AssetModel]
+
+    init(_ project: ProjectModel, _ branch: String, _ end: Int64) {
+        self.branch = branch
+        self.sequence = project.mainSequenceId
+        self.end = end
+        var sources = Set<String>()
+        self.sequences = project.sequences.mapValues { source in
+            var seq = source
+            seq.markers = nil
+            seq.tracks = source.tracks.filter { $0.value.kind == "audio" }
+            seq.trackOrder = source.trackOrder.filter { seq.tracks[$0] != nil }
+            seq.clips = source.clips.filter { seq.tracks[$0.value.trackId] != nil }
+            seq.transitions = source.transitions.filter { seq.clips[$0.value.left] != nil }
+            sources.formUnion(seq.clips.values.compactMap { $0.source.assetId })
+            return seq
+        }
+        self.assets = project.assets.filter { sources.contains($0.key) }
+    }
+}
+
 @Observable
 @MainActor
 final class StudioStore {
@@ -38,6 +79,8 @@ final class StudioStore {
     init(engine: OpaquePointer? = nil) { self.engine = engine }
     private var loadingAudio = Set<String>()
     private let summaryQueue = DispatchQueue(label: "org.ovp.studio.audio.summary", qos: .utility)
+    private var requestedMix: MixInputs?
+    private var completedMix: MixInputs?
     private let audioSummaryTicket = RenderTicketCoalescer()
     weak var activeMetalLayer: CAMetalLayer?
 
@@ -507,6 +550,7 @@ final class StudioStore {
     }
 
     func shutdownEngine() {
+        _ = audioSummaryTicket.issue()
         playbackTimer?.invalidate()
         playbackTimer = nil
         walWatchTimer?.invalidate()
@@ -768,6 +812,8 @@ final class StudioStore {
         _ = audioSummaryTicket.issue()
         selectedClipId = nil
         audioAnalysis = nil
+        requestedMix = nil
+        completedMix = nil
         proposals = []
         history = []
         rejectTargetProposalId = nil
@@ -793,7 +839,10 @@ final class StudioStore {
     }
 
     func openProject(at url: URL) {
-        guard let eng = engine, fileTasks == 0, !isExporting else { return }
+        guard let eng = engine, fileTasks == 0, !isExporting else {
+            errorMessage = "Wait for the current import or export to finish before opening a project."
+            return
+        }
         if case .success(true) = decodeFfi(callFfiRaw { ovp_has_history_json(url.path) }, as: Bool.self) {
             let choice = NSAlert()
             choice.messageText = "Restore this project’s edit history?"
@@ -994,17 +1043,34 @@ final class StudioStore {
         }
         if let seq = sequence {
             let endF = sequenceTotalFrames(seq)
+            let inputs = MixInputs(proj, activeBranch, endF)
+            guard inputs != requestedMix else { return }
+            requestedMix = inputs
             let tickets = audioSummaryTicket, ticket = tickets.issue()
-            let branch = activeBranch, sid = proj.mainSequenceId, directory = projectDir, revision = proj.revision
-            audioAnalysis = nil
-            guard endF > 0 else { return }
+            let branch = activeBranch, sid = proj.mainSequenceId, directory = projectDir
+            guard endF > 0 else { completedMix = nil; audioAnalysis = nil; return }
+            if completedMix == inputs { return }
+            let request = SummaryRequest(tickets, ticket)
             summaryQueue.async { [weak self] in
                 guard tickets.isCurrent(ticket) else { return }
-                let raw = Self.takeCString(ovp_audio_summary_json(OpaquePointer(bitPattern: engAddr), sid, 0, endF, branch))
+                let raw = withExtendedLifetime(request) {
+                    Self.takeCString(ovp_audio_summary_controlled_json(
+                        OpaquePointer(bitPattern: engAddr), sid, 0, endF, branch, { ptr in
+                            guard let ptr else { return false }
+                            return Unmanaged<SummaryRequest>.fromOpaque(ptr).takeUnretainedValue().current
+                        }, Unmanaged.passUnretained(request).toOpaque()))
+                }
                 let result = Self.decodeFfiStatic(raw, as: AudioAnalysisModel.self)
                 Task { @MainActor [weak self] in
-                    guard let self, tickets.isCurrent(ticket), self.projectDir == directory, self.activeBranch == branch, self.project?.revision == revision else { return }
-                    self.audioAnalysis = try? result.get()
+                    guard let self, tickets.isCurrent(ticket), self.projectDir == directory, self.activeBranch == branch else { return }
+                    switch result {
+                    case .success(let analysis):
+                        self.audioAnalysis = analysis
+                        self.completedMix = self.requestedMix
+                    case .failure(let error):
+                        self.requestedMix = nil
+                        self.statusMessage = error.message
+                    }
                 }
             }
         }
@@ -1016,7 +1082,7 @@ final class StudioStore {
         guard let eng = engine, let proj = project, let ml = activeMetalLayer else { return }
         let ticket = coalescer.issue()
         let engAddr = UInt(bitPattern: eng)
-        let layerAddr = UInt(bitPattern: Unmanaged.passUnretained(ml).toOpaque())
+        let lease = LayerLease(ml)
         let seqId = proj.mainSequenceId
         let frame = currentFrame
         let branch = activeBranch
@@ -1029,7 +1095,8 @@ final class StudioStore {
             // Drop stale scrub/drag frames instantly without touching FFmpeg or Metal!
             guard coalescerRef.isCurrent(ticket) else { return }
             let engPtr = OpaquePointer(bitPattern: engAddr)
-            let layerPtr = UnsafeMutableRawPointer(bitPattern: layerAddr)
+            defer { withExtendedLifetime(lease) {} }
+            let layerPtr = Unmanaged.passUnretained(lease.layer).toOpaque()
             let raw = Self.takeCString(
                 ovp_present_metal_frame_preview_json(engPtr, seqId, frame, branch, cmp, wipe, ovr, layerPtr)
             )
@@ -1213,8 +1280,8 @@ final class StudioStore {
         let tag = "\(proj.revision + 1)_\(UUID().uuidString)"
         let styleId = "st_title_\(tag)"
         let clipId = "txt_\(tag)"
-        // Valid 64-hex deterministic font hash
-        let fontHash = String(repeating: "a", count: 64)
+        let fontHash = Self.takeCString(ovp_font_fingerprint(family))
+        guard fontHash.count == 64 else { errorMessage = "Cannot load the selected font."; return }
 
         ops.append([
             "op": "style.put",
@@ -1262,7 +1329,7 @@ final class StudioStore {
                 "styleId": styleId,
                 "style": [
                     "family": style.family,
-                    "fontHash": style.fontHash,
+                    "fontHash": Self.takeCString(ovp_font_fingerprint(style.family)),
                     "sizePx": style.sizePx,
                     "rgba": style.rgba,
                     "align": style.align,
@@ -1916,7 +1983,7 @@ final class StudioStore {
 
     func undoLast(redo: Bool = false) {
         guard activeBranch == "main", let eng = engine, let proj = project else { return }
-        let raw = callFfiRaw { ovp_history_step_json(eng, redo, proj.revision) }
+        let raw = callFfiRaw { ovp_history_step_on_branch_json(eng, activeBranch, redo, proj.revision) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
         case .success(let rc):
             errorMessage = nil
@@ -1930,7 +1997,7 @@ final class StudioStore {
     func restoreRevision(_ targetRev: Int64) {
         guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
         guard let eng = engine, let proj = project else { return }
-        let raw = callFfiRaw { ovp_restore_revision_json(eng, targetRev, proj.revision) }
+        let raw = callFfiRaw { ovp_restore_revision_on_branch_json(eng, activeBranch, targetRev, proj.revision) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
         case .success(let rc):
             errorMessage = nil
@@ -2079,9 +2146,16 @@ final class StudioStore {
     func selectAndReviewProposal(_ pid: String) {
         guard let eng = engine else { return }
         selectedProposalId = pid
+        activeReview = nil
+        activeDraftOverlays = []
+        compareProposalId = nil
         let rvRaw = callFfiRaw { ovp_proposal_review_json(eng, pid) }
         switch decodeFfi(rvRaw, as: ReviewResultModel.self) {
         case .success(let rv):
+            guard rv.proposalId == pid else {
+                errorMessage = "The proposal changed. Please review it again."
+                return
+            }
             activeReview = rv
             extractDraftOverlays(for: pid)
         case .failure(let err):
@@ -2127,12 +2201,17 @@ final class StudioStore {
     }
 
     func decideProposal(pid: String, decision: String, reason: String) {
-        guard let eng = engine, let rv = activeReview else { return }
+        guard let eng = engine, let rv = activeReview, rv.proposalId == pid, selectedProposalId == pid else {
+            errorMessage = "Review this proposal before deciding."
+            return
+        }
         let raw = callFfiRaw {
             ovp_proposal_decide_json(eng, pid, rv.expectedRevision, rv.reviewDigest, decision, reason)
         }
         switch decodeFfi(raw, as: ProposalModel.self) {
         case .success(let prop):
+            selectedProposalId = nil
+            activeReview = nil
             errorMessage = nil
             compareProposalId = nil
             activeDraftOverlays = []
@@ -2149,7 +2228,7 @@ final class StudioStore {
     func revertRun(_ runId: String) {
         guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
         guard let eng = engine, let proj = project else { return }
-        let preview = callFfiRaw { ovp_run_revert_json(eng, runId, proj.revision, false) }
+        let preview = callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, false) }
         switch decodeFfi(preview, as: ReceiptModel.self) {
         case .failure(let err): errorMessage = err.message; return
         case .success(let plan):
@@ -2164,7 +2243,7 @@ final class StudioStore {
             errorMessage = "The cut changed. Review the revert again."
             return
         }
-        let raw = callFfiRaw { ovp_run_revert_json(eng, runId, proj.revision, true) }
+        let raw = callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, true) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
         case .success(let rc):
             errorMessage = nil
@@ -2578,7 +2657,7 @@ final class StudioStore {
     }
 
     func stageTightenSilences(minDurationMs: Int = 350) {
-        guard let seq = sequence, let aud = audioAnalysis else {
+        guard let seq = sequence, let aud = audioAnalysis, requestedMix != nil, completedMix == requestedMix else {
             statusMessage = "Audio analysis unavailable yet"
             return
         }

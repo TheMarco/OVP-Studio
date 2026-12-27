@@ -46,8 +46,8 @@ export interface OvpClient {
   compileEdit(branch: string, baseRevision: number, txId: string, intent: Record<string, unknown>): Promise<{ transaction: Transaction }>;
   historyList(branch?: string, limit?: number): Promise<Receipt[]>;
   projectDiff(branch: string, fromRev: number, toRev: number): Promise<DiffEntry[]>;
-  historyRestore(targetRevision: number, expectedRevision: number): Promise<Receipt>;
-  historyStep(redo: boolean, expectedRevision: number): Promise<Receipt>;
+  historyRestore(targetRevision: number, expectedRevision: number, branch: string): Promise<Receipt>;
+  historyStep(redo: boolean, expectedRevision: number, branch: string): Promise<Receipt>;
   appendAsset?(branch: string, revision: number, assetId: string): Promise<Receipt>;
   cancelExport?(): Promise<boolean>;
   transportPoll?(): Promise<{ playing: boolean; positionSamples: number }>;
@@ -58,7 +58,7 @@ export interface OvpClient {
   proposalTransaction(proposalId: string, branch?: string): Promise<Transaction>;
   proposalReview(proposalId: string): Promise<ReviewResult>;
   proposalDecide(proposalId: string, expectedRevision: number, reviewDigest: string, decision: 'accept' | 'reject', reason: string): Promise<Proposal>;
-  runRevert(runId: string, expectedRevision: number, apply: boolean): Promise<Receipt>;
+  runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string): Promise<Receipt>;
   mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean): Promise<{ assetId: string; receipt: Receipt }>;
   waveformTiles(assetId: string, streamId: string, bins?: number): Promise<WaveformTile>;
   audioSummary(sequenceId: string, startFrame: number, endFrame: number, branch?: string): Promise<AudioAnalysis>;
@@ -133,8 +133,8 @@ class TauriOvpClient implements OvpClient {
   projectDiff(branch: string, fromRevision: number, toRevision: number) {
     return invoke<DiffEntry[]>('project_diff', { branch, fromRevision, toRevision });
   }
-  historyStep(redo: boolean, expectedRevision: number) {
-    return invoke<Receipt>('history_step', { redo, expectedRevision });
+  historyStep(redo: boolean, expectedRevision: number, branch: string) {
+    return invoke<Receipt>('history_step', { redo, expectedRevision, branch });
   }
   appendAsset(branch: string, revision: number, assetId: string) {
     return invoke<Receipt>('media_append', { branch, revision, assetId });
@@ -143,8 +143,8 @@ class TauriOvpClient implements OvpClient {
   transportPoll() {
     return invoke<{playing: boolean; positionSamples: number}>('transport_poll');
   }
-  historyRestore(targetRevision: number, expectedRevision: number) {
-    return invoke<Receipt>('history_restore', { targetRevision, expectedRevision });
+  historyRestore(targetRevision: number, expectedRevision: number, branch: string) {
+    return invoke<Receipt>('history_restore', { targetRevision, expectedRevision, branch });
   }
   branchCreate(branchId: string, fromBranch = 'main') {
     return invoke<{ branchId: string; baseRevision: number; headRevision: number }>('branch_create', {
@@ -177,8 +177,8 @@ class TauriOvpClient implements OvpClient {
       reason,
     });
   }
-  runRevert(runId: string, expectedRevision: number, apply: boolean) {
-    return invoke<Receipt>('run_revert', { runId, expectedRevision, apply, transactionId: null });
+  runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string) {
+    return invoke<Receipt>('run_revert', { runId, expectedRevision, apply, branch, transactionId: null });
   }
   mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean) {
     return invoke<{ assetId: string; receipt: Receipt }>('media_import', {
@@ -265,18 +265,17 @@ class TauriOvpClient implements OvpClient {
     return invoke<boolean>('pairing_revoke_grant', { pairingId });
   }
   async onEvents(cb: (event: string, payload: unknown) => void): Promise<UnlistenFn> {
-    const jobs = await listen('job.progress', (e) => cb('job.progress', e.payload));
-    const warnings = await listen('session.warning', (e) => cb('session.warning', e.payload));
-    const done = await listen('job.completed', (e) => cb('job.completed', e.payload));
-    const u1 = await listen('project.changed', (e) => cb('project.changed', e.payload));
-    const u2 = await listen('proposal.updated', (e) => cb('proposal.updated', e.payload));
-    return () => {
-      jobs();
-      warnings();
-      done();
-      u1();
-      u2();
-    };
+    const subscriptions: UnlistenFn[] = [];
+    const dispose = () => { for (const stop of subscriptions.splice(0)) stop(); };
+    try {
+      for (const topic of ['job.progress', 'session.warning', 'job.completed', 'project.changed', 'proposal.updated']) {
+        subscriptions.push(await listen(topic, (e) => cb(topic, e.payload)));
+      }
+      return dispose;
+    } catch (error) {
+      dispose();
+      throw error;
+    }
   }
 }
 
@@ -946,7 +945,8 @@ class BrowserPreviewOvpClient implements OvpClient {
     }
     return out;
   }
-  async historyStep(redo: boolean, expectedRevision: number) {
+  async historyStep(redo: boolean, expectedRevision: number, branch: string) {
+    if (branch !== 'main') throw new Error('History changes require main');
     const past: number[] = [], future: number[] = [];
     for (const receipt of [...(this.history.get('main') ?? [])].reverse()) {
       const step = this.steps.get(receipt.revision);
@@ -958,11 +958,12 @@ class BrowserPreviewOvpClient implements OvpClient {
     }
     const target = (redo ? future : past).pop();
     if (target === undefined) throw new Error(redo ? 'Nothing to redo' : 'Nothing to undo');
-    const receipt = await this.historyRestore(target, expectedRevision);
+    const receipt = await this.historyRestore(target, expectedRevision, branch);
     this.steps.set(receipt.revision, redo);
     return receipt;
   }
-  async historyRestore(targetRevision: number, expectedRevision: number): Promise<Receipt> {
+  async historyRestore(targetRevision: number, expectedRevision: number, branch: string): Promise<Receipt> {
+    if (branch !== 'main') throw new Error('History changes require main');
     const list = this.branches.get('main')!;
     const cur = list[list.length - 1];
     if (cur.revision !== expectedRevision) {
@@ -1091,7 +1092,8 @@ class BrowserPreviewOvpClient implements OvpClient {
     rec.prop.receipt = rc;
     return structuredClone(rec.prop);
   }
-  async runRevert(runId: string, expectedRevision: number, apply: boolean): Promise<Receipt> {
+  async runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string): Promise<Receipt> {
+    if (branch !== 'main') throw new Error('History changes require main');
     const list = this.branches.get('main')!;
     const h = list[list.length - 1];
     if (h.revision !== expectedRevision) {

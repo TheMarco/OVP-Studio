@@ -20,6 +20,7 @@ for program in ovp ovp-mcp ovp-desktop; do
     if ldd "$root/usr/bin/$program" | grep -F 'not found'; then exit 1; fi
 done
 install -m 644 apps/desktop/src-tauri/icons/128x128.png "$root/usr/share/icons/hicolor/128x128/apps/ovp-studio.png"
+python3 scripts/npm_notices.py "$doc/NpmNotices.txt"
 python3 scripts/generate_inventory.py --notices "$doc/CargoNotices.txt"
 install -m 644 LICENSE LICENSE-APACHE THIRD_PARTY_NOTICES.md SPDX-INVENTORY.json crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$doc/"
 install -m 644 OVP-Developer-Kit-v5/{Studio-Help.html,MCP-GUIDE.md} "$doc/"
@@ -43,7 +44,7 @@ cat > "$stage/debian/control" <<'CONTROL'
 Source: ovp-studio
 Section: video
 Priority: optional
-Maintainer: OVP Studio <studio@localhost>
+Maintainer: OVP Studio <TheMarco@users.noreply.github.com>
 
 Package: ovp-studio
 Architecture: any
@@ -57,8 +58,9 @@ Version: 0.2.0-1
 Architecture: $arch
 Section: video
 Priority: optional
-Maintainer: OVP Studio <studio@localhost>
+Maintainer: OVP Studio <TheMarco@users.noreply.github.com>
 Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils
+Recommends: libvulkan1, vulkan-icd
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.
 CONTROL

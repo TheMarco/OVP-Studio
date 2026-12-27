@@ -267,6 +267,32 @@ inline float4 sample_area(texture2d<float, access::sample> src, float2 uv,
     return sum / float(n*n);
 }
 
+// Filter associated linear color. Hidden RGB under transparent texels must
+// never tint adjacent opaque pixels. Keep raw YUV plane sampling separate.
+inline float4 rgba_area(texture2d<float, access::sample> src, float2 uv,
+                        constant LayerUniforms &u) {
+    constexpr sampler point(coord::pixel, filter::nearest, address::clamp_to_edge);
+    float2 size(float(u.src_w), float(u.src_h));
+    float footprint = max(size.x/u.dst_w, size.y/u.dst_h) / max(u.scale, 0.0001f);
+    uint n = footprint <= 1.01f ? 1u : uint(clamp(ceil(footprint), 2.0f, 12.0f));
+    float4 sum(0.0f);
+    for (uint y=0; y<n; ++y) for (uint x=0; x<n; ++x) {
+        float2 o = ((float2(x,y)+0.5f)/float(n)-0.5f)*footprint;
+        float2 p = uv*size - 0.5f + float2(o.x*u.cos_rot + o.y*u.sin_rot, o.y*u.cos_rot - o.x*u.sin_rot);
+        if (n > 1u) p = floor(p + 0.5f);
+        float2 f = fract(p);
+        for (uint k=0; k<4; ++k) {
+            float2 d = float2(k&1u, k>>1u);
+            float2 w = mix(1.0f-f, f, d);
+            if (w.x*w.y <= 0.0f) continue;
+            float4 s = src.sample(point, floor(p)+d+0.5f);
+            if (u.transfer_in != 6u) s.rgb = decode_transfer(s.rgb,u.transfer_in)*s.a;
+            sum += s*(w.x*w.y);
+        }
+    }
+    return sum/float(n*n);
+}
+
 // Kernel 1a: Evaluate straight RGBA8/RGBA16F source into premultiplied linear-Rec709 RGBA16F.
 kernel void ovp_eval_layer(
     texture2d<float, access::sample> src     [[texture(0)]],
@@ -286,9 +312,9 @@ kernel void ovp_eval_layer(
                      fabs(u.scale - 1.0f) < 1e-6f && fabs(u.sin_rot) < 1e-6f &&
                      fabs(u.tx) < 1e-6f && fabs(u.ty) < 1e-6f);
     constexpr sampler s_nearest(coord::normalized, filter::nearest, address::clamp_to_edge);
-    float4 px = identity ? src.sample(s_nearest, uv) : sample_area(src, uv, u);
+    float4 px = identity ? src.sample(s_nearest, uv) : rgba_area(src, uv, u);
 
-    float3 lin = u.transfer_in == 6u
+    float3 lin = (!identity || u.transfer_in == 6u)
         ? (px.a > 0.0f ? px.rgb / px.a : float3(0.0f))
         : decode_transfer(px.rgb, u.transfer_in);
     lin *= exp2(u.exposure_stops);

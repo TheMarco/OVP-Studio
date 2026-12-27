@@ -200,6 +200,15 @@ fn identity(pipe: &NamedPipeServer, reported: &str) -> io::Result<Client> {
         _ => None,
     };
     let instance = known.is_none().then_some((ppid, start));
+    // A client cannot bypass a denial by changing its reported name.
+    // Keep the original, more specific grant binding for approvals.
+    let denial_key = ovp_format::sha256_hex(&serde_json::to_vec(&(
+        &launcher,
+        meta.creation_time(),
+        meta.last_write_time(),
+        meta.file_size(),
+        instance,
+    ))?);
     let binding = ovp_format::sha256_hex(&serde_json::to_vec(&(
         &launcher,
         meta.creation_time(),
@@ -211,6 +220,7 @@ fn identity(pipe: &NamedPipeServer, reported: &str) -> io::Result<Client> {
     Ok(Client {
         name: known.unwrap_or(reported).to_owned(),
         launcher,
+        denial_key,
         binding,
     })
 }

@@ -219,7 +219,10 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                 }
             }));
             report.preserved_clips += 1;
-            cursor = clip.start + clip.length;
+            cursor = clip
+                .start
+                .checked_add(clip.length)
+                .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO timeline exceeds range"))?;
 
             // Emit any transition whose `left == cid`. Video mix envelopes
             // keep their identity+weights in metadata for OVP reimport: they
@@ -315,6 +318,7 @@ pub fn import_otio(
     let name = doc
         .get("name")
         .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
         .unwrap_or("Imported OTIO")
         .to_string();
     let fps_rate = doc
@@ -357,6 +361,7 @@ pub fn import_otio(
             let label = m
                 .get("name")
                 .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
                 .unwrap_or("Marker")
                 .to_string();
             let frame = m
@@ -449,12 +454,14 @@ pub fn import_otio(
                             .pointer("/source_range/duration/rate")
                             .and_then(Value::as_f64)
                             .unwrap_or(fps_rate);
-                        let units = if is_audio {
-                            ((d_val / d_rate.max(1.0)) * AUDIO_RATE as f64).round() as i64
-                        } else {
-                            ((d_val / d_rate.max(1.0)) * fps_rate).round() as i64
-                        };
-                        cursor += units.max(0);
+                        let scaled = (d_val / d_rate) * if is_audio { AUDIO_RATE as f64 } else { fps_rate };
+                        if d_rate <= 0. || !scaled.is_finite() || !(0.0..=9_007_199_254_740_991.0).contains(&scaled) {
+                            return Err(OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range"));
+                        }
+                        let units = scaled.round() as i64;
+                        cursor = cursor
+                            .checked_add(units.max(0))
+                            .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range"))?;
                     } else if schema.starts_with("Transition") {
                         let before = item
                             .pointer("/in_offset/value")
@@ -476,6 +483,13 @@ pub fn import_otio(
                                 format!("tr_{ti}_{ci}"),
                                 item.clone(),
                             ));
+                        } else {
+                            report.add_loss(
+                                "dropped",
+                                &format!("tr_{ti}_{ci}"),
+                                "transition.orphan",
+                                "OTIO transition without a preceding clip; omitted",
+                            );
                         }
                     } else if schema.starts_with("Clip") {
                         let cid = format!("{tid}_c{}", ci + 1);
@@ -755,9 +769,19 @@ pub fn import_otio(
                             }
                         }
 
-                        cursor = cursor.saturating_add(len_units);
+                        cursor = cursor
+                            .checked_add(len_units)
+                            .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO clip exceeds range"))?;
                         last_clip_id = Some(cid);
                     }
+                }
+                if let Some((_, _, _, tr_id, _)) = pending_trans.take() {
+                    report.add_loss(
+                        "dropped",
+                        &tr_id,
+                        "transition.orphan",
+                        "OTIO transition without a following clip; omitted",
+                    );
                 }
             }
         }
@@ -972,6 +996,83 @@ mod tests {
             rc.extensions.as_ref().unwrap()["studio.relink"]["speed"],
             json!(WireRational::from_reduced(-1, 1)),
             "reverse speed survives import"
+        );
+    }
+
+    #[test]
+    fn gap_duration_overflow_is_structured_error() {
+        let doc = json!({
+            "OTIO_SCHEMA": "Timeline.1",
+            "name": "T",
+            "global_start_time": rt(0.0, 24.0),
+            "tracks": {
+                "OTIO_SCHEMA": "Stack.1",
+                "name": "S",
+                "children": [{
+                    "OTIO_SCHEMA": "Track.1",
+                    "name": "V1",
+                    "kind": "Video",
+                    "children": [{
+                        "OTIO_SCHEMA": "Gap.1",
+                        "name": "",
+                        "source_range": trange(0.0, 1e19, 24.0)
+                    }]
+                }]
+            },
+            "metadata": {}
+        });
+        assert_eq!(
+            import_otio(&doc.to_string(), None).unwrap_err().code,
+            ErrorCode::NumberRange
+        );
+    }
+
+    #[test]
+    fn orphan_transitions_report_drops() {
+        let clip = |name: &str| {
+            json!({
+                "OTIO_SCHEMA": "Clip.2",
+                "name": name,
+                "source_range": trange(0.0, 24.0, 24.0),
+                "media_references": {"DEFAULT_MEDIA": {"OTIO_SCHEMA": "MissingReference.1", "name": name}},
+                "active_media_reference_key": "DEFAULT_MEDIA",
+                "effects": [],
+                "metadata": {"ovp": {}}
+            })
+        };
+        let tr = json!({
+            "OTIO_SCHEMA": "Transition.1",
+            "name": "t",
+            "transition_type": "SMPTE_Dissolve",
+            "in_offset": rt(4.0, 24.0),
+            "out_offset": rt(4.0, 24.0),
+            "metadata": {"ovp": {}}
+        });
+        let doc = json!({
+            "OTIO_SCHEMA": "Timeline.1",
+            "name": "",
+            "global_start_time": rt(0.0, 24.0),
+            "tracks": {
+                "OTIO_SCHEMA": "Stack.1",
+                "name": "",
+                "children": [{
+                    "OTIO_SCHEMA": "Track.1",
+                    "name": "",
+                    "kind": "Video",
+                    "children": [tr.clone(), clip(""), tr.clone()]
+                }],
+                "markers": [{"OTIO_SCHEMA": "Marker.2", "name": "", "marked_range": trange(0.0, 1.0, 24.0)}]
+            },
+            "metadata": {}
+        });
+        let (proj, rep) = import_otio(&doc.to_string(), None).unwrap();
+        assert_eq!(proj.name, "Imported OTIO");
+        assert_eq!(proj.sequences["main"].tracks["v1"].name, "v1");
+        assert_eq!(proj.sequences["main"].clips["v1_c2"].name, "v1_c2");
+        assert_eq!(proj.sequences["main"].markers["m_1"].label, "Marker");
+        assert_eq!(
+            rep.losses.iter().filter(|l| l.feature == "transition.orphan").count(),
+            2
         );
     }
 }

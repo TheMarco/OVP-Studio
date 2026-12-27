@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - 'website/**'
+      - 'crates/ovp-time/src/**'
+      - 'crates/ovp-format/src/**'
+      - 'crates/ovp-domain/src/**'
+      - 'scripts/vision*.lock'
+      - 'scripts/setup_vision.py'
       - 'OVP-Developer-Kit-v5/**'
       - 'OVP-Developer-Kit-v5.zip'
       - 'OVP-Developer-Kit-v4/docs/normative.md'
@@ -11,6 +16,11 @@ on:
   pull_request:
     paths:
       - 'website/**'
+      - 'crates/ovp-time/src/**'
+      - 'crates/ovp-format/src/**'
+      - 'crates/ovp-domain/src/**'
+      - 'scripts/vision*.lock'
+      - 'scripts/setup_vision.py'
       - 'OVP-Developer-Kit-v5/**'
       - 'OVP-Developer-Kit-v5.zip'
       - 'OVP-Developer-Kit-v4/docs/normative.md'
@@ -23,14 +33,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           sparse-checkout: |
             website
             OVP-Developer-Kit-v5
             OVP-Developer-Kit-v4/docs
+            crates/ovp-time/src
+            crates/ovp-format/src
+            crates/ovp-domain/src
+            scripts
       - name: Build and check static site
         env:
           RELEASE_DMG: ${{ vars.OVP_MAC_URL }}
@@ -46,7 +61,7 @@ jobs:
           python3 website/build.py --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG" --windows-url "$RELEASE_WINDOWS" --linux-url "$RELEASE_LINUX"
           python3 website/check.py
           node --check website/app.js
-      - uses: actions/upload-pages-artifact@v5.0.1
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
         with:
           path: website/dist
@@ -55,6 +70,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write
@@ -66,4 +82,4 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5.0.1
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

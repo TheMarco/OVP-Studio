@@ -148,3 +148,16 @@ mod tests {
         assert_eq!(a_rep.preserved_clips, 1);
     }
 }
+
+/// Publish text interchange only after the complete file has reached disk.
+pub fn write_interchange(path: &std::path::Path, text: &str) -> ovp_format::OvpResult<()> {
+    use std::io::Write;
+    let io = |e: std::io::Error| ovp_format::OvpError::new(ovp_format::ErrorCode::IoFailure, e.to_string());
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
+    tmp.write_all(text.as_bytes()).map_err(io)?;
+    tmp.as_file().sync_all().map_err(io)?;
+    tmp.persist(path).map_err(|e| io(e.error))?;
+    Ok(())
+}

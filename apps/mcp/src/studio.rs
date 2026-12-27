@@ -125,6 +125,7 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
 struct Client {
     name: String,
     launcher: String,
+    denial_key: String,
     binding: String,
 }
 impl Client {
@@ -225,7 +226,7 @@ impl ProjectAccess {
             d.approved.insert(client.binding, key);
         } else {
             d.denied
-                .insert(client.binding, Instant::now() + Duration::from_secs(60));
+                .insert(client.denial_key, Instant::now() + Duration::from_secs(60));
         }
         d.waiting.remove(pos);
         self.changed.notify_all();
@@ -247,7 +248,7 @@ impl ProjectAccess {
         if d.closed {
             return unavailable(req);
         }
-        if d.denied.contains_key(&client.binding) {
+        if d.denied.contains_key(&client.denial_key) {
             return denied();
         }
         let waiting = |d: &Decisions| d.waiting.iter().any(|p| p.client.binding == client.binding);
@@ -303,7 +304,7 @@ impl ProjectAccess {
         if d.closed {
             return unavailable(req);
         }
-        if d.denied.contains_key(&client.binding) {
+        if d.denied.contains_key(&client.denial_key) {
             return denied();
         }
         let Some(id) = d.approved.get(&client.binding).cloned() else {
@@ -410,6 +411,7 @@ mod tests {
         Client {
             name: "Claude Code".into(),
             launcher: "/test/claude".into(),
+            denial_key: key.into(),
             binding: ovp_format::sha256_hex(key.as_bytes()),
         }
     }

@@ -35,7 +35,17 @@ fn permission(project: &Path, file: &Path, hash: &str) -> OvpResult<PathBuf> {
 /// Canonicalize both sides so a relative project or a symlink stays portable.
 pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(PathBuf, String)> {
     let root = project.canonicalize().map_err(io)?;
+    #[cfg(windows)]
+    if matches!(source.components().next(), Some(Component::Prefix(p)) if !matches!(p.kind(),
+        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))) {
+        return Err(denied());
+    }
     let mut path = source.canonicalize().map_err(io)?;
+    #[cfg(windows)]
+    if !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(),
+        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))) {
+        return Err(denied());
+    }
     if !path.is_file() {
         return Err(OvpError::new(
             ErrorCode::MediaMissing,
@@ -79,7 +89,7 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
         .to_str()
         .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "Media filename must be UTF-8"))?;
     #[cfg(windows)]
-    let locator = locator.replace('\\', "/");
+    let locator = locator.strip_prefix(r"\\?\").unwrap_or(locator).replace('\\', "/");
     const SAFE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
         .remove(b'/')
         .remove(b'-')
@@ -140,6 +150,13 @@ fn locator_path(uri: &str) -> OvpResult<PathBuf> {
     let locator = percent_encoding::percent_decode_str(uri)
         .decode_utf8()
         .map_err(|_| denied())?;
+    #[cfg(windows)]
+    let locator = match locator.strip_prefix("//?/") {
+        Some(drive) if drive.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+            && drive.as_bytes().get(1..3) == Some(b":/") => std::borrow::Cow::Owned(drive.to_string()),
+        Some(_) => return Err(denied()),
+        None => locator,
+    };
     let path = Path::new(locator.as_ref());
     // Refuse UNC and device paths before any filesystem operations. The
     // Windows canonical local drive form (verbatim disk) is still supported.
@@ -252,4 +269,22 @@ pub fn verified(project: &Path, uri: &str, expected: &str) -> OvpResult<PathBuf>
         ));
     }
     Ok(file)
+}
+
+#[cfg(windows)]
+#[test]
+fn linked_local_media_roundtrips_with_a_grant() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("project");
+    fs::create_dir(&project).unwrap();
+    let source = root.path().join("outside #1.mov");
+    fs::write(&source, b"sample").unwrap();
+    let hash = sha256_hex(b"sample");
+    let (path, uri) = prepare_import(&project, &source, false).unwrap();
+    assert!(!uri.starts_with("//"));
+    approve_import(&project, &path, &hash).unwrap();
+    assert_eq!(resolve(&project, &uri, Some(&hash)).unwrap(), path);
+    assert_eq!(resolve(&project, &format!("//%3F/{uri}"), Some(&hash)).unwrap(), path);
+    assert!(locator_path("//%3F/UNC/host/path").is_err());
+    fs::remove_file(permission(&project.canonicalize().unwrap(), &path, &hash).unwrap()).unwrap();
 }

@@ -175,6 +175,7 @@ struct MultitrackTimelineView: View {
                                                 width: timelineWidth,
                                                 height: store.trackHeight,
                                                 frames: visibleFrames,
+                                                scrollOffset: hScrollOffset,
                                                 hoverFrame: $hoverFrame
                                             )
                                             Rectangle().fill(StudioTheme.border).frame(height: 1)
@@ -531,6 +532,7 @@ private struct TimelineTrackLane: View {
     let width: CGFloat
     let height: CGFloat
     let frames: Range<Int64>
+    let scrollOffset: CGFloat
     @Binding var hoverFrame: Int64?
 
     private var visibleClips: [(key: String, value: ClipModel)] {
@@ -600,7 +602,8 @@ private struct TimelineTrackLane: View {
                     clip: clip,
                     track: track,
                     accent: accent,
-                    laneHeight: height
+                    laneHeight: height,
+                    scrollOffset: scrollOffset
                 )
             }
 
@@ -780,6 +783,7 @@ private struct DissolveTransitionBlock: View {
 // ============================================================================
 
 private struct InteractiveClipBlock: View {
+    @GestureState private var editingClip = false
     @Bindable var store: StudioStore
     let sequence: SequenceModel
     let trackIndex: Int
@@ -788,6 +792,7 @@ private struct InteractiveClipBlock: View {
     let track: TrackModel
     let accent: Color
     let laneHeight: CGFloat
+    let scrollOffset: CGFloat
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     var body: some View {
@@ -978,6 +983,7 @@ private struct InteractiveClipBlock: View {
                         .help("Drag to trim head (Option bypasses snap)")
                         .gesture(
                             DragGesture(minimumDistance: 2)
+                                .updating($editingClip) { _, active, _ in active = true }
                                 .onChanged { val in
                                     guard !store.dragCancelled else { return }
                                     let rawDelta = Int64((val.translation.width / store.pixelsPerFrame).rounded())
@@ -993,7 +999,7 @@ private struct InteractiveClipBlock: View {
                                     )
                                 }
                                 .onEnded { _ in
-                                    if store.dragCancelled { store.dragCancelled = false; return }
+                                    if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
                                     let d = store.dragPreview?.headTrimDeltaFrames ?? 0
                                     store.dragPreview = nil
                                     if d == 0 { return }
@@ -1018,6 +1024,7 @@ private struct InteractiveClipBlock: View {
                         .help("Drag to trim tail (Option bypasses snap)")
                         .gesture(
                             DragGesture(minimumDistance: 2)
+                                .updating($editingClip) { _, active, _ in active = true }
                                 .onChanged { val in
                                     guard !store.dragCancelled else { return }
                                     let rawDelta = Int64((val.translation.width / store.pixelsPerFrame).rounded())
@@ -1033,7 +1040,7 @@ private struct InteractiveClipBlock: View {
                                     )
                                 }
                                 .onEnded { _ in
-                                    if store.dragCancelled { store.dragCancelled = false; return }
+                                    if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
                                     let d = store.dragPreview?.tailTrimDeltaFrames ?? 0
                                     store.dragPreview = nil
                                     if d == 0 { return }
@@ -1050,10 +1057,15 @@ private struct InteractiveClipBlock: View {
         .frame(width: widthPx, height: laneHeight - 10)
         .opacity((!clip.enabled || !track.enabled) ? 0.42 : 1.0)
         .offset(x: leftPx, y: 5)
-        .onTapGesture { loc in
+        .onTapGesture(coordinateSpace: .named("ovpTimelineScroll")) { loc in
             store.selectClip(clipId, extending: NSEvent.modifierFlags.contains(.command))
             if store.activeTool == .razor {
-                let splitF = bounds.start + Int64((loc.x / store.pixelsPerFrame).rounded())
+                // loc is in the scroll view's viewport space: add the horizontal
+                // scroll offset to reach timeline-content coordinates, then convert
+                // to frames. The clip's own offset is not added: contentX is
+                // already absolute, so the split needs no clip-origin math.
+                let contentX = loc.x + scrollOffset
+                let splitF = Int64((contentX / store.pixelsPerFrame).rounded())
                 if splitF > bounds.start && splitF < bounds.end {
                     store.splitClip(clipId: clipId, atFrame: splitF)
                 }
@@ -1061,6 +1073,7 @@ private struct InteractiveClipBlock: View {
         }
         .gesture(
             DragGesture(minimumDistance: 4)
+                .updating($editingClip) { _, active, _ in active = true }
                 .onChanged { val in
                                     guard !store.dragCancelled else { return }
                     guard store.activeTool == .select && !track.locked else { return }
@@ -1099,7 +1112,7 @@ private struct InteractiveClipBlock: View {
                     )
                 }
                 .onEnded { _ in
-                                    if store.dragCancelled { store.dragCancelled = false; return }
+                                    if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
                     guard store.activeTool == .select && !track.locked else { store.dragPreview = nil; return }
                     let delta = store.dragPreview?.moveDeltaFrames ?? 0
                     let targetTrack = store.dragPreview?.targetTrackId ?? clip.trackId
@@ -1147,6 +1160,20 @@ private struct InteractiveClipBlock: View {
                 return .handled
             }
             return .ignored
+        }
+        .onChange(of: editingClip) { _, active in
+            guard !active else { return }
+            if store.dragPreview?.activeClipId == clipId { store.dragPreview = nil }
+            store.dragCancelled = false
+        }
+        .onDisappear {
+            // A cancelled gesture or a view exit (scroll-out, model refresh)
+            // must not leave a stale ghost: clear only this clip's own
+            // preview. Successful drags already nilled it before committing.
+            if store.dragPreview?.activeClipId == clipId {
+                store.dragPreview = nil
+                store.dragCancelled = false
+            }
         }
     }
 }

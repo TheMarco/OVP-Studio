@@ -74,7 +74,7 @@ fn shift_clips(seq: &mut Sequence, track_id: &str, at: i64, delta: i64, ignore: 
 }
 
 /// Shift clip-local keyframe coordinates on head trim/split without ever clamping or discarding keys.
-fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
+pub(crate) fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
     if offset != 0 {
         for fx in clip.effects.values_mut() {
             // Cue order is significant even when a trim moves a word off screen.
@@ -122,7 +122,17 @@ fn advance_source_in(p: &Project, seq: &Sequence, clip: &mut Clip, offset: i64) 
         }
     }
     let next = clip_handle(seq, clip, offset)?;
-    clip.source_in = next.to_wire_nonneg()?;
+    clip.source_in = match next.to_wire_nonneg() {
+        Ok(exact) => exact,
+        Err(e) if next.numer() >= 0 && clip.effects.values().any(|fx| fx.enabled && fx.effect_type == "core.timewarp") => {
+            // The integrated curve can have a denominator larger than JSON's
+            // exact integer range. Only then round to the nearest nanosecond.
+            let ticks = (next.to_f64() * 1_000_000_000.).round();
+            if ticks > 9_007_199_254_740_991. { return Err(e.into()); }
+            Rational::new(ticks as i128, 1_000_000_000)?.to_wire_nonneg()?
+        }
+        Err(e) => return Err(e.into()),
+    };
     Ok(())
 }
 

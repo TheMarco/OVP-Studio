@@ -73,12 +73,12 @@ pub fn compile_intent(
             let edit_mode = mode.unwrap_or(EditMode::Place);
             let old = if *edge == EditEdge::Tail { clip_end(primary)? } else { primary.start };
             let (new, fdelta, use_delta) = if let Some(d) = *delta_frames {
-                (old + d, d, true)
+                (old.checked_add(d).ok_or_else(intent_overflow)?, d, true)
             } else {
                 let t = to_frame.unwrap();
-                (t, t - old, false)
+                (t, t.checked_sub(old).ok_or_else(intent_overflow)?, false)
             };
-            let sdelta = frame_sample(new, fps)? - frame_sample(old, fps)?;
+            let sdelta = frame_sample(new, fps)?.checked_sub(frame_sample(old, fps)?).ok_or_else(intent_overflow)?;
 
             for (name, v) in linked_members(&seq.clips, clip_id)? {
                 let audio = seq.tracks[&v.track_id].kind == TrackKind::Audio;
@@ -97,12 +97,12 @@ pub fn compile_intent(
                         clip_id: name.clone(),
                         unit: if audio { RangeUnit::Sample } else { RangeUnit::Frame },
                         before: pos,
-                        after: (pos + d).max(0),
+                        after: (pos.checked_add(d).ok_or_else(intent_overflow)?).max(0),
                         edge: Some(*edge),
                         action: Some("trim".into()),
                     });
                 } else {
-                    let target = pos + d;
+                    let target = pos.checked_add(d).ok_or_else(intent_overflow)?;
                     if target < 0 {
                         return Err(OvpError::new(ErrorCode::SourceOutOfRange, "linked trim target < 0"));
                     }
@@ -140,13 +140,13 @@ pub fn compile_intent(
             }
             let fps = Rational::from_wire_positive(seq.fps)?;
             let old = primary.start;
-            let fdelta = *to_start_frame - old;
-            let sdelta = frame_sample(*to_start_frame, fps)? - frame_sample(old, fps)?;
+            let fdelta = to_start_frame.checked_sub(old).ok_or_else(intent_overflow)?;
+            let sdelta = frame_sample(*to_start_frame, fps)?.checked_sub(frame_sample(old, fps)?).ok_or_else(intent_overflow)?;
             let primary_target = target_track_id.clone().unwrap_or_else(|| primary.track_id.clone());
 
             for (name, v) in linked_members(&seq.clips, clip_id)? {
                 let audio = seq.tracks[&v.track_id].kind == TrackKind::Audio;
-                let dest = v.start + if audio { sdelta } else { fdelta };
+                let dest = v.start.checked_add(if audio { sdelta } else { fdelta }).ok_or_else(intent_overflow)?;
                 if dest < 0 {
                     return Err(OvpError::new(ErrorCode::NumberRange, format!("move destination < 0 on {name}")));
                 }
@@ -303,7 +303,7 @@ pub fn compile_intent(
 
             if include_linked.unwrap_or(false) {
                 let fps = Rational::from_wire_positive(seq.fps)?;
-                let sdelta = frame_sample(*to_frame, fps)? - frame_sample(old_cut, fps)?;
+                let sdelta = frame_sample(*to_frame, fps)?.checked_sub(frame_sample(old_cut, fps)?).ok_or_else(intent_overflow)?;
                 if let (Some(lg), Some(rg)) = (&left.link_group, &right.link_group) {
                     if lg != rg {
                         let mut left_audio: BTreeMap<&str, (&String, &Clip)> = BTreeMap::new();
@@ -321,7 +321,7 @@ pub fn compile_intent(
                             if let Some((ra_id, ra)) = right_audio.get(trk) {
                                 let acut = clip_end(la)?;
                                 if acut == ra.start {
-                                    let anew = acut + sdelta;
+                                    let anew = acut.checked_add(sdelta).ok_or_else(intent_overflow)?;
                                     if anew < 0 {
                                         return Err(OvpError::new(ErrorCode::SourceOutOfRange, "linked roll cut < 0"));
                                     }
@@ -379,4 +379,8 @@ pub fn compile_intent(
     let mut sim = ProjectReducer::new(project.clone(), branch)?;
     let preview = sim.submit(&transaction, "human", true, None)?;
     Ok(CompiledIntent { transaction, changes, preview })
+}
+
+fn intent_overflow() -> OvpError {
+    OvpError::new(ErrorCode::NumberRange, "Timeline edit exceeds the supported range")
 }

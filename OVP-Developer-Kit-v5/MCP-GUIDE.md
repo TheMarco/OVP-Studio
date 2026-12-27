@@ -19,7 +19,7 @@ Use `schema_get` with an operation or tool name such as `clip.insert`, `clip.tri
 
 ## Motion, sound and analysis
 
-Supply `projectId` and `branchId` to all six tools below. The main sequence is the default. Replace example IDs with inspected values. Frames are relative to the timeline unless described as clip-local.
+Supply `projectId` and `branchId` to all seven tools below. The main sequence is the default. Replace example IDs with inspected values. Frames are relative to the timeline unless described as clip-local.
 
 | Tool | How to use it |
 | --- | --- |
@@ -29,6 +29,7 @@ Supply `projectId` and `branchId` to all six tools below. The main sequence is t
 | `music_video_import` | Supply parsed `edl` and `song` objects on an empty sequence. Match already imported media by name or supply an `assets` map from source codes to asset IDs. Check every warning before staging. |
 | `vision_compile` | Choose `segment`, `depth`, `track`, `reframe` or `avoid`. Specify the target `clipId`. Review missing observations. Local analysis may require the optional vision installation. Saved maps and curves render without it. |
 | `visual_qc` | Scan [start, end) in windows up to 3,600 frames. Check suspected black frames, freezes, flashes, low contrast or short reading times against the creative intent. Inspect flagged frames. |
+| `audio_summary` | Measure loudness, silence and speech over a nonempty `[startFrame, endFrame)`: `startFrame` at or after 0, `endFrame` at most the sequence duration rounded up to frames, and at most `ceil(300 * fps)` frames (5 minutes) per request. |
 
 Example arguments for `motion_compile` create an editable title lasting 48 frames. Word ranges are clip-local and end-exclusive.
 

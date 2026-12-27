@@ -159,6 +159,21 @@ while queue:
             continue
         subprocess.run(["install_name_tool", "-change", dep, f"@rpath/{base}", cur], check=True, stderr=subprocess.DEVNULL)
 
+# Retained absolute runpaths make a bundle depend on the build host.
+def absolute_rpaths(binary):
+    lines = subprocess.check_output(["otool", "-l", binary], text=True).splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == "cmd LC_RPATH":
+            value = lines[i+2].strip().removeprefix("path ").rsplit(" (offset ", 1)[0]
+            if value.startswith("/") and not value.startswith(("/System/Library/", "/usr/lib/")):
+                yield value
+
+for binary in sorted(seen):
+    for path in set(absolute_rpaths(binary)):
+        subprocess.run(["install_name_tool", "-delete_rpath", path, binary], check=True)
+    if list(absolute_rpaths(binary)):
+        raise SystemExit(f"Non-portable runpath remains in {binary}")
+
 (resources / "NativeOrigins.json").write_text(json.dumps(provenance, sort_keys=True, indent=2)+"\n")
 print(f"    Bundled {copied} standalone Homebrew/FFmpeg dylibs into Contents/Frameworks.")
 PYBUNDLE

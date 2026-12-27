@@ -103,6 +103,8 @@ Use `clip.playback` to change `sourceIn` and `speed` together. Its other argumen
 
 On a `clip.playback` change between opposite nonzero signs, reflect the active rate curve along with playback. For length L, the new interval multiplier at k is the old multiplier at L − 2 − k. There are L − 1 intervals between L pictures. Preserve hold discontinuities at the correct integer sample, including exterior keys. To mirror the displayed frames, set `sourceIn` to the previous mapped time of frame L − 1 and negate the base speed. Setting zero, changing magnitude alone or using `clip.speed` does not mirror keys.
 
+When a split produces a timewarp source position outside the wire integer bounds, Studio rounds to the nearest nanosecond if representable. Exact values within the wire bounds take precedence.
+
 ## 5. Mixed-rate nesting and transitions
 
 Nested sequences form an acyclic graph of at most 16 levels. The parent’s source mapping yields seconds. Select the child picture at floor(mapped seconds × child FPS). Resolve each nesting level independently. A child may have a different rational frame rate from its parent. Audio stays sample based. Revalidate parent ranges when child content changes. This profile uses frame selection without synthetic interpolation.
@@ -135,7 +137,11 @@ Apply the matrix after track pan and volume. Mono averages the two resulting cha
 
 `sequence.routing` replaces a whole graph in one verified edit with fields `sequenceId` and `routing`. An empty object clears the override. A locked audio track prevents replacing the shared graph. Removing an unlocked, empty track via `track.remove` also removes that track’s routing entry. Keep all other routes and buses.
 
+Studio measures true peak at 48 kHz with the four-phase filter in ITU-R BS.1770-5 Annex 2. Analysis preserves filter history across blocks and drains the tail at the end. Device playback adapts the output sample rate and channel layout. The project clock always counts 48 kHz samples. The editor measures the full sequence. MCP `audio_summary` takes a nonempty half-open frame range within the sequence and limits each call to five minutes, rounded up to a frame.
+
 ## 7. Portable history and merge
+
+A proposal review binds to its main head, transaction, author, run and affected paths. Compute the preview result digest with revision `expectedRevision + 1`. Unrelated commits on private branches may consume global revision numbers while a review is open. The final receipt records the allocated global revision and the digest of the actual committed snapshot. The editor accepts history restore, undo, redo and selective run revert only on main.
 
 By default a package carries only the main cut. Explicit inclusion exports **all branches, including private drafts**, along with any media reachable in their revisions. Treat the history file as a snapshot of the export, never a live replica. Recollect after further edits to ship updated history.
 
@@ -171,6 +177,8 @@ The normative [motion descriptor](motion.json) lists effect IDs, controls, range
 4. Ellipse and rectangle masks use center and full extent in canvas units. Feather is an inward fraction. Multiply alpha by the mask or its inverse. Luma uses 0.2126 R + 0.7152 G + 0.0722 B. Alpha masks use the map alpha. Depth uses white for near. External maps reference an imported picture stream by `assetId` and `streamId`, follow source time and must pass ordinary media verification. Stills hold.
 5. A clip can have one each of blend, adjustment, animated type and trail. Blend and adjustment occupy video layers and use fades instead of pair transitions. Adjustment excludes blend and trails on the same clip. Trails resample the preceding effect stack at earlier local frames, with step and exponential decay, independent of playback history. Cut accents evaluate over the selected edge or both edges. A V5 picture dissolve can also begin exactly at the cut with `"before": 0` and positive `after`. Other transition kinds require both handles.
 6. The camera filter combines a centered zoom, deterministic shake, scan-band displacement, a radial wave, reflections and optional kaleidoscope sectors. Light and film controls include bloom, red halation, glints, grain, sharpen, glass diffusion, vignette, channel separation, scanlines, invert and flash. Backgrounds support a solid color, grid, plasma and tunnel. Seed and local presentation time determine the sample. GPU and software renderers implement the same operations. Floating-point rounding and installed fonts can affect pixels.
+
+Studio assumes a Rec.709 matrix for untagged YUV at every resolution. Explicit matrix tags take precedence. Text styles pin the selected font by SHA-256. Preview reports a changed font and export requires the pinned file or a newly saved style. Legacy placeholder hashes consisting entirely of zeroes or the letter a remain unpinned.
 
 ## 10. Graphics, type and shader programs
 

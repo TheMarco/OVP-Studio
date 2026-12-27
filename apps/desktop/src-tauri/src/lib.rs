@@ -8,7 +8,7 @@
 mod monitor;
 
 use ovp_audio::{
-    build_waveform_tile, write_wav_f32, AudioAnalysis, AudioBuffer48k,
+    write_wav_f32, AudioAnalysis, AudioBuffer48k,
      WaveformTile,
 };
 use ovp_format::{
@@ -17,7 +17,7 @@ use ovp_format::{
     ReviewResult, SdrView, Sequence, Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
 };
 use ovp_io::{export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio};
-use ovp_media::{decode_audio_48k, probe_media_asset};
+use ovp_media::probe_media_asset;
 use ovp_plan::{preflight_export, ExportPreset, ExportReport, PreflightResult, SceneRenderer};
 use ovp_session::{Capability, Grant, InspectResponse, SessionEvent, SessionHost, TimelineQueryResponse};
 use ovp_store::{BranchCompare, BranchMergeMode, DiffEntry};
@@ -47,6 +47,7 @@ struct AppState {
     monitor: Mutex<std::collections::VecDeque<(String, Vec<u8>)>>,
     workspace: Mutex<Option<ActiveWorkspace>>,
     export: Arc<std::sync::atomic::AtomicI32>,
+    summary_generation: Arc<std::sync::atomic::AtomicU64>,
     renderer: Mutex<Option<SceneRenderer>>,
     viewer: Mutex<Option<NativeViewer>>,
     audio_clock: Mutex<Option<ovp_media::SequencePlayback>>,
@@ -59,6 +60,7 @@ impl Default for AppState {
             monitor: Mutex::new(Default::default()),
             workspace: Mutex::new(None),
             export: Arc::new(std::sync::atomic::AtomicI32::new(-1)),
+            summary_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             renderer: Mutex::new(None),
             viewer: Mutex::new(None),
             audio_clock: Mutex::new(None),
@@ -757,18 +759,19 @@ fn media_append(state: State<'_, AppState>, branch: String, revision: i64, asset
 }
 
 #[tauri::command]
-fn history_step(state: State<'_, AppState>, redo: bool, expected_revision: i64) -> Result<Receipt, String> {
-    with_ws(&state, |ws| ws.host.step_history(&ws.human, redo, expected_revision))
+fn history_step(state: State<'_, AppState>, branch: String, redo: bool, expected_revision: i64) -> Result<Receipt, String> {
+    with_ws(&state, |ws| ws.host.step_history(&ws.human, &branch, redo, expected_revision))
 }
 
 #[tauri::command]
 fn history_restore(
     state: State<'_, AppState>,
+    branch: String,
     target_revision: i64,
     expected_revision: i64,
 ) -> Result<Receipt, String> {
     with_ws(&state, |ws| {
-        ws.host.restore_revision(&ws.human, target_revision, expected_revision)
+        ws.host.restore_revision(&ws.human, &branch, target_revision, expected_revision)
     })
 }
 
@@ -872,13 +875,14 @@ fn proposal_decide(
 #[tauri::command]
 fn run_revert(
     state: State<'_, AppState>,
+    branch: String,
     run_id: String,
     expected_revision: i64,
     apply: bool,
     transaction_id: Option<String>,
 ) -> Result<Receipt, String> {
     with_ws(&state, |ws| {
-        ws.host.revert_run(&ws.human, &run_id, expected_revision, apply, transaction_id.as_deref())
+        ws.host.revert_run(&ws.human, &branch, &run_id, expected_revision, apply, transaction_id.as_deref())
     })
 }
 
@@ -939,26 +943,19 @@ async fn media_import(
 }
 
 #[tauri::command]
-fn waveform_tiles(
-    state: State<'_, AppState>,
-    asset_id: String,
-    stream_id: String,
-    bins: Option<usize>,
+async fn waveform_tiles(
+    state: State<'_, AppState>, asset_id: String, stream_id: String, bins: Option<usize>,
 ) -> Result<WaveformTile, String> {
-    with_ws(&state, |ws| {
-        let proj = ws.host.snapshot(&ws.human, None, "main")?;
-        let asset = proj
-            .assets
-            .get(&asset_id)
+    let (proj, dir) = with_ws(&state, |ws| Ok((ws.host.snapshot(&ws.human, None, "main")?, ws.dir.clone())))?;
+    tauri::async_runtime::spawn_blocking(move || -> OvpResult<_> {
+        let asset = proj.assets.get(&asset_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {asset_id}")))?;
-        let idx = match asset.streams.get(&stream_id) {
-            Some(ovp_format::Stream::Audio { index, .. }) => *index as i32,
-            _ => return Err(OvpError::new(ErrorCode::StreamType, "expected audio stream")),
+        let Some(ovp_format::Stream::Audio { index, duration, .. }) = asset.streams.get(&stream_id) else {
+            return Err(OvpError::new(ErrorCode::StreamType, "expected audio stream"));
         };
-        let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
-        let buf = decode_audio_48k(&path, idx)?;
-        Ok(build_waveform_tile(&buf, bins.unwrap_or(160)))
-    })
+        let path = ovp_format::media_path::verified(&dir, &asset.uri, &asset.sha256)?;
+        ovp_media::waveform_file(&path, *index as i32, *duration, bins.unwrap_or(160))
+    }).await.map_err(|e| e.to_string())?.map_err(err_str)
 }
 
 #[tauri::command]
@@ -969,7 +966,7 @@ async fn studio_request(state: State<'_, AppState>, body:Value, branch:String)->
 }
 
 #[tauri::command]
-fn audio_summary(
+async fn audio_summary(
     state: State<'_, AppState>,
     sequence_id: String,
     start_frame: i64,
@@ -981,11 +978,17 @@ fn audio_summary(
         let snap = ws.host.snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
         Ok((snap, ws.dir.clone()))
     })?;
-    let mut r_guard = state.renderer.lock().unwrap();
-    let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
-    renderer
-        .audio_summary(&proj, &sequence_id, start_frame, end_frame, &dir)
-        .map_err(err_str)
+    use std::sync::atomic::Ordering;
+    let generation = state.summary_generation.clone();
+    let ticket = generation.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    tauri::async_runtime::spawn_blocking(move || -> OvpResult<_> {
+        let seq = proj.sequences.get(&sequence_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sequence_id))?;
+        let fps = Rational::from_wire_positive(seq.fps)?;
+        ovp_media::analyze_sequence_controlled(&proj, &sequence_id,
+            frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir,
+            || generation.load(Ordering::Relaxed) == ticket)
+    }).await.map_err(|e| e.to_string())?.map_err(err_str)
 }
 
 // Open only the packaged manual. No client-controlled path or command.
@@ -1373,9 +1376,10 @@ fn interchange_export(
             "fcpxml" => export_fcpxml(&snap, &sequence_id)?,
             "edl" => export_cmx3600_edl(&snap, &sequence_id)?,
             "aaf" => export_aaf_manifest(&snap, &sequence_id)?,
-            _ => export_otio(&snap, &sequence_id)?,
+            "otio" => export_otio(&snap, &sequence_id)?,
+            _ => return Err(OvpError::new(ErrorCode::InvalidInput, "Unknown interchange format")),
         };
-        fs::write(&out_path, text).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        ovp_io::write_interchange(std::path::Path::new(&out_path), &text)?;
         Ok(json!({ "outputPath": out_path, "lossReport": report }))
     })
 }

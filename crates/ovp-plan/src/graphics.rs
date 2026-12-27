@@ -433,10 +433,6 @@ fn fill_polygon(ctx: &mut Ctx<'_>, poly: &[[f32; 2]], color: [u8; 4]) {
     else {
         return;
     };
-    // Bound worst-case raster work per polygon.
-    if (x1i - x0i) as i64 * (y1i - y0i) as i64 > 16_777_216 {
-        return;
-    }
     for py in y0i..y1i {
         for px in x0i..x1i {
             let cx = px as f32 + 0.5;

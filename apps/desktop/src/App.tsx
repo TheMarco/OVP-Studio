@@ -90,6 +90,7 @@ export function App() {
   const [pairOpen, setPairOpen] = useState(false);
   const [newBranchOpen, setNewBranchOpen] = useState(false);
 
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(null);
   const renderTicketRef = useRef(0);
 
@@ -101,6 +102,7 @@ export function App() {
   const sequence = project ? project.sequences[project.mainSequenceId] : null;
   const totalFrames = sequence ? sequenceTotalFrames(sequence) : 360;
 
+  const waveformCache = useRef(new Map<string, WaveformTile>());
   const audioKey = useRef<string | null>(null);
   const refreshState = useCallback(
     async (branch: string) => {
@@ -112,7 +114,7 @@ export function App() {
       ]);
       setProject(snap);
       setInspectInfo(insp);
-      if (!client.isTauri && insp.warning) notify('err', insp.warning);
+      if (insp.warning) setSaveWarning(insp.warning);
       setHistory(hist);
       setProposals(props);
 
@@ -122,7 +124,11 @@ export function App() {
         for (const [sid, st] of Object.entries(asset.streams)) {
           if (st.kind === 'audio') {
             try {
-              wfUpdates[`${aid}:${sid}`] = await client.waveformTiles(aid, sid, 96);
+              const key = JSON.stringify([snap.projectId, aid, sid, asset.sha256, asset.uri, st]);
+              const tile = waveformCache.current.get(key) ?? await client.waveformTiles(aid, sid, 96);
+              if (waveformCache.current.size >= 256) waveformCache.current.clear();
+              waveformCache.current.set(key, tile);
+              wfUpdates[`${aid}:${sid}`] = tile;
             } catch {
               // ignore waveform load errors if file absent
             }
@@ -131,20 +137,24 @@ export function App() {
       }
       setWaveforms(wfUpdates);
 
-      try {
-        const seq = snap.sequences[snap.mainSequenceId];
-        const key = JSON.stringify([branch, snap.projectId, seq?.fps, seq?.trackOrder, seq?.tracks,
-          Object.entries(seq?.clips ?? {}).filter(([,c]) => seq?.tracks[c.trackId]?.kind === 'audio'),
-          seq?.transitions, snap.assets, seq && sequenceTotalFrames(seq)]);
-        if (seq && key !== audioKey.current) {
-          audioKey.current = key;
-          const sum = await client.audioSummary(snap.mainSequenceId, 0, Math.min(360, sequenceTotalFrames(seq)), branch);
-          setAudioAnalysis(sum);
-        }
-      } catch {
-        audioKey.current = null;
-        setAudioAnalysis(null);
-      }
+      const seq = snap.sequences[snap.mainSequenceId];
+      if (!seq) return;
+      const end = sequenceTotalFrames(seq);
+      const mixes = Object.entries(snap.sequences).map(([id, s]) => {
+        const audio = s.trackOrder.filter(t => s.tracks[t]?.kind === 'audio');
+        return [id, s.fps, audio.map(t => [t, s.tracks[t]]),
+          Object.entries(s.clips).filter(([, c]) => audio.includes(c.trackId)),
+          s.transitions, 'extensions' in s ? s.extensions : null];
+      });
+      const key = JSON.stringify([branch, snap.projectId, snap.mainSequenceId, mixes, snap.assets, end]);
+      if (key === audioKey.current) return;
+      audioKey.current = key;
+      if (!end) { setAudioAnalysis(null); return; }
+      void client.audioSummary(snap.mainSequenceId, 0, end, branch).then(sum => {
+        if (key === audioKey.current) setAudioAnalysis(sum);
+      }).catch(() => {
+        if (key === audioKey.current) { audioKey.current = null; setAudioAnalysis(null); }
+      });
     },
     [client, notify]
   );
@@ -162,6 +172,9 @@ export function App() {
             fpsNum: 24000, fpsDen: 1001, width: 1920, height: 1080,
           })
         : await client.openProject(dir);
+      waveformCache.current.clear();
+      setAudioAnalysis(null);
+      setSaveWarning(null);
       setProjectDir(opened.projectDir);
       setProject(opened.project);
       setActiveBranch('main');
@@ -202,16 +215,19 @@ export function App() {
 
   // Listen to backend session events
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     client.onEvents((event, payload) => {
+      if (disposed) return;
       if (event === 'job.progress') { setProgress((payload as {percent: number}).percent); return; }
-      if (event === 'session.warning') { notify('err', String(payload)); return; }
+      if (event === 'session.warning') { setSaveWarning(String(payload)); return; }
       if (event === 'job.completed') { setProgress(100); return; }
       void refreshState(activeBranch);
     }).then((u) => {
-      unlisten = u;
-    });
+      if (disposed) u(); else unlisten = u;
+    }).catch(error => { if (!disposed) notify("err", String(error)); });
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [client, activeBranch, refreshState]);
@@ -397,7 +413,7 @@ export function App() {
     if (!project || history.length === 0) return;
     if (activeBranch !== "main") return;
     try {
-      const rc = await client.historyStep(redo, project.revision);
+      const rc = await client.historyStep(redo, project.revision, activeBranch);
       await refreshState(activeBranch);
       notify('ok', `Updates saved at r${rc.revision}`);
     } catch (e) {
@@ -698,7 +714,7 @@ export function App() {
     async (runId: string) => {
       if (!project || activeBranch !== "main") return;
       try {
-        const rc = await client.runRevert(runId, project.revision, true);
+        const rc = await client.runRevert(runId, project.revision, true, activeBranch);
         await refreshState(activeBranch);
         notify('ok', `Selectively reverted ${runId} → new rev r${rc.revision} (later human edits preserved)`);
       } catch (e) {
@@ -914,6 +930,9 @@ export function App() {
         </div>
       </header>
 
+      {saveWarning && <div role="alert" style={{ color: 'var(--accent-danger)', padding: 8 }}>
+        {saveWarning} <button type="button" className="btn btn-sm" onClick={() => setSaveWarning(null)}>Dismiss</button>
+      </div>}
       {/* Upper 3-Column Studio Workspace */}
       <main className="workspace-upper">
         {/* Left: Media Library & BS.1770 Loudness */}
@@ -924,7 +943,16 @@ export function App() {
               type="button"
               className="btn btn-sm"
               onClick={async () => {
-                await client.openDemo(true);
+                if (!window.confirm('Close the current project and reset the demo? All edits in the demo will be lost.')) return;
+                setPlaying(false);
+                const opened = await client.openDemo(true);
+                setProjectDir(opened.projectDir);
+                setSaveWarning(null);
+                waveformCache.current.clear();
+                audioKey.current = null;
+                setAudioAnalysis(null);
+                setSelectedClipId(null);
+                setFrame(0);
                 setActiveBranch('main');
                 setSelectedProposalId(null);
                 setCompareProposalId(null);
@@ -1134,7 +1162,7 @@ export function App() {
                 onRestoreRevision={async (targetRev) => {
                   if (!project || activeBranch !== "main") return;
                   try {
-                    const rc = await client.historyRestore(targetRev, project.revision);
+                    const rc = await client.historyRestore(targetRev, project.revision, activeBranch);
                     await refreshState(activeBranch);
                     notify('ok', `Restored r${targetRev} → rev r${rc.revision}`);
                   } catch (e) {

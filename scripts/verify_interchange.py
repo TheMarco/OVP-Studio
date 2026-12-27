@@ -12,7 +12,7 @@ import jsonschema
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "OVP-Developer-Kit-v4"
 APP = os.getenv("OVP_TEST_APP")
-CLI = Path(APP) / "Contents/MacOS/ovp" if APP else ROOT / "target/release/ovp"
+CLI = Path(APP) / "Contents/MacOS/ovp" if APP else ROOT / "target/release" / ("ovp.exe" if os.name == "nt" else "ovp")
 
 
 def cli(*args):

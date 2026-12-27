@@ -12,3 +12,6 @@
 .ovp-local/
 __pycache__/
 /apps/desktop/dist-packages/
+
+# Outdated snapshots remain available in the Git history.
+/OVP-Developer-Kit-v[234].zip

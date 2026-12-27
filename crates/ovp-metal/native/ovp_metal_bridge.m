@@ -276,6 +276,9 @@ static int encode_layer_pass(
     id<MTLTexture> target,
     NSMutableArray *retained_cv_textures
 ) {
+    if (!layer || !target) return -3;
+    if (!previous && (!layer->src_w || !layer->src_h ||
+        layer->src_w > 16384 || layer->src_h > 16384)) return -3;
     float rad = layer->rotation_deg * (float)(M_PI / 180.0);
     LayerUniforms u;
     u.dst_w = dst_w;
@@ -328,7 +331,8 @@ static int encode_layer_pass(
         ld.usage = MTLTextureUsageShaderRead;
         ld.storageMode = MTLStorageModeShared;
         id<MTLTexture> t3d = [ctx->device newTextureWithDescriptor:ld];
-        if (t3d) {
+        if (!t3d) return -3;
+        {
             [t3d replaceRegion:MTLRegionMake3D(0, 0, 0, sz, sz, sz)
                    mipmapLevel:0
                          slice:0
@@ -337,8 +341,6 @@ static int encode_layer_pass(
                  bytesPerImage:(NSUInteger)sz * (NSUInteger)sz * 16];
             lut_tex = t3d;
             [retained_cv_textures addObject:t3d];
-        } else {
-            u.has_lut = 0u;
         }
     }
 
@@ -420,6 +422,7 @@ static int encode_layer_pass(
     desc.usage = MTLTextureUsageShaderRead;
     desc.storageMode = MTLStorageModeShared;
     id<MTLTexture> src_tex = [ctx->device newTextureWithDescriptor:desc];
+    if (!src_tex) return -3;
     [src_tex replaceRegion:MTLRegionMake2D(0, 0, layer->src_w, layer->src_h)
                mipmapLevel:0
                  withBytes:layer->rgba_pixels

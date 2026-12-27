@@ -46,9 +46,12 @@ fn slice(buffer: &AudioBuffer48k, offset: usize, count: usize) -> AudioBuffer48k
 
 impl SequencePlayback {
     pub fn start(project: Project, sequence: String, start: i64, dir: PathBuf) -> OvpResult<Self> {
-        let fps = project.sequences.get(&sequence)
-            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Sequence not found"))?.fps;
-        let mut windows = Windows::default();
+        let fps = project
+            .sequences
+            .get(&sequence)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Sequence not found"))?
+            .fps;
+        let mut windows = Windows::playback();
         let mut read = move |pos: i64| {
             let end = pos
                 .checked_add(WINDOW)
@@ -105,12 +108,21 @@ impl SequencePlayback {
                 })
                 .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, e.to_string()))?;
         }
-        Ok(Self { clock, recent, fps, started: std::time::Instant::now(), start })
+        Ok(Self {
+            clock,
+            recent,
+            fps,
+            started: std::time::Instant::now(),
+            start,
+        })
     }
 
     pub fn position_samples(&self) -> i64 {
-        if self.clock.hardware_active() { self.clock.position_samples() }
-        else { self.start + (self.started.elapsed().as_secs_f64() * SECOND as f64) as i64 }
+        if self.clock.hardware_active() {
+            self.clock.position_samples()
+        } else {
+            self.start + (self.started.elapsed().as_secs_f64() * SECOND as f64) as i64
+        }
     }
 
     pub fn meter_buffer(&self, pos: i64) -> Option<Window> {

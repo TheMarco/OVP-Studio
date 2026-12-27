@@ -26,7 +26,8 @@ def build(output):
         shutil.copyfile(ROOT/crate/'Cargo.toml', output/crate/'Cargo.toml')
     copy_tree(output, KIT)
     (output/"scripts").mkdir(exist_ok=True)
-    shutil.copyfile(ROOT/"scripts/setup_vision.py",output/"scripts/setup_vision.py")
+    for name in ("setup_vision.py", "vision.lock", "vision-tracking.lock"):
+        shutil.copyfile(ROOT/"scripts"/name, output/"scripts"/name)
     for name in ['docs', 'schemas', 'fixture']:
         copy_tree(output, V4 + '/' + name)
     for name in ['examples/grade.json', 'evidence/rehearsal.json']:
@@ -41,10 +42,12 @@ def build(output):
         '[Offline editor manual](OVP-Developer-Kit-v5/Studio-Help.html)\n')
     manifest = (ROOT/'Cargo.toml').read_text()
     common = manifest[manifest.index('[workspace.package]'):manifest.index('[workspace.dependencies]')]
+    # The standalone SDK builds the same host proc macros on macOS.
+    build_override = manifest[manifest.index('[profile.release.build-override]'):].split('\n[', 1)[0]
     deps = '\n'.join(line for line in manifest.splitlines() if line.partition(' =')[0] in DEPS)
     members = ', '.join(f'"{s}"' for s in [KIT, *CRATES])
     (output/'Cargo.toml').write_text(
-        f'[workspace]\nresolver = "2"\nmembers = [{members}]\n\n{common}[workspace.dependencies]\n{deps}\n')
+        f'[workspace]\nresolver = "2"\nmembers = [{members}]\n\n{common}[workspace.dependencies]\n{deps}\n\n{build_override}\n')
     shutil.copyfile(ROOT/'Cargo.lock', output/'Cargo.lock')
     subprocess.run(['cargo','metadata','--offline','--format-version','1'],
                    cwd=output, stdout=subprocess.DEVNULL, check=True)

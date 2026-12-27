@@ -155,6 +155,23 @@ impl McpServer {
     fn cached_preview(&self, path: &Path, render: impl FnOnce(&Path) -> OvpResult<Vec<String>>) -> OvpResult<Vec<String>> {
         // One writer per server. Only evict intact artifacts that this server produced.
         let mut cache = self.previews.lock().unwrap();
+        if cache.is_empty() {
+            // On first use after restart, sweep only Studio's content-addressed
+            // previews. Leave recent files and all user-named files alone.
+            if let Ok(files) = fs::read_dir(path.parent().unwrap()) {
+                for file in files.flatten() {
+                    let name = file.file_name();
+                    let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".png")) else { continue; };
+                    if !stem.strip_prefix("frame_").or_else(|| stem.strip_prefix("sheet_"))
+                        .is_some_and(ovp_format::is_valid_hash) { continue; }
+                    if file.file_type().is_ok_and(|t| t.is_file()) && file.metadata()
+                        .and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok())
+                        .is_some_and(|age| age.as_secs() > 86400) {
+                        let _ = fs::remove_file(file.path());
+                    }
+                }
+            }
+        }
         if let Some(i) = cache.iter().position(|e| e.path == path) {
             let entry = cache.remove(i).unwrap();
             if entry.intact() {
@@ -328,7 +345,7 @@ impl McpServer {
         let br = Self::req_str(args, "branchId")?;
         grant.check(Self::req_str(args, "projectId")?, Some(br), Capability::Revert)?;
         if br != "main" { return Err(OvpError::new(ErrorCode::InvalidInput, "revert requires main")); }
-        Ok(json!(self.session.revert_run(&grant, Self::req_str(args,"runId")?,
+        Ok(json!(self.session.revert_run(&grant, br, Self::req_str(args,"runId")?,
             Self::req_i64(args,"expectedRevision")?, true, Some(Self::req_str(args,"transactionId")?))?))
     }
 
@@ -518,7 +535,7 @@ impl McpServer {
                 grant.check(pid, Some(br), Capability::Revert)?;
                 // The catalog tool proposes a reversal. A local user explicitly applies it.
                 Ok(serde_json::to_value(
-                    self.session.revert_run(&grant, run_id, exp_rev, false, tx_id)?,
+                    self.session.revert_run(&grant, br, run_id, exp_rev, false, tx_id)?,
                 )
                 .unwrap())
             }
@@ -880,7 +897,10 @@ mod tests {
         tx["operations"].as_array_mut().unwrap().truncate(1);
         tx["operations"][0]["fps"] = json!({"n":25,"d":1});
         assert_eq!(call("project_validate",json!({"transaction":tx})).unwrap_err().code, ErrorCode::InUse);
-        srv.session.step_history(&human, false, 1).unwrap();
+        assert!(srv.session.step_history(&human, "private", false, 1).is_err());
+        assert!(srv.session.restore_revision(&human, "private", 0, 1).is_err());
+        assert!(srv.session.revert_run(&human, "private", "run", 1, true, None).is_err());
+        srv.session.step_history(&human, "main", false, 1).unwrap();
         let original = srv.session.preview_head(&agent,"main").unwrap();
         assert_eq!(serde_json::to_value(&original.sequences["main"]).unwrap(), project["sequences"]["main"]);
     }

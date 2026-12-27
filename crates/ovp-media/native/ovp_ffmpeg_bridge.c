@@ -54,6 +54,8 @@ struct OvpVideoDecoder {
     int has_cached;
     int has_lookahead;
     int64_t cached_pts;
+    int lut_trc, lut_ready;
+    float to_linear[4097], from_linear[4097];
 
     OvpDecoderInfo info;
 };
@@ -84,6 +86,8 @@ static AVCodecContext *make_decoder(OvpVideoDecoder *v, const AVCodec *codec, in
         ctx->get_format = select_format;
         // The presentation lookup can keep two decoded surfaces referenced.
         ctx->extra_hw_frames = 2;
+    } else {
+        ctx->thread_count = 4;
     }
     if (avcodec_open2(ctx, codec, NULL) < 0) goto fail;
     return ctx;
@@ -393,6 +397,11 @@ static int receive_next_frame(OvpVideoDecoder *v, AVFrame *dst) {
 
 // Position v->cached to the last frame with pts <= target_pts (exact presentation lookup),
 // preserving any lookahead frame whose pts > target_pts so sequential playback never skips a frame.
+int64_t ovp_vdec_start_pts(const OvpVideoDecoder *v) {
+    const int64_t start = v->fmt->streams[v->stream_idx]->start_time;
+    return start == AV_NOPTS_VALUE ? 0 : start;
+}
+
 static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
     int64_t max_linear_ticks = (v->info.time_base_num > 0)
         ? (int64_t)(2.0 * (double)v->info.time_base_den / (double)v->info.time_base_num)
@@ -452,10 +461,7 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
                 break;
             }
         } else {
-            if (!have_best) {
-                av_frame_ref(best, v->frame);
-                have_best = 1;
-            } else {
+            if (have_best) {
                 // Keep this frame for the next sequential request!
                 av_frame_unref(v->lookahead);
                 av_frame_move_ref(v->lookahead, v->frame);
@@ -565,6 +571,13 @@ static int decode_raster(OvpVideoDecoder *v, AVFrame *src, uint8_t *out_rgba, in
     return 0;
 }
 
+static inline float lookup_transfer(const float *table, float x) {
+    float t = x * 4096.0f;
+    int lo = (int)t;
+    if (lo >= 4096) return table[4096];
+    return table[lo] + (t-lo) * (table[lo+1]-table[lo]);
+}
+
 // Convert RGB primaries in linear light after the range and YCbCr matrix.
 // D65 RGB -> XYZ -> linear Rec.709, preserving unassociated alpha.
 static int convert_frame_to_rgba(OvpVideoDecoder *v, AVFrame *src, uint8_t *out, int bpp) {
@@ -580,19 +593,28 @@ static int convert_frame_to_rgba(OvpVideoDecoder *v, AVFrame *src, uint8_t *out,
                   (prim==AVCOL_PRI_SMPTE170M || prim==AVCOL_PRI_SMPTE240M) ? smpte_c : identity;
     if (m==identity && trc!=AVCOL_TRC_LINEAR && trc!=AVCOL_TRC_GAMMA22) return 0;
     int srgb=trc==AVCOL_TRC_IEC61966_2_1;
+    if (!v->lut_ready || v->lut_trc != trc) {
+        for (int i=0; i<=4096; ++i) {
+            float x=(float)i/4096;
+            v->to_linear[i]=trc==AVCOL_TRC_LINEAR ? x : trc==AVCOL_TRC_GAMMA22 ? powf(x,2.2f) :
+                srgb ? (x<=.04045f ? x/12.92f : powf((x+.055f)/1.055f,2.4f)) :
+                (x<.081f ? x/4.5f : powf((x+.099f)/1.099f,1/.45f));
+            v->from_linear[i]=srgb ? (x<=.0031308f ? 12.92f*x : 1.055f*powf(x,1/2.4f)-.055f) :
+                           (x<.018f ? 4.5f*x : 1.099f*powf(x,.45f)-.099f);
+        }
+        v->lut_ready = 1;
+        v->lut_trc = trc;
+    }
     for (size_t i=0; i<(size_t)v->info.width*v->info.height; i++,out+=bpp) {
         uint16_t *words=(uint16_t *)out;
         float l[3];
         for (int c=0;c<3;c++) {
             float x=bpp==8 ? words[c]/65535.0f : out[c]/255.0f;
-            l[c]=trc==AVCOL_TRC_LINEAR ? x : trc==AVCOL_TRC_GAMMA22 ? powf(x,2.2f) :
-                srgb ? (x<=.04045f ? x/12.92f : powf((x+.055f)/1.055f,2.4f)) :
-                (x<.081f ? x/4.5f : powf((x+.099f)/1.099f,1/.45f));
+            l[c] = lookup_transfer(v->to_linear, x);
         }
         for (int c=0;c<3;c++) {
             float x=fminf(1,fmaxf(0,m[3*c]*l[0]+m[3*c+1]*l[1]+m[3*c+2]*l[2]));
-            float e=srgb ? (x<=.0031308f ? 12.92f*x : 1.055f*powf(x,1/2.4f)-.055f) :
-                           (x<.018f ? 4.5f*x : 1.099f*powf(x,.45f)-.099f);
+            float e=lookup_transfer(v->from_linear, x);
             if (bpp==8) words[c]=(uint16_t)lrintf(65535*e);
             else out[c]=(uint8_t)lrintf(255*e);
         }
@@ -694,135 +716,6 @@ static int compatible_audio_frame(const AudioInput *input, const AVFrame *frame)
            av_channel_layout_compare(&frame->ch_layout, &input->layout) == 0;
 }
 
-int ovp_decode_audio_48k_planar(
-    const char *path,
-    int stream_index,
-    float **out_left,
-    float **out_right,
-    int64_t *out_samples,
-    int *out_was_mono
-) {
-    if (!path || !out_left || !out_right || !out_samples) return -1;
-    *out_left = NULL;
-    *out_right = NULL;
-    *out_samples = 0;
-    if (out_was_mono) *out_was_mono = 0;
-    av_log_set_level(AV_LOG_ERROR);
-
-    AVFormatContext *fmt = NULL;
-    if (avformat_open_input(&fmt, path, NULL, NULL) < 0) return -2;
-    if (avformat_find_stream_info(fmt, NULL) < 0) {
-        avformat_close_input(&fmt);
-        return -3;
-    }
-    int idx = stream_index;
-    if (idx < 0 || idx >= (int)fmt->nb_streams ||
-        fmt->streams[idx]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) {
-        idx = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
-    }
-    if (idx < 0) {
-        avformat_close_input(&fmt);
-        return -4;
-    }
-    AVStream *st = fmt->streams[idx];
-    const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
-    if (!codec) {
-        avformat_close_input(&fmt);
-        return -5;
-    }
-    AVCodecContext *dec = avcodec_alloc_context3(codec);
-    avcodec_parameters_to_context(dec, st->codecpar);
-    if (avcodec_open2(dec, codec, NULL) < 0) {
-        avcodec_free_context(&dec);
-        avformat_close_input(&fmt);
-        return -6;
-    }
-    if (out_was_mono) *out_was_mono = (dec->ch_layout.nb_channels == 1) ? 1 : 0;
-
-    AVChannelLayout out_layout = AV_CHANNEL_LAYOUT_STEREO;
-    AudioInput input = { .format = dec->sample_fmt, .rate = dec->sample_rate };
-    SwrContext *swr = NULL;
-    if (av_channel_layout_copy(&input.layout, &dec->ch_layout) < 0 ||
-        swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_FLTP, 48000,
-                            &dec->ch_layout, dec->sample_fmt, dec->sample_rate, 0, NULL) < 0 ||
-        swr_init(swr) < 0) {
-        if (swr) swr_free(&swr);
-        av_channel_layout_uninit(&input.layout);
-        avcodec_free_context(&dec);
-        avformat_close_input(&fmt);
-        return -7;
-    }
-
-    size_t cap = 48000 * 4;
-    size_t len = 0;
-    float *buf_l = (float *)malloc(cap * sizeof(float));
-    float *buf_r = (float *)malloc(cap * sizeof(float));
-    AVPacket *pkt = av_packet_alloc();
-    AVFrame *frame = av_frame_alloc();
-
-    int eof = 0;
-    while (!eof) {
-        int pr = av_read_frame(fmt, pkt);
-        if (pr < 0) {
-            avcodec_send_packet(dec, NULL);
-            eof = 1;
-        } else if (pkt->stream_index == idx) {
-            avcodec_send_packet(dec, pkt);
-            av_packet_unref(pkt);
-        } else {
-            av_packet_unref(pkt);
-            continue;
-        }
-        while (avcodec_receive_frame(dec, frame) == 0) {
-            if (!compatible_audio_frame(&input, frame)) {
-                av_frame_free(&frame);
-                av_packet_free(&pkt);
-                swr_free(&swr);
-                av_channel_layout_uninit(&input.layout);
-                avcodec_free_context(&dec);
-                avformat_close_input(&fmt);
-                free(buf_l);
-                free(buf_r);
-                return -9;
-            }
-            int max_out = swr_get_out_samples(swr, frame->nb_samples) + 64;
-            if (len + (size_t)max_out > cap) {
-                while (len + (size_t)max_out > cap) cap *= 2;
-                buf_l = (float *)realloc(buf_l, cap * sizeof(float));
-                buf_r = (float *)realloc(buf_r, cap * sizeof(float));
-            }
-            uint8_t *dst[2] = { (uint8_t *)(buf_l + len), (uint8_t *)(buf_r + len) };
-            int got = swr_convert(swr, dst, max_out, (const uint8_t **)frame->extended_data, frame->nb_samples);
-            if (got > 0) len += (size_t)got;
-            av_frame_unref(frame);
-        }
-    }
-    // Drain resampler delay
-    int rem = swr_get_out_samples(swr, 0) + 64;
-    if (rem > 0) {
-        if (len + (size_t)rem > cap) {
-            cap = len + (size_t)rem;
-            buf_l = (float *)realloc(buf_l, cap * sizeof(float));
-            buf_r = (float *)realloc(buf_r, cap * sizeof(float));
-        }
-        uint8_t *dst[2] = { (uint8_t *)(buf_l + len), (uint8_t *)(buf_r + len) };
-        int got = swr_convert(swr, dst, rem, NULL, 0);
-        if (got > 0) len += (size_t)got;
-    }
-
-    av_frame_free(&frame);
-    av_packet_free(&pkt);
-    swr_free(&swr);
-    av_channel_layout_uninit(&input.layout);
-    avcodec_free_context(&dec);
-    avformat_close_input(&fmt);
-
-    *out_left = buf_l;
-    *out_right = buf_r;
-    *out_samples = (int64_t)len;
-    return 0;
-}
-
 // A cursor belongs to one playback or export job. Preserve the decoder,
 // fractional resampler phase and unconsumed packet tail across adjacent reads.
 typedef struct {
@@ -832,7 +725,7 @@ typedef struct {
     AVFrame *frame;
     SwrContext *swr;
     AudioInput input;
-    int stream, need_anchor, eof;
+    int stream, need_anchor, eof, bad_packets;
     int64_t skip, origin;
     float *left, *right;
     int capacity, offset, count;
@@ -852,7 +745,7 @@ void ovp_audio_cursor_close(AudioCursor *c) {
 }
 
 int ovp_audio_cursor_open(const char *path, int stream_index, int64_t start_sample,
-                          AudioCursor **out, int *out_was_mono) {
+                          int realtime, AudioCursor **out, int *out_was_mono) {
     if (!path || !out || start_sample < 0) return -1;
     *out = NULL;
     av_log_set_level(AV_LOG_ERROR);
@@ -917,15 +810,18 @@ int ovp_audio_cursor_open(const char *path, int stream_index, int64_t start_samp
         audio->duration > start_sample && av_seek_frame(fmt, idx, start_sample, AVSEEK_FLAG_BACKWARD) >= 0) {
         avcodec_flush_buffers(dec);
         skip = 0;
-    } else if (start_sample > 96000 && audio->duration > start_sample &&
-        dec->sample_rate == 48000 && audio->time_base.num == 1 && audio->time_base.den == 48000 &&
-        // AAC perceptual noise substitution carries decoder state across frames.
-        // Randomly landing inside it can have correct PTS but different samples.
-        (dec->codec_id == AV_CODEC_ID_FLAC || dec->codec_id == AV_CODEC_ID_ALAC) &&
-        origin >= 0 && origin <= INT64_MAX - start_sample &&
-        av_seek_frame(fmt, idx, origin + start_sample - 96000, AVSEEK_FLAG_BACKWARD) >= 0) {
-        avcodec_flush_buffers(dec);
-        need_anchor = 1;
+    } else if (start_sample > 96000 && audio->time_base.num > 0 && audio->time_base.den > 0 &&
+               (dec->codec_id == AV_CODEC_ID_FLAC || dec->codec_id == AV_CODEC_ID_ALAC ||
+                // Lossy codecs may carry noise substitution or overlap state. Bound
+                // live scrub latency while keeping offline delivery bit-repeatable.
+                (realtime && (dec->codec_id == AV_CODEC_ID_AAC || dec->codec_id == AV_CODEC_ID_MP3 ||
+                              dec->codec_id == AV_CODEC_ID_OPUS)))) {
+        int64_t target = av_rescale_q(start_sample - 96000, (AVRational){1,48000}, audio->time_base);
+        if (target > 0 && origin <= INT64_MAX - target &&
+            av_seek_frame(fmt, idx, origin + target, AVSEEK_FLAG_BACKWARD) >= 0) {
+            avcodec_flush_buffers(dec);
+            need_anchor = 1;
+        }
     }
     AudioCursor *cursor = calloc(1, sizeof(*cursor));
     if (!cursor) {
@@ -959,41 +855,83 @@ static int audio_cursor_fill(AudioCursor *c) {
                 av_packet_unref(c->packet);
                 rc = av_read_frame(c->fmt, c->packet);
             } while (rc >= 0 && c->packet->stream_index != c->stream);
+            if (rc == AVERROR_INVALIDDATA && ++c->bad_packets <= 8) continue;
             if (rc < 0 && rc != AVERROR_EOF) return -9;
             c->eof = rc < 0;
             rc = avcodec_send_packet(c->dec, c->eof ? NULL : c->packet);
             av_packet_unref(c->packet);
+            if (rc == AVERROR_INVALIDDATA && ++c->bad_packets <= 8) continue;
             if (rc < 0) return -9;
             continue;
         }
         int draining = rc == AVERROR_EOF;
-        if (!draining && (rc < 0 || !compatible_audio_frame(&c->input, c->frame))) return -9;
+        if (rc == AVERROR_INVALIDDATA && ++c->bad_packets <= 8) continue;
+        if (!draining && rc < 0) return -9;
+        if (!draining) c->bad_packets = 0;
         if (c->need_anchor) {
             int64_t first = c->frame->best_effort_timestamp;
             c->need_anchor = 0;
-            if (draining || first == AV_NOPTS_VALUE || first < c->origin || first > c->origin + c->skip) {
+            int64_t delta = av_sat_sub64(first, c->origin);
+            int64_t position = av_rescale_q(delta, c->fmt->streams[c->stream]->time_base, (AVRational){1,48000});
+            if (draining || first == AV_NOPTS_VALUE || position < 0 || position > c->skip) {
                 if (av_seek_frame(c->fmt, c->stream, c->origin, AVSEEK_FLAG_BACKWARD) < 0) return -9;
                 avcodec_flush_buffers(c->dec);
                 c->eof = 0;
                 av_frame_unref(c->frame);
                 continue;
             }
-            c->skip -= first - c->origin;
+            // Ogg Opus timestamps include the negative pre-skip, but the
+            // decoder also removes initial padding on the first packet after seek.
+            if (c->dec->codec_id == AV_CODEC_ID_OPUS && c->dec->initial_padding > 0 &&
+                !strcmp(c->fmt->iformat->name, "ogg")) {
+                position = av_sat_add64(position, c->dec->initial_padding);
+                if (position > c->skip) return -9;
+            }
+            c->skip -= position;
+        }
+        int pending = 0;
+        if (!draining && !compatible_audio_frame(&c->input, c->frame)) {
+            // Drain with the previous input layout before touching new planes.
+            AVFrame *f = c->frame;
+            if (f->sample_rate <= 0 || !av_channel_layout_check(&f->ch_layout) ||
+                !av_get_bytes_per_sample(f->format)) return -9;
+            int room = swr_get_out_samples(c->swr, 0);
+            if (room < 0 || room > c->capacity) {
+                if (c->capacity || swr_get_delay(c->swr, 48000)) return -9;
+                room = 0;
+            }
+            if (room) {
+                uint8_t *tail[2] = {(uint8_t *)c->left, (uint8_t *)c->right};
+                pending = swr_convert(c->swr, tail, room, NULL, 0);
+                if (pending < 0) return -9;
+            }
+            swr_free(&c->swr);
+            av_channel_layout_uninit(&c->input.layout);
+            c->input.rate = f->sample_rate;
+            c->input.format = f->format;
+            AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+            if (av_channel_layout_copy(&c->input.layout, &f->ch_layout) < 0 ||
+                swr_alloc_set_opts2(&c->swr, &stereo, AV_SAMPLE_FMT_FLTP, 48000,
+                                    &f->ch_layout, f->format, f->sample_rate, 0, NULL) < 0 ||
+                swr_init(c->swr) < 0) return -9;
         }
         int samples = draining ? 0 : c->frame->nb_samples;
         int cap = swr_get_out_samples(c->swr, samples);
-        if (cap < 0 || cap > INT_MAX - 64) return -9;
-        cap += 64;
+        if (cap < 0 || cap > INT_MAX - 64 - pending) return -9;
+        cap += 64 + pending;
         if (cap > c->capacity) {
-            free(c->left);
-            free(c->right);
-            c->left = calloc((size_t)cap, sizeof(float));
-            c->right = calloc((size_t)cap, sizeof(float));
-            if (!c->left || !c->right) return -8;
+            if ((size_t)cap > SIZE_MAX / sizeof(float)) return -8;
+            float *left = realloc(c->left, (size_t)cap * sizeof(float));
+            if (!left) return -8;
+            c->left = left;
+            float *right = realloc(c->right, (size_t)cap * sizeof(float));
+            if (!right) return -8;
+            c->right = right;
             c->capacity = cap;
         }
-        uint8_t *dst[2] = { (uint8_t *)c->left, (uint8_t *)c->right };
-        int got = swr_convert(c->swr, dst, cap, draining ? NULL : (const uint8_t **)c->frame->extended_data, samples);
+        uint8_t *dst[2] = { (uint8_t *)(c->left + pending), (uint8_t *)(c->right + pending) };
+        int got = swr_convert(c->swr, dst, cap - pending, draining ? NULL : (const uint8_t **)c->frame->extended_data, samples);
+        if (got >= 0) got += pending;
         av_frame_unref(c->frame);
         if (got < 0) return -9;
         if (!got && draining) return 0;
@@ -1021,6 +959,40 @@ int64_t ovp_audio_cursor_read(AudioCursor *c, float *left, float *right, int64_t
         c->offset += take;
     }
     return written;
+}
+
+// Full decode and streaming share the same packet, format and tail handling.
+int ovp_decode_audio_48k_planar(const char *path, int stream, float **left,
+                               float **right, int64_t *length, int *mono) {
+    if (!left || !right || !length) return -1;
+    *left = *right = NULL;
+    *length = 0;
+    AudioCursor *c = NULL;
+    int rc = ovp_audio_cursor_open(path, stream, 0, 0, &c, mono);
+    if (rc < 0) return rc;
+    size_t used = 0, cap = 0;
+    for (;;) {
+        if (cap == used) {
+            if (cap > SIZE_MAX / sizeof(float) / 2) { rc = -8; break; }
+            cap = cap ? cap * 2 : 65536;
+            float *l = realloc(*left, cap * sizeof(float));
+            if (!l) { rc = -8; break; }
+            *left = l;
+            float *r = realloc(*right, cap * sizeof(float));
+            if (!r) { rc = -8; break; }
+            *right = r;
+        }
+        int64_t n = ovp_audio_cursor_read(c, *left + used, *right + used, cap - used);
+        if (n < 0) { rc = (int)n; break; }
+        used += n;
+        if (used < cap) break;
+    }
+    ovp_audio_cursor_close(c);
+    if (rc < 0) {
+        free(*left); free(*right);
+        *left = *right = NULL;
+    } else *length = (int64_t)used;
+    return rc;
 }
 
 void ovp_free_audio_buf(float *buf) {

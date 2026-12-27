@@ -186,6 +186,7 @@ void ovp_viewer_destroy(OvpNativeViewer *v) {
     if (!v) return;
     if (v->mode == OVP_HOST_OFFSCREEN_LAYER) {
         v->offscreen_layer = nil;
+        v->parent_window = nil;
         free(v);
         return;
     }
@@ -196,6 +197,7 @@ void ovp_viewer_destroy(OvpNativeViewer *v) {
             v->detached_window = nil;
         }
         v->metal_view = nil;
+        v->parent_window = nil;
         v->offscreen_layer = nil;
     });
     free(v);

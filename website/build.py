@@ -107,8 +107,13 @@ def build(args):
     guide = KIT / "MCP-GUIDE.md"
     manual = KIT / "Studio-Help.html"
     study = KIT / "examples/motion/Afterglow.ovp/project.json"
+    sdk_crates = ["crates/ovp-time", "crates/ovp-format", "crates/ovp-domain"]
+    sdk_sources = sorted((KIT / "src").rglob("*.rs"))
+    sdk_sources.extend(ROOT / "scripts" / name for name in ("setup_vision.py", "vision.lock", "vision-tracking.lock"))
+    for crate in sdk_crates:
+        sdk_sources.extend(sorted((ROOT / crate / "src").rglob("*.rs")))
     with ZipFile(kit_archive) as sdk:
-        for source in [*reference, guide, manual, study, *SCHEMA.glob("*.json")]:
+        for source in [*reference, guide, manual, study, *SCHEMA.glob("*.json"), *sdk_sources]:
             if source.read_bytes() != sdk.read("OVP-SDK-5/" + source.relative_to(ROOT).as_posix()):
                 raise ValueError("Update the kit archive with python3 scripts/package_sdk.py")
     shutil.copyfile(guide, OUT / "assets" / guide.name)

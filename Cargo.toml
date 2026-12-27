@@ -50,21 +50,8 @@ tauri = { version = "2", features = ["macos-private-api"] }
 tauri-build = { version = "2" }
 tauri-plugin-dialog = "2.2"
 
-# Xcode 27 can misalign the LINKEDIT string table while stripping this
-# build-time macro. It is loaded by rustc and never shipped in the app.
-[profile.release.package.ref-cast-impl]
-strip = "none"
-
-# The motion GPU dependencies also load build-time proc macros on macOS.
-[profile.release.package.bytemuck_derive]
-strip = "none"
-[profile.release.package.rustversion]
-strip = "none"
-[profile.release.package.foreign-types-macros]
-strip = "none"
-[profile.release.package.strum_macros]
-strip = "none"
-[profile.release.package.paste]
-strip = "none"
-[profile.release.package.document-features]
+# Xcode 27 can misalign LINKEDIT when stripping host proc-macro dylibs.
+# Protect all build-time tools, including newly added transitive macros.
+# The shipping binaries still use the normal release profile.
+[profile.release.build-override]
 strip = "none"

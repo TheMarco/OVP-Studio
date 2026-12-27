@@ -12,13 +12,16 @@ it('steps one edit at a time, rejects a stale request, and clears redo on a new 
   });
   for (let i = 0; i < 4; i++) await rename(i, 'cut ' + (i + 1));
   expect((await client.historyList('main', 2)).map(r => r.revision)).toEqual([3, 4]);
-  await expect(client.historyStep(false, 0)).rejects.toThrow(/REVISION_CONFLICT/);
+  await expect(client.historyStep(false, 4, 'private')).rejects.toThrow(/require main/);
+  await expect(client.historyRestore(0, 4, 'private')).rejects.toThrow(/require main/);
+  await expect(client.runRevert('run', 4, true, 'private')).rejects.toThrow(/require main/);
+  await expect(client.historyStep(false, 0, 'main')).rejects.toThrow(/REVISION_CONFLICT/);
   for (const [redo, rev, n] of [[false, 4, 3], [false, 5, 2], [true, 6, 3], [true, 7, 4], [false, 8, 3]] as const) {
-    await client.historyStep(redo, rev);
+    await client.historyStep(redo, rev, 'main');
     expect((await client.snapshot()).sequences.main.clips.c1.name).toBe('cut ' + n);
   }
   await rename(9, 'new');
-  await expect(client.historyStep(true, 10)).rejects.toThrow(/Nothing to redo/);
+  await expect(client.historyStep(true, 10, 'main')).rejects.toThrow(/Nothing to redo/);
 });
 
 it('submits linked picture and sound in one move using frame and sample units', async () => {

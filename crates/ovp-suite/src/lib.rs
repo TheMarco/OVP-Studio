@@ -38,7 +38,7 @@ mod tests {
     }
 
     #[test]
-    fn p4_handoff_jobs_ocio_and_sandboxed_plugin_worker_end_to_end() {
+    fn p4_handoff_jobs_and_ocio_end_to_end() {
         let tmp = TempDir::new().unwrap();
         let fixture_dir = kit_root().join("fixture");
         let proj: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
@@ -49,6 +49,9 @@ mod tests {
         fs::create_dir_all(proj_work.join("media")).unwrap();
         fs::copy(fixture_dir.join("media/numbered.mov"), proj_work.join("media/numbered.mov")).unwrap();
 
+        assert!(export_neuralchroma_plate_handoff(&proj, &proj_work, &mut renderer,
+            "main", "main", "opening", 0, "../escape").is_err());
+        assert!(!proj_work.join("escape").exists());
         let plate_exp = export_neuralchroma_plate_handoff(
             &proj,
             &proj_work,
@@ -63,6 +66,13 @@ mod tests {
         assert!(PathBuf::from(&plate_exp.payload_path).exists());
         assert!(PathBuf::from(&plate_exp.manifest_path).exists());
 
+        let mut forged = plate_exp.manifest.clone();
+        forged.input_hash = "a".repeat(64);
+        let forged_path = tmp.path().join("modified.json");
+        fs::write(&forged_path, serde_json::to_vec(&forged).unwrap()).unwrap();
+        assert!(build_handoff_return_transaction(&proj, &proj_work, &forged_path,
+            &PathBuf::from(&plate_exp.payload_path)).is_err());
+        assert!(!proj_work.join("media/handoffs").exists());
         let ret_plan = build_handoff_return_transaction(
             &proj,
             &proj_work,
@@ -115,7 +125,14 @@ mod tests {
         let lut = cfg.resolve_view_lut("Rec709", "Studio SDR").unwrap().unwrap();
         assert_eq!(lut.size, 2);
 
-        // 4. Sandboxed out-of-process plugin worker verified via packageHash
+    }
+
+    // The process sandbox is supported only on macOS and Linux. Linux runners
+    // must enable unprivileged namespaces to run the sandbox fixture.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_worker_roundtrip() {
+        let tmp = TempDir::new().unwrap();
         let plug_dir = tmp.path().join("plug_invert");
         fs::create_dir_all(&plug_dir).unwrap();
         let manifest = PluginManifest {

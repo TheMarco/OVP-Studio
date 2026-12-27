@@ -108,6 +108,7 @@ pub fn validate_job_intent(intent: &JobIntent) -> OvpResult<()> {
 }
 
 pub struct JobLedger {
+    local_leases: std::collections::HashMap<String, fs::File>,
     path: PathBuf,
     data: LedgerFile,
 }
@@ -175,6 +176,7 @@ impl JobLedger {
     pub fn open(project_dir: &Path, default_budget_cap_micros: i64) -> OvpResult<Self> {
         let path = ovp_session::journal_path(project_dir)?.with_file_name("jobs.json");
         let mut ledger = Self {
+            local_leases: Default::default(),
             path,
             data: LedgerFile {
                 project_budget_cap_micros: default_budget_cap_micros.max(0),
@@ -268,13 +270,28 @@ impl JobLedger {
     pub fn submit(&mut self, intent: JobIntent, estimate: i64) -> OvpResult<(JobRecord, bool)> {
         validate_job_intent(&intent)?;
         let key = digest_serialize(&intent)?;
-        self.update(|data| {
+        let local = intent.egress == JobEgress::Local && estimate == 0;
+        let lease = if local {
+            let file = fs::File::options().create(true).truncate(false).read(true).write(true)
+                .open(self.path.with_file_name(format!("job-{key}.lock"))).map_err(file_error)?;
+            match file.try_lock() {
+                Ok(()) => Some(file),
+                Err(std::fs::TryLockError::WouldBlock) => None,
+                Err(e) => return Err(file_error(e)),
+            }
+        } else { None };
+        let result = self.update(|data| {
             if let Some(r) = data
                 .by_idempotency
                 .get(&key)
                 .and_then(|id| data.jobs.get(id))
             {
-                return Ok((r.clone(), true));
+                let retryable = lease.is_some() && r.estimated_cost_micros == 0
+                    && r.actual_cost_micros == 0
+                    && matches!(r.state, JobState::Failed | JobState::Interrupted | JobState::Running);
+                if !retryable { return Ok((r.clone(), true)); }
+            } else if local && lease.is_none() {
+                return Err(denied("local job is already starting"));
             }
             if intent.egress == JobEgress::Remote && !data.allow_remote_egress {
                 return Err(denied("remote egress disabled"));
@@ -320,7 +337,11 @@ impl JobLedger {
             data.by_idempotency.insert(key, job_id.clone());
             data.jobs.insert(job_id, rec.clone());
             Ok((rec, false))
-        })
+        })?;
+        if !result.1 {
+            if let Some(file) = lease { self.local_leases.insert(result.0.job_id.clone(), file); }
+        }
+        Ok(result)
     }
     pub fn approve(
         &mut self,
@@ -370,7 +391,7 @@ impl JobLedger {
         cost: i64,
         output: Option<String>,
     ) -> OvpResult<JobRecord> {
-        self.update(|data| {
+        let result = self.update(|data| {
             let r = data.job(id)?;
             if r.state == JobState::Completed
                 && r.actual_cost_micros == cost
@@ -398,10 +419,12 @@ impl JobLedger {
                 .checked_add(cost)
                 .ok_or_else(|| denied("job budget overflow"))?;
             Ok(result)
-        })
+        })?;
+        self.local_leases.remove(id);
+        Ok(result)
     }
     fn transition(&mut self, id: &str, next: JobState, reason: &str) -> OvpResult<JobRecord> {
-        self.update(|data| {
+        let result = self.update(|data| {
             use JobState::*;
             let r = data.job(id)?;
             if r.state == next {
@@ -421,7 +444,9 @@ impl JobLedger {
             r.error = Some(reason.into());
             r.updated_at = Utc::now().to_rfc3339();
             Ok(r.clone())
-        })
+        })?;
+        self.local_leases.remove(id);
+        Ok(result)
     }
     pub fn interrupt(&mut self, id: &str, reason: &str) -> OvpResult<JobRecord> {
         self.transition(id, JobState::Interrupted, reason)
@@ -440,6 +465,24 @@ impl JobLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retry_local_jobs_only_after_failure_or_lease_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = JobLedger::open(dir.path(), 0).unwrap();
+        let mut b = JobLedger::open(dir.path(), 0).unwrap();
+        let intent = JobIntent {
+            provider_id: "test".into(), action: "plate.test".into(),
+            inputs: vec![], settings: BTreeMap::new(), revision: 0,
+            max_cost_micros: 0, currency: JobCurrency::USD, egress: JobEgress::Local,
+        };
+        let (job, _) = a.submit(intent.clone(), 0).unwrap();
+        assert!(b.submit(intent.clone(), 0).unwrap().1);
+        a.fail(&job.job_id, "interrupted").unwrap();
+        assert!(!b.submit(intent.clone(), 0).unwrap().1);
+        drop(b);
+        assert!(!a.submit(intent, 0).unwrap().1);
+    }
+
     #[test]
     fn durable_quotes_late_results_and_cancellation() {
         let dir = tempfile::tempdir().unwrap();

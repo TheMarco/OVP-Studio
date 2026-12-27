@@ -2,7 +2,7 @@
 //! CoreAudio + SQLite engine to the native macOS SwiftUI Studio app (`apps/macos`).
 
 use ovp_audio::{
-    build_waveform_tile, write_wav_f32, AudioBuffer48k,
+    write_wav_f32, AudioBuffer48k,
 };
 #[cfg(test)]
 use ovp_domain::ProjectReducer;
@@ -15,7 +15,7 @@ use ovp_io::{
     export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio, import_fcpxml,
     import_otio,
 };
-use ovp_media::{decode_audio_48k, probe_media_asset, VideoDecoder};
+use ovp_media::{probe_media_asset, VideoDecoder};
 use ovp_plan::{
     generate_prores_proxy, preflight_export, proxy_path_for, ExportPreset,
     SceneRenderer,
@@ -57,7 +57,21 @@ pub struct OvpEngine {
     export_progress: std::sync::atomic::AtomicI32,
 }
 
+struct ExportReset<'a>(&'a std::sync::atomic::AtomicI32);
+impl Drop for ExportReset<'_> {
+    fn drop(&mut self) { self.0.store(-1, std::sync::atomic::Ordering::SeqCst); }
+}
+
 impl OvpEngine {
+    fn renderer_guard(&self) -> std::sync::MutexGuard<'_, Option<SceneRenderer>> {
+        self.renderer.lock().unwrap_or_else(|err| {
+            let mut slot = err.into_inner();
+            *slot = None;
+            self.renderer.clear_poison();
+            slot
+        })
+    }
+
     fn new() -> Self {
         Self {
             workspace: Mutex::new(None),
@@ -103,7 +117,7 @@ impl OvpEngine {
     }
 
     fn activate_workspace(&self, next: ActiveWorkspace) {
-        *self.renderer.lock().unwrap() = None;
+        *self.renderer_guard() = None;
         *self.audio_clock.lock().unwrap() = None;
         let mut workspace = self.workspace.lock().unwrap();
         #[cfg(target_os = "macos")]
@@ -660,13 +674,12 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
             let asset = proj.assets.get(&aid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
-            let idx = match asset.streams.get(&sid) {
-                Some(Stream::Audio { index, .. }) => *index as i32,
+            let (idx, duration) = match asset.streams.get(&sid) {
+                Some(Stream::Audio { index, duration, .. }) => (*index as i32, *duration),
                 _ => return Err(OvpError::new(ErrorCode::StreamType, "expected audio stream")),
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
-            let buf = decode_audio_48k(&path, idx)?;
-            Ok(build_waveform_tile(&buf, bins.clamp(16, 1024) as usize))
+            ovp_media::waveform_file(&path, idx, duration, bins.clamp(16, 1024) as usize)
         });
         wrap_result(res)
     })
@@ -687,12 +700,27 @@ pub unsafe extern "C" fn ovp_studio_request_json(eng:*mut OvpEngine, body:*const
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_font_fingerprint(family: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| to_cstring(ovp_plan::font_fingerprint(&cstr_or(family, ""))))
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_audio_summary_json(
+    eng: *mut OvpEngine, seq_id: *const c_char, start_frame: i64, end_frame: i64, branch: *const c_char,
+) -> *mut c_char {
+    ovp_audio_summary_controlled_json(eng, seq_id, start_frame, end_frame, branch, None, std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_audio_summary_controlled_json(
     eng: *mut OvpEngine,
     seq_id: *const c_char,
     start_frame: i64,
     end_frame: i64,
     branch: *const c_char,
+    keep_running: Option<extern "C" fn(*mut std::ffi::c_void) -> bool>,
+    context: *mut std::ffi::c_void,
 ) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
@@ -704,7 +732,7 @@ pub unsafe extern "C" fn ovp_audio_summary_json(
             // Audio analysis must not hold the video renderer during a full mix.
             let seq = proj.sequences.get(&sid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
             let fps = Rational::from_wire_positive(seq.fps)?;
-            ovp_media::analyze_sequence(&proj, &sid, frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir)
+            ovp_media::analyze_sequence_controlled(&proj, &sid, frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir, || keep_running.is_none_or(|f| f(context)))
         })();
         wrap_result(res)
     })
@@ -763,22 +791,35 @@ pub unsafe extern "C" fn ovp_append_asset_json(
 pub unsafe extern "C" fn ovp_history_step_json(
     eng: *mut OvpEngine, redo: bool, expected_rev: i64,
 ) -> *mut c_char {
+    ovp_history_step_on_branch_json(eng, c"main".as_ptr(), redo, expected_rev)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_history_step_on_branch_json(
+    eng: *mut OvpEngine, branch: *const c_char, redo: bool, expected_rev: i64,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
-        wrap_result((&*eng).with_ws(|ws| ws.host.step_history(&ws.human, redo, expected_rev)))
+        wrap_result((&*eng).with_ws(|ws| ws.host.step_history(&ws.human, &cstr_or(branch, ""), redo, expected_rev)))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_restore_revision_json(
+pub unsafe extern "C" fn ovp_restore_revision_json(eng: *mut OvpEngine, target_rev: i64, expected_rev: i64) -> *mut c_char {
+    ovp_restore_revision_on_branch_json(eng, c"main".as_ptr(), target_rev, expected_rev)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_restore_revision_on_branch_json(
     eng: *mut OvpEngine,
+    branch: *const c_char,
     target_rev: i64,
     expected_rev: i64,
 ) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
         let eng = &*eng;
-        wrap_result(eng.with_ws(|ws| ws.host.restore_revision(&ws.human, target_rev, expected_rev)))
+        wrap_result(eng.with_ws(|ws| ws.host.restore_revision(&ws.human, &cstr_or(branch, ""), target_rev, expected_rev)))
     })
 }
 
@@ -896,8 +937,14 @@ pub unsafe extern "C" fn ovp_proposal_decide_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_run_revert_json(
+pub unsafe extern "C" fn ovp_run_revert_json(eng: *mut OvpEngine, run_id: *const c_char, expected_rev: i64, apply: bool) -> *mut c_char {
+    ovp_run_revert_on_branch_json(eng, c"main".as_ptr(), run_id, expected_rev, apply)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_run_revert_on_branch_json(
     eng: *mut OvpEngine,
+    branch: *const c_char,
     run_id: *const c_char,
     expected_rev: i64,
     apply: bool,
@@ -906,7 +953,7 @@ pub unsafe extern "C" fn ovp_run_revert_json(
         if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
         let eng = &*eng;
         let rid = cstr_or(run_id, "");
-        wrap_result(eng.with_ws(|ws| ws.host.revert_run(&ws.human, &rid, expected_rev, apply, None)))
+        wrap_result(eng.with_ws(|ws| ws.host.revert_run(&ws.human, &cstr_or(branch, ""), &rid, expected_rev, apply, None)))
     })
 }
 
@@ -1143,15 +1190,14 @@ pub unsafe extern "C" fn ovp_render_export_json(
             use std::sync::atomic::Ordering::SeqCst;
             eng.export_progress.compare_exchange(-1, 0, SeqCst, SeqCst)
                 .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "An export is already running"))?;
-            let result = SceneRenderer::new(true).and_then(|mut renderer| {
+            let _reset = ExportReset(&eng.export_progress);
+            SceneRenderer::new(true).and_then(|mut renderer| {
                 renderer.export_controlled(&proj, &sid, &dir, Path::new(&out), ep, |done,total| {
                     let percent = if total == 0 { 0 } else { (100 * done / total) as i32 };
                     eng.export_progress.fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
                         .map(|_| ()).map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))
                 })
-            });
-            eng.export_progress.store(-1, SeqCst);
-            result
+            })
         })();
         wrap_result(res)
     })
@@ -1260,7 +1306,7 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
                 apply_live_override(Arc::make_mut(&mut proj), &sid, ovr);
             }
 
-            let mut r_guard = eng.renderer.lock().unwrap();
+            let mut r_guard = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_guard)?;
 
             renderer.prepare_timeline(&proj);
@@ -1594,7 +1640,7 @@ pub unsafe extern "C" fn ovp_compute_scopes_json(
             if let Some(ref ovr) = live_ovr {
                 apply_live_override(&mut proj, &sid, ovr);
             }
-            let mut r_g = eng.renderer.lock().unwrap();
+            let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             let scopes = renderer.compute_frame_scopes(&proj, &sid, frame, &dir)?;
             Ok(json!({
@@ -1618,7 +1664,7 @@ pub unsafe extern "C" fn ovp_set_proxy_mode_json(eng: *mut OvpEngine, enabled: b
         if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
-            let mut r_g = eng.renderer.lock().unwrap();
+            let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             renderer.set_use_proxies(enabled);
             Ok(json!({ "useProxies": renderer.use_proxies() }))
@@ -1733,7 +1779,7 @@ pub unsafe extern "C" fn ovp_handoff_export_audacity_json(
         let br = cstr_or(branch, "main");
         let res = (|| {
             let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            let mut r_g = eng.renderer.lock().unwrap();
+            let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             export_audacity_stem_handoff(&proj, &dir, renderer, &br, &sid, &cid, &rid, 24000, 24000)
         })();
@@ -1760,7 +1806,7 @@ pub unsafe extern "C" fn ovp_handoff_export_neuralchroma_json(
         let br = cstr_or(branch, "main");
         let res = (|| {
             let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            let mut r_g = eng.renderer.lock().unwrap();
+            let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             export_neuralchroma_plate_handoff(&proj, &dir, renderer, &br, &sid, &cid, frame, &rid)
         })();
@@ -1926,7 +1972,7 @@ pub unsafe extern "C" fn ovp_ocio_load_json(
             let mut info=processor.info();
             info["active"]=json!(expected.is_some());
             if expected.is_some() {
-                let mut renderer=eng.renderer.lock().unwrap();
+                let mut renderer=eng.renderer_guard();
                 OvpEngine::ensure_renderer(&mut renderer)?.set_display_processor(processor);
             }
             Ok(info)
@@ -1971,15 +2017,10 @@ pub unsafe extern "C" fn ovp_interchange_export_json(
                 "edl" => export_cmx3600_edl(&proj, &sid)?,
                 "aaf" => return Ok(json!({"outputPath":out, "lossReport":ovp_io::export_aaf(&proj,&sid,Path::new(&out))?})),
                 "aaf-json" => export_aaf_manifest(&proj, &sid)?,
-                _ => export_otio(&proj, &sid)?,
+                "otio" => export_otio(&proj, &sid)?,
+                _ => return Err(OvpError::new(ErrorCode::InvalidInput, "Unknown interchange format")),
             };
-            let dst = PathBuf::from(&out);
-            if let Some(parent) = dst.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                }
-            }
-            fs::write(&dst, text).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            ovp_io::write_interchange(Path::new(&out), &text)?;
             Ok(json!({ "outputPath": out, "lossReport": report }))
         });
         wrap_result(res)

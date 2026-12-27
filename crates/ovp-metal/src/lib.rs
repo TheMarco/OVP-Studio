@@ -907,17 +907,28 @@ mod cpu_fallback {
                         for j in 0..taps {for k in 0..taps {
                             let ox=((k as f32+0.5)/taps as f32-0.5)*footprint;
                             let oy=((j as f32+0.5)/taps as f32-0.5)*footprint;
-                            let sx=(cx+ox*cos+oy*sin).clamp(0.0,sw-1.0) as usize;
-                            let sy=(cy+oy*cos-ox*sin).clamp(0.0,sh-1.0) as usize;
-                            let so=(sy*l.src_w as usize+sx)*4;
-                            let channel=|c:usize| if wide {
-                                let i=2*(so+c);
-                                u16::from_le_bytes([px[i],px[i+1]]) as f32/65535.0
-                            } else {px[so+c] as f32/255.0};
-                            let a=channel(3);
-                            let lin=decode_tr([channel(0),channel(1),channel(2)],l.transfer_in);
-                            for c in 0..3 {sum[c]+=lin[c]*a;}
-                            sum[3]+=a;
+                            // Each area tap represents one source texel on
+                            // minification. Magnification interpolates its four neighbors.
+                            let coordinate = |p: f32| if taps == 1 { p - 0.5 } else { p.floor() };
+                            let tx = coordinate(cx + ox*cos + oy*sin);
+                            let ty = coordinate(cy + oy*cos - ox*sin);
+                            let (ix,iy) = (tx.floor(),ty.floor());
+                            let (fx,fy) = (tx-ix,ty-iy);
+                            for (dx,dy,w) in [(0.,0.,(1.-fx)*(1.-fy)),(1.,0.,fx*(1.-fy)),
+                                              (0.,1.,(1.-fx)*fy),(1.,1.,fx*fy)] {
+                                if w == 0. { continue; }
+                                let sx=(ix+dx).clamp(0.0,sw-1.0) as usize;
+                                let sy=(iy+dy).clamp(0.0,sh-1.0) as usize;
+                                let so=(sy*l.src_w as usize+sx)*4;
+                                let channel=|c:usize| if wide {
+                                    let i=2*(so+c);
+                                    u16::from_le_bytes([px[i],px[i+1]]) as f32/65535.0
+                                } else {px[so+c] as f32/255.0};
+                                let a=channel(3)*w;
+                                let lin=decode_tr([channel(0),channel(1),channel(2)],l.transfer_in);
+                                for c in 0..3 {sum[c]+=lin[c]*a;}
+                                sum[3]+=a;
+                            }
                         }}
                         if sum[3]<=0.0 {continue;}
                         let a=sum[3]*mul/(taps*taps) as f32;

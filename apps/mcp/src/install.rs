@@ -169,7 +169,7 @@ fn update(path: &Path, command: &str, install: bool) -> OvpResult<bool> {
     let change = if toml {
         merge_toml(input, command)?
     } else {
-        merge_json(original.as_deref().unwrap_or("{}"), command)?
+        merge_json(if original.is_some() { input } else { "{}" }, command)?
     };
     let Some(output) = change else {
         return Ok(true);
@@ -192,6 +192,16 @@ fn update(path: &Path, command: &str, install: bool) -> OvpResult<bool> {
             return Err(invalid(
                 "The settings changed during setup. Close the agent and try again.",
             ));
+        }
+        let mut backup = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+        backup.write_all(before.as_bytes()).map_err(io)?;
+        backup.as_file().sync_all().map_err(io)?;
+        let mut name = path.as_os_str().to_owned();
+        name.push(format!(".ovp-{}.bak", &ovp_format::sha256_hex(before.as_bytes())[..16]));
+        let dest = std::path::PathBuf::from(name);
+        if let Err(e) = backup.persist_noclobber(&dest) {
+            if e.error.kind() != std::io::ErrorKind::AlreadyExists || dest.is_symlink()
+                || fs::read(&dest).map_err(io)? != before.as_bytes() { return Err(io(e.error)); }
         }
         tmp.persist(path).map_err(|e| io(e.error))?;
     } else {
@@ -249,6 +259,20 @@ mod tests {
             assert_eq!(output, fs::read_to_string(&path).unwrap());
         }
     }
+    #[test]
+    fn bom_config_keeps_existing_servers_and_an_exact_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let before = "\u{feff}{\"mcpServers\":{\"existing\":{\"command\":\"keep\"}}}";
+        fs::write(&path, before).unwrap();
+        update(&path, "/app/ovp-mcp", true).unwrap();
+        let doc: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(doc["mcpServers"]["existing"]["command"], "keep");
+        let backup = fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|s| s == "bak")).unwrap();
+        assert_eq!(fs::read(backup).unwrap(), before.as_bytes());
+    }
+
     #[test]
     fn malformed_and_linked_settings_are_never_overwritten() {
         let temp = tempfile::tempdir().unwrap();

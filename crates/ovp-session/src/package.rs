@@ -14,6 +14,17 @@ fn io(e: impl ToString) -> OvpError {
 fn mismatch(e: impl ToString) -> OvpError {
     OvpError::new(ErrorCode::HashMismatch, e.to_string())
 }
+fn sync_dir(dir: &Path) -> OvpResult<()> {
+    #[cfg(unix)]
+    fs::File::open(dir).and_then(|f| f.sync_all()).map_err(io)?;
+    Ok(())
+}
+fn copy_synced(src: &Path, dst: &Path) -> OvpResult<()> {
+    let mut file = fs::File::create_new(dst).map_err(io)?;
+    std::io::copy(&mut fs::File::open(src).map_err(io)?, &mut file).map_err(io)?;
+    file.sync_all().map_err(io)?;
+    sync_dir(dst.parent().unwrap())
+}
 fn write(p: &Path, data: &[u8]) -> OvpResult<()> {
     let mut file = fs::File::create_new(p).map_err(io)?;
     file.write_all(data).map_err(io)?;
@@ -87,7 +98,7 @@ impl SessionHost {
                         let target=dir.join(&rel);
                         fs::create_dir_all(dir.join("color/luts")).map_err(io)?;
                         if !target.exists(){
-                            fs::copy(&file,&target).map_err(io)?;
+                            copy_synced(&file,&target)?;
                             if media_path::content_hash(&target,false,|_,_|{})?!=hash {return Err(mismatch("LUT changed during collection"));}
                         }
                         effect.params.insert("lutPath".into(),Value::String(rel));
@@ -107,7 +118,7 @@ impl SessionHost {
                         .unwrap_or("bin");
                     let rel = format!("media/{}.{}", a.sha256, ext);
                     let target = dir.join(&rel);
-                    fs::copy(&path, &target).map_err(io)?;
+                    copy_synced(&path, &target)?;
                     if media_path::content_hash(&target, false, |_, _| {})? != a.sha256 {
                         return Err(mismatch(format!("source changed for {}", a.name)));
                     }
@@ -164,7 +175,13 @@ impl SessionHost {
         // selected by the caller's umask, as for the other package directories.
         #[cfg(unix)]
         fs::set_permissions(dir, fs::metadata(dir.join("media")).map_err(io)?.permissions()).map_err(io)?;
+        for subdir in ["color/luts", "color", "timing", "media"] {
+            let path = dir.join(subdir);
+            if path.is_dir() { sync_dir(&path)?; }
+        }
+        sync_dir(dir)?;
         fs::rename(dir, out).map_err(io)?;
+        sync_dir(out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
         Ok(info)
     }
 }
@@ -179,11 +196,15 @@ pub fn import_history(dir: &Path) -> OvpResult<()> {
         ));
     }
     let path = media_path::resolve(dir, "project.json", None)?;
-    let project: Project = parse_dto(&fs::read_to_string(path).map_err(io)?)?;
+    let project: Project = parse_dto(&ovp_format::read_project_text(&path).map_err(io)?)?;
     let archive_path = media_path::resolve(dir, "history.json", None)?;
     let history: ovp_store::portable_history::PortableHistory =
-        parse_dto(&fs::read_to_string(archive_path).map_err(io)?)?;
-    history.restore(&db, &project, |p| verify_material(dir, p))
+        parse_dto(&String::from_utf8(ovp_format::read_document(&archive_path, ovp_format::HISTORY_LIMIT).map_err(io)?).map_err(io)?)?;
+    let verified = std::cell::RefCell::new(std::collections::HashMap::new());
+    history.restore(&db, &project, |p| {
+        ovp_domain::validate::validate_snapshot(p)?;
+        ovp_format::material::verify_with_cache(dir, p, &mut verified.borrow_mut())
+    })
 }
 
 #[cfg(test)]

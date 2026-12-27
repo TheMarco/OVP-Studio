@@ -238,6 +238,11 @@ impl VideoDecoder {
         self.height
     }
 
+    pub fn start_pts(&self) -> i64 {
+        extern "C" { fn ovp_vdec_start_pts(decoder: *mut OvpVideoDecoderRaw) -> i64; }
+        unsafe { ovp_vdec_start_pts(self.raw) }
+    }
+
     pub fn time_base(&self) -> Rational {
         self.time_base
     }
@@ -503,9 +508,24 @@ pub fn mix_chunks<'a>(project: &'a Project, sequence_id: &'a str, start: i64, en
 
 pub fn analyze_sequence(project:&Project,sequence_id:&str,start:i64,end:i64,dir:&Path)
     -> OvpResult<ovp_audio::AudioAnalysis> {
-    let mut meter=ovp_audio::AudioAnalyzer::new(start);
-    for part in mix_chunks(project,sequence_id,start,end,dir)? {
-        meter.push(&part?.0);
+    analyze_sequence_controlled(project, sequence_id, start, end, dir, || true)
+}
+
+pub fn analyze_sequence_controlled(project: &Project, sequence_id: &str, start: i64, end: i64,
+    dir: &Path, keep_running: impl Fn() -> bool) -> OvpResult<ovp_audio::AudioAnalysis> {
+    if start < 0 || end < start || !project.sequences.contains_key(sequence_id) {
+        return Err(OvpError::new(ErrorCode::InvalidInput, "invalid analysis range or sequence"));
+    }
+    let mut meter = ovp_audio::AudioAnalyzer::new(start);
+    let mut windows = audio_cursor::Windows::default();
+    const BLOCK: i64 = 48000;
+    for pos in (start..end).step_by(BLOCK as usize) {
+        if !keep_running() {
+            return Err(OvpError::new(ErrorCode::Cancelled, "Analysis cancelled"));
+        }
+        let (part, _) = mix_with_windows(project, sequence_id, pos,
+            pos.saturating_add(BLOCK).min(end), dir, &mut windows)?;
+        meter.push(&part);
     }
     Ok(meter.finish())
 }
@@ -1316,7 +1336,7 @@ mod tests {
     }
 
     #[test]
-    fn audio_format_change_is_rejected_before_resampling() {
+    fn audio_format_change_reconfigures_before_resampling() {
         let dir = tempfile::tempdir().unwrap();
         let mut bytes = Vec::new();
         for channels in ["2","1"] {
@@ -1328,14 +1348,60 @@ mod tests {
         }
         let path = dir.path().join("changed.aac");
         std::fs::write(&path, bytes).unwrap();
-        assert!(decode_audio_48k(&path, 0).is_err());
-        assert!(decode_audio_48k_window(&path, 0, 0, 96000).is_err());
+        let full = decode_audio_48k(&path, 0).unwrap();
+        let window = decode_audio_48k_window(&path, 0, 0, 96000).unwrap();
+        assert_eq!(window.left, &full.left[..96000]);
+        assert_eq!(window.right, &full.right[..96000]);
+        assert!(window.right[60000..].iter().any(|s| s.abs() > 0.01));
+    }
+
+    #[test]
+    fn isolated_bad_aac_packet_does_not_abort_the_rest_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let audio = media_tool("ffmpeg")
+            .args([
+                "-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=2",
+                "-c:a", "aac", "-f", "adts", "-",
+            ])
+            .output()
+            .unwrap();
+        assert!(audio.status.success());
+        let mut packets = audio.stdout;
+        // Walk intact ADTS headers to the middle of the stream. Keep the
+        // packet boundary but reference an unallocated LFE element (tag 15).
+        let mut offset = 0;
+        for _ in 0..46 {
+            let h = &packets[offset..offset + 7];
+            assert_eq!(h[0], 0xff);
+            offset += ((h[3] as usize & 3) << 11) | ((h[4] as usize) << 3) | (h[5] as usize >> 5);
+        }
+        packets[offset + 7] = 0x7e;
+        let path = dir.path().join("damaged.aac");
+        std::fs::write(&path, packets).unwrap();
+        let strict = media_tool("ffmpeg")
+            .args(["-v", "error", "-xerror", "-i"])
+            .arg(&path)
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(!strict.status.success(), "fixture must trigger a decoder error");
+        let full = decode_audio_48k(&path, 0).unwrap();
+        assert!(full.len() >= 93_000);
+        assert!(full.left[90_000..].iter().any(|s| s.abs() > 0.01));
+        let window = decode_audio_48k_window(&path, 0, 44_000, 48_000).unwrap();
+        assert_eq!(window.left, full.left[44_000..92_000]);
     }
 
     #[test]
     fn compressed_seek_and_resampled_tail_match_full_decode() {
         let tmp=tempfile::tempdir().unwrap();
+        let encoders = media_tool("ffmpeg").args(["-hide_banner", "-encoders"]).output().unwrap();
+        let supported = String::from_utf8_lossy(&encoders.stdout);
         for (file,codec,rate) in [("voice.m4a","aac",48000),("voice.flac","flac",48000),("lossless.m4a","alac",48000),("rate.wav","pcm_s16le",44100),("voice.mp3","libmp3lame",44100),("voice.opus","libopus",48000)] {
+            if codec.starts_with("lib") && !supported.split_whitespace().any(|s| s == codec) {
+                eprintln!("Skipping optional {codec} fixture (encoder unavailable)");
+                continue;
+            }
             let path=tmp.path().join(file);
             let source=format!("anoisesrc=sample_rate={rate}:seed=71:duration=8:amplitude=0.25");
             assert!(media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",&source,"-c:a",codec]).arg(&path).status().unwrap().success());
@@ -1352,6 +1418,15 @@ mod tests {
                 pos += 24000;
             }
             assert_eq!(cache.opens, 1, "one decoder per sequential {file} mix");
+            if matches!(codec, "aac" | "libmp3lame" | "libopus") {
+                let start = 259129;
+                let live = audio_cursor::Windows::playback().read(&path,0,start,4096).unwrap();
+                let reference = &full.left[start as usize..start as usize+4096];
+                assert_eq!(live.len(), reference.len());
+                let corr = reference.iter().zip(&live.left).map(|(a,b)| a*b).sum::<f32>()
+                    / reference.iter().map(|a| a*a).sum::<f32>();
+                assert!(corr > 0.80, "live seek at {start} misaligned in {file}, correlation {corr}");
+            }
             for start in [0,259129,full.len()-37] {
                 let win=decode_audio_48k_window(&path,0,start as i64,2047).unwrap();
                 let extent=(full.len()-start).min(2047);
@@ -1858,7 +1933,7 @@ mod tests {
         let out = media_tool("ffmpeg")
             .args(["-v", "error", "-noautorotate", "-i", &rot_s, "-vf",
                 concat!("scale=64:48:flags=bilinear+accurate_rnd+full_chroma_int",
-                        ":in_h_chr_pos=128:in_v_chr_pos=128,format=rgba,transpose=cclock"),
+                        ":in_h_chr_pos=128:in_v_chr_pos=128:in_color_matrix=bt709,format=rgba,transpose=cclock"),
                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
             .output()
             .unwrap();
@@ -2009,4 +2084,49 @@ mod tests {
         let t0 = Rational::ZERO;
         assert_eq!(vfr_frame_pts(&index, &asset_hash, "picture", t0).unwrap(), index.pts[0]);
     }
+}
+
+/// Scan sequentially with a bounded decoder window and one accumulator per bin.
+pub fn waveform_file(path: &Path, idx: i32, duration: ovp_time::WireRational, bins: usize)
+    -> OvpResult<ovp_audio::WaveformTile> {
+    let bins = bins.clamp(1, 4096);
+    let samples = (Rational::from_wire_nonneg(duration)?.to_f64() * 48000.).ceil() as usize;
+    let width = samples.div_ceil(bins).max(1);
+    let mut peaks = vec![0f32; bins];
+    let mut sums = vec![0f64; bins];
+    let mut counts = vec![0usize; bins];
+    let mut windows = audio_cursor::Windows::default();
+    let mut pos = 0usize;
+    loop {
+        let buf = windows.read(path, idx, pos as i64, 48000)?;
+        for (&l, &r) in buf.left.iter().zip(&buf.right) {
+            let b = (pos / width).min(bins-1);
+            peaks[b] = peaks[b].max(l.abs()).max(r.abs()).min(1.);
+            sums[b] += 0.5 * (f64::from(l).powi(2) + f64::from(r).powi(2));
+            counts[b] += 1;
+            pos += 1;
+        }
+        if buf.len() < 48000 { break; }
+    }
+    let used = pos.div_ceil(width).min(bins);
+    peaks.truncate(used);
+    let rms = sums.into_iter().zip(counts).take(used)
+        .map(|(sq, n)| (sq / n as f64).sqrt().min(1.) as f32).collect();
+    Ok(ovp_audio::WaveformTile { samples_per_bin: width, peaks, rms })
+}
+
+/// Trim returned stems without allocating the complete handoff or source.
+pub fn trim_audio_to_wav(path: &Path, start: i64, len: i64, dest: &Path) -> OvpResult<()> {
+    let end = start.checked_add(len).filter(|_| start >= 0 && len > 0)
+        .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Invalid stem range"))?;
+    let mut windows = audio_cursor::Windows::default();
+    let chunks = (start..end).step_by(48000).map(|pos| {
+        let n = (end-pos).min(48000);
+        let buf = windows.read(path, 0, pos, n)?;
+        if buf.len() != n as usize {
+            return Err(OvpError::new(ErrorCode::InvalidInput, "Returned stem is too short"));
+        }
+        Ok(buf)
+    });
+    ovp_audio::write_wav_chunks(dest, len as usize, chunks)
 }

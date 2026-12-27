@@ -63,7 +63,8 @@ pub fn edit(p: &Project, tx: &Transaction) -> OvpResult<Project> {
     Ok(reducer.project)
 }
 
-/// Publish a validated portable JSON snapshot without clobbering any file.
+/// A new file uses normal umask-filtered permissions. Existing files keep
+/// their mode: a present output is an error, never a permission change.
 pub fn write_new(path: &Path, p: &Project) -> OvpResult<()> {
     use std::io::Write;
     let text = format::to_pretty_json(p)?;
@@ -72,7 +73,13 @@ pub fn write_new(path: &Path, p: &Project) -> OvpResult<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let mut f = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut f = builder.tempfile_in(dir).map_err(io)?;
     f.write_all(text.as_bytes()).map_err(io)?;
     f.as_file().sync_all().map_err(io)?;
     f.persist_noclobber(path).map_err(|e| {

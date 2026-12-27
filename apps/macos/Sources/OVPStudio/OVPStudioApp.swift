@@ -99,11 +99,19 @@ struct OVPStudioApp: App {
                     }
                     if appDelegate.keyMonitor == nil {
                         appDelegate.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [store] ev in
-                            if store.showPairingSheet { return ev }
-                            if let fr = NSApp.keyWindow?.firstResponder,
-                               (fr is NSTextView || fr is NSTextField) {
-                                return ev
+                            // Never steal keys from file panels, sheets, alerts, or text editing.
+                            if NSApp.modalWindow != nil { return ev }
+                            if let key = NSApp.keyWindow {
+                                if key is NSPanel { return ev }
+                                if key.attachedSheet != nil { return ev }
+                                if let fr = key.firstResponder,
+                                   (fr is NSText || fr is NSTextField) {
+                                    return ev
+                                }
                             }
+                            if store.showPairingSheet || store.showExportSheet || store.showNewBranchSheet
+                                || store.showAddTitleSheet || store.showLossReportSheet || store.showSuiteSheet
+                                || store.rejectTargetProposalId != nil { return ev }
                             let mods = ev.modifierFlags.intersection([.command, .control, .option])
                             guard mods.isEmpty else { return ev }
 

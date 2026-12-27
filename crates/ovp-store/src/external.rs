@@ -20,7 +20,7 @@ impl WorkspaceStore {
 
     pub fn external_review(&self, path: &Path) -> OvpResult<Value> {
         let head = self.snapshot(None, "main")?;
-        let bytes = match fs::read(path) {
+        let bytes = match ovp_format::read_document(path, ovp_format::PROJECT_LIMIT) {
             Ok(raw) => raw,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(
@@ -137,7 +137,13 @@ impl WorkspaceStore {
                     "import" if project.revision == expected => "main".to_owned(),
                     "import" => return Err(OvpError::new(ErrorCode::RevisionConflict, "stale file. Import as a branch")),
                     "branch" => {
-                        let name = format!("external_{next}");
+                        let mut name = format!("external_{next}");
+                        let mut suffix = 1;
+                        while s.conn.query_row("SELECT EXISTS(SELECT 1 FROM branches WHERE branch_id=?1)", [&name],
+                            |r| r.get::<_, bool>(0)).map_err(db_err)? {
+                            suffix += 1;
+                            name = format!("external_{next}_{suffix}");
+                        }
                         s.conn.execute("INSERT INTO branches VALUES(?1,?2,?2,'main','human',NULL,'active')",
                             params![name,expected]).map_err(db_err)?;
                         name
@@ -161,6 +167,14 @@ impl WorkspaceStore {
                 outcome["revision"] = json!(next);
             }
             s.conn.execute("INSERT OR REPLACE INTO meta VALUES('pending_external',?1)", [digest]).map_err(db_err)?;
+            // Retain recent resolved copies. Never evict an edit awaiting a decision.
+            s.conn.execute("INSERT OR REPLACE INTO meta VALUES('resolved:' || ?1,'1')", [digest]).map_err(db_err)?;
+            s.conn.execute("DELETE FROM external_edits WHERE rowid IN (
+                SELECT rowid FROM external_edits WHERE EXISTS (
+                  SELECT 1 FROM meta WHERE key='resolved:' || digest)
+                AND digest<>?1 ORDER BY rowid DESC LIMIT -1 OFFSET 15)", [digest]).map_err(db_err)?;
+            s.conn.execute("DELETE FROM meta WHERE key LIKE 'resolved:%' AND substr(key,10) NOT IN
+                (SELECT digest FROM external_edits)", []).map_err(db_err)?;
             Ok(outcome)
         })?;
         if let Err(err) = self.materialize_portable_snapshot(path) {

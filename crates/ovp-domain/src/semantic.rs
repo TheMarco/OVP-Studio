@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::diff::{changed_paths, json_equal, project_delta_inputs, read_pointer, write_pointer};
+#[cfg(test)]
 use crate::validate::validate_project;
 
 /// One semantic change: JSON pointer `path` with whole before/after values.
@@ -288,7 +289,7 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
     let mut project: Project = serde_json::from_value(merged)
         .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()))?;
     project.revision = ours.revision.checked_add(1).ok_or_else(||OvpError::new(ErrorCode::NumberRange,"revision overflow"))?;
-    if let Err(e) = validate_project(&project) {
+    if let Err(e) = crate::validate::validate_change(&project, ours) {
         let path = e.path.clone().unwrap_or_else(|| "/".into());
         conflicts.push(Conflict {
             path: path.clone(),

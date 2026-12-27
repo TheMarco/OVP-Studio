@@ -731,8 +731,23 @@ fn validate_inner(p:&Project,verified_plugins:&BTreeSet<(String,String)>,prior:O
                         .with_path("/requiredFeatures"));
                 }
                 if let Err(err) = validate_effect(fx, tr.kind, cid, verified_plugins) {
-                    let preserved = prior.and_then(|p|p.sequences.get(seq_id))
-                        .and_then(|s|s.clips.get(cid)).and_then(|c|c.effects.get(fx_id)) == Some(fx);
+                    let preserved = prior.and_then(|p| p.sequences.get(seq_id)).is_some_and(|old| {
+                        if old.clips.get(cid).and_then(|c| c.effects.get(fx_id)) == Some(fx) { return true; }
+                        // Only a genuine split may carry an offline effect to
+                        // another ID. Reproduce its keyframe window exactly.
+                        old.clips.iter().any(|(original_id, original)| {
+                            if original.source != c.source || original.track_id != c.track_id
+                                || original.start > c.start || !original.effects.contains_key(fx_id) { return false; }
+                            let delta = c.start - original.start;
+                            let Some(left) = seq.clips.get(original_id) else { return false; };
+                            if left.start != original.start || left.length >= original.length
+                                || (cid != original_id && delta != left.length)
+                                || (cid != original_id && c.length != original.length - delta) { return false; }
+                            let mut slice = original.clone();
+                            crate::reducer::window_clip(&mut slice, delta, c.length).is_ok()
+                                && slice.effects.get(fx_id) == Some(fx)
+                        })
+                    });
                     if err.code != ErrorCode::EffectUnavailable || !preserved {
                         return Err(err);
                     }

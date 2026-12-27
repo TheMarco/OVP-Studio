@@ -17,6 +17,22 @@ use crate::LossReport;
 use ovp_domain::validate::mapped_source_time;
 use ovp_format::{ClipSource, ErrorCode, OvpError, OvpResult, Project, TrackKind, TransitionKind};
 
+/// Reel fallback for assets without a reel (or missing assets). `linked_<sha256>`
+/// IDs from placeholder relinking share an 8-character prefix, so those key
+/// the reel off the hash instead of the colliding prefix.
+fn fallback_reel(asset_id: &str) -> String {
+    let upper = asset_id.to_uppercase();
+    if let Some(hash) = upper.strip_prefix("LINKED_") {
+        let tail: String = hash
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(7)
+            .collect();
+        return format!("L{tail:0<7}");
+    }
+    format!("{:.8}", upper)
+}
+
 fn smpte_tc(frame: i64, nominal_fps: i64) -> String {
     let f = frame.max(0);
     let fps = nominal_fps.max(1);
@@ -94,6 +110,19 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         );
     }
 
+    let mut reels = std::collections::BTreeMap::new();
+    let mut used: std::collections::BTreeSet<String> = project.assets.values()
+        .filter_map(|asset| asset.reel.as_ref().map(|v| v.to_uppercase())).collect();
+    for (id, asset) in &project.assets {
+        if asset.reel.is_some() { continue; }
+        let mut reel = fallback_reel(id);
+        for n in 1u64.. {
+            if used.insert(reel.clone()) { break; }
+            reel = ovp_format::sha256_hex(format!("{id}/{n}").as_bytes())[..8].to_ascii_uppercase();
+        }
+        reels.insert(id, reel);
+    }
+
     let mut lane: Vec<(&String, &ovp_format::Clip)> = seq
         .clips
         .iter()
@@ -168,10 +197,7 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         };
         let reel = match &clip.source {
             ClipSource::Asset { asset_id, .. } => match asset {
-                Some(a) => a
-                    .reel
-                    .clone()
-                    .unwrap_or_else(|| format!("{:.8}", asset_id.to_uppercase())),
+                Some(a) => a.reel.clone().unwrap_or_else(|| reels[asset_id].clone()),
                 None => {
                     report.add_loss(
                         "warning",
@@ -181,7 +207,7 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
                             "Asset '{asset_id}' is not in the project; reel derived from the clip reference"
                         ),
                     );
-                    format!("{:.8}", asset_id.to_uppercase())
+                    fallback_reel(asset_id)
                 }
             },
             ClipSource::Placeholder { .. } => {
@@ -868,5 +894,52 @@ mod tests {
             "unsupported sources fall back to black:\n{edl}"
         );
         assert_eq!(rep.preserved_clips, 2);
+    }
+
+    #[test]
+    fn linked_fallback_reels_are_distinct() {
+        let proj = project(
+            vec![
+                asset(&format!("linked_{}", "a".repeat(64)), None, None),
+                asset(&format!("linked_{}", format!("{}b", "a".repeat(63))), None, None),
+            ],
+            vec![("v1".to_string(), track("Picture", TrackKind::Video))],
+            vec![
+                (
+                    "c1".to_string(),
+                    clip(
+                        "First",
+                        "v1",
+                        asset_src(&format!("linked_{}", "a".repeat(64))),
+                        0,
+                        24,
+                        (0, 1),
+                        (1, 1),
+                    ),
+                ),
+                (
+                    "c2".to_string(),
+                    clip(
+                        "Second",
+                        "v1",
+                        asset_src(&format!("linked_{}", format!("{}b", "a".repeat(63)))),
+                        24,
+                        24,
+                        (0, 1),
+                        (1, 1),
+                    ),
+                ),
+            ],
+            vec![],
+            vec![],
+        );
+        let (edl, _) = export_cmx3600_edl(&proj, "main").unwrap();
+        let reels: Vec<_> = edl
+            .lines()
+            .filter(|l| l.starts_with("001 ") || l.starts_with("002 "))
+            .map(|l| l.split_whitespace().nth(1).unwrap().to_string())
+            .collect();
+        assert_eq!(reels.len(), 2);
+        assert_ne!(reels[0], reels[1], "linked reels collide:\n{edl}");
     }
 }

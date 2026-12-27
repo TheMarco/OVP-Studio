@@ -22,10 +22,9 @@ def install(root, tracking_only):
     python = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.exists():
         venv.create(root, with_pip=True)
-    packages = ["numpy==2.2.6", "opencv-python-headless==4.12.0.88"]
-    if not tracking_only:
-        packages.append("onnxruntime==1.23.2")
-    subprocess.run([python,"-I","-m","pip","install","--only-binary=:all:",*packages],check=True)
+    lock = Path(__file__).with_name("vision-tracking.lock" if tracking_only else "vision.lock")
+    subprocess.run([python, "-I", "-m", "pip", "install", "--only-binary=:all:",
+                    "--require-hashes", "-r", str(lock)], check=True)
     if tracking_only:
         return
     for name,(url,digest) in MODELS.items():

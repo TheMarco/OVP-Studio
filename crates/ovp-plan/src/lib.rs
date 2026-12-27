@@ -281,6 +281,13 @@ pub fn preflight_export(
         let seq = project.sequences.get(id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
         for (cid, clip) in &seq.clips {
             if !clip.enabled || !seq.tracks[&clip.track_id].enabled { continue; }
+            if let ClipSource::Text { style_id, .. } = &clip.source {
+                if let Some(style) = project.styles.get(style_id) {
+                    if font_changed(style) {
+                        return Err(OvpError::new(ErrorCode::HashMismatch, format!("Font {} differs from this title's pinned font. Restore the font or update the style.", style.family)));
+                    }
+                }
+            }
             for fx in clip.effects.values().filter(|fx|fx.enabled) {
                 if let Some(hash) = &fx.package_hash {
                     if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
@@ -357,6 +364,7 @@ pub fn preflight_export(
 enum SceneSource {
     Frame(DecodedVideoFrame),
     Pixels(Vec<u8>),
+    Shared(std::sync::Arc<Vec<u8>>),
 }
 
 struct SceneItem {
@@ -432,6 +440,7 @@ fn build_layer(item: &SceneItem, passthrough: bool) -> MetalLayer<'_> {
             pixels,
             if passthrough { TransferMode::Linear } else { item.transfer_in },
         ),
+        SceneSource::Shared(pixels) => MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in),
         SceneSource::Pixels(pixels) => MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in),
     };
     #[cfg(target_os = "macos")]
@@ -610,7 +619,7 @@ type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
 pub struct SceneRenderer {
     // Valid only within one top-level frame. Limit retained linear RGBA16
     // buffers and total work even for a DAG with distinct child times.
-    nested_frames: BTreeMap<(String, i64), Vec<u8>>,
+    nested_frames: BTreeMap<(String, i64), std::sync::Arc<Vec<u8>>>,
     nested_bytes: usize,
     nested_renders: usize,
     workers: plugins::WorkerPool,
@@ -716,15 +725,16 @@ impl SceneRenderer {
     }
 
     fn load_lut_cached(&mut self, project_dir: &Path, lut_path: &str) -> Option<CubeLut3D> {
-        if let Some(cached) = self.lut_cache.get(lut_path) {
+        let resolved = ovp_format::media_path::resolve(project_dir, lut_path, None).ok()?;
+        let digest = ovp_format::media_path::content_hash(&resolved, true, |_,_| {}).ok()?;
+        if let Some(cached) = self.lut_cache.get(&digest) {
             return Some(cached.clone());
         }
-        let resolved = ovp_format::media_path::resolve(project_dir, lut_path, None).ok()?;
         if let Ok(parsed) = CubeLut3D::parse_cube_file(&resolved) {
             if self.lut_cache.len() > 16 {
                 self.lut_cache.clear();
             }
-            self.lut_cache.insert(lut_path.to_string(), parsed.clone());
+            self.lut_cache.insert(digest, parsed.clone());
             Some(parsed)
         } else {
             None
@@ -732,18 +742,15 @@ impl SceneRenderer {
     }
 
     fn rasterize_text_cached(&mut self, w: u32, h: u32, text: &str, style: &TextStyle) -> Vec<u8> {
-        let key = format!(
-            "{w}x{h}:{}:{}:{:.2}:{}:{:?}",
-            text, style.family, style.size_px, style.rgba, style.align
-        );
+        let key = serde_json::to_string(&(w, h, text, style)).expect("serializable text style");
         if let Some(hit) = self.text_cache.get(&key) {
             return hit.clone();
         }
         let rgba = rasterize_text_rgba(w, h, text, style);
-        if self.text_cache.len() > 64 {
-            self.text_cache.clear();
-        }
-        self.text_cache.insert(key, rgba.clone());
+        const MAX_TEXT: usize = 128 << 20;
+        if self.text_cache.len() >= 64 || self.text_cache.values().map(Vec::len).sum::<usize>()
+            .saturating_add(rgba.len()) > MAX_TEXT { self.text_cache.clear(); }
+        if rgba.len() <= MAX_TEXT { self.text_cache.insert(key, rgba.clone()); }
         rgba
     }
 
@@ -790,13 +797,13 @@ impl SceneRenderer {
         if !self.decoders.contains_key(&key) {
             let proxy_p = proxy_path_for(project_dir, &asset.sha256);
             let (open_path, open_idx) = if !is_still && self.use_proxies && proxy_p.exists() {
-                (ovp_format::media_path::resolve(project_dir, &format!("cache/proxies/{}.mov", asset.sha256), None)?, 0)
+                (ovp_format::media_path::resolve(project_dir, &format!("cache/proxies/{}.mov", asset.sha256), None)?, -1)
             } else {
                 (ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?, stream_index)
             };
             // Each hardware decoder can pin an entire surface pool. Bound the
             // number of live decoders even on a long, many-cut edit.
-            if self.decoders.len() >= 8 {
+            if self.decoders.len() >= 32 {
                 if let Some(old) = self.decoder_order.pop_front() {
                     self.decoders.remove(&old);
                 }
@@ -947,7 +954,11 @@ impl SceneRenderer {
                     Some(Stream::Video { cadence, start_offset, index_hash, time_base, .. }) => {
                         let offset = start_offset.map(Rational::from_wire_nonneg).transpose()?.unwrap_or(Rational::ZERO);
                         let t = eval_clip_source_seconds(clip, local, fps)?.checked_sub(offset)?;
-                        if *cadence == ovp_format::Cadence::Vfr {
+                        if self.use_proxies && proxy_path_for(project_dir, &asset.sha256).is_file() {
+                            let decoder = self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?.0;
+                            let ticks = t.checked_div(decoder.time_base())?.floor_i64()?;
+                            decoder.start_pts().checked_add(ticks).ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Proxy timestamp overflow"))?
+                        } else if *cadence == ovp_format::Cadence::Vfr {
                             let digest = index_hash.as_ref().ok_or_else(|| OvpError::new(ErrorCode::MissingIndex,"Missing VFR index"))?;
                             let path = project_dir.join("timing").join(format!("{digest}.json"));
                             if !self.timing.contains_key(&path) {
@@ -995,6 +1006,9 @@ impl SceneRenderer {
                     align: TextAlign::Center,
                 };
                 let st = project.styles.get(style_id).unwrap_or(&default_style);
+                if font_changed(st) {
+                    warnings.push(format!("Preview uses a substitute for the pinned font {}", st.family));
+                }
                 let rgba = if let Some(motion) = motion::title(clip, local) {
                     titles::draw(canvas_w,canvas_h,text,st,&motion)
                 } else { self.rasterize_text_cached(canvas_w, canvas_h, text, st) };
@@ -1037,7 +1051,7 @@ impl SceneRenderer {
                     let (plan, mut child_warnings) = child_plan?;
                     warnings.append(&mut child_warnings);
                     // Cache before the parent clip's effects and display transfer.
-                    let pixels = self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?;
+                    let pixels = std::sync::Arc::new(self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?);
                     if pixels.len() <= 128 * 1024 * 1024 - self.nested_bytes {
                         self.nested_bytes += pixels.len();
                         self.nested_frames.insert(key, pixels.clone());
@@ -1046,7 +1060,7 @@ impl SceneRenderer {
                 };
                 Ok(SceneItem {
                     #[cfg(target_os = "macos")] passes: Vec::new(),
-                    src: SceneSource::Pixels(rgba),
+                    src: SceneSource::Shared(rgba),
                     sw: cw,
                     sh: ch,
                     transfer_in: TransferMode::Linear,
@@ -2745,4 +2759,14 @@ LUT_3D_SIZE 2
         }
         assert!(opaque > 50, "caption slate must cover a visible area (got {opaque})");
     }
+}
+
+pub fn font_fingerprint(family: &str) -> String {
+    titles::fingerprint(family)
+}
+
+fn font_changed(style: &TextStyle) -> bool {
+    // Older demo titles carried all-zero or all-a placeholders.
+    !style.font_hash.bytes().all(|c| c == b'0') && !style.font_hash.bytes().all(|c| c == b'a')
+        && titles::fingerprint(&style.family) != style.font_hash
 }

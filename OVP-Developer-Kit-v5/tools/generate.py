@@ -131,6 +131,11 @@ for name in ["project.schema.json","transaction.schema.json","expanded-tools.jso
     if name in ("project.schema.json","transaction.schema.json","expanded-tools.json","mcp-tools.json"):
         update(s,name in ("expanded-tools.json","mcp-tools.json"))
     for tool in s.get("tools", []):
+        if tool["name"] == "audio_summary" and name in ("expanded-tools.json","mcp-tools.json"):
+            tool["description"] = ("Return measured loudness, silence and speech ranges. "
+                "Use a nonempty frame range [startFrame, endFrame): startFrame >= 0, "
+                "endFrame <= sequence duration rounded up to frames, "
+                "at most ceil(300 * fps) frames (5 minutes) per request.")
         if tool["name"] in ("project_validate","proposal_stage","project_commit"):
             tool["description"] += (' On an empty V5 timeline, put {"op":"sequence.settings","sequenceId":"main",'
                 '"fps":{"n":24,"d":1},"width":1920,"height":1080} before clip.insert. Use the actual sequence ID. '
