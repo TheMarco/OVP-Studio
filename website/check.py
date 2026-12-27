@@ -25,7 +25,7 @@ class Document(HTMLParser):
         if "id" in data:
             assert data["id"] not in self.ids, (self.path, data["id"])
             self.ids.add(data["id"])
-        for attr in ("src", "href", "srcset"):
+        for attr in ("src", "href", "srcset", "poster"):
             if attr in data:
                 self.urls.append(data[attr])
         if tag == "img":
@@ -52,6 +52,15 @@ def check():
         assert (SITE / name).is_file(), name
     for name in ["social.jpg", "detail.webp", "grade.webp", "color.webp", "review.webp"]:
         assert (SITE / "assets" / name).is_file(), name
+    guide = (SITE / "assets/MCP-GUIDE.md").read_bytes()
+    assert guide == (SITE / "llms.txt").read_bytes() and b"motion_compile" in guide
+    with ZipFile(SITE / "files/Studio-Help.zip") as z:
+        assert guide == z.read("MCP-GUIDE.md")
+        assert b'id="motion"' in z.read("Studio-Help.html")
+    with ZipFile(SITE / "assets/Afterglow.zip") as z:
+        study = json.loads(z.read("Afterglow.ovp/project.json"))
+        assert "studio.motion" in study["requiredFeatures"] and not study["assets"]
+        assert len(study["sequences"]["main"]["clips"]) == 7
     with ZipFile(SITE / "assets/north-atlantic.zip") as z:
         prefix = "North Atlantic.ovp/"
         raw = z.read(prefix + "project.json")

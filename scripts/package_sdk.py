@@ -35,7 +35,9 @@ def build(output):
     (output/'README.md').write_text(
         '# OVP V5 SDK\n\nStart with the [developer guide](OVP-Developer-Kit-v5/README.md) '
         'and [specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md). '
-        'Build and run the examples from this folder. The V4 reference is included for compatibility.\n')
+        'Build and run the examples from this folder. The V4 reference is included for compatibility.\n\n'
+        '[MCP editing guide](OVP-Developer-Kit-v5/MCP-GUIDE.md) · '
+        '[Offline editor manual](OVP-Developer-Kit-v5/Studio-Help.html)\n')
     manifest = (ROOT/'Cargo.toml').read_text()
     common = manifest[manifest.index('[workspace.package]'):manifest.index('[workspace.dependencies]')]
     deps = '\n'.join(line for line in manifest.splitlines() if line.partition(' =')[0] in DEPS)

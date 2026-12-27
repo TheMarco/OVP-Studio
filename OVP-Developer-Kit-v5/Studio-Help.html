@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OVP Studio 0.2.0 · Editor manual</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
+body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
+a,h2{color:#56e9ca}a{text-underline-offset:3px}h1,h2,h3{line-height:1.15}
+nav{display:flex;flex-wrap:wrap;gap:.5em 1.25em}section{border-top:1px solid #435062;padding:1em 0;margin-top:2em}
+code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.45em 0}
+@media print{html,body,h2,a{background:white;color:black}}
+</style>
+<h1>OVP Studio 0.2.0</h1><p>Editor manual · Available offline</p>
+<nav><a href="#start">Start a project</a>
+<a href="#media">Bring in media</a>
+<a href="#editing">Edit the cut</a>
+<a href="#motion">Make a music video</a>
+<a href="#review">Work with an agent</a>
+<a href="#export">Share and export</a>
+<a href="#recovery">Recover when things go wrong</a></nav>
+<p>Downloads require a connection. <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
+<main><section id="start">
+<h2>Start a project</h2>
+<p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
+<h3>Install OVP Studio 0.2.0</h3>
+<ul>
+<li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
+<li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.2.0-1_amd64.deb</code>.</li>
+</ul>
+<p>The screenshots show the Mac editor. On Windows and Ubuntu, look for project and import actions in the toolbar. The three editions share the V5 format and Connect Agent.</p>
+<h3>Check playback on Windows and Linux</h3>
+<p>Studio automatically uses compatible graphics hardware. In the program monitor, open <strong>View Options</strong> to see which device combines the layers, which decoder is reading your clip and how long the last frame took. A software decoder is normal for clips your hardware cannot read.</p>
+<p>The embedded preview fits inside 1280 × 720 to reduce playback work. Your exported video keeps the project dimensions.</p>
+<h3>Create a project</h3>
+<ol>
+<li>Choose <strong>File → New Project…</strong> on Mac or <strong>New…</strong> on Windows and Ubuntu and set a name and location such as <code>Film.ovp</code>.</li>
+<li>Studio records edits in local history as you work and saves the project automatically.</li>
+<li>Press <kbd>Command-S</kbd> to write the current state immediately.</li>
+<li>Reopen the same document later to resume exactly where you left off.</li>
+</ol>
+<p>On Mac, choosing <strong>Replace</strong> starts a blank project under the selected name. You can reopen the original beside it as <code>Film (Previous).ovp</code>. Studio numbers additional backups.</p>
+<p>Automatic saves happen after 750 milliseconds of inactivity or five seconds of continuous editing.</p>
+</section>
+<section id="media">
+<h2>Bring in media</h2>
+<p>Keep the original footage available. Studio uses the contents of each file to identify missing media, so another clip with the same name cannot replace a shot by mistake.</p>
+<ol>
+<li>Choose <strong>File → Import Media Files…</strong> on Mac or <strong>Import Media</strong> on Windows and Ubuntu and select footage or sound.</li>
+<li>In the media pool, use the plus button on a shot to append it to the timeline.</li>
+<li>After a move, approve external files again when Studio asks.</li>
+<li>When shots go offline, open <strong>Locate offline assets</strong> on Mac or <strong>Locate offline media</strong> on Windows and Ubuntu and select the enclosing folder.</li>
+<li>Let Studio match each candidate against its original SHA-256 and commit the matching relinks together.</li>
+<li>For one missing shot, select it and choose <strong>File → Relink Selected Clip…</strong>.</li>
+</ol>
+
+</section>
+<section id="editing">
+<h2>Edit the cut</h2>
+
+<p>Build the sequence in the timeline and use the inspector for fine adjustments. When clips carry different values for one control, the inspector shows <strong>Mixed</strong> and your edit applies to clips carrying that effect.</p>
+<ol>
+<li>Select a clip, then drag an edge to trim it. For an exact edit, set the head, tail or length in the inspector. In the sample, the first cut is at frame 96.</li>
+<li><kbd>Command-click</kbd> clips to add or remove them from a selection, then move, trim or delete the group as one edit.</li>
+<li>Press <kbd>Delete</kbd> to remove the selection in one edit, including linked members when link selection is enabled.</li>
+<li><kbd>Option-drag</kbd> to suppress snapping and place a clip freely. Press <kbd>Escape</kbd> to cancel a drag.</li>
+<li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
+<li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
+</ol>
+<p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward. Open <strong>Sequence → Editing Shortcuts</strong> to reassign single letter commands and <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
+</section>
+<section id="motion">
+<h2>Make a music video</h2>
+
+<p>The Motion tab in Studio 0.2.0 adds editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. To explore it, download <a href="https://themarco.github.io/OVP-Studio/assets/Afterglow.zip">Afterglow</a> and open <strong>Afterglow.ovp</strong>. You can also <a href="https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4">watch the preview</a> first. The sample holds seven editable layers and needs no extra media.</p>
+<h3>Walk through Afterglow</h3>
+<ol>
+<li>Unzip the download, then open <strong>Afterglow.ovp</strong> in Studio.</li>
+<li>Press play and watch the Horizon background, the Dust particles, the Signature and Afterglow titles, the Backing panel, the Words karaoke line and the Finish grade.</li>
+<li>Select the Words layer and open the Motion tab to see its karaoke timing.</li>
+<li>Select the Horizon layer to see a background, a shader and a camera shockwave stacked in order.</li>
+</ol>
+<h3>Add motion layers</h3>
+<ol>
+<li>Move the playhead where the layer should start.</li>
+<li>Under <strong>New layer at playhead</strong>, set the Duration in frames.</li>
+<li>Type a title or lyric and choose <strong>Add title</strong>. Set Font, Size and Ink for the look.</li>
+<li>Pick a Graphic kind and choose <strong>Add graphic</strong> for shapes such as particles.</li>
+<li>Choose <strong>Background</strong> for a fresh backdrop or <strong>Adjustment</strong> for a grade that sits above the picture.</li>
+<li>Select a picture layer before adding effects or tracking. An audio track cannot carry picture effects.</li>
+</ol>
+<h3>Titles and karaoke</h3>
+<ol>
+<li>Select a text layer, edit the words and choose <strong>Update text</strong>.</li>
+<li>Change Font, Size and Ink and choose <strong>Use font settings</strong> to apply them.</li>
+<li>Choose <strong>Time words to beats</strong> to time each word to the marked beats. Without beats, Studio spaces the words evenly.</li>
+<li>For exact timing, enter the word intervals in local frames such as <code>[[0,12],[12,24]]</code> and set the mode to karaoke.</li>
+<li>The bundled Latin font travels with the application. Install any custom font on every machine that renders the project.</li>
+</ol>
+<h3>Graphics, blend, masks and adjustments</h3>
+<ol>
+<li>Select a layer, pick an Effect and choose <strong>Add effect</strong>.</li>
+<li>Edit each numeric control and press Enter or the tick to apply it. Use the diamond to keyframe the value at the playhead.</li>
+<li>Use <strong>Disable</strong> and <strong>Enable</strong> to compare an effect and <strong>Remove</strong> to delete it.</li>
+<li>Blend a layer over the picture below it with a blend mode such as screen and a mix value.</li>
+<li>Shape a panel with a mask such as a rectangle with width, height and feather.</li>
+<li>Place an adjustment above the picture and finish with bloom, vignette, halation and grain.</li>
+<li>Shaders carry a short program line. Keep the shipped programs or port custom code to the supported controls and check the result on the target machine.</li>
+</ol>
+<h3>Follow the music</h3>
+<ol>
+<li>Import your footage and soundtrack first.</li>
+<li>Choose <strong>Analyze mix</strong>, set Beats per bar and choose <strong>Mark beats</strong>.</li>
+<li>Set Snap to Beats, Bars or Off to place edits on the grid.</li>
+<li>Open <strong>Link to audio</strong> and set the Low and High outputs plus the Band from 0 to 47.</li>
+<li>Right-click a numeric control or choose the music note button and pick kick, snare, hat, beat, rms or band.</li>
+<li>After changing the soundtrack, run Analyze mix again and reapply each audio link.</li>
+</ol>
+<h3>Masks, depth and screen fixes</h3>
+<ol>
+<li>Open <strong>Picture analysis</strong> and set Sample every to a frame step.</li>
+<li>Choose <strong>Subject mask</strong> for a person matte or <strong>Depth</strong> for a depth map.</li>
+<li>Choose <strong>Follow face</strong> to reframe around a face or <strong>Avoid faces</strong> on a text layer to keep words clear of faces.</li>
+<li>Under <strong>Use an imported map</strong>, pick Matte or Depth beside a full resolution asset you imported.</li>
+<li>For screen replacement, put the replacement on a higher track, select it, choose the screen footage and enter the four corners clockwise from the upper left with values from 0 to 1. Then choose <strong>Track</strong>.</li>
+</ol>
+<h3>Local vision setup</h3>
+<p>Studio can analyze footage on your own machine. Saved maps and tracking curves render without this setup.</p>
+<ol>
+<li>Run <code>python3 scripts/setup_vision.py</code> from the repository or the extracted V5 SDK using Python 3.10 to 3.13. On Windows use <code>py -3.12 scripts/setup_vision.py</code>.</li>
+<li>The installer creates an isolated environment under <code>~/.ovp-studio/vision</code> and downloads OpenCV, NumPy, ONNX Runtime and two checksum verified model files. Add <code>--tracking-only</code> to skip the models and the runtime.</li>
+<li>Install only where new analysis is needed. All inference runs locally on the CPU and the editor does not upload footage.</li>
+<li>Embedded maps are small by design. They sample at 192 by 108 and hold at most 1800 samples and 8 million hex characters per effect. Use imported full resolution maps for long shots and fine edges.</li>
+<li>Treat estimates with care in low light, with changing tempo or when a face stays hidden.</li>
+</ol>
+<h3>Skill import and visual check</h3>
+<ol>
+<li>Start from an empty timeline with source clips and the soundtrack already imported.</li>
+<li>On Mac choose <strong>Import EDL…</strong> and select edl.json beside song.json. On Windows and Ubuntu choose both files together under <strong>Import music video edit</strong>. Studio resolves the imported names and an agent can supply an explicit code to asset map.</li>
+<li>Read the warnings for custom artwork and grades before continuing.</li>
+<li>Choose <strong>Check next 240 frames</strong> and click each finding to inspect that frame.</li>
+<li>Fix tracking misses and mask edges, then check the output range and refresh audio links after any mix change.</li>
+</ol>
+</section>
+<section id="review">
+<h2>Work with an agent</h2>
+<p>Use your agent’s chat to describe the cut. Your agent can read the <a href="MCP-GUIDE.md">MCP editing guide</a> directly at <code>ovp://studio/guide</code>. It can inspect the timeline, request media, analyze the mix and propose editable layers. You decide what goes into the cut.</p>
+<p>In Studio, open the project you want to edit and keep Studio open. You can start with an empty timeline.</p>
+<ol>
+<li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop (Mac and Windows), Claude Code, Cursor or Codex. You only need to do this once per app.</li>
+<li>Restart your agent or start a fresh session. Click <strong>Copy Prompt</strong> in Studio and paste it into your agent’s chat. Or try “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”</li>
+<li>Studio asks for permission to access the open project. Check the project and agent names, choose a duration and click <strong>Allow</strong>. Decline any connection you didn’t start.</li>
+<li>For new footage, tell your agent where to look and which files to use. Try “Use the MP4s in my Clips folder, skip the mattes and reuse any clips already in this project.” Check the list in Studio and click <strong>Import</strong> once for the batch. Studio copies only the approved files into the media pool. Your original files and timeline stay unchanged.</li>
+<li>Open <strong>Agent Review</strong> to compare the proposed edit with your original. Accept or reject it. Only you can approve changes to the main cut.</li>
+</ol>
+
+<p>Open <strong>Connect Agent</strong> to see who has access and when it expires. Choose <strong>Revoke</strong> to stop access immediately. Your agent follows the open project and asks for permission again when needed.</p>
+<p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
+</section>
+<section id="export">
+<h2>Share and export</h2>
+<h3>Export a finished film</h3>
+<p>Choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Check the sequence and preflight results, select the preset and destination, then choose <strong>Render Checked Master</strong>. Wait for the frame verification result before sharing the movie.</p>
+<p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
+<h3>Share an editable project</h3>
+<p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>
+<ol>
+<li>Choose <strong>File → Collect Project and Media…</strong> and pick a destination for the copy.</li>
+<li>Confirm the copy holds the current cut with verified media, timing data and portable color resources.</li>
+<li>On the receiving system, install required fonts and effect implementations and register collected OCIO profiles there.</li>
+<li>Choose <strong>Restore History</strong> on first open when you want the imported undo history kept.</li>
+</ol>
+<p>By default the copy contains the current cut. <strong>Including history shares every branch, including private drafts and their media.</strong> Collect a fresh package after editing to share an updated snapshot. Check that the file is current before sharing it.</p>
+</section>
+<section id="recovery">
+<h2>Recover when things go wrong</h2>
+<p>If the cut looks different after you reopen a project, check the source files and the local history before replacing anything.</p>
+<ol>
+<li>For missing shots, open <strong>Locate offline assets</strong> and point Studio at the enclosing folder to find matching files.</li>
+<li>When a file changed outside Studio, choose <strong>File → Review Project File…</strong> and inspect the changes before you import into main, create a branch, restore the journal version or retry a pending save.</li>
+<li>At 1 GiB Studio warns about growing history. At 2 GiB it pauses new commits until you choose <strong>Keep here</strong> or <strong>Archive a copy</strong>.</li>
+<li>Choose <strong>Archive a copy</strong> to write and verify a separate SQLite archive beside the local journal. Both choices keep the complete working history.</li>
+</ol>
+<p><strong>Inspect only</strong> leaves the decision pending. A committed edit can have a pending portable save, so confirm the file is current before you share it.</p>
+</section>
+</main></html>

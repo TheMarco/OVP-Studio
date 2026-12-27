@@ -93,6 +93,12 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                         result(McpServer::initialize(&req["params"]))
                     }
                     "ping" => result(json!({})),
+                    method @ ("resources/list" | "resources/templates/list" | "resources/read") => {
+                        match guide_resource(method, &req["params"]) {
+                            Ok(value) => result(value),
+                            Err((code,message)) => json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}),
+                        }
+                    }
                     "tools/list" => result(public_tools()),
                     "tools/call" => match &name {
                         Some(client) => socket::send(client, &req)

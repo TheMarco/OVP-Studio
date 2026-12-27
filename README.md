@@ -1,18 +1,22 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Desktop previews](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.3) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Desktop previews](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.2.0) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[Download v0.1.3](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.1.3)**
+**[Download v0.2.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.2.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+
+Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
+
+Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use these layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
 
 | System | Installation |
 | --- | --- |
 | macOS 14 or later, Apple silicon | Open the signed and notarized DMG and drag OVP Studio to Applications. |
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
-| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.1.3-1_amd64.deb`. Open OVP Studio from Applications. |
+| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.2.0-1_amd64.deb`. Open OVP Studio from Applications. |
 
 The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
@@ -58,7 +62,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.1.3-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.2.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Playback acceleration
@@ -116,6 +120,8 @@ In Studio, open your project and keep Studio open. You can start with an empty t
 
 ### How the desktop connection works
 
+The MCP handshake includes a short editing workflow. Clients supporting resources can read `ovp://studio/guide` with `resources/read` even before project access is granted. The same [MCP guide](OVP-Developer-Kit-v5/MCP-GUIDE.md) ships with each app and the developer kit. The bridge reports the Studio release in `serverInfo.version`. Read the active schema with `schema_get` for project format details.
+
 The [installer](apps/mcp/src/install.rs) adds an `ovp-studio` entry to the agent’s user settings. The fixed command is the app’s bundled `ovp-mcp --stdio`. Settings contain no project path, pairing ID or credential. The bridge advertises the agent tool catalog even before Studio opens. On this transport, `project_inspect` accepts an empty object to discover the current project and main branch. Explicit IDs still have to match.
 
 Call `media_list` to find existing asset IDs, streams and the main sequence settings. Follow `nextOffset` for more results. For missing media, call `media_import` with the returned `projectId` and a `files` array of 1–128 absolute local file paths. The agent must identify individual files. Studio grants no folder access. Poll `media_import_status` with the returned `requestId` while the status is `awaitingApproval` or `importing`. On `complete`, use the returned revision and assets in input order to stage the edit. A declined or failed batch adds no assets.
@@ -130,7 +136,7 @@ The headless CLI retains an explicit project and challenge workflow. For a CLI-m
 
 ## Make a music video
 
-The **Motion** tab in this source build adds editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. The published 0.1.3 binaries predate these changes. Open [Afterglow.ovp](OVP-Developer-Kit-v5/examples/motion/Afterglow.ovp/project.json) in this build to explore seven editable layers without importing media.
+The **Motion** tab in Studio 0.2.0 adds editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. Open [Afterglow.ovp](OVP-Developer-Kit-v5/examples/motion/Afterglow.ovp/project.json) in this build to explore seven editable layers without importing media.
 
 1. Import your footage and soundtrack. For a [claude-music-video](https://github.com/TheMarco/claude-music-video) edit, choose **Import EDL** on an empty timeline. Select `edl.json` beside `song.json` on Mac or both files together on Windows and Linux. Studio resolves imported names. Agents can supply an explicit code-to-asset map. Check warnings for custom artwork and grades.
 2. Choose **Analyze mix** and **Mark beats**. Set beats per bar and snap to beats or bars. Add an adjustment at the playhead, open **Light and film**, and right-click a numeric control to link it to kick, snare, hat, RMS, a beat pulse or one of 48 bands. Set the low and high outputs first. Reapply a link after changing the soundtrack.

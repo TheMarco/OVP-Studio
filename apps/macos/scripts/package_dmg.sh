@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.1.3}"
+VERSION="${OVP_VERSION:-0.2.0}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -29,16 +29,16 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
-OVP Studio 0.1.3 (macOS Native SwiftUI + Apple Metal — Self-Contained Bundle)
+OVP Studio 0.2.0 · Quick start
 
 1. Drag "OVP Studio.app" into the Applications folder.
-2. Self-contained: bundles libovp_engine.dylib, ovp CLI, ovp-mcp server, and FFmpeg
-   tools and runtime libraries.
-3. Launch OVP Studio — it boots straight into an HD 1280x720 Metal demo timeline with
-   zero-copy VideoToolbox playback, 48 kHz CoreAudio meters, 3-way linear color grading +
-   GPU video scopes, CoreText vector titles, ProRes proxies, OCIO/Suite handoff pipeline,
-   OTIO/FCPXML/EDL export, linked AAF interchange, and local MCP review.
-4. Linked AAF uses a local Python 3.9+ interpreter. The pyaaf2 module is included.
+2. Launch Studio and choose Help → OVP Studio Help for the offline manual.
+3. Try Motion with the Afterglow sample or import your own footage and music.
+   Choose Analyze mix and Mark beats. Create a title and choose Time words to beats.
+4. Use Connect Agent to set up your assistant. Restart it after upgrading.
+   Ask it to inspect the open project and stage a proposal for review.
+5. Linked AAF uses local Python 3.9+. New vision analysis needs optional setup.
+   The manual explains how to install it. Saved motion edits play without the models.
 EOF
 
 rm -f "${DMG_PATH}"

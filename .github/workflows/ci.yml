@@ -43,6 +43,7 @@ jobs:
           cargo test -p ovp-metal --features wgpu-gpu
           cargo test --release -p ovp-store --lib qualification -- --include-ignored
           python3 scripts/generate_inventory.py --check
+          python3 scripts/studio_help.py --check
 
       - name: Build & package self-contained native macOS OVP Studio.app & DMG
         run: |

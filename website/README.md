@@ -1,6 +1,8 @@
 # OVP Studio website
 
-The home page includes a workspace gallery, a two-shot trim demo and an exposure comparison. The editor manual and format guide use the same downloadable North Atlantic project. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
+The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo and an exposure comparison. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
+
+The manual chapters are also the source for the offline help included in each app. After editing them, run `python3 scripts/studio_help.py` and then `python3 scripts/package_sdk.py` from the root. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
 
 [Open the published site](https://themarco.github.io/OVP-Studio/)
 
@@ -19,14 +21,14 @@ Visit [the local site](http://127.0.0.1:8080/) or open `website/dist/index.html`
 For local installer testing, build the disk image first and use the command below. It copies the locally signed installer to the ignored preview folder. A normal rebuild removes that copy.
 
 ```sh
-python3 website/build.py --local-mac apps/macos/dist/v0.1.3/OVP-Studio-0.1.3-arm64.dmg
+python3 website/build.py --local-mac apps/macos/dist/v0.2.0/OVP-Studio-0.2.0-arm64.dmg
 ```
 
 ## GitHub Pages
 
 Select **GitHub Actions** as the Pages source in the repository settings. The [workflow](../.github/workflows/website.yml) checks pull requests and deploys the static artifact from the default branch on relevant pushes or a manual run. It derives source links and the Pages URL from the repository. Local test images are excluded from the public build.
 
-- Set the optional repository variables `OVP_MAC_URL`, `OVP_WINDOWS_URL` and `OVP_LINUX_URL` to the direct HTTPS links for the published v0.1.3 release assets when they are ready: a signed, notarized Mac DMG (Apple silicon, macOS 14+), a Windows x64 portable ZIP (unsigned preview, WebView2 required) and an Ubuntu 24.04 x86_64 `.deb`. `build.py` accepts the same links as `--mac-url`, `--windows-url` and `--linux-url`, validates each as HTTPS and only shows a download button for a platform whose URL was supplied. Until then, the site offers the source and build instructions.
+- Set the optional repository variables `OVP_MAC_URL`, `OVP_WINDOWS_URL` and `OVP_LINUX_URL` to the direct HTTPS links for the published v0.2.0 release assets when they are ready: a signed, notarized Mac DMG (Apple silicon, macOS 14+), a Windows x64 portable ZIP (unsigned preview, WebView2 required) and an Ubuntu 24.04 x86_64 `.deb`. `build.py` accepts the same links as `--mac-url`, `--windows-url` and `--linux-url`, validates each as HTTPS and only shows a download button for a platform whose URL was supplied. Until then, the site offers the source and build instructions.
 - For a custom domain, set `OVP_SITE_URL` to its full base URL for social preview metadata.
 - After changing either variable, run the website workflow on the default branch.
 - If the schema or spec changes, refresh the SDK ZIP using `python3 scripts/package_sdk.py` from the main workspace with Cargo’s dependency cache available. The website build checks the archive against the current spec and schemas.

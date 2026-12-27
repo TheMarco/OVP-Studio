@@ -88,6 +88,10 @@ dialog div{overflow:auto;max-height:95dvh}
 dialog img{width:100%;min-width:1060px}
 html:has(dialog[open]){overflow:hidden}
 .block{padding-block:clamp(78px,9vw,140px)}
+.motion-study{border-bottom:1px solid var(--line)}
+.motion-study figure{margin:0;min-width:0}
+.motion-study video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:18px;background:#0e0e12;border:1px solid var(--line)}
+.motion-study figcaption{color:var(--copy);font-size:14px;margin-top:12px;text-align:center}
 .lab,.agent,.format-block,.faqs{display:grid;gap:7%;align-items:center;grid-template-columns:40% 53%}
 .lab-copy>p:not(.kicker),.agent-copy p,.format-copy>p:not(.kicker),.get>p,.doc-hero p{margin:24px 0 30px;font-size:clamp(17px,1.34vw,20px);line-height:1.65}
 .lab h2,.format-block h2{font-size:clamp(44px,4.45vw,64px)}

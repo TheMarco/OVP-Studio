@@ -4,6 +4,8 @@ This kit targets `5.0.0-draft.1`. It includes a Rust SDK, the `ovp-check` comman
 
 ## Quick start
 
+For an assistant editing in Studio, start with the [MCP editing guide](MCP-GUIDE.md). Studio 0.2.0 also serves it as `ovp://studio/guide`. The [offline editor manual](Studio-Help.html) walks through the same features in the desktop interface.
+
 Use Rust 1.93 or newer. After extracting the ZIP, run these commands from `OVP-SDK-5`, the workspace root. The first build needs the locked Cargo dependencies or a populated local cache.
 
 ```sh

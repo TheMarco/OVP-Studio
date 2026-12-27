@@ -907,6 +907,10 @@ export function App() {
           <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleOpenExport()}>
             Export Master…
           </button>
+          <button type="button" className="btn btn-sm" aria-label="Editor help" title="Open the editor manual" onClick={() => {
+            if (client.isTauri) void invoke('open_editor_help').catch(e => notify('err', String(e)));
+            else window.open('https://themarco.github.io/OVP-Studio/manual/', '_blank', 'noopener');
+          }}>?</button>
         </div>
       </header>
 

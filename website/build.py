@@ -6,7 +6,7 @@ import re
 import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -25,7 +25,7 @@ PAGES = {
     "spec": ("Open Video Project — Format specification",
              "Technical reference for implementing OVP readers, writers, editing operations and validators."),
     "manual": ("OVP Studio — Editor manual",
-               "Create a project, trim and grade a cut, pair an agent, and export a checked master in Studio."),
+               "Cut footage, time lyrics to a beat, track a screen, stage an agent edit and export a checked master."),
 }
 
 
@@ -104,10 +104,20 @@ def build(args):
     (OUT / inherited.parent).mkdir(parents=True)
     shutil.copyfile(ROOT / inherited, OUT / inherited)
     kit_archive = ROOT / (KIT.name + ".zip")
+    guide = KIT / "MCP-GUIDE.md"
+    manual = KIT / "Studio-Help.html"
+    study = KIT / "examples/motion/Afterglow.ovp/project.json"
     with ZipFile(kit_archive) as sdk:
-        for source in [*reference, *SCHEMA.glob("*.json")]:
+        for source in [*reference, guide, manual, study, *SCHEMA.glob("*.json")]:
             if source.read_bytes() != sdk.read("OVP-SDK-5/" + source.relative_to(ROOT).as_posix()):
                 raise ValueError("Update the kit archive with python3 scripts/package_sdk.py")
+    shutil.copyfile(guide, OUT / "assets" / guide.name)
+    shutil.copyfile(guide, OUT / "llms.txt")
+    with ZipFile(OUT / "assets/Afterglow.zip", "w") as sample:
+        sample.writestr(ZipInfo("Afterglow.ovp/project.json"), study.read_bytes(), compress_type=ZIP_DEFLATED)
+    with ZipFile(files / "Studio-Help.zip", "w") as docs:
+        for path in [manual, guide]:
+            docs.writestr(ZipInfo(path.name), path.read_bytes(), compress_type=ZIP_DEFLATED)
     shutil.copyfile(kit_archive, files / kit_archive.name)
     with ZipFile(HERE / "assets/north-atlantic.zip") as sample:
         raw = sample.read("North Atlantic.ovp/project.json")
@@ -142,7 +152,7 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.1.3-1_amd64.deb"
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.2.0-1_amd64.deb"
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
     variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
@@ -160,7 +170,7 @@ def build(args):
                                  if repo and not args.local_mac else "")
     if downloads:
         variables["download"] = "".join(downloads)
-        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.1.3 · Free and open source · Preview"
+        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.2.0 · Free and open source · Preview"
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"

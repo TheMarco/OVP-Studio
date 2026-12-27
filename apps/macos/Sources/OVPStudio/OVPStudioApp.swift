@@ -169,6 +169,19 @@ struct OVPStudioApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1460, height: 900)
         .commands {
+            CommandGroup(replacing: .help) {
+                Button("OVP Studio Help") {
+                    let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
+                        ?? URL(string: "https://themarco.github.io/OVP-Studio/manual/")!
+                    NSWorkspace.shared.open(url)
+                }
+                .keyboardShortcut("?", modifiers: .command)
+                Button("MCP Editing Guide") {
+                    let url = Bundle.main.url(forResource: "MCP-GUIDE", withExtension: "md")
+                        ?? URL(string: "https://themarco.github.io/OVP-Studio/assets/MCP-GUIDE.md")!
+                    NSWorkspace.shared.open(url)
+                }
+            }
             CommandGroup(replacing: .saveItem) {
                 Button("Save Project") { store.saveProject() }
                     .keyboardShortcut("s", modifiers: .command)

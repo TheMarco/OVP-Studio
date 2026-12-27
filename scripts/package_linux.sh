@@ -21,6 +21,7 @@ for program in ovp ovp-mcp ovp-desktop; do
 done
 install -m 644 apps/desktop/src-tauri/icons/128x128.png "$root/usr/share/icons/hicolor/128x128/apps/ovp-studio.png"
 install -m 644 THIRD_PARTY_NOTICES.md SPDX-INVENTORY.json crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$doc/"
+install -m 644 OVP-Developer-Kit-v5/{Studio-Help.html,MCP-GUIDE.md} "$doc/"
 cat > "$doc/copyright" <<'COPYRIGHT'
 OVP Studio
 Copyright Marco van Hylckama Vlieg and contributors
@@ -51,13 +52,13 @@ deps="$(cd "$stage" && dpkg-shlibdeps -O root/usr/bin/* | sed -n 's/^shlibs:Depe
 test -n "$deps"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: ovp-studio
-Version: 0.1.3-1
+Version: 0.2.0-1
 Architecture: $arch
 Section: video
 Priority: optional
 Maintainer: OVP Studio <studio@localhost>
-Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap
+Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.
 CONTROL
-dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.1.3-1_${arch}.deb"
+dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.2.0-1_${arch}.deb"

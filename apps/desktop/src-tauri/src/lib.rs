@@ -987,6 +987,19 @@ fn audio_summary(
         .map_err(err_str)
 }
 
+// Open only the packaged manual. No client-controlled path or command.
+#[tauri::command]
+fn open_editor_help() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let (opener, manual) = ("explorer.exe", std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Studio-Help.html"));
+    #[cfg(target_os = "linux")]
+    let (opener, manual) = ("xdg-open", PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html"));
+    #[cfg(target_os = "macos")]
+    let (opener, manual) = ("open", PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../OVP-Developer-Kit-v5/Studio-Help.html"));
+    let path = if manual.is_file() { manual } else { PathBuf::from("https://themarco.github.io/OVP-Studio/manual/") };
+    std::process::Command::new(opener).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn preview_configure(
     window: WebviewWindow,
@@ -1447,6 +1460,7 @@ pub fn run() {
             studio_request,
             audio_summary,
             preview_configure,
+            open_editor_help,
             preview_detach,
             preview_render_frame,
             transport_poll,

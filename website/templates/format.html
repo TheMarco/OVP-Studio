@@ -9,7 +9,7 @@
 <div class="reading shell">
   <aside class="contents"><b>Format guide</b>
     <a href="#package">Inside a package</a><a href="#example">Follow an edit</a><a href="#timing">Frames and samples</a>
-    <a href="#playback">Playback and effects</a><a href="#audio">Audio routing</a><a href="#history">History and merge</a>
+    <a href="#playback">Playback and effects</a><a href="#audio">Audio routing</a><a href="#motion">Motion and music</a><a href="#history">History and merge</a>
     <a href="#tools">Validator and SDK</a><a href="#schemas">Schema library</a>
     <a class="external" href="../spec/index.html">Full specification {{arrow-up-right}}</a>
   </aside>
@@ -103,6 +103,7 @@
     </section>
     <section id="tools">
       <h2>Validator and SDK</h2>
+      <p>For agent editing, start with the <a href="../assets/MCP-GUIDE.md">MCP guide</a>. Read the same document at <code>ovp://studio/guide</code> through MCP or fetch <a href="../llms.txt">llms.txt</a>. Use <code>motion_catalog</code> for supported effects and <code>schema_get</code> for exact operations. Compile and validate an edit, then stage it in Studio for review.</p>
       <p>The Rust SDK runs independently of Studio, FFmpeg and the GPU. Download and unpack the developer kit. From the <code>OVP-SDK-5</code> folder, use Rust 1.93 or newer to build the command-line validator.</p>
       <a class="link" href="../files/OVP-Developer-Kit-v5.zip" download>{{download}} Download the developer kit</a>
       <div class="snippet"><pre><code id="compile">cargo build --locked --release -p ovp-sdk

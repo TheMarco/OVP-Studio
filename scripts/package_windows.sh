@@ -15,6 +15,7 @@ mkdir -p "$root/Notices"
 cp target/release/{ovp,ovp-mcp,ovp-desktop}.exe "$root/"
 cp "$MSYSTEM_PREFIX"/bin/{ffmpeg,ffprobe}.exe "$root/"
 cp SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$root/"
+cp OVP-Developer-Kit-v5/{Studio-Help.html,MCP-GUIDE.md} "$root/"
 # Resolve the complete runtime graph without copying arbitrary DLLs from PATH.
 queue=("$root"/*.exe)
 declare -A seen=()
@@ -57,4 +58,4 @@ cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
     [[ "${frames%$'\r'}" == 144 ]]
 )
 (cd "$stage" && zip -q -r studio.zip "OVP Studio")
-mv "$stage/studio.zip" "$out/OVP-Studio-0.1.3-windows-x64.zip"
+mv "$stage/studio.zip" "$out/OVP-Studio-0.2.0-windows-x64.zip"

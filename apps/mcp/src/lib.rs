@@ -1,4 +1,4 @@
-//! OVP v4 JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25 compat) serving all 22 unified tools
+//! OVP JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25 compat) serving V4 and V5 projects
 //! with per-request grant authorization, compact discovery filtering, real Metal frame previews,
 //! and real BS.1770 audio analysis.
 
@@ -25,6 +25,28 @@ use std::sync::Mutex;
 static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/project.schema.json");
 static TRANSACTION_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
 static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/mcp-tools.json");
+const GUIDE_URI: &str = "ovp://studio/guide";
+const GUIDE: &str = include_str!("../../../OVP-Developer-Kit-v5/MCP-GUIDE.md");
+
+// Both transports serve the same immutable documentation without project access.
+// Never turn a resource URI into a filesystem lookup.
+fn guide_resource(method: &str, params: &Value) -> Result<Value, (i32, String)> {
+    match method {
+        "resources/list" => Ok(json!({"resources":[{
+            "uri":GUIDE_URI, "name":"OVP Studio editing guide", "mimeType":"text/markdown",
+            "description":"Inspect a cut, import media, build motion and music edits, and stage a proposal."
+        }]})),
+        "resources/templates/list" => Ok(json!({"resourceTemplates":[]})),
+        "resources/read" => match params["uri"].as_str() {
+            Some(GUIDE_URI) => Ok(json!({"contents":[{
+                "uri":GUIDE_URI, "mimeType":"text/markdown", "text":GUIDE
+            }]})),
+            Some(_) => Err((-32002, "Unknown Studio resource".into())),
+            None => Err((-32602, "Expected a resource URI".into())),
+        },
+        _ => Err((-32601, "Unknown method".into())),
+    }
+}
 static EXPANDED_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/expanded-tools.json");
 static PROJECT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/project.schema.json");
 static TRANSACTION_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json");
@@ -197,6 +219,7 @@ impl McpServer {
         let result = match method {
             "initialize" => Ok(Self::initialize(&params)),
             "ping" => Ok(json!({})),
+            "resources/list" | "resources/templates/list" | "resources/read" => guide_resource(method, &params),
             "tools/list" => self.handle_tools_list(&params),
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
@@ -243,8 +266,9 @@ impl McpServer {
                 Some(v @ ("2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25")) => v,
                 _ => "2026-07-28",
             },
-            "capabilities": { "tools": { "listChanged": false } },
-            "serverInfo": { "name": "ovp-mcp", "version": SCHEMA_VERSION }
+            "capabilities": { "tools": { "listChanged": false }, "resources": {} },
+            "serverInfo": { "name": "ovp-mcp", "version": env!("CARGO_PKG_VERSION") },
+            "instructions": "Read ovp://studio/guide for editing examples. Start with project_inspect ({} on the desktop bridge), then media_list if available. Use schema_get for exact operations and motion_catalog for effects. Validate transactions and use proposal_stage for human review. Reinspect after imports or a revision change."
         })
     }
 
@@ -737,6 +761,42 @@ mod tests {
 
     fn kit_fixture_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture")
+    }
+
+    #[test]
+    fn guide_discovery_is_static_and_the_example_compiles() {
+        let dir = TempDir::new().unwrap();
+        let project = include_str!("../../../OVP-Developer-Kit-v5/examples/project.json");
+        fs::write(dir.path().join("project.json"), project).unwrap();
+        let server = McpServer::open(dir.path(), dir.path().join("test.sqlite"), None).unwrap();
+        let init = McpServer::initialize(&json!({}));
+        assert!(init["capabilities"]["resources"].is_object());
+        assert!(init["instructions"].as_str().unwrap().contains(GUIDE_URI));
+        for (method, params) in [
+            ("resources/list", json!({})),
+            ("resources/templates/list", json!({})),
+            ("resources/read", json!({"uri":GUIDE_URI})),
+            ("resources/read", json!({"uri":"file:///project.json"})),
+            ("resources/read", json!({})),
+        ] {
+            let line = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}).to_string();
+            let reply = server.handle_message(&line).unwrap();
+            let mut out = Vec::new();
+            studio::serve_stdio(line.as_bytes(), &mut out).unwrap();
+            let bridge: Value = serde_json::from_slice(&out).unwrap();
+            assert_eq!(reply, bridge);
+            match method {
+                "resources/list" => assert_eq!(reply["result"]["resources"][0]["uri"], GUIDE_URI),
+                "resources/templates/list" => assert_eq!(reply["result"]["resourceTemplates"], json!([])),
+                _ if params["uri"] == GUIDE_URI => assert_eq!(reply["result"]["contents"][0]["text"], GUIDE),
+                _ if params["uri"].is_null() => assert_eq!(reply["error"]["code"], -32602),
+                _ => assert_eq!(reply["error"]["code"], -32002),
+            }
+        }
+        let example = GUIDE.split("```json\n").nth(1).unwrap().split("\n```").next().unwrap();
+        let args: Value = serde_json::from_str(example).unwrap();
+        let result = server.execute(Grant::agent_default("editor","film",5), "motion_compile", &args).unwrap();
+        assert!(result["transaction"]["operations"].as_array().is_some_and(|ops| !ops.is_empty()));
     }
 
     #[test]

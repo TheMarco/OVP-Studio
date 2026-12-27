@@ -1,7 +1,7 @@
 <section id="start">
 <h2>Start a project</h2>
 <p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
-<h3>Install OVP Studio 0.1.3</h3>
+<h3>Install OVP Studio 0.2.0</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
@@ -48,11 +48,82 @@
 </ol>
 <p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward. Open <strong>Sequence → Editing Shortcuts</strong> to reassign single letter commands and <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
 </section>
+<section id="motion">
+<h2>Make a music video</h2>
+<img class="guide-shot" src="../assets/afterglow.webp" alt="The Afterglow sample with glowing titles over a dark background" loading="lazy" width="960" height="540">
+<p>The Motion tab in Studio 0.2.0 adds editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. To explore it, download <a href="../assets/Afterglow.zip">Afterglow</a> and open <strong>Afterglow.ovp</strong>. You can also <a href="../assets/Afterglow-preview.mp4">watch the preview</a> first. The sample holds seven editable layers and needs no extra media.</p>
+<h3>Walk through Afterglow</h3>
+<ol>
+<li>Unzip the download, then open <strong>Afterglow.ovp</strong> in Studio.</li>
+<li>Press play and watch the Horizon background, the Dust particles, the Signature and Afterglow titles, the Backing panel, the Words karaoke line and the Finish grade.</li>
+<li>Select the Words layer and open the Motion tab to see its karaoke timing.</li>
+<li>Select the Horizon layer to see a background, a shader and a camera shockwave stacked in order.</li>
+</ol>
+<h3>Add motion layers</h3>
+<ol>
+<li>Move the playhead where the layer should start.</li>
+<li>Under <strong>New layer at playhead</strong>, set the Duration in frames.</li>
+<li>Type a title or lyric and choose <strong>Add title</strong>. Set Font, Size and Ink for the look.</li>
+<li>Pick a Graphic kind and choose <strong>Add graphic</strong> for shapes such as particles.</li>
+<li>Choose <strong>Background</strong> for a fresh backdrop or <strong>Adjustment</strong> for a grade that sits above the picture.</li>
+<li>Select a picture layer before adding effects or tracking. An audio track cannot carry picture effects.</li>
+</ol>
+<h3>Titles and karaoke</h3>
+<ol>
+<li>Select a text layer, edit the words and choose <strong>Update text</strong>.</li>
+<li>Change Font, Size and Ink and choose <strong>Use font settings</strong> to apply them.</li>
+<li>Choose <strong>Time words to beats</strong> to time each word to the marked beats. Without beats, Studio spaces the words evenly.</li>
+<li>For exact timing, enter the word intervals in local frames such as <code>[[0,12],[12,24]]</code> and set the mode to karaoke.</li>
+<li>The bundled Latin font travels with the application. Install any custom font on every machine that renders the project.</li>
+</ol>
+<h3>Graphics, blend, masks and adjustments</h3>
+<ol>
+<li>Select a layer, pick an Effect and choose <strong>Add effect</strong>.</li>
+<li>Edit each numeric control and press Enter or the tick to apply it. Use the diamond to keyframe the value at the playhead.</li>
+<li>Use <strong>Disable</strong> and <strong>Enable</strong> to compare an effect and <strong>Remove</strong> to delete it.</li>
+<li>Blend a layer over the picture below it with a blend mode such as screen and a mix value.</li>
+<li>Shape a panel with a mask such as a rectangle with width, height and feather.</li>
+<li>Place an adjustment above the picture and finish with bloom, vignette, halation and grain.</li>
+<li>Shaders carry a short program line. Keep the shipped programs or port custom code to the supported controls and check the result on the target machine.</li>
+</ol>
+<h3>Follow the music</h3>
+<ol>
+<li>Import your footage and soundtrack first.</li>
+<li>Choose <strong>Analyze mix</strong>, set Beats per bar and choose <strong>Mark beats</strong>.</li>
+<li>Set Snap to Beats, Bars or Off to place edits on the grid.</li>
+<li>Open <strong>Link to audio</strong> and set the Low and High outputs plus the Band from 0 to 47.</li>
+<li>Right-click a numeric control or choose the music note button and pick kick, snare, hat, beat, rms or band.</li>
+<li>After changing the soundtrack, run Analyze mix again and reapply each audio link.</li>
+</ol>
+<h3>Masks, depth and screen fixes</h3>
+<ol>
+<li>Open <strong>Picture analysis</strong> and set Sample every to a frame step.</li>
+<li>Choose <strong>Subject mask</strong> for a person matte or <strong>Depth</strong> for a depth map.</li>
+<li>Choose <strong>Follow face</strong> to reframe around a face or <strong>Avoid faces</strong> on a text layer to keep words clear of faces.</li>
+<li>Under <strong>Use an imported map</strong>, pick Matte or Depth beside a full resolution asset you imported.</li>
+<li>For screen replacement, put the replacement on a higher track, select it, choose the screen footage and enter the four corners clockwise from the upper left with values from 0 to 1. Then choose <strong>Track</strong>.</li>
+</ol>
+<h3>Local vision setup</h3>
+<p>Studio can analyze footage on your own machine. Saved maps and tracking curves render without this setup.</p>
+<ol>
+<li>Run <code>python3 scripts/setup_vision.py</code> from the repository or the extracted V5 SDK using Python 3.10 to 3.13. On Windows use <code>py -3.12 scripts/setup_vision.py</code>.</li>
+<li>The installer creates an isolated environment under <code>~/.ovp-studio/vision</code> and downloads OpenCV, NumPy, ONNX Runtime and two checksum verified model files. Add <code>--tracking-only</code> to skip the models and the runtime.</li>
+<li>Install only where new analysis is needed. All inference runs locally on the CPU and the editor does not upload footage.</li>
+<li>Embedded maps are small by design. They sample at 192 by 108 and hold at most 1800 samples and 8 million hex characters per effect. Use imported full resolution maps for long shots and fine edges.</li>
+<li>Treat estimates with care in low light, with changing tempo or when a face stays hidden.</li>
+</ol>
+<h3>Skill import and visual check</h3>
+<ol>
+<li>Start from an empty timeline with source clips and the soundtrack already imported.</li>
+<li>On Mac choose <strong>Import EDL…</strong> and select edl.json beside song.json. On Windows and Ubuntu choose both files together under <strong>Import music video edit</strong>. Studio resolves the imported names and an agent can supply an explicit code to asset map.</li>
+<li>Read the warnings for custom artwork and grades before continuing.</li>
+<li>Choose <strong>Check next 240 frames</strong> and click each finding to inspect that frame.</li>
+<li>Fix tracking misses and mask edges, then check the output range and refresh audio links after any mix change.</li>
+</ol>
+</section>
 <section id="review">
 <h2>Work with an agent</h2>
-<h3>Music videos in the development build</h3>
-<p>The Motion tab is available in the source build after 0.1.3. Import the soundtrack and footage first. Open an empty sequence to import the skill’s edl.json and song.json files. Choose Analyze mix, mark beats and select a picture or adjustment. Right-click a numeric control to drive it from the audio. Check the output range and refresh the link after a mix change.</p>
-<p>Choose an imported map or install the optional local vision tools from the SDK. Saved maps and tracking curves render without the models. Click a visual review finding to inspect that frame. Read the <a href="../spec/index.html#section-12">agent workflow</a> for discovery, staged edits and loss reporting.</p>
+<p>Use your agent’s chat to describe the cut. Your agent can read the <a href="../assets/MCP-GUIDE.md">MCP editing guide</a> directly at <code>ovp://studio/guide</code>. It can inspect the timeline, request media, analyze the mix and propose editable layers. You decide what goes into the cut.</p>
 <p>In Studio, open the project you want to edit and keep Studio open. You can start with an empty timeline.</p>
 <ol>
 <li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop (Mac and Windows), Claude Code, Cursor or Codex. You only need to do this once per app.</li>
