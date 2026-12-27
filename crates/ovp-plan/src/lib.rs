@@ -26,6 +26,9 @@ mod graphics;
 mod motion;
 pub mod ocio;
 pub mod plugins;
+mod proxy;
+use proxy::ProxyStamp;
+pub use proxy::{generate_prores_proxy, proxy_path_for, ProxyInfo};
 pub mod shaders;
 pub mod studio;
 mod titles;
@@ -141,89 +144,6 @@ pub fn rasterize_text_rgba(width: u32, height: u32, text: &str, style: &TextStyl
         }
     }
     titles::draw(width, height, text, style, &titles::Motion::default())
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProxyInfo {
-    pub asset_sha256: String,
-    pub proxy_path: String,
-    pub codec: String,
-    pub size_bytes: u64,
-    pub elapsed_ms: u64,
-}
-
-pub fn proxy_path_for(project_dir: &Path, asset_sha256: &str) -> PathBuf {
-    project_dir
-        .join("cache/proxies")
-        .join(format!("{asset_sha256}.mov"))
-}
-
-/// Generate a VideoToolbox Apple ProRes 422 Proxy (`cache/proxies/<sha256>.mov`) atomically.
-/// Master exports ALWAYS bypass proxies and lock to the SHA-256-verified original media.
-pub fn generate_prores_proxy(
-    project_dir: &Path,
-    asset_path: &Path,
-    asset_sha256: &str,
-) -> OvpResult<ProxyInfo> {
-    let t0 = std::time::Instant::now();
-    let dst = proxy_path_for(project_dir, asset_sha256);
-    if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-    }
-    let tmp = dst.with_extension(format!("tmp.{}.mov", std::process::id()));
-
-    let run_encode = |encoder_args: &[&str]| -> OvpResult<bool> {
-        let mut cmd = ovp_media::media_tool("ffmpeg");
-        cmd.args(["-y", "-v", "error", "-i", asset_path.to_str().unwrap_or("")]);
-        cmd.args(["-vf", "scale='min(960,iw)':-2"]);
-        cmd.args(encoder_args);
-        cmd.args(["-an", tmp.to_str().unwrap_or("")]);
-        let out = cmd.output().map_err(|e| {
-            OvpError::new(ErrorCode::WorkerCrash, format!("ffmpeg proxy launch: {e}"))
-        })?;
-        Ok(out.status.success())
-    };
-
-    let mut codec_used = "prores_videotoolbox (proxy)";
-    let hw_ok = run_encode(&[
-        "-c:v",
-        "prores_videotoolbox",
-        "-profile:v",
-        "proxy",
-        "-pix_fmt",
-        "yuv422p10le",
-    ])
-    .unwrap_or(false);
-    if !hw_ok {
-        codec_used = "prores_ks (proxy)";
-        let sw_ok = run_encode(&[
-            "-c:v",
-            "prores_ks",
-            "-profile:v",
-            "0",
-            "-pix_fmt",
-            "yuv422p10le",
-        ])?;
-        if !sw_ok {
-            let _ = fs::remove_file(&tmp);
-            return Err(OvpError::new(
-                ErrorCode::WorkerCrash,
-                "failed to transcode Apple ProRes 422 Proxy via ffmpeg",
-            ));
-        }
-    }
-
-    fs::rename(&tmp, &dst).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-    let size_bytes = fs::metadata(&dst).map(|m| m.len()).unwrap_or(0);
-    Ok(ProxyInfo {
-        asset_sha256: asset_sha256.to_string(),
-        proxy_path: dst.display().to_string(),
-        codec: codec_used.to_string(),
-        size_bytes,
-        elapsed_ms: t0.elapsed().as_millis() as u64,
-    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -794,9 +714,16 @@ fn render_placeholder_slate(width: u32, height: u32) -> Vec<u8> {
     out
 }
 
+struct CachedDecoder {
+    decoder: VideoDecoder,
+    stamp: Option<ProxyStamp>,
+    using_proxy: bool,
+}
+
+type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
+
 /// Stateful single-scene renderer owning one platform compositor, cached FFmpeg decoders,
 /// parsed `.cube` 3D LUTs, live OCIO view LUT, verified plugin workers, CoreText titles, and proxy toggle.
-type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
 pub struct SceneRenderer {
     // Valid only within one top-level frame. Limit retained linear RGBA16
     // buffers and total work even for a DAG with distinct child times.
@@ -810,8 +737,8 @@ pub struct SceneRenderer {
     indexed: std::sync::Weak<Project>,
     lanes: TimelineLanes,
     gpu: MetalCompositor,
-    timing: BTreeMap<std::path::PathBuf, ovp_time::PresentationIndex>,
-    decoders: BTreeMap<(String, String), VideoDecoder>,
+    timing: BTreeMap<PathBuf, ovp_time::PresentationIndex>,
+    decoders: BTreeMap<(String, String), CachedDecoder>,
     decoder_order: std::collections::VecDeque<(String, String)>,
     frame_decoders: std::collections::BTreeSet<String>,
     lut_cache: BTreeMap<String, CubeLut3D>,
@@ -978,17 +905,17 @@ impl SceneRenderer {
     pub fn decoder_telemetry(&self) -> Vec<ovp_media::DecoderTelemetry> {
         self.decoders
             .values()
-            .map(VideoDecoder::telemetry)
+            .map(|entry| entry.decoder.telemetry())
             .collect()
     }
 
-    fn get_or_open_decoder(
+    fn ensure_decoder(
         &mut self,
         project: &Project,
         project_dir: &Path,
         asset_id: &str,
         stream_id: &str,
-    ) -> OvpResult<(&mut VideoDecoder, TransferMode)> {
+    ) -> OvpResult<((String, String), TransferMode)> {
         let asset = project
             .assets
             .get(asset_id)
@@ -1017,23 +944,21 @@ impl SceneRenderer {
             format!("{}:{}:{}", asset_id, asset.sha256, asset.uri),
             stream_id.to_string(),
         );
-        if !self.decoders.contains_key(&key) {
-            let proxy_p = proxy_path_for(project_dir, &asset.sha256);
-            let (open_path, open_idx) = if !is_still && self.use_proxies && proxy_p.exists() {
-                (
-                    ovp_format::media_path::resolve(
-                        project_dir,
-                        &format!("cache/proxies/{}.mov", asset.sha256),
-                        None,
-                    )?,
-                    -1,
-                )
-            } else {
-                (
-                    ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?,
-                    stream_index,
-                )
-            };
+        let stamp = if !is_still && self.use_proxies {
+            ProxyStamp::read(project_dir, &asset.sha256)
+        } else {
+            None
+        };
+        if self
+            .decoders
+            .get(&key)
+            .is_none_or(|entry| entry.stamp != stamp)
+        {
+            self.decoders.remove(&key);
+            self.decoder_order.retain(|k| k != &key);
+            let proxy = stamp
+                .as_ref()
+                .and_then(|file| file.open(&asset.sha256, stream_index, self.try_hardware));
             // Each hardware decoder can pin an entire surface pool. Bound the
             // number of live decoders even on a long, many-cut edit.
             let budget = std::thread::available_parallelism().map_or(12, |n| n.get().clamp(12, 24));
@@ -1042,14 +967,29 @@ impl SceneRenderer {
                     self.decoders.remove(&old);
                 }
             }
-            let dec = VideoDecoder::open(&open_path, open_idx, self.try_hardware && !is_still)?;
-            self.decoders.insert(key.clone(), dec);
+            let using_proxy = proxy.is_some();
+            let decoder = match proxy {
+                Some(decoder) => decoder,
+                None => {
+                    let path =
+                        ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?;
+                    VideoDecoder::open(&path, stream_index, self.try_hardware && !is_still)?
+                }
+            };
+            self.decoders.insert(
+                key.clone(),
+                CachedDecoder {
+                    decoder,
+                    stamp,
+                    using_proxy,
+                },
+            );
         }
         if self.decoder_order.back() != Some(&key) {
             self.decoder_order.retain(|k| k != &key);
             self.decoder_order.push_back(key.clone());
         }
-        Ok((self.decoders.get_mut(&key).unwrap(), transfer))
+        Ok((key, transfer))
     }
 
     fn output_transfer(project: &Project) -> TransferMode {
@@ -1313,6 +1253,18 @@ impl SceneRenderer {
                         asset.name
                     ));
                 }
+                // Bind the clock and the pixels to one opened file. A proxy
+                // may have finished encoding or been removed during playback.
+                let (key, tr_in) =
+                    self.ensure_decoder(project, project_dir, asset_id, stream_id)?;
+                let entry = self.decoders.get_mut(&key).unwrap();
+                if entry.stamp.is_some() && !entry.using_proxy {
+                    warnings.push(format!(
+                        "Proxy unavailable for {}. Using the original footage.",
+                        asset.name
+                    ));
+                }
+                let dec = &mut entry.decoder;
                 let target_pts = match asset.streams.get(stream_id) {
                     Some(Stream::Still { .. }) => 0,
                     Some(Stream::Video {
@@ -1327,13 +1279,9 @@ impl SceneRenderer {
                             .transpose()?
                             .unwrap_or(Rational::ZERO);
                         let t = eval_clip_source_seconds(clip, local, fps)?.checked_sub(offset)?;
-                        if self.use_proxies && proxy_path_for(project_dir, &asset.sha256).is_file()
-                        {
-                            let decoder = self
-                                .get_or_open_decoder(project, project_dir, asset_id, stream_id)?
-                                .0;
-                            let ticks = t.checked_div(decoder.time_base())?.floor_i64()?;
-                            decoder.start_pts().checked_add(ticks).ok_or_else(|| {
+                        if entry.using_proxy {
+                            let ticks = t.checked_div(dec.time_base())?.floor_i64()?;
+                            dec.start_pts().checked_add(ticks).ok_or_else(|| {
                                 OvpError::new(ErrorCode::NumberRange, "Proxy timestamp overflow")
                             })?
                         } else if *cadence == ovp_format::Cadence::Vfr {
@@ -1364,10 +1312,7 @@ impl SceneRenderer {
                                 t,
                             )?
                         } else {
-                            let tb = self
-                                .get_or_open_decoder(project, project_dir, asset_id, stream_id)?
-                                .0
-                                .time_base();
+                            let tb = dec.time_base();
                             let origin = probe
                                 .and_then(|m| m.get(&format!("rawStart.{stream_id}")))
                                 .and_then(|v| v.as_str())
@@ -1387,8 +1332,6 @@ impl SceneRenderer {
                         ))
                     }
                 };
-                let (dec, tr_in) =
-                    self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?;
                 {
                     let decoded = dec.decode_hw_or_rgba_at_pts(target_pts)?;
                     let backend = dec
@@ -3357,6 +3300,7 @@ mod tests {
         let (proxy_preview, _) = renderer
             .render_frame_rgba(&p0, "main", 0, &proxy_dir, true, None)
             .unwrap();
+        assert_eq!(renderer.decoder_telemetry()[0].codec_name, "prores");
         assert_eq!(
             proxy_preview.len(),
             (p0.sequences["main"].width * p0.sequences["main"].height * 4) as usize

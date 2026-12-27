@@ -100,6 +100,8 @@ To recover missing media, choose **Locate offline media** in the desktop toolbar
 
 Import scans presentation timestamps even when the two reported frame rates agree. Studio applies right-angle rotations, camera mirror flags and sample aspect ratios when decoding footage. Common BT.601 and non-constant-luminance BT.2020 SDR sources are converted to the working gamut. Unsupported transfer functions, ambiguous timestamps and HDR input fail explicitly. Constant-speed audio between 0.25× and 4× uses stereo waveform-similarity overlap-add, including nested mixes. Audio rate ramps are unavailable.
 
+On Mac, generate a ProRes proxy from the media pool and select **Proxy** in the monitor. Studio keeps each camera angle and its timing, including variable frame rates. Older single-camera proxies need to be regenerated. Until then, playback uses the originals. Master exports always use original media.
+
 Use Command-click on Mac or Control-click in the desktop timeline to select multiple clips. Move, trim or delete the group as one edit. The inspector marks different parameter values as **Mixed** and applies an edit to clips carrying that effect. The cross-platform client offers a **Detached native monitor** in monitor settings. Its embedded software preview remains available if native presentation fails.
 
 The journal and pairing IDs live in the OS application data directory under `OVP Studio/lineages`. A copy opened in a different directory starts an independent history. On macOS the CLI lives in the app’s `Contents/MacOS` folder or in `target/release` after the build.

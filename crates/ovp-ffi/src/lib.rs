@@ -2325,6 +2325,11 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
                     .assets
                     .get(&aid)
                     .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {aid}")))?;
+                ovp_format::media_path::check_output(
+                    &ws.dir,
+                    &proj,
+                    &proxy_path_for(&ws.dir, &asset.sha256),
+                )?;
                 Ok((
                     ws.dir.clone(),
                     ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?,
@@ -2354,7 +2359,10 @@ pub unsafe extern "C" fn ovp_proxy_status_json(eng: *mut OvpEngine) -> *mut c_ch
                     .values()
                     .any(|s| matches!(s, Stream::Video { .. }));
                 if has_video {
-                    map.insert(aid.clone(), proxy_path_for(&ws.dir, &asset.sha256).exists());
+                    map.insert(
+                        aid.clone(),
+                        proxy_path_for(&ws.dir, &asset.sha256).is_file(),
+                    );
                 }
             }
             let use_proxies = eng

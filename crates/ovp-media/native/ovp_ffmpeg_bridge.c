@@ -219,6 +219,10 @@ static int scale_cpu_to(OvpVideoDecoder *v, AVFrame *cpu, AVFrame *src, enum AVP
 }
 
 OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info) {
+    return ovp_vdec_open_track(path, stream_index, NULL, try_hardware, info);
+}
+
+OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, int try_hardware, OvpDecoderInfo *info) {
     if (!path) return NULL;
     av_log_set_level(AV_LOG_ERROR);
 
@@ -235,7 +239,19 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardw
     }
 
     int idx = stream_index;
-    if (idx < 0 || idx >= (int)v->fmt->nb_streams ||
+    if (proxy_track) {
+        // A proxy may omit audio, cover art or other streams. Never pick a
+        // different camera just because it is the default video track.
+        idx = -1;
+        for (unsigned i = 0; i < v->fmt->nb_streams; i++) {
+            AVStream *track = v->fmt->streams[i];
+            AVDictionaryEntry *tag = av_dict_get(track->metadata, "handler_name", NULL, 0);
+            if (track->codecpar->codec_id == AV_CODEC_ID_PRORES && tag && !strcmp(tag->value, proxy_track)) {
+                idx = (int)i;
+                break;
+            }
+        }
+    } else if (idx < 0 || idx >= (int)v->fmt->nb_streams ||
         v->fmt->streams[idx]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
         idx = av_find_best_stream(v->fmt, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
     }

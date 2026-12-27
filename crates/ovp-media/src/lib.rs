@@ -61,9 +61,10 @@ struct OvpDecoderInfoRaw {
 }
 
 extern "C" {
-    fn ovp_vdec_open(
+    fn ovp_vdec_open_track(
         path: *const std::os::raw::c_char,
         stream_index: i32,
+        proxy_track: *const std::os::raw::c_char,
         try_hardware: i32,
         info: *mut OvpDecoderInfoRaw,
     ) -> *mut OvpVideoDecoderRaw;
@@ -204,16 +205,34 @@ unsafe impl Send for VideoDecoder {}
 
 impl VideoDecoder {
     pub fn open(path: impl AsRef<Path>, stream_index: i32, try_hardware: bool) -> OvpResult<Self> {
-        let cpath = CString::new(path.as_ref().to_string_lossy().as_bytes())
+        Self::open_track(path.as_ref(), stream_index, None, try_hardware)
+    }
+
+    /// Match a specific camera in a ProRes proxy. A missing track is an
+    /// error so the caller can fall back to the verified source.
+    pub fn open_proxy(path: &Path, track: &str, try_hardware: bool) -> OvpResult<Self> {
+        let track = CString::new(track)
+            .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "invalid proxy track"))?;
+        Self::open_track(path, -1, Some(track), try_hardware)
+    }
+
+    fn open_track(
+        path: &Path,
+        stream_index: i32,
+        proxy: Option<CString>,
+        try_hardware: bool,
+    ) -> OvpResult<Self> {
+        let cpath = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "path contains NUL"))?;
         let mut info = std::mem::MaybeUninit::<OvpDecoderInfoRaw>::zeroed();
         let try_hardware = try_hardware
             && std::env::var_os("OVP_VIDEO_DECODE").as_deref()
                 != Some(std::ffi::OsStr::new("software"));
         let raw = unsafe {
-            ovp_vdec_open(
+            ovp_vdec_open_track(
                 cpath.as_ptr(),
                 stream_index,
+                proxy.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
                 i32::from(try_hardware),
                 info.as_mut_ptr(),
             )
@@ -221,7 +240,7 @@ impl VideoDecoder {
         if raw.is_null() {
             return Err(OvpError::new(
                 ErrorCode::MediaMissing,
-                format!("failed to open video stream in {}", path.as_ref().display()),
+                format!("failed to open video stream in {}", path.display()),
             ));
         }
         let info = unsafe { info.assume_init() };
@@ -1253,6 +1272,27 @@ pub fn probe_media_asset(
 ) -> OvpResult<ProbedAsset> {
     let path = path.as_ref();
     probe_media_asset_with_progress(path, relative_uri, display_name, |_| {})
+}
+
+/// Original container indices, excluding cover art and still images, exactly
+/// as at import. A single asset may carry several selectable camera angles.
+pub fn timed_video_indices(path: &Path) -> OvpResult<Vec<i32>> {
+    let meta = probe_metadata(path)?;
+    let format = meta["format"]["format_name"].as_str().unwrap_or("");
+    let indices: Vec<_> = meta["streams"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["codec_type"] == "video" && !is_still_stream(s, format))
+        .filter_map(|s| i32::try_from(s["index"].as_u64()?).ok())
+        .collect();
+    if indices.is_empty() {
+        return Err(OvpError::new(
+            ErrorCode::StreamType,
+            "Select a video asset to generate a proxy.",
+        ));
+    }
+    Ok(indices)
 }
 
 fn probe_metadata(path: &Path) -> OvpResult<serde_json::Value> {
