@@ -250,10 +250,11 @@ impl McpServer {
             }
         }
         let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
-        let staged = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io)?;
-        let warnings = render(staged.path())?;
-        let bytes = fs::read(staged.path()).map_err(io)?;
-        staged.persist(path).map_err(|e| io(e.error))?;
+        // The PNG writer already validates the destination and atomically
+        // publishes a complete image. A second, open NamedTempFile here
+        // would make Windows rename over a live handle and deny the preview.
+        let warnings = render(path)?;
+        let bytes = fs::read(path).map_err(io)?;
         cache.push_back(PreviewEntry {
             path: path.into(),
             bytes: bytes.len() as u64,
@@ -856,14 +857,14 @@ impl McpServer {
                 );
                 let rel = format!("cache/previews/{art_id}.png");
                 let out_path = self.preview_path(&art_id)?;
-                let warnings = self.cached_preview(&out_path, |tmp| {
+                let warnings = self.cached_preview(&out_path, |target| {
                     self.with_renderer(|r| {
                         r.write_preview_png(
                             &snap,
                             seq_id,
                             &[frame],
                             &self.project_dir,
-                            tmp,
+                            target,
                             max_w as u32,
                         )
                     })
@@ -907,9 +908,9 @@ impl McpServer {
                 );
                 let rel = format!("cache/previews/{art_id}.png");
                 let out_path = self.preview_path(&art_id)?;
-                let warnings = self.cached_preview(&out_path, |tmp| {
+                let warnings = self.cached_preview(&out_path, |target| {
                     self.with_renderer(|r| {
-                        r.write_contact_sheet_png(&snap, seq_id, &frames, &self.project_dir, tmp)
+                        r.write_contact_sheet_png(&snap, seq_id, &frames, &self.project_dir, target)
                     })
                 })?;
                 Ok(json!({
@@ -1541,12 +1542,19 @@ mod tests {
         srv.cached_preview(&path, |_| panic!("identical frame should hit the cache"))
             .unwrap();
         fs::write(&path, b"partial").unwrap();
-        srv.cached_preview(&path, |tmp| {
-            fs::write(tmp, b"new").unwrap();
+        let failed = srv.cached_preview(&path, |target| {
+            assert_eq!(target, path);
+            ovp_plan::write_png_rgba(target, 1, 1, &[0; 3])?;
+            Ok(vec![])
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"partial");
+        srv.cached_preview(&path, |target| {
+            ovp_plan::write_png_rgba(target, 1, 1, &[0; 4])?;
             Ok(vec![])
         })
         .unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"new");
+        assert!(fs::read(&path).unwrap().starts_with(b"\x89PNG"));
         let small = call(
             &srv,
             &agent_tok,
