@@ -218,7 +218,8 @@ export function ShaderStudioModal(props: StudioProps) {
     setPreview(null);
     setPreset('');
     const kind = selectedPlugin.manifest.type;
-    setAsNew(!existing && (kind === 'generator' || kind === 'visualizer' || (!clip && kind === 'overlay')));
+    // An overlay can output only transparent artwork, replacing a clip's pixels.
+    setAsNew(!existing && (kind === 'generator' || kind === 'visualizer' || kind === 'overlay'));
   }, [selectedPlugin?.hash, selected, existing?.id]);
 
   useEffect(() => {
@@ -587,8 +588,8 @@ export function ShaderStudioModal(props: StudioProps) {
           {selectedPlugin && activeManifest && <>
             <h3>{activeManifest.name} v{activeManifest.version}
               {activeManifest.author ? ` · ${activeManifest.author}` : ''}</h3>
-            <p>{clip ? `Target clip: ${clip.name}` : canAddLayer
-              ? 'No clip selected. You can add this shader as a new layer.'
+            <p>{asNew ? 'New layer above the timeline. The preview uses sample footage and audio levels.'
+              : clip ? `Target clip: ${clip.name}`
               : 'Select a video clip on the timeline to use this shader. The preview shows a sample.'}</p>
             {!asNew && copies.length > 1 && (
               <div className="shader-row">

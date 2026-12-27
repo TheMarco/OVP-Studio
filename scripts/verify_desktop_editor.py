@@ -156,10 +156,34 @@ def linked_edit(ui):
 
 
 def shader_authoring(ui):
-    # The UI must let the engine see conflicting fields, including pasted
-    # package text. Both paths should recover without closing the editor.
+    # Aurora supplies transparent artwork. Applying it to the selected shot
+    # directly would replace the picture instead of layering it above the shot.
+    before = ui.snapshot()["sequences"]["main"]["clips"]
+    shot = ui.named("Opening shot on Picture, 144 frames", "toggle button")
+    if not shot.get_state_set().contains(Atspi.StateType.PRESSED):
+        assert shot.do_action(0)
+    wait_for("shot selected", lambda: shot.get_state_set().contains(Atspi.StateType.PRESSED))
     ui.click("Motion", role="page tab")
     ui.click("Shader Studio")
+    ui.fill("Search shaders", "Aurora")
+    wait_for("filtered shader list", lambda: not has_text(ui.window, "Prism Echo"))
+    ui.click("Open")
+    wait_for("overlay controls", lambda: has_text(ui.window, "Aurora v1"))
+    ui.click("Add layer")
+
+    def new_layer():
+        clips = ui.snapshot()["sequences"]["main"]["clips"]
+        return clips if len(clips) == len(before) + 1 else None
+
+    clips = wait_for("new overlay layer", new_layer)
+    assert all(clips[k] == v for k, v in before.items())
+    overlay = clips[next(iter(clips.keys() - before.keys()))]
+    assert overlay["source"]["kind"] == "generator" and overlay["name"] == "Aurora"
+    ui.named("Update effect", "push button")
+    print("Placed Aurora above the selected shot and kept all original clips intact.", flush=True)
+
+    # The UI must let the engine see conflicting fields, including pasted
+    # package text. Both paths should recover without closing the editor.
     ui.click("Create", role="toggle button")
     bad = '{"name":"First","name":"Second","type":"effect","version":"1.0.0"}'
     good = '{"name":"One copy","type":"effect","version":"1.0.0"}'

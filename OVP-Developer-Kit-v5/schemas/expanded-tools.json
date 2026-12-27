@@ -19995,7 +19995,7 @@
     },
     {
       "name": "shader_apply",
-      "description": "Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it, auxClipId for a second input, or start and length for a new layer.",
+      "description": "Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it and auxClipId for a second input. For a new layer, including an overlay above footage, omit clipId and supply start and length in frames.",
       "inputSchema": {
         "type": "object",
         "properties": {

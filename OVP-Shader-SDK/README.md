@@ -10,7 +10,7 @@ A shader is one small function that returns the color of a pixel. Studio turns t
 4. If the same shader appears more than once on a clip, choose **Effect copy**. The list follows the order on the clip. **Original** shows the input to that copy, including earlier enabled effects.
 5. To make a variant, open the editor, change the name, version or source, then validate and preview. Install the version you want to keep. Export writes a new file. Import opens a package for review.
 
-For a fresh layer, try **Aurora**. For a music-driven layer, try **Beat Rings** with a song on an enabled audio track. Draft and library previews use a demo scene with synthetic audio levels unless the preview targets a clip. Check the actual cut before exporting.
+To place **Aurora** over a shot, keep **New layer** selected and set its start and length in frames. The overlay supplies just the artwork. Applying it directly to a clip replaces that clip’s image. For a music-driven layer, try **Beat Rings** with a song on an enabled audio track. Draft and library previews use a demo scene with synthetic audio levels unless the preview targets a clip. Check the actual cut before exporting.
 
 ## Your first package
 
@@ -67,7 +67,7 @@ All ten examples live in [examples](examples). `shader_list` also returns the bu
 
 - Supply `name`, `version` and `type`. Name and optional `author` are 1–80 characters and must contain visible text. Each numeric component of `major.minor.patch` is 1–5 digits.
 - Use `effect` for a clip filter and `transition` for a clip that blends to a second video clip. The transition spans the target clip's duration. Trim that clip to the desired interval. The second clip stays in place. Its source is sampled from local frame zero and held at its last frame if shorter. Its own effect stack and fades are excluded.
-- Use `generator`, `overlay` or `visualizer` on a clip or on a new layer. On an empty layer, return your own alpha. Returning only the incoming alpha can leave the result invisible.
+- Studio starts `generator`, `overlay` and `visualizer` shaders on a new layer by default. To filter a selected clip directly, include the input picture from `source(uv)` in your output. On an empty layer, return your own alpha. Returning only the incoming alpha can leave the result invisible.
 - `language` defaults to `glsl` and also accepts `wgsl`. `passes` is 1–4, default 1. `history` is 0–2, default 0.
 - Define up to eight `controls`. Each key starts with an ASCII letter and has up to 31 more ASCII letters, digits or underscores. Avoid language keywords, host names and any spelling of the prefix `ovp`. The key becomes a shader variable. Use `label` for its display name.
 - Define up to 32 named `presets` as partial maps of control values. Supplied `params` override the selected preset. Unspecified controls retain their previous value on update.

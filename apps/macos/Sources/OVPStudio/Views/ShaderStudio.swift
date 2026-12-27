@@ -342,7 +342,7 @@ struct ShaderStudioSheet: View {
         guard let p = selected else { params = [:]; return }
         preferredEffect = updateTarget(p)
         newStart = Int64(store.currentFrame)
-        enableNewLayer = updateTarget(p) == nil && (p.type == "generator" || p.type == "visualizer" || (p.type == "overlay" && videoClipId == nil))
+        enableNewLayer = preferredEffect == nil && ["generator", "visualizer", "overlay"].contains(p.type)
         enabledFlag = true
         auxClip = ""
         var next: [String: Any] = [:]
