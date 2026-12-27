@@ -5,7 +5,7 @@ mod append;
 mod local;
 pub mod package;
 mod portable;
-pub use local::{create_project_directory, journal_path, load_editor_project};
+pub use local::{create_project_directory, journal_path, load_editor_project, open_demo};
 
 use chrono::{DateTime, Duration, Utc};
 use ovp_domain::{clip_end, compile_intent, CompiledIntent};

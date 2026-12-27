@@ -104,14 +104,17 @@ export function App() {
 
   const waveformCache = useRef(new Map<string, WaveformTile>());
   const audioKey = useRef<string | null>(null);
+  const refreshVersion = useRef(0);
   const refreshState = useCallback(
     async (branch: string) => {
+      const version = ++refreshVersion.current;
       const [snap, insp, hist, props] = await Promise.all([
         client.snapshot(branch),
         client.inspect(branch),
         client.historyList(branch, 40),
         client.proposalList('main'),
       ]);
+      if (version !== refreshVersion.current) return;
       setProject(snap);
       setInspectInfo(insp);
       if (insp.warning) setSaveWarning(insp.warning);
@@ -126,6 +129,7 @@ export function App() {
             try {
               const key = JSON.stringify([snap.projectId, aid, sid, asset.sha256, asset.uri, st]);
               const tile = waveformCache.current.get(key) ?? await client.waveformTiles(aid, sid, 96);
+              if (version !== refreshVersion.current) return;
               if (waveformCache.current.size >= 256) waveformCache.current.clear();
               waveformCache.current.set(key, tile);
               wfUpdates[`${aid}:${sid}`] = tile;
@@ -135,6 +139,7 @@ export function App() {
           }
         }
       }
+      if (version !== refreshVersion.current) return;
       setWaveforms(wfUpdates);
 
       const seq = snap.sequences[snap.mainSequenceId];
@@ -159,6 +164,47 @@ export function App() {
     [client, notify]
   );
 
+  async function activateProject(opened: OpenProjectResponse) {
+    waveformCache.current.clear();
+    setAudioAnalysis(null);
+    setSaveWarning(null);
+    setProjectDir(opened.projectDir);
+    setProject(opened.project);
+    setActiveBranch('main');
+    setSelection([]);
+    setSelectedClipId(null);
+    setReview(null);
+    setBranchCompare(null);
+    setExportReport(null);
+    setPreflight(null);
+    setHistory([]);
+    setProposals([]);
+    setWaveforms({});
+    setInspectInfo(opened.inspect);
+    setSelectedProposalId(null);
+    setCompareProposalId(null);
+    setActiveProposalTx(null);
+    setFrameData(null);
+    setFrame(0);
+    setInFrame(null);
+    setOutFrame(null);
+    audioKey.current = null;
+    await refreshState('main');
+  }
+
+  async function resetDemo() {
+    try {
+      const confirmed = client.isTauri
+        ? await confirmDialog('Close this project and start a fresh demo? Studio will keep the previous demo in the same folder as the new one.',
+            { title: 'Reset Demo', okLabel: 'Reset Demo', cancelLabel: 'Cancel' })
+        : window.confirm('Start a fresh demo? This will discard your edits in this browser.');
+      if (!confirmed) return;
+      setPlaying(false);
+      await activateProject(await client.openDemo(true));
+      notify('info', 'Opened a fresh demo');
+    } catch (error) { notify('err', String(error)); }
+  }
+
   async function switchProject(create: boolean) {
     try {
       const dir = create
@@ -172,22 +218,7 @@ export function App() {
             fpsNum: 24000, fpsDen: 1001, width: 1920, height: 1080,
           })
         : await client.openProject(dir);
-      waveformCache.current.clear();
-      setAudioAnalysis(null);
-      setSaveWarning(null);
-      setProjectDir(opened.projectDir);
-      setProject(opened.project);
-      setActiveBranch('main');
-      setSelectedClipId(null);
-      setSelectedProposalId(null);
-      setCompareProposalId(null);
-      setActiveProposalTx(null);
-      setFrameData(null);
-      setFrame(0);
-      setInFrame(null);
-      setOutFrame(null);
-      audioKey.current = '';
-      await refreshState('main');
+      await activateProject(opened);
     } catch (error) { notify('err', String(error)); }
   }
 
@@ -899,9 +930,9 @@ export function App() {
             Agent Review {pendingCount > 0 ? `(${pendingCount} pending)` : ''}
           </button>
           {client.isTauri && <>
-            <button type="button" className="btn btn-sm" disabled={exporting} title="New Project"
+            <button type="button" className="btn btn-sm" disabled={exporting || importProgress !== null} title="New Project"
               onClick={() => void switchProject(true)}>New…</button>
-            <button type="button" className="btn btn-sm" disabled={exporting} title="Open Project"
+            <button type="button" className="btn btn-sm" disabled={exporting || importProgress !== null} title="Open Project"
               onClick={() => void switchProject(false)}>Open…</button>
             <button type="button" className="btn btn-sm" disabled={!project || activeBranch !== 'main' || exporting}
               title="Collect Project and Media for sharing or backup" onClick={async () => {
@@ -942,24 +973,8 @@ export function App() {
             <button
               type="button"
               className="btn btn-sm"
-              onClick={async () => {
-                if (!window.confirm('Close the current project and reset the demo? All edits in the demo will be lost.')) return;
-                setPlaying(false);
-                const opened = await client.openDemo(true);
-                setProjectDir(opened.projectDir);
-                setSaveWarning(null);
-                waveformCache.current.clear();
-                audioKey.current = null;
-                setAudioAnalysis(null);
-                setSelectedClipId(null);
-                setFrame(0);
-                setActiveBranch('main');
-                setSelectedProposalId(null);
-                setCompareProposalId(null);
-                setActiveProposalTx(null);
-                await refreshState('main');
-                notify('info', 'Reset demo workspace to clean r0');
-              }}
+              disabled={exporting || importProgress !== null}
+              onClick={() => void resetDemo()}
             >
               Reset Demo
             </button>

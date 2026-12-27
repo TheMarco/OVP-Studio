@@ -208,10 +208,7 @@ fn encode_base64(input: &[u8]) -> String {
 }
 
 fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
-    if demo_dir.exists() {
-        let _ = fs::remove_dir_all(demo_dir);
-    }
-    fs::create_dir_all(demo_dir.join("media"))
+    fs::create_dir(demo_dir.join("media"))
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
 
     // Synthesize a crisp 16-second 1280x720 HD H.264 clip via VideoToolbox so the studio opens
@@ -240,8 +237,8 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
             "bt709",
             "-color_range",
             "tv",
-            hd_mov.to_str().unwrap(),
         ])
+        .arg(&hd_mov)
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
@@ -258,10 +255,13 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
             WireRational::from_reduced(10, 1),
         )
     } else {
-        let kit_fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
+        // VideoToolbox can leave an empty file when hardware is unavailable.
+        // The fallback must also work on a machine without the source tree.
+        let _ = fs::remove_file(&hd_mov);
+        let kit_fixture =
+            include_bytes!("../../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
         let dst_mov = demo_dir.join("media/numbered.mov");
-        fs::copy(&kit_fixture, &dst_mov)
+        fs::write(&dst_mov, kit_fixture)
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         (
             dst_mov,
@@ -600,38 +600,45 @@ pub extern "C" fn ovp_inspector_registry_json() -> *mut c_char {
     })
 }
 
+fn open_demo_at(eng: &OvpEngine, demo_dir: PathBuf, reset: bool) -> OvpResult<Value> {
+    if reset {
+        if let Some(ws) = eng
+            .workspace
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|ws| ws.dir == demo_dir)
+        {
+            ws.host.flush_portable(ws.dir.join("project.json"))?;
+        }
+    }
+    ovp_session::open_demo(&demo_dir, reset, create_demo_workspace, |initial| {
+        let (next, project) = OvpEngine::prepare_workspace(demo_dir.clone(), initial)?;
+        let document = demo_dir.join("project.json");
+        if initial.is_some() || !document.exists() {
+            next.host.flush_portable(&document)?;
+        }
+        let inspect = next.host.inspect(&next.human, "main")?;
+        eng.activate_workspace(next);
+        Ok(json!({
+            "projectDir": demo_dir.to_string_lossy(),
+            "project": project,
+            "inspect": inspect
+        }))
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ovp_open_demo_json(eng: *mut OvpEngine, reset: bool) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
         }
-        let eng = &*eng;
-        let res = (|| -> OvpResult<Value> {
-            let demo_dir = std::env::temp_dir().join("ovp-studio-demo-5");
-            let db_exists = demo_dir.is_dir() && ovp_session::journal_path(&demo_dir)?.exists();
-            let proj_json = demo_dir.join("project.json");
-            let needs_init = reset || !db_exists || !proj_json.exists();
-
-            let project = if needs_init {
-                let proj = create_demo_workspace(&demo_dir)?;
-                let p = eng.attach_workspace(demo_dir.clone(), Some(&proj))?;
-                eng.with_ws(|ws| {
-                    ws.host.flush_portable(ws.dir.join("project.json"))?;
-                    Ok(())
-                })?;
-                p
-            } else {
-                eng.attach_workspace(demo_dir.clone(), None)?
-            };
-            let inspect = eng.with_ws(|ws| ws.host.inspect(&ws.human, "main"))?;
-            Ok(json!({
-                "projectDir": demo_dir.to_string_lossy(),
-                "project": project,
-                "inspect": inspect
-            }))
-        })();
-        wrap_result(res)
+        wrap_result(open_demo_at(
+            &*eng,
+            std::env::temp_dir().join("ovp-studio-demo-5"),
+            reset,
+        ))
     })
 }
 
@@ -2837,6 +2844,47 @@ mod tests {
     }
 
     #[test]
+    fn demo_reopens_from_either_snapshot_or_journal_without_losing_media() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("demo");
+        unsafe {
+            let eng = ovp_engine_create();
+            open_demo_at(&*eng, dir.clone(), false).unwrap();
+            let tx = serde_json::json!({
+                "apiVersion":ovp_format::V5_SCHEMA_VERSION,"projectId":"film","branchId":"main",
+                "baseRevision":0,"transactionId":"qa_rename","description":"Keep my demo",
+                "operations":[{"op":"project.rename","name":"A cut in progress"}]
+            });
+            let tx = CString::new(tx.to_string()).unwrap();
+            let changed = take(ovp_commit_tx_json(eng, tx.as_ptr()));
+            assert_eq!(changed["ok"], true, "{changed}");
+            ovp_engine_destroy(eng);
+
+            let document = dir.join("project.json");
+            let portable = tmp.path().join("copy");
+            fs::create_dir(&portable).unwrap();
+            fs::copy(&document, portable.join("project.json")).unwrap();
+            fs::create_dir(portable.join("media")).unwrap();
+            fs::rename(&document, tmp.path().join("saved.json")).unwrap();
+            // No JSON in the original directory. No journal for the new copy.
+            for folder in [&dir, &portable] {
+                let media = folder.join("media/imported.mov");
+                fs::write(&media, b"do not discard").unwrap();
+                let next = ovp_engine_create();
+                let opened = open_demo_at(&*next, folder.to_owned(), false).unwrap();
+                ovp_engine_destroy(next);
+                assert_eq!(opened["project"]["revision"], 1, "{}", folder.display());
+                assert_eq!(opened["project"]["name"], "A cut in progress");
+                assert_eq!(fs::read(&media).unwrap(), b"do not discard");
+                let disk: Value =
+                    serde_json::from_slice(&fs::read(folder.join("project.json")).unwrap())
+                        .unwrap();
+                assert_eq!(disk["name"], "A cut in progress");
+            }
+        }
+    }
+
+    #[test]
     fn c_abi_demo_open_registry_and_thumbnail_work_cleanly() {
         unsafe {
             let eng = ovp_engine_create();
@@ -2846,8 +2894,9 @@ mod tests {
             assert!(reg["data"]["color.grade"]["controls"]["liftR"].is_object());
             assert!(reg["data"]["color.lut"]["controls"]["intensity"].is_object());
 
-            let demo = take(ovp_open_demo_json(eng, true));
-            assert_eq!(demo["ok"], true, "demo open failed: {demo}");
+            // Never reset the live Studio demo in the user's temporary directory.
+            let tmp = TempDir::new().unwrap();
+            open_demo_at(&*eng, tmp.path().join("demo"), true).unwrap();
             let run = || {
                 take(ovp_jobs_submit_local_json(
                     eng,

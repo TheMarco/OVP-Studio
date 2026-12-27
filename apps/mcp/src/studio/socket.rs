@@ -337,7 +337,7 @@ fn serve(s: &mut UnixStream, project: Option<Arc<ProjectAccess>>) -> io::Result<
     let request = &message["request"];
     let result = match project {
         Some(p) => p.request(client, request),
-        None => unavailable(request),
+        None => waiting_for_project(request),
     };
     write(s, &result)
 }

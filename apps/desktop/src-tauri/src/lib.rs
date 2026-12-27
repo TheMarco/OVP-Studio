@@ -145,7 +145,8 @@ fn attach_workspace(
     app: &AppHandle,
     dir: PathBuf,
     initial: Option<&Project>,
-) -> OvpResult<Project> {
+    demo: bool,
+) -> OvpResult<OpenProjectResponse> {
     let db = ovp_session::journal_path(&dir)?;
     let pfile = dir.join("project.json");
     let loaded_init =
@@ -161,11 +162,20 @@ fn attach_workspace(
     let host = Arc::new(session);
     wire_events(&host, app.clone());
     let human = host.local_reviewer();
-    let snap = host.snapshot(&human, None, "main")?;
+    let project = host.snapshot(&human, None, "main")?;
+    let document = dir.join("project.json");
+    if initial.is_some() || (demo && !document.exists()) {
+        host.flush_portable(&document)?;
+    }
+    if demo {
+        host.register_grant(Grant::agent_default("assistant", &project.project_id, 120));
+    }
+    let inspect = host.inspect(&human, "main")?;
+    let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
+    let project_dir = dir.to_string_lossy().into_owned();
     state.monitor.lock().unwrap().clear();
     // Reset decoder cache when switching projects
     *state.renderer.lock().unwrap() = None;
-    let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
     let mut workspace = state.workspace.lock().unwrap();
     if let Ok(bridge) = &state.bridge {
         bridge.select(&agent_host);
@@ -176,7 +186,11 @@ fn attach_workspace(
         host,
         human,
     });
-    Ok(snap)
+    Ok(OpenProjectResponse {
+        project_dir,
+        project,
+        inspect,
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -227,13 +241,7 @@ fn project_open(
     dir: String,
 ) -> Result<OpenProjectResponse, String> {
     let path = PathBuf::from(&dir);
-    let project = attach_workspace(&state, &app, path.clone(), None).map_err(err_str)?;
-    let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
-    Ok(OpenProjectResponse {
-        project_dir: path.to_string_lossy().into_owned(),
-        project,
-        inspect,
-    })
+    attach_workspace(&state, &app, path, None, false).map_err(err_str)
 }
 
 #[tauri::command]
@@ -325,24 +333,11 @@ fn project_create(
         required_features: vec![],
         extensions: None,
     };
-    let project = attach_workspace(&state, &app, path.clone(), Some(&proj)).map_err(err_str)?;
-    with_ws(&state, |ws| {
-        ws.host.flush_portable(ws.dir.join("project.json"))
-    })?;
-    let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
-    Ok(OpenProjectResponse {
-        project_dir: path.to_string_lossy().into_owned(),
-        project,
-        inspect,
-    })
+    attach_workspace(&state, &app, path, Some(&proj), false).map_err(err_str)
 }
 
 fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
-    if demo_dir.exists() {
-        fs::remove_dir_all(demo_dir)
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-    }
-    fs::create_dir_all(demo_dir.join("media"))
+    fs::create_dir(demo_dir.join("media"))
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
 
     // Synthesize a crisp 16-second 1280x720 HD H.264 clip via VideoToolbox (takes ~0.4s on Apple Silicon)
@@ -372,8 +367,8 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                 "bt709",
                 "-color_range",
                 "tv",
-                hd_mov.to_str().unwrap(),
             ])
+            .arg(&hd_mov)
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
@@ -390,6 +385,9 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
             WireRational::from_reduced(10, 1),
         )
     } else {
+        // VideoToolbox can leave an empty file when hardware is unavailable.
+        // The fallback must also work on a machine without the source tree.
+        let _ = fs::remove_file(&hd_mov);
         let kit_fixture =
             include_bytes!("../../../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
         let dst_mov = demo_dir.join("media/numbered.mov");
@@ -661,46 +659,24 @@ fn project_open_demo(
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("ovp-studio-demo-5");
-    if demo_dir.is_symlink() {
-        return Err("The demo folder cannot be a symbolic link.".into());
-    }
-    let db_exists = demo_dir.is_dir()
-        && ovp_session::journal_path(&demo_dir)
-            .map_err(err_str)?
-            .exists();
-    let proj_json = demo_dir.join("project.json");
-    let needs_init = reset.unwrap_or(false) || !db_exists || !proj_json.exists();
-
-    if needs_init {
-        let proj = create_demo_workspace(&demo_dir).map_err(err_str)?;
-        let project =
-            attach_workspace(&state, &app, demo_dir.clone(), Some(&proj)).map_err(err_str)?;
-        with_ws(&state, |ws| {
-            ws.host.flush_portable(ws.dir.join("project.json"))?;
+    let reset = reset.unwrap_or(false);
+    if reset {
+        if let Some(ws) = state
+            .workspace
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|ws| ws.dir == demo_dir)
+        {
             ws.host
-                .register_grant(Grant::agent_default("assistant", &project.project_id, 120));
-            Ok(())
-        })?;
-        let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
-        return Ok(OpenProjectResponse {
-            project_dir: demo_dir.to_string_lossy().into_owned(),
-            project,
-            inspect,
-        });
+                .flush_portable(ws.dir.join("project.json"))
+                .map_err(err_str)?;
+        }
     }
-
-    let project = attach_workspace(&state, &app, demo_dir.clone(), None).map_err(err_str)?;
-    with_ws(&state, |ws| {
-        ws.host
-            .register_grant(Grant::agent_default("assistant", &project.project_id, 120));
-        Ok(())
-    })?;
-    let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
-    Ok(OpenProjectResponse {
-        project_dir: demo_dir.to_string_lossy().into_owned(),
-        project,
-        inspect,
+    ovp_session::open_demo(&demo_dir, reset, create_demo_workspace, |initial| {
+        attach_workspace(&state, &app, demo_dir.clone(), initial, true)
     })
+    .map_err(err_str)
 }
 
 #[tauri::command]

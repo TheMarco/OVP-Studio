@@ -336,7 +336,7 @@ async fn serve(mut pipe: NamedPipeServer, project: Option<Arc<ProjectAccess>>) -
     let client = identity(&pipe, &client_name(&msg["client"]))?;
     let result = tokio::task::spawn_blocking(move || match project {
         Some(p) => p.request(client, &msg["request"]),
-        None => unavailable(&msg["request"]),
+        None => waiting_for_project(&msg["request"]),
     })
     .await?;
     timeout(Duration::from_secs(5), write(&mut pipe, &result)).await?

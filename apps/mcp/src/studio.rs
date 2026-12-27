@@ -39,6 +39,37 @@ fn unavailable(req: &Value) -> Value {
     )
 }
 
+// Only the listener with no project selected can report this state. An
+// expired, declined or closed project must never retarget a request.
+fn waiting_for_project(req: &Value) -> Value {
+    let mut reply = unavailable(req);
+    if req["params"]["name"] == "project_inspect" {
+        reply["result"]["structuredContent"]["retryable"] = json!(true);
+    }
+    reply
+}
+
+fn relay_tool(req: &Value, mut send: impl FnMut() -> io::Result<Value>) -> Value {
+    let discovery = req["params"]["name"] == "project_inspect";
+    let mut delays = [100, 150, 250, 500, 500, 500].into_iter();
+    loop {
+        let reply = match send() {
+            Ok(value) => value,
+            Err(e) => return connection_failure(req, e),
+        };
+        let detail = &reply["result"]["structuredContent"];
+        if !discovery || detail["code"] != "STUDIO_UNAVAILABLE" || detail["retryable"] != true {
+            return reply;
+        }
+        // A journal and the editor bridge can finish opening just after
+        // the first inspection. Never replay an edit or a transport error.
+        let Some(delay) = delays.next() else {
+            return reply;
+        };
+        std::thread::sleep(Duration::from_millis(delay));
+    }
+}
+
 fn connection_failure(req: &Value, error: io::Error) -> Value {
     use io::ErrorKind::*;
     let message = match error.kind() {
@@ -103,8 +134,7 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                     }
                     "tools/list" => result(public_tools()),
                     "tools/call" => match &name {
-                        Some(client) => socket::send(client, &req)
-                            .unwrap_or_else(|e| connection_failure(&req, e)),
+                        Some(client) => relay_tool(&req, || socket::send(client, &req)),
                         None => failure(
                             &req,
                             "NOT_INITIALIZED",
@@ -417,6 +447,30 @@ mod tests {
             binding: ovp_format::sha256_hex(key.as_bytes()),
         }
     }
+    #[test]
+    fn startup_only_retries_initial_inspection_before_a_project_is_selected() {
+        let inspect = json!({"id":1,"method":"tools/call","params":{"name":"project_inspect","arguments":{}}});
+        let edit = json!({"id":2,"method":"tools/call","params":{"name":"proposal_stage"}});
+        let waiting = waiting_for_project(&inspect);
+        let denied = failure(&inspect, "PERMISSION_DENIED", "declined");
+        let mut replies = [waiting.clone(), denied.clone()].into_iter();
+        assert_eq!(relay_tool(&inspect, || Ok(replies.next().unwrap())), denied);
+        for (request, reply) in [
+            (&inspect, unavailable(&inspect)),
+            (&inspect, denied),
+            (&edit, waiting),
+        ] {
+            let mut once = Some(reply.clone());
+            assert_eq!(relay_tool(request, || Ok(once.take().unwrap())), reply);
+        }
+        let mut disconnect = Some(io::ErrorKind::TimedOut);
+        let error = relay_tool(&inspect, || Err(disconnect.take().unwrap().into()));
+        assert_eq!(
+            error["result"]["structuredContent"]["code"],
+            "STUDIO_UNAVAILABLE"
+        );
+    }
+
     #[test]
     fn discovery_has_no_project_or_reviewer_authority() {
         let tools = public_tools();

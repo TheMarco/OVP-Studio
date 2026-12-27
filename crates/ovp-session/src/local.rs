@@ -30,6 +30,153 @@ pub fn create_project_directory(dir: &Path) -> OvpResult<()> {
     std::fs::create_dir(dir.join("media")).map_err(io)
 }
 
+/// Startup can recover from either the portable document or the local journal.
+/// Generate a new demo off to the side, and never wipe an existing folder if
+/// the user resets it or a previous startup left only media behind.
+pub fn open_demo<T>(
+    dir: &Path,
+    reset: bool,
+    generate: impl FnOnce(&Path) -> OvpResult<Project>,
+    attach: impl FnOnce(Option<&Project>) -> OvpResult<T>,
+) -> OvpResult<T> {
+    use std::fs;
+    let exists = dir.try_exists().map_err(io)?;
+    if dir.is_symlink() || (exists && !dir.is_dir()) {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "The demo location must be a local folder.",
+        ));
+    }
+    let recoverable = || -> OvpResult<bool> {
+        let file = dir.join("project.json");
+        Ok(file.is_symlink()
+            || file.try_exists().map_err(io)?
+            || journal_initialized(&journal_path(dir)?)?)
+    };
+    if exists && !reset && recoverable()? {
+        return attach(None);
+    }
+    let parent = dir
+        .parent()
+        .ok_or_else(|| io("Missing demo parent folder"))?;
+    fs::create_dir_all(parent).map_err(io)?;
+    let stage = tempfile::Builder::new()
+        .prefix(".ovp-new-demo-")
+        .tempdir_in(parent)
+        .map_err(io)?;
+    let project = generate(stage.path())?;
+    ovp_domain::validate::validate_snapshot(&project)?;
+    fs::write(
+        stage.path().join("project.json"),
+        ovp_format::project_json(&project)?,
+    )
+    .map_err(io)?;
+    let previous = if exists {
+        // Another launch may have finished while the sample media was encoding.
+        if !reset && recoverable()? {
+            return attach(None);
+        }
+        let previous = parent.join(format!(
+            "OVP Studio Demo (Previous {} {}).ovp",
+            chrono::Local::now().format("%Y-%m-%d %H-%M-%S"),
+            &uuid::Uuid::new_v4().simple().to_string()[..8]
+        ));
+        fs::rename(dir, &previous).map_err(io)?;
+        Some(previous)
+    } else {
+        None
+    };
+    if let Err(e) = fs::rename(stage.path(), dir) {
+        if let Some(previous) = previous {
+            if dir.try_exists().unwrap_or(true) || fs::rename(&previous, dir).is_err() {
+                return Err(io(format!(
+                    "Could not start the demo. The previous folder is at {}. {e}",
+                    previous.display()
+                )));
+            }
+        }
+        return Err(io(e));
+    }
+    // Keep the old workspace live until the new journal, snapshots and host
+    // are ready. If opening fails, its previous path must still refer to it.
+    let result = attach(Some(&project));
+    if let (Err(error), Some(previous)) = (&result, previous) {
+        let unopened = parent.join(format!(
+            "OVP Studio Demo (Unopened {}).ovp",
+            uuid::Uuid::new_v4()
+        ));
+        if let Err(e) = fs::rename(dir, unopened).and_then(|_| fs::rename(&previous, dir)) {
+            return Err(io(format!(
+                "Could not restore the previous demo. Its folder is at {}. {error}. {e}",
+                previous.display()
+            )));
+        }
+    }
+    result
+}
+
+#[test]
+fn demo_reset_stages_before_archiving_media_and_never_replaces_a_bad_document() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("demo");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("take.mov"), b"keep").unwrap();
+    let seed = |stage: &Path| {
+        std::fs::write(stage.join("sample.mov"), b"sample").unwrap();
+        ovp_format::parse_dto(include_str!(
+            "../../../OVP-Developer-Kit-v4/fixture/project.json"
+        ))
+    };
+    let opened = |initial: Option<&Project>| Ok(initial.is_some());
+    let failed = open_demo(
+        &dir,
+        false,
+        |stage| {
+            std::fs::write(stage.join("partial"), b"incomplete").unwrap();
+            Err(io("encoder interrupted"))
+        },
+        opened,
+    );
+    assert!(failed.is_err());
+    assert_eq!(std::fs::read(dir.join("take.mov")).unwrap(), b"keep");
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    assert!(open_demo(&dir, false, seed, opened).unwrap());
+    let document = dir.join("project.json");
+    std::fs::write(&document, b"partial JSON").unwrap();
+    assert!(!open_demo(
+        &dir,
+        false,
+        |_| panic!("must not recreate a damaged edit"),
+        opened
+    )
+    .unwrap());
+    assert_eq!(std::fs::read(&document).unwrap(), b"partial JSON");
+    let failed_open = open_demo(&dir, true, seed, |_| -> OvpResult<()> {
+        Err(io("journal unavailable"))
+    });
+    assert!(failed_open.is_err());
+    assert_eq!(std::fs::read(&document).unwrap(), b"partial JSON");
+    assert!(open_demo(&dir, true, seed, opened).unwrap());
+    let saved = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .contains("Previous")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(saved.len(), 2);
+    assert!(saved
+        .iter()
+        .any(|p| std::fs::read(p.join("take.mov")).is_ok_and(|b| b == b"keep")));
+    assert!(saved
+        .iter()
+        .any(|p| std::fs::read(p.join("project.json")).is_ok_and(|b| b == b"partial JSON")));
+    assert_eq!(load_editor_project(&dir, false).unwrap().revision, 0);
+}
+
 /// Called only for a first open, before creating a local journal.
 pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
     use std::io::Write;

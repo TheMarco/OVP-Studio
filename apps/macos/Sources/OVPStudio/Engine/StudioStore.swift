@@ -724,6 +724,14 @@ final class StudioStore {
     func openDemo(reset: Bool = false) {
         guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
         guard let eng = engine else { return }
+        if reset {
+            let alert = NSAlert()
+            alert.messageText = "Close this project and start a fresh demo?"
+            alert.informativeText = "Studio keeps the previous demo in the temporary folder. To keep a permanent copy of your work, cancel and choose File → Collect Project and Media."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Reset Demo")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
         stopTransport()
         let raw = callFfiRaw { ovp_open_demo_json(eng, reset) }
         switch decodeFfi(raw, as: OpenProjectPayload.self) {
@@ -732,7 +740,7 @@ final class StudioStore {
             selectedClipId = payload.project.sequences[payload.project.mainSequenceId]?.clips.keys.sorted().first
             refreshAll()
             presentCurrentFrame()
-            statusMessage = "Loaded \(payload.project.name) (rev r\(payload.project.revision), 1280×720 Metal)"
+            statusMessage = "Loaded \(payload.project.name) (rev r\(payload.project.revision))"
         case .failure(let err):
             errorMessage = err.message
         }
