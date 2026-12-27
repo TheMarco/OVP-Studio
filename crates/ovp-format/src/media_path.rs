@@ -359,7 +359,14 @@ pub fn check_output(dir: &Path, project: &crate::Project, output: &Path) -> OvpR
         };
     }
     let target = output.canonicalize().map_err(io)?;
-    if !target.is_file() || reserved(&target) {
+    // Outgoing working copies and unapproved returns are not yet assets in
+    // the project snapshot. Preserve them until an editor has reviewed them.
+    // Check only existing files so a new stem can still be written here.
+    if !target.is_file()
+        || reserved(&target)
+        || target.starts_with(root.join("handoffs"))
+        || target.starts_with(root.join("media").join("handoffs"))
+    {
         return Err(conflict());
     }
     let identity = |path: &Path| {
@@ -422,6 +429,18 @@ fn output_guard_preserves_document_and_media_aliases_but_allows_replacing_a_mast
     asset.uri = "media/Shot%20%231.mov".into();
     let alias = tmp.path().join("alias.mov");
     fs::hard_link(&source, &alias).unwrap();
+    for relative in [
+        "handoffs/request/handoff.json",
+        "handoffs/request/context.sha256",
+        "handoffs/request/audacity_stem_48k.wav",
+        "media/handoffs/ret_pending.wav",
+    ] {
+        let path = dir.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        check_output(&dir, &p, &path).unwrap();
+        fs::write(&path, b"awaiting review").unwrap();
+        assert!(check_output(&dir, &p, &path).is_err());
+    }
     let delivery = tmp.path().join("earlier.mov");
     fs::write(&delivery, b"source").unwrap();
     for path in [&source, &alias, &document] {

@@ -266,12 +266,12 @@ struct OVPStudioApp: App {
                     if let cid = store.selectedClipId { store.exportAudacityHandoff(clipId: cid) }
                 }
                 .disabled(store.selectedClipId == nil)
-                Button("Send Current Frame to NeuralChroma (Linear Plate)…") {
-                    if let target = store.activeVideoClipAtPlayhead {
+                Button("Send Current Frame to NeuralChroma (sRGB PNG)…") {
+                    if let target = store.visibleVideoClipAtPlayhead {
                         store.exportNeuralChromaHandoff(clipId: target.id)
                     }
                 }
-                .disabled(store.activeVideoClipAtPlayhead == nil)
+                .disabled(store.visibleVideoClipAtPlayhead == nil)
                 Divider()
                 Button("Import Verified Suite Handoff Return…") {
                     store.importHandoffReturnPanel()

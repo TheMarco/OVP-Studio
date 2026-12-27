@@ -38,23 +38,195 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
     }
 
-    #[test]
-    fn p4_handoff_jobs_and_ocio_end_to_end() {
-        let tmp = TempDir::new().unwrap();
-        let fixture_dir = kit_root().join("fixture");
-        let proj: Project =
-            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+    // A faded clip with a second microphone live at the same time. Bouncing
+    // the whole mix, or applying faders twice, must change the comparison.
+    fn add_handoff_audio(proj: &mut Project, root: &std::path::Path) -> ovp_audio::AudioBuffer48k {
+        use ovp_format::{ClipFades, ClipSource, Track, TrackKind, TrackMix};
+        let mut raw = ovp_audio::AudioBuffer48k::silence(120_000);
+        for i in 0..raw.len() {
+            raw.left[i] = ((i % 67) as f32 - 29.) / 128.;
+            raw.right[i] = ((i % 47) as f32 - 15.) / 128.;
+        }
+        let uri = "media/mic.wav";
+        ovp_audio::write_wav_f32(root.join(uri), &raw).unwrap();
+        proj.assets.insert(
+            "mic".into(),
+            ovp_media::probe_media_asset(root.join(uri), uri, None)
+                .unwrap()
+                .asset,
+        );
+        let seq = proj.sequences.get_mut("main").unwrap();
+        seq.clips.get_mut("opening").unwrap().link_group = Some("sync".into());
+        for id in ["voice", "bed"] {
+            seq.track_order.push(id.into());
+            seq.tracks.insert(
+                id.into(),
+                Track {
+                    name: id.into(),
+                    kind: TrackKind::Audio,
+                    enabled: true,
+                    locked: false,
+                    mix: Some(TrackMix {
+                        gain_db: -4.,
+                        pan: 0.25,
+                    }),
+                    extensions: None,
+                },
+            );
+            let mut clip = seq.clips["opening"].clone();
+            clip.track_id = id.into();
+            clip.name = id.into();
+            // The clip is at timeline zero but has a half-second of source
+            // preroll. The returned clip must begin at the same sample.
+            clip.start = 0;
+            clip.length = 48_000;
+            clip.source_in = ovp_time::WireRational::from_reduced(1, 2);
+            clip.source = ClipSource::Asset {
+                asset_id: "mic".into(),
+                stream_id: "sound".into(),
+            };
+            clip.fades = Some(ClipFades {
+                head: Some(180),
+                tail: Some(240),
+            });
+            if id == "bed" {
+                clip.link_group = None;
+            }
+            seq.clips.insert(id.into(), clip);
+        }
+        raw
+    }
 
-        // 1. NeuralChroma plate handoff export & verified derived-provenance return transaction
-        let mut renderer = SceneRenderer::new(true).unwrap();
-        let proj_work = tmp.path().join("work_proj");
-        fs::create_dir_all(proj_work.join("media")).unwrap();
+    fn handoff_fixture() -> (TempDir, Project) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let fixture = kit_root().join("fixture");
+        let project: Project =
+            parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap()).unwrap();
+        fs::create_dir(dir.join("media")).unwrap();
         fs::copy(
-            fixture_dir.join("media/numbered.mov"),
-            proj_work.join("media/numbered.mov"),
+            fixture.join("media/numbered.mov"),
+            dir.join("media/numbered.mov"),
         )
         .unwrap();
+        (tmp, project)
+    }
 
+    #[test]
+    fn plate_changes_only_the_requested_frame_and_checks_returned_pixels() {
+        let (tmp, project) = handoff_fixture();
+        let dir = tmp.path();
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        let export = export_neuralchroma_plate_handoff(
+            &project,
+            dir,
+            &mut renderer,
+            "main",
+            "main",
+            "opening",
+            14,
+            "touch",
+        )
+        .unwrap();
+        let manifest = std::path::Path::new(&export.manifest_path);
+        let input = dir.join("returned.png");
+        let plan = || build_handoff_return_transaction(&project, dir, manifest, &input);
+        fs::write(&input, b"bad png").unwrap();
+        assert!(plan().is_err());
+        ovp_plan::write_png_rgba(&input, 1, 1, &[1, 2, 3, 255]).unwrap();
+        assert!(plan().is_err());
+        assert_eq!(fs::read_dir(dir.join("media/handoffs")).unwrap().count(), 0);
+        let seq = &project.sequences["main"];
+        let pixels = [255, 0, 0, 255].repeat((seq.width * seq.height) as usize);
+        ovp_plan::write_srgb_png(&input, seq.width as u32, seq.height as u32, &pixels).unwrap();
+        let edit = plan().unwrap();
+        let mut editor = ovp_domain::ProjectReducer::new(project.clone(), "main").unwrap();
+        editor
+            .submit(&edit.transaction, "human", false, None)
+            .unwrap();
+        assert_eq!(
+            seq.clips["opening"],
+            editor.project.sequences["main"].clips["opening"]
+        );
+        for frame in [13, 14, 15, 143] {
+            let mut render = |p| {
+                renderer
+                    .render_frame_rgba(p, "main", frame, dir, true, None)
+                    .unwrap()
+                    .0
+            };
+            let original = render(&project);
+            let actual = render(&editor.project);
+            if frame == 14 {
+                assert!(original != actual);
+                assert!(actual
+                    .chunks_exact(4)
+                    .all(|px| px[0] >= 253 && px[1] <= 2 && px[2] <= 2 && px[3] == 255));
+            } else {
+                assert!(original == actual, "a retouch changed frame {frame}");
+            }
+        }
+    }
+
+    #[test]
+    fn one_frame_movie_handoff_can_be_shorter_than_one_timeline_frame() {
+        let (tmp, project) = handoff_fixture();
+        let dir = tmp.path();
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        let export = export_neuralchroma_plate_handoff(
+            &project,
+            dir,
+            &mut renderer,
+            "main",
+            "main",
+            "opening",
+            14,
+            "patch",
+        )
+        .unwrap();
+        let movie = dir.join("one frame.mov");
+        assert!(ovp_media::media_tool("ffmpeg")
+            .args(["-v", "error", "-framerate", "60", "-i"])
+            .arg(&export.payload_path)
+            .args([
+                "-frames:v",
+                "1",
+                "-c:v",
+                "prores_ks",
+                "-pix_fmt",
+                "yuv422p10le"
+            ])
+            .arg(&movie)
+            .status()
+            .unwrap()
+            .success());
+        let plan = build_handoff_return_transaction(
+            &project,
+            dir,
+            std::path::Path::new(&export.manifest_path),
+            &movie,
+        )
+        .unwrap();
+        let mut editor = ovp_domain::ProjectReducer::new(project, "main").unwrap();
+        editor
+            .submit(&plan.transaction, "human", false, None)
+            .unwrap();
+        let patch = editor.project.sequences["main"]
+            .clips
+            .values()
+            .find(|c| c.track_id.starts_with("retouch_"))
+            .unwrap();
+        assert_eq!((patch.start, patch.length), (14, 1));
+        renderer
+            .render_frame_rgba(&editor.project, "main", 14, dir, true, None)
+            .unwrap();
+    }
+
+    #[test]
+    fn handoff_rejects_a_forged_manifest_or_changed_target_and_preserves_color() {
+        let (tmp, proj) = handoff_fixture();
+        let proj_work = tmp.path().to_owned();
+        let mut renderer = SceneRenderer::new(true).unwrap();
         assert!(export_neuralchroma_plate_handoff(
             &proj,
             &proj_work,
@@ -100,7 +272,29 @@ mod tests {
             &PathBuf::from(&plate_exp.payload_path),
         )
         .unwrap();
-        assert_eq!(ret_plan.transaction.operations.len(), 2);
+        let mut editor = ovp_domain::ProjectReducer::new(proj.clone(), "main").unwrap();
+        editor
+            .submit(&ret_plan.transaction, "human", false, None)
+            .unwrap();
+        let mut render = |p| {
+            renderer
+                .render_frame_rgba(p, "main", 0, &proj_work, true, None)
+                .unwrap()
+                .0
+        };
+        let original = render(&proj);
+        let returned = render(&editor.project);
+        assert_eq!(original.len(), returned.len());
+        let worst = original
+            .iter()
+            .zip(&returned)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(
+            worst <= 2,
+            "an unchanged sRGB plate shifted by {worst} code values"
+        );
         let mut later = proj.clone();
         later.revision += 1;
         later.name.push_str(" renamed");
@@ -125,19 +319,145 @@ mod tests {
             .unwrap()
             .length -= 1;
         assert!(retry(&later).is_err());
-        let stem = export_audacity_stem_handoff(
+    }
+
+    #[test]
+    fn audio_handoff_is_dry_and_keeps_the_original_mix() {
+        let (tmp, mut proj) = handoff_fixture();
+        let proj_work = tmp.path().to_owned();
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        assert!(export_audacity_stem_handoff(
             &proj,
             &proj_work,
             &mut renderer,
             "main",
             "main",
             "opening",
+            "no_linked_sound",
+            0,
+            0
+        )
+        .is_err());
+        let raw = add_handoff_audio(&mut proj, &proj_work);
+        let with_handles = export_audacity_stem_handoff(
+            &proj,
+            &proj_work,
+            &mut renderer,
+            "main",
+            "main",
+            "opening",
+            "via_video",
+            30_000,
+            30_000,
+        )
+        .unwrap();
+        assert_eq!(with_handles.manifest.clip_id, "voice");
+        assert!(matches!(
+            with_handles.manifest.payload,
+            HandoffPayload::Audio {
+                first_sample: 0,
+                pre_roll_samples: 24_000,
+                post_roll_samples: 30_000,
+                ..
+            }
+        ));
+        let dry = ovp_media::decode_audio_48k(&with_handles.payload_path, 0).unwrap();
+        assert!(dry.left == raw.left[..102_000]);
+        assert!(dry.right == raw.right[..102_000]);
+        let clean = build_handoff_return_transaction(
+            &proj,
+            &proj_work,
+            PathBuf::from(&with_handles.manifest_path).as_path(),
+            PathBuf::from(&with_handles.payload_path).as_path(),
+        )
+        .unwrap();
+        let mut editor = ovp_domain::ProjectReducer::new(proj.clone(), "main").unwrap();
+        editor
+            .submit(&clean.transaction, "human", false, None)
+            .unwrap();
+        let mix = |p: &Project| {
+            ovp_media::mix_sequence_from_files(p, "main", 0, 48_000, &proj_work)
+                .unwrap()
+                .0
+        };
+        let before = mix(&proj);
+        let after = mix(&editor.project);
+        assert!(before.left == after.left);
+        assert!(before.right == after.right);
+        let mut fast = proj.clone();
+        fast.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("voice")
+            .unwrap()
+            .speed
+            .n = 2;
+        assert!(export_audacity_stem_handoff(
+            &fast,
+            &proj_work,
+            &mut renderer,
+            "main",
+            "main",
+            "voice",
+            "retimed",
+            0,
+            0
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn audio_handoff_pads_short_takes_and_preserves_each_edit() {
+        let (tmp, mut proj) = handoff_fixture();
+        let proj_work = tmp.path().to_owned();
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        add_handoff_audio(&mut proj, &proj_work);
+        let stem = export_audacity_stem_handoff(
+            &proj,
+            &proj_work,
+            &mut renderer,
+            "main",
+            "main",
+            "voice",
             "req_audio_01",
             0,
             0,
         )
         .unwrap();
         let short = ovp_media::decode_audio_48k_window(&stem.payload_path, 0, 0, 1024).unwrap();
+        let manifest = std::path::Path::new(&stem.manifest_path);
+        let mut bad = short.clone();
+        bad.right[999] = f32::NAN;
+        let path = proj_work.join("invalid.wav");
+        ovp_audio::write_wav_f32(&path, &bad).unwrap();
+        assert_eq!(
+            build_handoff_return_transaction(&proj, &proj_work, manifest, &path)
+                .unwrap_err()
+                .code,
+            ovp_format::ErrorCode::InvalidInput
+        );
+        let path = proj_work.join("mono.wav");
+        assert!(ovp_media::media_tool("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(&stem.payload_path)
+            .args(["-ac", "1"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        assert_eq!(
+            build_handoff_return_transaction(&proj, &proj_work, manifest, &path)
+                .unwrap_err()
+                .code,
+            ovp_format::ErrorCode::StreamType
+        );
+        assert_eq!(
+            fs::read_dir(proj_work.join("media/handoffs"))
+                .unwrap()
+                .count(),
+            0
+        );
         ovp_audio::write_wav_f32(&stem.payload_path, &short).unwrap();
         let stem_plan = build_handoff_return_transaction(
             &proj,
@@ -180,16 +500,19 @@ mod tests {
         assert_eq!(revised.transaction, import().transaction);
         let second_path = staged_path(&revised);
         assert_ne!(first_path, second_path);
-        assert_eq!(
-            ovp_media::decode_audio_48k(&first_path, 0).unwrap().left,
-            returned.left
-        );
+        assert!(ovp_media::decode_audio_48k(&first_path, 0).unwrap().left == returned.left);
         assert_ne!(
             ovp_media::decode_audio_48k(&second_path, 0).unwrap().left[0],
             returned.left[0]
         );
+    }
 
-        // 2. Budgeted Job Ledger: idempotency prevents double spend & remote egress gate enforced
+    #[test]
+    fn jobs_and_ocio_end_to_end() {
+        let tmp = TempDir::new().unwrap();
+        let proj_work = tmp.path().join("work_proj");
+        fs::create_dir_all(&proj_work).unwrap();
+        // Budgeted Job Ledger: idempotency prevents double spend & remote egress gate enforced
         let mut ledger = JobLedger::open(&proj_work, 1_000_000).unwrap();
         let remote_intent = JobIntent {
             provider_id: "neuralchroma".into(),
@@ -229,7 +552,7 @@ mod tests {
             .unwrap();
         assert_eq!(ledger.total_spent_micros(), 200_000);
 
-        // 3. OpenColorIO .ocio config loader + SHA-256 verification + 3D LUT resolution
+        // OpenColorIO .ocio config loader + SHA-256 verification + 3D LUT resolution
         let ocio_dir = tmp.path().join("ocio_cfg");
         fs::create_dir_all(ocio_dir.join("luts")).unwrap();
         fs::write(

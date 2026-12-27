@@ -522,6 +522,13 @@ final class StudioStore {
         if let cid = selectedClipId, let c = seq.clips[cid], seq.tracks[c.trackId]?.kind == "video" {
             return (cid, c)
         }
+        return visibleVideoClipAtPlayhead
+    }
+
+    // A frame handoff targets the visible picture even if an off-screen
+    // clip is still selected in the inspector.
+    var visibleVideoClipAtPlayhead: (id: String, clip: ClipModel)? {
+        guard let seq = sequence else { return nil }
         for tid in seq.trackOrder.reversed() {
             guard seq.tracks[tid]?.kind == "video", seq.tracks[tid]?.enabled == true else { continue }
             for span in timelineIndex.visible(tid, in: currentFrame..<(currentFrame + 1)) {
@@ -2306,12 +2313,16 @@ final class StudioStore {
 
     func exportAudacityHandoff(clipId: String) {
         guard let eng = engine, let proj = project else { return }
-        let reqId = "aud_\(Int(Date().timeIntervalSince1970))"
+        guard activeBranch == "main" else {
+            errorMessage = "Switch to main before sending a Suite handoff."
+            return
+        }
+        let reqId = "aud_\(UUID().uuidString)"
         let raw = callFfiRaw { ovp_handoff_export_audacity_json(eng, proj.mainSequenceId, clipId, reqId, activeBranch) }
         switch decodeFfi(raw, as: HandoffExportPayload.self) {
         case .success(let res):
             errorMessage = nil
-            statusMessage = "Audacity Studio 48 kHz stem handoff written → \(res.payloadPath)"
+            statusMessage = "Saved the isolated 48 kHz stem for Audacity Studio → \(res.payloadPath)"
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: res.manifestPath)])
         case .failure(let err):
             errorMessage = err.message
@@ -2320,12 +2331,16 @@ final class StudioStore {
 
     func exportNeuralChromaHandoff(clipId: String) {
         guard let eng = engine, let proj = project else { return }
-        let reqId = "nc_\(Int(Date().timeIntervalSince1970))"
+        guard activeBranch == "main" else {
+            errorMessage = "Switch to main before sending a Suite handoff."
+            return
+        }
+        let reqId = "nc_\(UUID().uuidString)"
         let raw = callFfiRaw { ovp_handoff_export_neuralchroma_json(eng, proj.mainSequenceId, clipId, currentFrame, reqId, activeBranch) }
         switch decodeFfi(raw, as: HandoffExportPayload.self) {
         case .success(let res):
             errorMessage = nil
-            statusMessage = "NeuralChroma linear plate handoff written → \(res.payloadPath)"
+            statusMessage = "Saved one sRGB frame for NeuralChroma → \(res.payloadPath)"
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: res.manifestPath)])
         case .failure(let err):
             errorMessage = err.message
@@ -2334,27 +2349,34 @@ final class StudioStore {
 
     func importHandoffReturnPanel() {
         guard let eng = engine else { return }
+        guard activeBranch == "main" else {
+            errorMessage = "Switch to main before reviewing a Suite handoff."
+            return
+        }
         let p1 = NSOpenPanel()
         p1.title = "1/2: Select Handoff Manifest (handoff.json)"
         p1.allowedContentTypes = [.json]
         guard p1.runModal() == .OK, let manifestUrl = p1.url else { return }
 
         let p2 = NSOpenPanel()
-        p2.title = "2/2: Select Returned Stem (.wav) or Plate (.png/.mov)"
+        p2.title = "2/2: Select 48 kHz Stereo Audio or a Full-Size Image or Movie"
         p2.allowedContentTypes = [.audio, .wav, .png, .movie, .quickTimeMovie]
         guard p2.runModal() == .OK, let retUrl = p2.url else { return }
 
         let pid = "p_handoff_ret_\(UUID().uuidString)"
         let raw = callFfiRaw { ovp_handoff_import_return_json(eng, manifestUrl.path, retUrl.path, pid) }
-        if raw.contains("\"ok\":true") {
+        switch decodeFfi(raw, as: HandoffReturnPayload.self) {
+        case .success(let result):
             errorMessage = nil
             activeRightTab = .review
             showRightSidebar = true
             refreshAll()
-            selectAndReviewProposal(pid)
-            statusMessage = "Staged verified Suite Handoff return (\(pid)) — inspect & approve in Agent Review"
-        } else {
-            errorMessage = "Handoff import failed: \(raw)"
+            selectAndReviewProposal(result.proposal.proposalId)
+            statusMessage = result.trimmedSamples == nil
+                ? "Review the one-frame retouch on its own video track in Agent Review."
+                : "Review the replacement audio in Agent Review. Your clip and mix settings stay in place."
+        case .failure(let err):
+            errorMessage = err.message
         }
     }
 

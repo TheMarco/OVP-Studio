@@ -1,12 +1,13 @@
 //! P4 SUITE-001: Audacity Studio & NeuralChroma `handoff.schema.json` round-trip bridge.
 
 use ovp_format::{
-    digest_serialize, is_valid_hash, is_valid_id, ClipSource, ErrorCode, Operation, OvpError,
-    OvpResult, Project, Provenance, ProvenanceOrigin, TrackKind, Transaction, SCHEMA_VERSION,
+    digest_serialize, is_valid_hash, is_valid_id, Clip, ClipSource, EditMode, ErrorCode, Operation,
+    OvpError, OvpResult, Project, Provenance, ProvenanceOrigin, Sequence, Stream, Track, TrackKind,
+    TrackMix, Transaction, SCHEMA_VERSION,
 };
-use ovp_media::{probe_media_asset, sha256_file};
+use ovp_media::{probe_media_asset, sha256_file, VideoDecoder};
 use ovp_plan::SceneRenderer;
-use ovp_time::{frame_sample, Rational, WireRational, AUDIO_RATE};
+use ovp_time::{Rational, WireRational, AUDIO_RATE};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,13 @@ fn local_directory(root: &Path, components: &[&str]) -> OvpResult<PathBuf> {
     Ok(path)
 }
 
-fn new_handoff(root: &Path, id: &str) -> OvpResult<PathBuf> {
+fn new_handoff(root: &Path, branch_id: &str, id: &str) -> OvpResult<PathBuf> {
+    if branch_id != "main" {
+        return Err(OvpError::new(
+            ErrorCode::UnsupportedFeature,
+            "Switch to main before sending a Suite handoff.",
+        ));
+    }
     if !is_valid_id(id) || matches!(id, "." | "..") {
         return Err(unsafe_handoff());
     }
@@ -204,6 +211,131 @@ pub fn validate_handoff(m: &HandoffManifest) -> OvpResult<()> {
     Ok(())
 }
 
+/// A video selection is unambiguous only when it has one linked audio clip.
+fn stem_target<'a>(seq: &'a Sequence, selected: &'a str) -> OvpResult<(&'a str, &'a Clip)> {
+    let select_audio = || {
+        OvpError::new(
+            ErrorCode::InvalidInput,
+            "Select an audio clip or a shot with one linked audio clip.",
+        )
+    };
+    let clip = seq
+        .clips
+        .get(selected)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, selected))?;
+    let audio = |c: &Clip| {
+        seq.tracks
+            .get(&c.track_id)
+            .is_some_and(|t| t.kind == TrackKind::Audio)
+    };
+    let (id, clip) = if audio(clip) {
+        (selected, clip)
+    } else {
+        let group = clip.link_group.as_ref().ok_or_else(select_audio)?;
+        let mut linked = seq
+            .clips
+            .iter()
+            .filter(|(_, c)| audio(c) && c.link_group.as_ref() == Some(group));
+        let (id, c) = linked.next().ok_or_else(select_audio)?;
+        if linked.next().is_some() {
+            return Err(select_audio());
+        }
+        (id.as_str(), c)
+    };
+    if clip.speed.n != clip.speed.d {
+        return Err(OvpError::new(
+            ErrorCode::UnsupportedFeature,
+            "This clip is retimed. Choose a normal-speed audio clip for an Audacity handoff.",
+        ));
+    }
+    Ok((id, clip))
+}
+
+/// Render only the source span and its real handles. The returned media will
+/// inherit all of the original clip's processing when the edit is accepted.
+fn dry_stem(
+    project: &Project,
+    sequence_id: &str,
+    clip: &Clip,
+    pre: i64,
+    post: i64,
+) -> OvpResult<(Project, i64, i64)> {
+    let ClipSource::Asset {
+        asset_id,
+        stream_id,
+    } = &clip.source
+    else {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Select a recorded audio clip for the handoff.",
+        ));
+    };
+    let Some(Stream::Audio {
+        duration,
+        start_offset,
+        ..
+    }) = project
+        .assets
+        .get(asset_id)
+        .and_then(|a| a.streams.get(stream_id))
+    else {
+        return Err(unsafe_handoff());
+    };
+    let rate = Rational::from_i64(AUDIO_RATE);
+    let origin = Rational::from_wire_nonneg(clip.source_in)?;
+    let offset = start_offset
+        .map(Rational::from_wire_nonneg)
+        .transpose()?
+        .unwrap_or(Rational::ZERO);
+    let start = origin.checked_sub(offset)?;
+    let available_before = start.checked_mul(rate)?.floor_i64()?;
+    let available_after = Rational::from_wire_nonneg(*duration)?
+        .checked_sub(start)?
+        .checked_mul(rate)?
+        .floor_i64()?
+        .saturating_sub(clip.length);
+    // Handles come from the source, even for a clip at timeline zero.
+    let pre = pre.min(available_before).max(0);
+    let post = post.min(available_after).max(0);
+    let mut source = clip.clone();
+    source.start = 0;
+    source.length = clip
+        .length
+        .checked_add(pre)
+        .and_then(|n| n.checked_add(post))
+        .ok_or_else(unsafe_handoff)?;
+    source.source_in = origin
+        .checked_sub(Rational::from_i64(pre).checked_div(rate)?)?
+        .to_wire_nonneg()?;
+    source.enabled = true;
+    source.effects.clear();
+    source.effect_order.clear();
+    source.fades = None;
+    source.link_group = None;
+    source.extensions = None;
+
+    let mut dry = project.clone();
+    let lane = source.track_id.clone();
+    let seq = dry
+        .sequences
+        .get_mut(sequence_id)
+        .ok_or_else(unsafe_handoff)?;
+    seq.clips.clear();
+    seq.clips.insert("source".into(), source);
+    seq.track_order = vec![lane.clone()];
+    seq.tracks.retain(|id, _| id == &lane);
+    let track = seq.tracks.get_mut(&lane).ok_or_else(unsafe_handoff)?;
+    track.enabled = true;
+    track.mix = Some(TrackMix {
+        gain_db: 0.,
+        pan: 0.,
+    });
+    track.extensions = None;
+    seq.transitions.clear();
+    seq.extensions = None;
+    Ok((dry, pre, post))
+}
+
 /// Export an exact 48 kHz WAV stem + strict `handoff.json` for **Audacity Studio** round-trip mastering/cleanup.
 pub fn export_audacity_stem_handoff(
     project: &Project,
@@ -220,45 +352,29 @@ pub fn export_audacity_stem_handoff(
         .sequences
         .get(sequence_id)
         .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-    let clip = seq
-        .clips
-        .get(clip_id)
-        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
-    let tr = &seq.tracks[&clip.track_id];
-
-    let (first_sample, length_samples) = if tr.kind == TrackKind::Audio {
-        (clip.start, clip.length)
-    } else {
-        let fps = Rational::from_wire_positive(seq.fps)?;
-        let s0 = frame_sample(clip.start, fps)?;
-        let s1 = frame_sample(clip.start + clip.length, fps)?;
-        (s0, (s1 - s0).max(1))
-    };
-
-    let input_hash = match &clip.source {
-        ClipSource::Asset { asset_id, .. } => project.assets[asset_id].sha256.clone(),
-        _ => digest_serialize(clip)?,
-    };
-
-    let pre = pre_roll_samples.max(0).min(first_sample);
-    let post = post_roll_samples.max(0);
-    let mix_start = first_sample - pre;
-    let mix_end = first_sample
-        .checked_add(length_samples)
-        .and_then(|s| s.checked_add(post))
-        .ok_or_else(unsafe_handoff)?;
-
-    let handoff_dir = new_handoff(project_dir, request_id)?;
-    let wav_path = handoff_dir.join("audacity_stem_48k.wav");
-
-    ovp_media::bounce_sequence(
+    let (clip_id, clip) = stem_target(seq, clip_id)?;
+    let (dry, pre, post) = dry_stem(
         project,
         sequence_id,
-        mix_start,
-        mix_end,
-        project_dir,
-        &wav_path,
+        clip,
+        pre_roll_samples,
+        post_roll_samples,
     )?;
+    let first_sample = clip.start;
+    let length_samples = clip.length;
+    let ClipSource::Asset { asset_id, .. } = &clip.source else {
+        return Err(unsafe_handoff());
+    };
+    let input_hash = project.assets[asset_id].sha256.clone();
+    let mix_end = length_samples
+        .checked_add(pre)
+        .and_then(|n| n.checked_add(post))
+        .ok_or_else(unsafe_handoff)?;
+
+    let handoff_dir = new_handoff(project_dir, branch_id, request_id)?;
+    let wav_path = handoff_dir.join("audacity_stem_48k.wav");
+
+    ovp_media::bounce_sequence(&dry, sequence_id, 0, mix_end, project_dir, &wav_path)?;
     let payload_hash = sha256_file(&wav_path)?;
 
     let manifest = HandoffManifest {
@@ -301,7 +417,7 @@ pub fn export_audacity_stem_handoff(
     })
 }
 
-/// Export a lossless linear-composited plate PNG + strict `handoff.json` for **NeuralChroma** VFX/relighting.
+/// Export a full-size sRGB PNG of the composited frame without editable captions.
 pub fn export_neuralchroma_plate_handoff(
     project: &Project,
     project_dir: &Path,
@@ -321,14 +437,49 @@ pub fn export_neuralchroma_plate_handoff(
         .get(clip_id)
         .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
 
+    if !seq
+        .tracks
+        .get(&clip.track_id)
+        .is_some_and(|t| t.kind == TrackKind::Video && t.enabled)
+        || !clip.enabled
+        || frame < clip.start
+        || frame >= clip.start.saturating_add(clip.length)
+    {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Choose a frame inside the selected video clip.",
+        ));
+    }
     let input_hash = match &clip.source {
         ClipSource::Asset { asset_id, .. } => project.assets[asset_id].sha256.clone(),
         _ => digest_serialize(clip)?,
     };
 
-    let handoff_dir = new_handoff(project_dir, request_id)?;
+    let handoff_dir = new_handoff(project_dir, branch_id, request_id)?;
     let plate_path = handoff_dir.join(format!("neuralchroma_plate_f{frame:06}.png"));
-    renderer.write_frame_png(project, sequence_id, frame, project_dir, &plate_path)?;
+    // Captions remain editable above the returned plate. Baking them into
+    // this frame as well would draw their antialiased edges twice.
+    let mut picture = project.clone();
+    for track in picture
+        .sequences
+        .get_mut(sequence_id)
+        .unwrap()
+        .tracks
+        .values_mut()
+    {
+        if track.kind == TrackKind::Caption {
+            track.enabled = false;
+        }
+    }
+    let (rgba, _) = renderer.render_frame_rgba(
+        &picture,
+        sequence_id,
+        frame,
+        project_dir,
+        true,
+        Some(ovp_metal::TransferMode::Srgb),
+    )?;
+    ovp_plan::write_srgb_png(&plate_path, seq.width as u32, seq.height as u32, &rgba)?;
     let payload_hash = sha256_file(&plate_path)?;
 
     let manifest = HandoffManifest {
@@ -342,10 +493,10 @@ pub fn export_neuralchroma_plate_handoff(
         source_in: clip.source_in,
         payload_hash,
         payload: HandoffPayload::Picture {
-            frame: frame.max(0),
+            frame,
             width: seq.width,
             height: seq.height,
-            space: "linear-rec709".into(),
+            space: "srgb/rgb/full".into(),
         },
     };
     validate_handoff(&manifest)?;
@@ -370,7 +521,7 @@ pub fn export_neuralchroma_plate_handoff(
 }
 
 /// Import a returned Audacity Studio stem or NeuralChroma plate with provenance tracking,
-/// timing pre-roll/post-roll compensation (for audio), SHA-256 verification, and a ready-to-stage V4 Transaction!
+/// trim audio handles, verify the staged bytes and prepare a transaction for review.
 pub fn build_handoff_return_transaction(
     project: &Project,
     project_dir: &Path,
@@ -432,25 +583,22 @@ pub fn build_handoff_return_transaction(
             post_roll_samples,
             ..
         } => {
-            let (start, len) = if seq.tracks[&clip.track_id].kind == TrackKind::Audio {
-                (clip.start, clip.length)
-            } else {
-                let fps = Rational::from_wire_positive(seq.fps)?;
-                let s = frame_sample(clip.start, fps)?;
-                (
-                    s,
-                    (frame_sample(
-                        clip.start
-                            .checked_add(clip.length)
-                            .ok_or_else(unsafe_handoff)?,
-                        fps,
-                    )? - s)
-                        .max(1),
-                )
-            };
+            let (target, _) = stem_target(seq, &manifest.clip_id)?;
+            if target != manifest.clip_id {
+                return Err(unsafe_handoff());
+            }
+            let (start, len) = (clip.start, clip.length);
+            // Old manifests used timeline handles. New exports can also
+            // include source audio before the first edit of the sequence.
+            let source_start = Rational::from_wire_nonneg(clip.source_in)?
+                .checked_mul(Rational::from_i64(AUDIO_RATE))?
+                .floor_i64()?;
             if (first_sample, length_samples) != (start, len)
-                || pre_roll_samples > start
-                || post_roll_samples.checked_add(len).is_none()
+                || pre_roll_samples > start.max(source_start)
+                || pre_roll_samples
+                    .checked_add(len)
+                    .and_then(|v| v.checked_add(post_roll_samples))
+                    .is_none()
             {
                 return Err(unsafe_handoff());
             }
@@ -462,7 +610,14 @@ pub fn build_handoff_return_transaction(
             height,
             ..
         } => {
-            if (width, height) != (seq.width, seq.height) {
+            if (width, height) != (seq.width, seq.height)
+                || frame < clip.start
+                || frame >= clip.start.saturating_add(clip.length)
+                || !seq
+                    .tracks
+                    .get(&clip.track_id)
+                    .is_some_and(|t| t.kind == TrackKind::Video)
+            {
                 return Err(unsafe_handoff());
             }
             original(&format!("neuralchroma_plate_f{frame:06}.png"))?
@@ -499,11 +654,23 @@ pub fn build_handoff_return_transaction(
     let recipe_hash = digest_serialize(&manifest)?;
 
     let media_dir = local_directory(project_dir, &["media", "handoffs"])?;
-    let staging = tempfile::NamedTempFile::new_in(&media_dir).map_err(io)?;
+    let ext = match manifest.payload {
+        HandoffPayload::Audio { .. } => "wav".to_owned(),
+        HandoffPayload::Picture { .. } => returned_media_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric()) && !s.is_empty())
+            .unwrap_or("png")
+            .to_ascii_lowercase(),
+    };
+    let staging = tempfile::Builder::new()
+        .suffix(&format!(".{ext}"))
+        .tempfile_in(&media_dir)
+        .map_err(io)?;
 
     // Identify the actual staged bytes after trimming/padding. A second edit
     // must never overwrite a file referenced by a pending proposal.
-    let (trimmed_samples, target_stream_hint, ext) = match &manifest.payload {
+    let trimmed_samples = match manifest.payload {
         HandoffPayload::Audio {
             length_samples,
             pre_roll_samples,
@@ -511,20 +678,15 @@ pub fn build_handoff_return_transaction(
         } => {
             ovp_media::trim_audio_to_wav(
                 &returned,
-                *pre_roll_samples,
-                *length_samples,
+                pre_roll_samples,
+                length_samples,
                 staging.path(),
             )?;
-            (Some(*length_samples), "sound", "wav".to_owned())
+            Some(length_samples)
         }
         HandoffPayload::Picture { .. } => {
-            let ext = returned_media_path
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("png")
-                .to_ascii_lowercase();
             fs::copy(&returned, staging.path()).map_err(io)?;
-            (None, "picture", ext)
+            None
         }
     };
     let media_hash = sha256_file(staging.path())?;
@@ -534,55 +696,69 @@ pub fn build_handoff_return_transaction(
     let fname = format!("{new_asset_id}.{ext}");
     let final_file = media_dir.join(&fname);
     let rel_uri = format!("media/handoffs/{fname}");
-    publish_return(staging, &final_file)?;
-
-    let mut probed_asset = match &manifest.payload {
-        HandoffPayload::Picture { width, height, .. }
-            if matches!(
-                final_file
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .map(|s| s.to_ascii_lowercase())
-                    .as_deref(),
-                Some("png" | "jpg" | "jpeg" | "webp" | "tif" | "tiff" | "exr")
-            ) =>
-        {
-            let sha = sha256_file(&final_file)?;
-            let mut streams = std::collections::BTreeMap::new();
-            streams.insert(
-                "picture".to_string(),
-                ovp_format::Stream::Still {
-                    width: *width,
-                    height: *height,
-                    color: "srgb/rgb/full".into(),
-                },
-            );
-            ovp_format::Asset {
-                name: label.clone(),
-                uri: rel_uri.clone(),
-                sha256: sha,
-                streams,
-                provenance: Provenance {
-                    origin: ProvenanceOrigin::Derived,
-                    parents: vec![],
-                    recipe_hash: None,
-                    provider: None,
-                    model: None,
-                    take: None,
-                },
-                extensions: None,
-                reel: None,
-                source_timecode: None,
-                fingerprint: None,
-                essence_hash: None,
-            }
-        }
-        _ => probe_media_asset(&final_file, &rel_uri, Some(&label))?.asset,
-    };
-
+    // Inspect the staged bytes, never invent the expected dimensions from
+    // the manifest or trust the selected filename as proof of an image.
+    let probed = probe_media_asset(staging.path(), &rel_uri, Some(&label))?;
+    let mut probed_asset = probed.asset;
     if probed_asset.sha256 != media_hash {
         return Err(unsafe_handoff());
     }
+    let stream_id = match manifest.payload {
+        HandoffPayload::Picture { width, height, .. } => {
+            let (id, (index, w, h)) = probed_asset
+                .streams
+                .iter()
+                .find_map(|(id, stream)| match stream {
+                    Stream::Still { width, height, .. } => Some((id, (0, *width, *height))),
+                    Stream::Video {
+                        index,
+                        width,
+                        height,
+                        ..
+                    } => Some((id, (*index, *width, *height))),
+                    _ => None,
+                })
+                .ok_or_else(|| {
+                    OvpError::new(ErrorCode::StreamType, "The return must contain a picture.")
+                })?;
+            if (w, h) != (width, height) {
+                return Err(OvpError::new(ErrorCode::InvalidInput, format!(
+                    "Returned plate is {w}×{h}. Export it at the original {width}×{height} resolution.")));
+            }
+            let mut decoder = VideoDecoder::open(staging.path(), index as i32, false)?;
+            decoder.decode_rgba_at_seconds(Rational::ZERO)?;
+            id.clone()
+        }
+        HandoffPayload::Audio { .. } => probed_asset
+            .streams
+            .iter()
+            .find(|(_, stream)| matches!(stream, Stream::Audio { .. }))
+            .map(|(id, _)| id.clone())
+            .ok_or_else(unsafe_handoff)?,
+    };
+    // A movie may contain just one frame at a faster rate than the
+    // timeline. Fit that sample exactly without extending its source bounds.
+    let (source_in, speed) = match &probed_asset.streams[&stream_id] {
+        Stream::Video {
+            start_offset,
+            duration,
+            ..
+        } => (
+            start_offset.unwrap_or(WireRational::from_reduced(0, 1)),
+            Rational::from_wire_positive(*duration)?
+                .checked_mul(Rational::from_wire_positive(seq.fps)?)?
+                .min(Rational::ONE)
+                .to_wire_nonneg()?,
+        ),
+        _ => (
+            WireRational::from_reduced(0, 1),
+            WireRational::from_reduced(1, 1),
+        ),
+    };
+    for (hash, index) in probed.vfr_indices.values() {
+        crate::media_import::publish_index(project_dir, hash, index)?;
+    }
+    publish_return(staging, &final_file)?;
     probed_asset.provenance = Provenance {
         origin: ProvenanceOrigin::Derived,
         parents: parent_asset_ids,
@@ -595,48 +771,76 @@ pub fn build_handoff_return_transaction(
         take: Some(manifest.request_id.clone()),
     };
 
-    let stream_id = if probed_asset.streams.contains_key(target_stream_hint) {
-        target_stream_hint.to_string()
-    } else {
-        probed_asset.streams.keys().next().cloned().ok_or_else(|| {
-            OvpError::new(
-                ErrorCode::StreamType,
-                "returned handoff asset has no streams",
-            )
-        })?
+    let source = ClipSource::Asset {
+        asset_id: new_asset_id.clone(),
+        stream_id,
     };
-
+    let mut operations = vec![Operation::AssetAdd {
+        asset_id: new_asset_id.clone(),
+        asset: probed_asset,
+    }];
+    match manifest.payload {
+        HandoffPayload::Audio { .. } => operations.push(Operation::ClipReplace {
+            sequence_id: manifest.sequence_id.clone(),
+            clip_id: manifest.clip_id.clone(),
+            source,
+            source_in,
+        }),
+        HandoffPayload::Picture { frame, .. } => {
+            // A plate describes a single output frame. Keep the moving clip,
+            // its links and its effects untouched, even for movie returns.
+            let track_id = format!("retouch_{take}");
+            operations.push(Operation::TrackAdd {
+                sequence_id: manifest.sequence_id.clone(),
+                track_id: track_id.clone(),
+                index: seq.track_order.len() as i64,
+                track: Track {
+                    name: format!("Retouch • frame {frame}"),
+                    kind: TrackKind::Video,
+                    enabled: true,
+                    locked: false,
+                    mix: None,
+                    extensions: None,
+                },
+            });
+            operations.push(Operation::ClipInsert {
+                sequence_id: manifest.sequence_id.clone(),
+                clip_id: format!("plate_{take}"),
+                mode: EditMode::Place,
+                clip: Clip {
+                    name: label.clone(),
+                    track_id,
+                    source,
+                    start: frame,
+                    length: 1,
+                    source_in,
+                    speed,
+                    enabled: true,
+                    effects: Default::default(),
+                    effect_order: vec![],
+                    link_group: None,
+                    extensions: None,
+                    fades: None,
+                },
+            });
+        }
+    }
     let tx = Transaction {
         api_version: SCHEMA_VERSION.into(),
         project_id: project.project_id.clone(),
         branch_id: "main".into(),
         base_revision: project.revision,
         transaction_id: format!("handoff_ret_{take}"),
-        description: format!(
-            "Import verified {} handoff return ({}) onto {}",
-            probed_asset
-                .provenance
-                .provider
-                .as_deref()
-                .unwrap_or("suite"),
-            label,
-            manifest.clip_id
-        ),
-        operations: vec![
-            Operation::AssetAdd {
-                asset_id: new_asset_id.clone(),
-                asset: probed_asset,
-            },
-            Operation::ClipReplace {
-                sequence_id: manifest.sequence_id.clone(),
-                clip_id: manifest.clip_id.clone(),
-                source: ClipSource::Asset {
-                    asset_id: new_asset_id.clone(),
-                    stream_id,
-                },
-                source_in: WireRational::from_reduced(0, 1),
-            },
-        ],
+        description: match manifest.payload {
+            HandoffPayload::Audio { .. } => format!(
+                "Replace audio on {} with the verified Audacity return {label}",
+                manifest.clip_id
+            ),
+            HandoffPayload::Picture { frame, .. } => {
+                format!("Overlay the verified NeuralChroma return {label} on frame {frame}")
+            }
+        },
+        operations,
     };
 
     Ok(HandoffImportPlan {

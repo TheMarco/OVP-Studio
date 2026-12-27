@@ -1213,24 +1213,7 @@ pub fn probe_media_asset(
     probe_media_asset_with_progress(path, relative_uri, display_name, |_| {})
 }
 
-/// Progress 0..79 hashes bytes, 80..99 probes metadata and presentation timing.
-pub fn probe_media_asset_with_progress(
-    path: &Path,
-    relative_uri: &str,
-    display_name: Option<&str>,
-    mut progress: impl FnMut(i32),
-) -> OvpResult<ProbedAsset> {
-    let mut last = -1;
-    let sha = ovp_format::media_path::content_hash(path, false, |n, total| {
-        let pct = (n as u128 * 79 / total.max(1) as u128) as i32;
-        if pct != last {
-            progress(pct);
-            last = pct;
-        }
-    })?;
-    progress(80);
-    let fp = fingerprint_ovp_fp1(path)?;
-
+fn probe_metadata(path: &Path) -> OvpResult<serde_json::Value> {
     let out = media_tool("ffprobe")
         .args([
             "-v",
@@ -1252,6 +1235,28 @@ pub fn probe_media_asset_with_progress(
     }
     let meta: serde_json::Value = serde_json::from_slice(&out.stdout)
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("ffprobe json error: {e}")))?;
+    Ok(meta)
+}
+
+/// Progress 0..79 hashes bytes, 80..99 probes metadata and presentation timing.
+pub fn probe_media_asset_with_progress(
+    path: &Path,
+    relative_uri: &str,
+    display_name: Option<&str>,
+    mut progress: impl FnMut(i32),
+) -> OvpResult<ProbedAsset> {
+    let mut last = -1;
+    let sha = ovp_format::media_path::content_hash(path, false, |n, total| {
+        let pct = (n as u128 * 79 / total.max(1) as u128) as i32;
+        if pct != last {
+            progress(pct);
+            last = pct;
+        }
+    })?;
+    progress(80);
+    let fp = fingerprint_ovp_fp1(path)?;
+
+    let meta = probe_metadata(path)?;
     let raw_streams = meta["streams"]
         .as_array()
         .ok_or_else(|| OvpError::new(ErrorCode::MediaMissing, "no streams in media"))?;
@@ -3099,6 +3104,25 @@ pub fn trim_audio_to_wav(path: &Path, start: i64, len: i64, dest: &Path) -> OvpR
         .checked_add(len)
         .filter(|_| start >= 0 && len > 0)
         .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Invalid stem range"))?;
+    // Check the input before the decoder quietly converts everything to
+    // 48 kHz stereo. A channel or rate mismatch needs an explicit conform.
+    let meta = probe_metadata(path)?;
+    let stream = &meta["streams"][0];
+    let rate = stream["sample_rate"].as_str().unwrap_or("unknown");
+    let channels = stream["channels"].as_u64().unwrap_or(0);
+    if stream["codec_type"] != "audio"
+        || rate != "48000"
+        || channels != 2
+        || !matches!(
+            stream["channel_layout"].as_str(),
+            None | Some("stereo" | "unknown" | "")
+        )
+    {
+        return Err(OvpError::new(
+            ErrorCode::StreamType,
+            format!("Expected a 48 kHz stereo stem. The return has {channels} channels at {rate} Hz. Export the edit as 48 kHz stereo WAV and try again."),
+        ));
+    }
     let mut windows = audio_cursor::Windows::default();
     let mut exhausted = false;
     let chunks = (start..end).step_by(48000).map(|pos| {
@@ -3107,6 +3131,12 @@ pub fn trim_audio_to_wav(path: &Path, start: i64, len: i64, dest: &Path) -> OvpR
             return Ok(AudioBuffer48k::silence(n as usize));
         }
         let mut buf = windows.read(path, 0, pos, n)?;
+        if !buf.left.iter().chain(&buf.right).all(|sample| sample.is_finite()) {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "The returned stem contains invalid audio samples. Check it in the audio editor and export it again.",
+            ));
+        }
         if buf.len() == 0 && pos == start {
             return Err(OvpError::new(
                 ErrorCode::InvalidInput,

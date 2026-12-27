@@ -2821,6 +2821,15 @@ fn compare_wipe_fits_smaller_and_larger_canvases() {
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
+    write_png(path, width, height, rgba, false)
+}
+
+/// Only tag pixels that the compositor explicitly encoded with the sRGB transfer.
+pub fn write_srgb_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
+    write_png(path, width, height, rgba, true)
+}
+
+fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8], srgb: bool) -> OvpResult<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -2837,6 +2846,9 @@ pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpR
     // by rename also avoids truncating the target of a link.
     let mut file = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     let mut enc = png::Encoder::new(&mut file, width, height);
+    if srgb {
+        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    }
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     let mut writer = enc.write_header().map_err(png)?;

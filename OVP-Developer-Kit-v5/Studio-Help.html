@@ -175,6 +175,13 @@ code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.
 </ul>
 <p>Choose a separate output file. Studio protects the open project and its source media. You can replace a previous export. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
 <p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
+<h3>Send a clip or frame to another editor on Mac</h3>
+<p>On the main branch, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>
+<ul>
+<li><strong>Audacity Studio</strong> — Select an audio clip at normal speed or a video clip with one linked audio clip. The WAV contains that source alone, with up to half a second extra at each end. Keep those extra samples when editing. Return a 48 kHz stereo WAV. Studio removes the extra audio, fills a short tail with silence and keeps the clip’s fades, effects and mix settings.</li>
+<li><strong>NeuralChroma</strong> — Park the playhead on the frame you want to retouch. Edit the full-size sRGB PNG and keep its dimensions. The returned image, or the first frame of a returned movie, appears for one frame on a separate video track. Captions remain editable.</li>
+</ul>
+<p>Save your edit in place or keep the original intact and save a separate file. Choose <strong>Suite → Import Verified Suite Handoff Return…</strong>, select <code>handoff.json</code>, then select the edited file. Inspect the change in <strong>Agent Review</strong> before approving. If you change the target clip, start a new handoff.</p>
 <h3>Share an editable project</h3>
 <p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>
 <ol>

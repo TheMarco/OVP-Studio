@@ -318,6 +318,11 @@ struct HandoffExportPayload: Codable {
     let targetApp: String
 }
 
+struct HandoffReturnPayload: Decodable {
+    let proposal: ProposalModel
+    let trimmedSamples: Int64?
+}
+
 struct BranchMergeStagedPayload: Codable {
     let proposal: ProposalModel
     let sourceBranch: String
