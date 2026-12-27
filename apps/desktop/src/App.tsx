@@ -124,7 +124,7 @@ export function App() {
           if (st.kind === 'audio') {
             try {
               const key = JSON.stringify([snap.projectId, aid, sid, asset.sha256, asset.uri, st]);
-              const tile = waveformCache.current.get(key) ?? await client.waveformTiles(aid, sid, 96);
+              const tile = waveformCache.current.get(key) ?? await client.waveformTiles(aid, sid, 96, branch);
               if (version !== refreshVersion.current) return;
               if (waveformCache.current.size >= 256) waveformCache.current.clear();
               waveformCache.current.set(key, tile);
@@ -920,8 +920,8 @@ export function App() {
                 } catch (error) {notify('err', String(error));}
               }}>Collect Media…</button>
           </>}
-          <button type="button" className="btn btn-sm" disabled={!project || exporting || activeBranch !== 'main'}
-            title={activeBranch !== 'main' ? 'Switch to main to import media' : 'Import Media'} onClick={() => setImportOpen(true)}>
+          <button type="button" className="btn btn-sm" disabled={!project || exporting || importProgress !== null}
+            title={'Import media into ' + activeBranch} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
           {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
@@ -1290,12 +1290,12 @@ export function App() {
         onImport={async (mediaPath, assetId, copy) => {
           setImportProgress(-1);
           try {
-            await client.mediaImport(mediaPath, assetId, copy);
+            await client.mediaImport(mediaPath, assetId, copy, activeBranch);
           } finally { setImportProgress(null); }
           setImportOpen(false);
           try {
-            await refreshState('main');
-            notify('ok', 'Media imported');
+            await refreshState(activeBranch);
+            notify('ok', 'Media imported into ' + activeBranch);
           } catch (error) { notify('err', 'Media imported. Could not refresh the bin. ' + String(error)); }
         }}
       />

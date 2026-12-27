@@ -62,8 +62,27 @@ pub fn import_media(
     copy: bool,
     progress: impl FnMut(i32),
 ) -> OvpResult<Value> {
-    let head = host.preview_head(grant, "main")?;
-    grant.check(&head.project_id, Some("main"), Capability::CommitMain)?;
+    import_media_on_branch(host, grant, "main", dir, source, asset_id, copy, progress)
+}
+
+/// A local editor import must stay on the branch that initiated the file job.
+/// Agent branch access alone never authorizes reading an arbitrary local path.
+#[allow(clippy::too_many_arguments)]
+pub fn import_media_on_branch(
+    host: &SessionHost,
+    grant: &Grant,
+    branch: &str,
+    dir: &Path,
+    source: &Path,
+    asset_id: &str,
+    copy: bool,
+    progress: impl FnMut(i32),
+) -> OvpResult<Value> {
+    let head = host.preview_head(grant, branch)?;
+    grant.check(&head.project_id, Some(branch), Capability::CommitMain)?;
+    if branch != "main" {
+        grant.check(&head.project_id, Some(branch), Capability::BranchWrite)?;
+    }
     if !ovp_format::is_valid_id(asset_id) {
         return Err(OvpError::new(ErrorCode::SchemaInvalid, "Use an asset ID starting with a letter, followed by letters, digits, underscores or hyphens (80 characters maximum)."));
     }
@@ -91,7 +110,7 @@ pub fn import_media(
         let tx = Transaction {
             api_version: head.schema_version.clone(),
             project_id: head.project_id.clone(),
-            branch_id: "main".into(),
+            branch_id: branch.into(),
             base_revision: head.revision,
             transaction_id,
             description: format!("Import {}", asset.name),
@@ -147,6 +166,27 @@ mod tests {
         let imported = &saved.assets[&id];
         assert_eq!(saved.revision, 1);
         media_path::verified(&dir, &imported.uri, &imported.sha256).unwrap();
+
+        host.branch_create(&local, "draft", "main", None).unwrap();
+        let agent = Grant::agent_default("editor", host.project_id(), 5);
+        let draft = |grant| {
+            import_media_on_branch(&host, grant, "draft", &dir, &source, "alt", true, |_| {})
+        };
+        assert!(draft(&agent).is_err());
+        assert_eq!(fs::read_dir(dir.join("media")).unwrap().count(), 1);
+        let receipt = draft(&local).unwrap();
+        assert_eq!(receipt["receipt"]["branchId"], "draft");
+        assert!(host
+            .preview_head(&local, "draft")
+            .unwrap()
+            .assets
+            .contains_key("alt"));
+        assert_eq!(host.preview_head(&local, "main").unwrap().revision, 1);
+        assert!(!host
+            .preview_head(&local, "main")
+            .unwrap()
+            .assets
+            .contains_key("alt"));
     }
 
     #[test]

@@ -9,6 +9,11 @@ trap 'rm -rf "$dir"' EXIT
 swiftc -O -whole-module-optimization -swift-version 5 -I apps/macos/Sources/COvpEngine -L "$lib" \
     -Xlinker -rpath -Xlinker "$lib" "$base"/Models/*.swift "$base"/Engine/*.swift \
     "$base"/Views/{MultitrackTimelineView,SidebarPanelsView}.swift apps/macos/scripts/verify_ui_scale.swift -o "$dir/check"
+if [[ "${1:-}" == "--branch-import" ]]; then
+    mkdir "$dir/home" "$dir/tmp"
+    HOME="$dir/home" CFFIXED_USER_HOME="$dir/home" TMPDIR="$dir/tmp" "$dir/check" --branch-import
+    exit 0
+fi
 "$dir/check" > "$dir/report.json"
 cp "$dir/report.json" reports/ui-scale.json
 cat reports/ui-scale.json

@@ -21,6 +21,11 @@ struct StudioUIBench {
     @MainActor
     static func main() {
         do {
+            if CommandLine.arguments.contains("--branch-import") {
+                try verifyBranchImport()
+                print("Private branch import and media previews passed")
+                return
+            }
             if CommandLine.arguments.contains("--project-replacement") {
                 try verifyProjectReplacement()
                 print("Project replacement passed")
@@ -29,6 +34,66 @@ struct StudioUIBench {
             try run()
         }
         catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    @MainActor
+    static func verifyBranchImport() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let take = root.appendingPathComponent("Take #2.mov")
+        let ffmpeg = Process()
+        ffmpeg.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        ffmpeg.arguments = ["ffmpeg", "-nostdin", "-v", "error", "-i",
+            "OVP-Developer-Kit-v4/fixture/media/numbered.mov", "-f", "lavfi", "-i",
+            "anoisesrc=r=48000:d=2:seed=42", "-t", "2", "-ac", "2", "-c:a", "pcm_s16le",
+            "-c:v", "copy", take.path]
+        try ffmpeg.run()
+        ffmpeg.waitUntilExit()
+        guard ffmpeg.terminationStatus == 0, let eng = ovp_engine_create() else {
+            throw StudioError(message: "Could not prepare the test take")
+        }
+        let store = StudioStore(engine: eng)
+        defer { store.shutdownEngine() }
+        let doc = root.appendingPathComponent("Review.ovp")
+        store.createProject(at: doc)
+        guard let main = store.project else { throw StudioError(message: store.errorMessage ?? "Create failed") }
+        store.createBranch("draft")
+        guard store.activeBranch == "draft" else { throw StudioError(message: "No private branch") }
+
+        // Neither queued appends nor delayed previews may follow a UI branch switch.
+        store.importMediaURL(take, autoAppend: true)
+        store.importMediaURL(take, autoAppend: true)
+        store.activeBranch = "main"
+        store.refreshAll()
+        let deadline = Date().addingTimeInterval(30)
+        var draft = try check(ovp_snapshot_json(eng, "draft"), ProjectModel.self)
+        while draft.revision < 4, store.errorMessage == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            draft = try check(ovp_snapshot_json(eng, "draft"), ProjectModel.self)
+        }
+        let after = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+        guard after == main, store.project == main, store.errorMessage == nil, draft.assets.count == 2,
+              let clips = draft.sequences[draft.mainSequenceId]?.clips.values, clips.count == 4,
+              Set(clips.compactMap(\.linkGroup)).count == 2 else {
+            throw StudioError(message: store.errorMessage ?? "A queued take was lost or crossed into main")
+        }
+        store.activeBranch = "draft"
+        store.refreshAll()
+        while (store.filmstrips.count < 2 || store.waveforms.count < 2), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard store.thumbnails.count == 2, store.filmstrips.count == 2, store.waveforms.count == 2,
+              Set(store.proxyReadyByAsset.keys) == Set(draft.assets.keys) else {
+            throw StudioError(message: "Draft media previews unavailable")
+        }
+        store.activeBranch = "main"
+        store.refreshAll()
+        guard store.thumbnails.isEmpty, store.filmstrips.isEmpty,
+              store.waveforms.isEmpty, store.proxyReadyByAsset.isEmpty else {
+            throw StudioError(message: "Draft previews leaked into main")
+        }
     }
 
     @MainActor
@@ -462,6 +527,7 @@ struct StudioUIBench {
     @MainActor
     static func run() throws {
         try verifyProjectReplacement()
+        try verifyBranchImport()
         try verifyEditing()
         try verifyGroupedSelection()
         try verifyGroupedSelectionScale()

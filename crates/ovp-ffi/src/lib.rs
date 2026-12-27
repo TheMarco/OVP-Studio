@@ -981,6 +981,17 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
     stream_id: *const c_char,
     bins: i32,
 ) -> *mut c_char {
+    ovp_waveform_tiles_on_branch_json(eng, std::ptr::null(), asset_id, stream_id, bins)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_waveform_tiles_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    asset_id: *const c_char,
+    stream_id: *const c_char,
+    bins: i32,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -989,7 +1000,9 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
         let aid = cstr_or(asset_id, "");
         let sid = cstr_or(stream_id, "");
         let res = eng.with_ws(|ws| {
-            let proj = ws.host.snapshot(&ws.human, None, "main")?;
+            let proj = ws
+                .host
+                .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
             let asset = proj
                 .assets
                 .get(&aid)
@@ -1589,6 +1602,23 @@ pub unsafe extern "C" fn ovp_media_import_json(
     asset_id: *const c_char,
     copy_into_project: bool,
 ) -> *mut c_char {
+    ovp_media_import_on_branch_json(
+        eng,
+        std::ptr::null(),
+        media_path,
+        asset_id,
+        copy_into_project,
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_media_import_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    media_path: *const c_char,
+    asset_id: *const c_char,
+    copy_into_project: bool,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -1599,9 +1629,10 @@ pub unsafe extern "C" fn ovp_media_import_json(
         let mp = cstr_or(media_path, "");
         let aid = cstr_or(asset_id, "");
         let res = eng.with_ws(|ws| {
-            ovp_suite::media_import::import_media(
+            ovp_suite::media_import::import_media_on_branch(
                 &ws.host,
                 &ws.human,
+                &cstr_or(branch, "main"),
                 &ws.dir,
                 Path::new(&mp),
                 &aid,
@@ -1898,6 +1929,16 @@ pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
     asset_id: *const c_char,
     stream_id: *const c_char,
 ) -> *mut c_char {
+    ovp_render_thumbnail_base64_on_branch_json(eng, std::ptr::null(), asset_id, stream_id)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_render_thumbnail_base64_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    asset_id: *const c_char,
+    stream_id: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -1906,7 +1947,9 @@ pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
         let aid = cstr_or(asset_id, "");
         let sid = cstr_or(stream_id, "");
         let res = eng.with_ws(|ws| {
-            let proj = ws.host.snapshot(&ws.human, None, "main")?;
+            let proj = ws
+                .host
+                .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
             let asset = proj
                 .assets
                 .get(&aid)
@@ -1938,6 +1981,17 @@ pub unsafe extern "C" fn ovp_render_filmstrip_json(
     stream_id: *const c_char,
     count: i32,
 ) -> *mut c_char {
+    ovp_render_filmstrip_on_branch_json(eng, std::ptr::null(), asset_id, stream_id, count)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_render_filmstrip_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    asset_id: *const c_char,
+    stream_id: *const c_char,
+    count: i32,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -1947,7 +2001,9 @@ pub unsafe extern "C" fn ovp_render_filmstrip_json(
         let sid = cstr_or(stream_id, "");
         let n = count.clamp(1, 16) as usize;
         let res = eng.with_ws(|ws| {
-            let proj = ws.host.snapshot(&ws.human, None, "main")?;
+            let proj = ws
+                .host
+                .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
             let asset = proj
                 .assets
                 .get(&aid)
@@ -2278,6 +2334,15 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
     eng: *mut OvpEngine,
     asset_id: *const c_char,
 ) -> *mut c_char {
+    ovp_generate_proxy_on_branch_json(eng, std::ptr::null(), asset_id)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_generate_proxy_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    asset_id: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -2286,7 +2351,9 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
         let aid = cstr_or(asset_id, "");
         let res = (|| -> OvpResult<Value> {
             let (dir, asset_path, sha) = eng.with_ws(|ws| {
-                let proj = ws.host.snapshot(&ws.human, None, "main")?;
+                let proj = ws
+                    .host
+                    .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
                 let asset = proj
                     .assets
                     .get(&aid)
@@ -2311,13 +2378,23 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_proxy_status_json(eng: *mut OvpEngine) -> *mut c_char {
+    ovp_proxy_status_on_branch_json(eng, std::ptr::null())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_proxy_status_on_branch_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
         }
         let eng = &*eng;
         let res = eng.with_ws(|ws| {
-            let proj = ws.host.snapshot(&ws.human, None, "main")?;
+            let proj = ws
+                .host
+                .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
             let mut map = BTreeMap::new();
             for (aid, asset) in &proj.assets {
                 let has_video = asset

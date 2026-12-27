@@ -73,3 +73,14 @@ it('keeps picture and sound independent on either side of a linked split', async
   await client.historyStep(false, 2, 'main');
   expect((await client.snapshot()).sequences.main.clips).toEqual(clips);
 });
+
+it('adds a private take to the selected cut without changing the main bin or history', async () => {
+  const client = createOvpClient();
+  const { project } = await client.openDemo(true);
+  await client.branchCreate('rough_cut');
+  const { receipt } = await client.mediaImport('Card B/Interview.mov', 'alternate', true, 'rough_cut');
+  expect(receipt.branchId).toBe('rough_cut');
+  expect((await client.snapshot('rough_cut')).assets.alternate.name).toBe('Interview.mov');
+  expect(await client.snapshot('main')).toEqual(project);
+  expect(await client.historyList('main')).toEqual([]);
+});

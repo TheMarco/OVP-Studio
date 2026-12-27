@@ -60,8 +60,8 @@ export interface OvpClient {
   proposalReview(proposalId: string): Promise<ReviewResult>;
   proposalDecide(proposalId: string, expectedRevision: number, reviewDigest: string, decision: 'accept' | 'reject', reason: string): Promise<Proposal>;
   runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string): Promise<Receipt>;
-  mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean): Promise<{ assetId: string; receipt: Receipt }>;
-  waveformTiles(assetId: string, streamId: string, bins?: number): Promise<WaveformTile>;
+  mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean, branch?: string): Promise<{ assetId: string; receipt: Receipt }>;
+  waveformTiles(assetId: string, streamId: string, bins?: number, branch?: string): Promise<WaveformTile>;
   audioSummary(sequenceId: string, startFrame: number, endFrame: number, branch?: string): Promise<AudioAnalysis>;
   previewConfigure(mode: HostMode, rect: ViewerRect): Promise<ViewerTelemetry>;
   previewDetach(): Promise<void>;
@@ -181,15 +181,16 @@ class TauriOvpClient implements OvpClient {
   runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string) {
     return invoke<Receipt>('run_revert', { runId, expectedRevision, apply, branch, transactionId: null });
   }
-  mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean) {
+  mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean, branch = 'main') {
     return invoke<{ assetId: string; receipt: Receipt }>('media_import', {
       mediaPath,
       assetId,
       copyIntoProject,
+      branch,
     });
   }
-  waveformTiles(assetId: string, streamId: string, bins = 160) {
-    return invoke<WaveformTile>('waveform_tiles', { assetId, streamId, bins });
+  waveformTiles(assetId: string, streamId: string, bins = 160, branch = 'main') {
+    return invoke<WaveformTile>('waveform_tiles', { assetId, streamId, bins, branch });
   }
   audioSummary(sequenceId: string, startFrame: number, endFrame: number, branch = 'main') {
     return invoke<AudioAnalysis>('audio_summary', {
@@ -1206,13 +1207,13 @@ class BrowserPreviewOvpClient implements OvpClient {
     }
     return rc;
   }
-  async mediaImport(mediaPath: string, assetId: string) {
-    const h = this.head('main');
+  async mediaImport(mediaPath: string, assetId: string, _copy = true, branch = 'main') {
+    const h = this.head(branch);
     const name = mediaPath.split('/').pop() || `${assetId}.mov`;
     const rc = await this.commit({
       apiVersion: h.schemaVersion,
       projectId: h.projectId,
-      branchId: 'main',
+      branchId: branch,
       baseRevision: h.revision,
       transactionId: `import_${assetId}_${h.revision}`,
       description: `Import ${name}`,

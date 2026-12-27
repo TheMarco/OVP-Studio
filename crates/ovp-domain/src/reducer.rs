@@ -1379,30 +1379,47 @@ fn transaction_error(e: &jsonschema::ValidationError<'_>) -> OvpError {
     problem
 }
 
+// The first edit can arrive on a macOS dispatch queue with a 512 KiB stack.
+// Resolving the nested bundled schema on that thread overflows it in a debug
+// build. Only compilation needs the larger stack, once per schema version.
+fn transaction_validator(source: &'static str) -> OvpResult<jsonschema::Validator> {
+    std::thread::Builder::new()
+        .name("ovp-transaction-schema".into())
+        .stack_size(4 * 1024 * 1024)
+        .spawn(move || {
+            let schema = serde_json::from_str(source).expect("bundled transaction schema");
+            jsonschema::validator_for(&schema).expect("valid transaction schema")
+        })
+        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?
+        .join()
+        .map_err(|_| {
+            OvpError::new(
+                ErrorCode::WorkerCrash,
+                "Transaction schema compilation failed",
+            )
+        })
+}
+
 pub fn validate_transaction_value(value: &Value) -> OvpResult<()> {
     // Check the entire batch before revision or entity lookup. A later malformed
     // operation must not be hidden by an earlier semantic error.
-    static TRANSACTION: std::sync::LazyLock<jsonschema::Validator> =
-        std::sync::LazyLock::new(|| {
-            let schema = serde_json::from_str(include_str!(
-                "../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json"
-            ))
-            .expect("bundled V4 transaction schema");
-            jsonschema::validator_for(&schema).expect("valid V4 transaction schema")
-        });
-    static V5_TRANSACTION: std::sync::LazyLock<jsonschema::Validator> =
-        std::sync::LazyLock::new(|| {
-            let schema = serde_json::from_str(include_str!(
-                "../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json"
-            ))
-            .expect("bundled V5 transaction schema");
-            jsonschema::validator_for(&schema).expect("valid V5 transaction schema")
-        });
-    let validator = if value["apiVersion"] == ovp_format::V5_SCHEMA_VERSION {
-        &*V5_TRANSACTION
+    use std::sync::LazyLock;
+    static V4: LazyLock<OvpResult<jsonschema::Validator>> = LazyLock::new(|| {
+        transaction_validator(include_str!(
+            "../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json"
+        ))
+    });
+    static V5: LazyLock<OvpResult<jsonschema::Validator>> = LazyLock::new(|| {
+        transaction_validator(include_str!(
+            "../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json"
+        ))
+    });
+    let schema = if value["apiVersion"] == ovp_format::V5_SCHEMA_VERSION {
+        &V5
     } else {
-        &*TRANSACTION
+        &V4
     };
+    let validator = schema.as_ref().map_err(Clone::clone)?;
     validator.validate(value).map_err(|e| transaction_error(&e))
 }
 

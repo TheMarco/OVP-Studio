@@ -39,6 +39,7 @@ char *ovp_clip_updates_json(OvpEngine *eng, const char *branch, int64_t previous
 char *ovp_inspect_json(OvpEngine *eng, const char *branch);
 char *ovp_history_list_json(OvpEngine *eng, const char *branch, int32_t limit);
 char *ovp_waveform_tiles_json(OvpEngine *eng, const char *asset_id, const char *stream_id, int32_t bins);
+char *ovp_waveform_tiles_on_branch_json(OvpEngine *eng, const char *branch, const char *asset_id, const char *stream_id, int32_t bins);
 char *ovp_studio_request_json(OvpEngine *eng, const char *body, const char *branch);
 /* The callback and context are borrowed only for the duration of this synchronous call. */
 char *ovp_audio_summary_controlled_json(OvpEngine *eng, const char *seq_id, int64_t start_frame, int64_t end_frame, const char *branch, bool (*keep_running)(void *), void *context);
@@ -77,6 +78,7 @@ char *ovp_pairing_revoke_json(OvpEngine *eng, const char *token);
 // Media ingest & checked master export
 char *ovp_relink_clip_json(OvpEngine *eng, const char *branch, const char *seq, const char *clip, const char *file, int64_t revision);
 char *ovp_media_import_json(OvpEngine *eng, const char *media_path, const char *asset_id, bool copy_into_project);
+char *ovp_media_import_on_branch_json(OvpEngine *eng, const char *branch, const char *media_path, const char *asset_id, bool copy_into_project);
 char *ovp_export_preflight_json(OvpEngine *eng, const char *seq_id, const char *branch);
 int32_t ovp_import_progress(OvpEngine *eng);
 char *ovp_history_storage_json(OvpEngine *eng, bool archive);
@@ -110,9 +112,11 @@ char *ovp_present_metal_frame_preview_json(
 
 // Render a single thumbnail/frame as PNG bytes (base64 JSON) for Media Pool cards
 char *ovp_render_thumbnail_base64_json(OvpEngine *eng, const char *asset_id, const char *stream_id);
+char *ovp_render_thumbnail_base64_on_branch_json(OvpEngine *eng, const char *branch, const char *asset_id, const char *stream_id);
 
 // Render evenly spaced filmstrip thumbnails (96x54 PNG base64 array) for timeline video clips
 char *ovp_render_filmstrip_json(OvpEngine *eng, const char *asset_id, const char *stream_id, int32_t count);
+char *ovp_render_filmstrip_on_branch_json(OvpEngine *eng, const char *branch, const char *asset_id, const char *stream_id, int32_t count);
 
 // CoreAudio 48 kHz live transport + real-time stereo dBFS meter readings
 char *ovp_transport_set_json(OvpEngine *eng, bool playing, int64_t frame, const char *seq_id, const char *branch);
@@ -137,7 +141,9 @@ char *ovp_compute_scopes_json(
 // Track #3: VideoToolbox Apple ProRes 422 Proxy Engine
 char *ovp_set_proxy_mode_json(OvpEngine *eng, bool enabled);
 char *ovp_generate_proxy_json(OvpEngine *eng, const char *asset_id);
+char *ovp_generate_proxy_on_branch_json(OvpEngine *eng, const char *branch, const char *asset_id);
 char *ovp_proxy_status_json(OvpEngine *eng);
+char *ovp_proxy_status_on_branch_json(OvpEngine *eng, const char *branch);
 
 // P3 ASSIST-001: Multi-commit branch squash / cherry-pick merge proposal
 char *ovp_branch_stage_merge_json(OvpEngine *eng, const char *branch_id, const char *target_branch, const char *proposal_id, const char *run_id);

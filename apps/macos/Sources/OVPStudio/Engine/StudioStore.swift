@@ -78,6 +78,9 @@ final class StudioStore {
     private var engine: OpaquePointer?
     init(engine: OpaquePointer? = nil) { self.engine = engine }
     private var loadingAudio = Set<String>()
+    private var mediaSources: [String: AssetModel] = [:]
+    private let mediaTickets = RenderTicketCoalescer()
+    private var mediaTicket: UInt64 = 0
     private let summaryQueue = DispatchQueue(label: "org.ovp.studio.audio.summary", qos: .utility)
     private var requestedMix: MixInputs?
     private var completedMix: MixInputs?
@@ -108,7 +111,14 @@ final class StudioStore {
         didSet { timelineIndex = TimelineIndex(sequence) }
     }
     var inspect: InspectModel?
-    var activeBranch: String = "main" { didSet { if oldValue != activeBranch { selectedClipId = nil } } }
+    var activeBranch: String = "main" {
+        didSet {
+            if oldValue != activeBranch {
+                selectedClipId = nil
+                clearMediaPreviews()
+            }
+        }
+    }
     var registry: [String: InspectorEffectSpec] = [:]
     var history: [ReceiptModel] = []
     var proposals: [ProposalModel] = []
@@ -593,6 +603,7 @@ final class StudioStore {
             audioQueue.sync {}
             fileQueue.sync {}
             exportQueue.sync {}
+            _ = mediaTickets.issue()
             derivativeQueue.sync {}
             summaryQueue.sync {}
             ovp_engine_destroy(eng)
@@ -838,11 +849,7 @@ final class StudioStore {
         project = snapshot
         inspect = details
         activeBranch = "main"
-        waveforms.removeAll()
-        thumbnails.removeAll()
-        filmstrips.removeAll()
-        loadingFilmstrips.removeAll()
-        loadingAudio.removeAll()
+        clearMediaPreviews()
         _ = audioSummaryTicket.issue()
         selectedClipId = nil
         audioAnalysis = nil
@@ -1023,35 +1030,63 @@ final class StudioStore {
         refreshProxyStatus()
     }
 
+    private func clearMediaPreviews() {
+        mediaTicket = mediaTickets.issue()
+        mediaSources.removeAll()
+        waveforms.removeAll()
+        thumbnails.removeAll()
+        filmstrips.removeAll()
+        loadingFilmstrips.removeAll()
+        loadingAudio.removeAll()
+        generatingProxyAssets.removeAll()
+        proxyReadyByAsset.removeAll()
+    }
+
     private func loadMediaDerivativesAsync() {
         guard let eng = engine, let proj = project else { return }
         let engAddr = UInt(bitPattern: eng)
 
-        let directory = projectDir
+        let branch = activeBranch, tickets = mediaTickets, ticket = mediaTicket
+        // A relink or history change can reuse the same asset and stream IDs.
+        // Retain previews only while they still describe the same source.
+        for (aid, previous) in mediaSources where proj.assets[aid] != previous {
+            for sid in previous.streams.keys {
+                let key = "\(aid):\(sid)"
+                waveforms[key] = nil
+                thumbnails[key] = nil
+                filmstrips[key] = nil
+                loadingAudio.remove(key)
+                loadingFilmstrips.remove(key)
+            }
+            generatingProxyAssets.remove(aid)
+        }
+        mediaSources = proj.assets
         for (aid, asset) in proj.assets {
+            let source = asset.sha256
             for (sid, stream) in asset.streams {
                 let key = "\(aid):\(sid)"
                 if stream.kind == "audio" && waveforms[key] == nil && loadingAudio.insert(key).inserted {
-                    let source = asset.sha256
                     derivativeQueue.async { [weak self] in
-                        let raw = Self.takeCString(ovp_waveform_tiles_json(OpaquePointer(bitPattern: engAddr), aid, sid, 180))
+                        guard tickets.isCurrent(ticket) else { return }
+                        let raw = Self.takeCString(ovp_waveform_tiles_on_branch_json(OpaquePointer(bitPattern: engAddr), branch, aid, sid, 180))
                         let waveform = Self.decodeFfiStatic(raw, as: WaveformTileModel.self)
                         Task { @MainActor [weak self] in
-                            guard let self, self.projectDir == directory else { return }
+                            guard let self, tickets.isCurrent(ticket), self.project?.assets[aid]?.sha256 == source,
+                                  self.project?.assets[aid]?.streams[sid] == stream else { return }
                             self.loadingAudio.remove(key)
-                            if self.project?.assets[aid]?.sha256 == source, case .success(let wf) = waveform {
+                            if case .success(let wf) = waveform {
                                 self.waveforms[key] = wf
                             }
                         }
                     }
                 } else if (stream.kind == "video" || stream.kind == "still") && !loadingFilmstrips.contains(key) && filmstrips[key] == nil {
                     loadingFilmstrips.insert(key)
-                    let source = asset.sha256
                     let isStill = stream.kind == "still"
                     derivativeQueue.async { [weak self] in
+                        guard tickets.isCurrent(ticket) else { return }
                         let engPtr = OpaquePointer(bitPattern: engAddr)
-                        let thRaw = Self.takeCString(ovp_render_thumbnail_base64_json(engPtr, aid, sid))
-                        let fsRaw = isStill ? nil : Self.takeCString(ovp_render_filmstrip_json(engPtr, aid, sid, 8))
+                        let thRaw = Self.takeCString(ovp_render_thumbnail_base64_on_branch_json(engPtr, branch, aid, sid))
+                        let fsRaw = isStill ? nil : Self.takeCString(ovp_render_filmstrip_on_branch_json(engPtr, branch, aid, sid, 8))
 
                         var thumbImg: NSImage? = nil
                         if case .success(let th) = Self.decodeFfiStatic(thRaw, as: ThumbnailPayload.self),
@@ -1068,9 +1103,9 @@ final class StudioStore {
                             }
                         }
                         Task { @MainActor [weak self] in
-                            guard let self, self.projectDir == directory else { return }
+                            guard let self, tickets.isCurrent(ticket), self.project?.assets[aid]?.sha256 == source,
+                                  self.project?.assets[aid]?.streams[sid] == stream else { return }
                             self.loadingFilmstrips.remove(key)
-                            guard self.project?.assets[aid]?.sha256 == source else { return }
                             if let thumbImg { self.thumbnails[key] = thumbImg }
                             if !stripImgs.isEmpty { self.filmstrips[key] = stripImgs }
                         }
@@ -1184,7 +1219,7 @@ final class StudioStore {
 
     func refreshProxyStatus() {
         guard let eng = engine else { return }
-        let raw = callFfiRaw { ovp_proxy_status_json(eng) }
+        let raw = callFfiRaw { ovp_proxy_status_on_branch_json(eng, activeBranch) }
         if case .success(let st) = decodeFfi(raw, as: ProxyStatusPayload.self) {
             useProxies = st.useProxies
             proxyReadyByAsset = st.ready
@@ -1205,16 +1240,21 @@ final class StudioStore {
 
     func generateProxy(assetId: String) {
         guard let eng = engine else { return }
-        guard !generatingProxyAssets.contains(assetId) else { return }
-        generatingProxyAssets.insert(assetId)
+        guard let source = project?.assets[assetId]?.sha256, generatingProxyAssets.insert(assetId).inserted else { return }
+        let branch = activeBranch, tickets = mediaTickets, ticket = mediaTicket
         statusMessage = "Generating VideoToolbox Apple ProRes 422 Proxy for \(assetId)…"
         let engAddr = UInt(bitPattern: eng)
 
         derivativeQueue.async { [weak self] in
+            guard tickets.isCurrent(ticket) else { return }
             let engPtr = OpaquePointer(bitPattern: engAddr)
-            let raw = Self.takeCString(ovp_generate_proxy_json(engPtr, assetId))
+            let raw = Self.takeCString(ovp_generate_proxy_on_branch_json(engPtr, branch, assetId))
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                guard tickets.isCurrent(ticket), self.project?.assets[assetId]?.sha256 == source else {
+                    if self.engine != nil { self.refreshProxyStatus() }
+                    return
+                }
                 self.generatingProxyAssets.remove(assetId)
                 switch self.decodeFfi(raw, as: ProxyInfoPayload.self) {
                 case .success(let info):
@@ -2120,6 +2160,7 @@ final class StudioStore {
         }
     }
 
+    private struct MediaImport: Decodable { let receipt: ReceiptModel }
     private var importTimer: Timer?
     private var importCount = 0
 
@@ -2158,8 +2199,20 @@ final class StudioStore {
                 }
             }
         }
+        let branch = activeBranch
         fileQueue.async { [weak self] in
-            let raw = Self.takeCString(ovp_media_import_json(OpaquePointer(bitPattern: address), url.path, aid, copy))
+            let engine = OpaquePointer(bitPattern: address)
+            let raw = Self.takeCString(ovp_media_import_on_branch_json(engine, branch, url.path, aid, copy))
+            let result = Self.decodeFfiStatic(raw, as: MediaImport.self)
+            // Queue placement with its import. A branch switch or a second file
+            // must not redirect this edit or change its expected revision.
+            let placement: Result<ReceiptModel, StudioError>?
+            if autoAppend, case .success(let imported) = result {
+                let placed = Self.takeCString(ovp_append_asset_json(engine, branch, imported.receipt.revision, aid))
+                placement = Self.decodeFfiStatic(placed, as: ReceiptModel.self)
+            } else {
+                placement = nil
+            }
             Task { @MainActor [weak self] in
                 guard let self, self.engine != nil else { return }
                 self.fileTasks -= 1
@@ -2168,14 +2221,20 @@ final class StudioStore {
                     self.importTimer?.invalidate()
                     self.importTimer = nil
                 }
-                guard raw.contains("\"ok\":true") else {
-                    self.errorMessage = "Import failed. " + raw
+                if case .failure(let error) = result {
+                    self.errorMessage = "Import failed. " + error.message
                     return
                 }
-                self.errorMessage = nil
-                self.refreshAll()
-                if autoAppend { self.appendAssetToTimeline(assetId: aid) }
-                self.statusMessage = "Imported \(url.lastPathComponent)"
+                if self.activeBranch == branch {
+                    self.refreshAll()
+                    if case .success = placement { self.presentCurrentFrame() }
+                }
+                if case .failure(let error) = placement {
+                    self.errorMessage = "Imported \(url.lastPathComponent) into \(branch), but couldn't add it to the timeline. " + error.message
+                } else {
+                    self.errorMessage = nil
+                }
+                self.statusMessage = "Imported \(url.lastPathComponent) into \(branch)"
             }
         }
     }

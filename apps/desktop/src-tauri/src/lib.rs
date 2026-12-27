@@ -3,6 +3,10 @@
 //! CoreAudio CPAL master clock, Metal linear RGBA16F preview + before/after proposal compare,
 //! and human-in-the-loop agent review/rebase/revert/branch/pairing flows.
 
+// The Vulkan backend's nested wgpu types exceed rustc's default trait
+// evaluation depth when checking Send/Sync for the async Tauri commands.
+#![recursion_limit = "256"]
+
 // Compile the portable surface on Mac too, to keep the shared path checked.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod monitor;
@@ -1075,11 +1079,13 @@ async fn media_import(
     media_path: String,
     asset_id: String,
     copy_into_project: bool,
+    branch: Option<String>,
 ) -> Result<Value, String> {
     with_ws(&state, |ws| {
-        ovp_suite::media_import::import_media(
+        ovp_suite::media_import::import_media_on_branch(
             &ws.host,
             &ws.human,
+            branch.as_deref().unwrap_or("main"),
             &ws.dir,
             Path::new(&media_path),
             &asset_id,
@@ -1097,9 +1103,14 @@ async fn waveform_tiles(
     asset_id: String,
     stream_id: String,
     bins: Option<usize>,
+    branch: Option<String>,
 ) -> Result<WaveformTile, String> {
     let (proj, dir) = with_ws(&state, |ws| {
-        Ok((ws.host.snapshot(&ws.human, None, "main")?, ws.dir.clone()))
+        Ok((
+            ws.host
+                .snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?,
+            ws.dir.clone(),
+        ))
     })?;
     tauri::async_runtime::spawn_blocking(move || -> OvpResult<_> {
         let asset = proj

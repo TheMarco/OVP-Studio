@@ -183,7 +183,7 @@ def shader_authoring(ui):
     ui.click("I reviewed this package", role="check box")
     ui.click("Install…")
     alert = ui.named("Information", "alert")
-    assert has_text(alert, "One copy")
+    wait_for("package confirmation", lambda: has_text(alert, "One copy"), 6)
     ui.click("OK", alert)
     installed = wait_for("approved package", lambda: list(ui.tmp.rglob("*.ovpshader")))
     assert len(installed) == 1 and json.loads(installed[0].read_text())["manifest"]["name"] == "One copy"
@@ -242,7 +242,7 @@ def relay_edit(ui):
                 # The first call can arrive during startup. Wait for this client's
                 # actual dialog, not a delay, and answer it exactly once.
                 dialog = ui.named("Allow project access?", "dialog")
-                assert has_text(dialog, "OVP test editor wants to work on")
+                wait_for("requesting agent", lambda: has_text(dialog, "OVP test editor wants to work on"), 6)
                 ui.click("Allow", dialog)
             assert select.select([relay.stdout], [], [], 50)[0], "Relay did not respond to " + method
             response = json.loads(relay.stdout.readline())
@@ -268,7 +268,7 @@ def relay_edit(ui):
         assert job["status"] == "awaitingApproval"
         assert call("media_list")["total"] == len(doc["assets"])
         dialog = ui.named("Review media import", "dialog")
-        assert has_text(dialog, str(sound))
+        wait_for("requested media path", lambda: has_text(dialog, str(sound)), 6)
         ui.click("Import files", dialog)
 
         def finished():
@@ -337,6 +337,42 @@ def editor_photo(ui):
     print("Placed, undid and restored a five-second portrait photo.", flush=True)
 
 
+def private_take(ui):
+    main = ui.snapshot()
+    size = len(main["assets"])
+    # Revisions are allocated across the journal. The new draft starts
+    # at the main head, followed by one import and one placement.
+    placed_revision = f"rev r{main['revision'] + 2}"
+    path = ui.tmp / "Private Take #4.wav"
+    write_sound(path, 36000)
+    ui.click("Agent Review")
+    ui.click("+ New Branch")
+    dialog = ui.named("Create Private Editorial Branch", "dialog")
+    ui.fill("Branch ID (forked from current head revision)", "alt_take")
+    ui.click("Create Branch", dialog)
+    ui.named("alt_take", "push button")
+    ui.click("Import Media")
+    dialog = ui.named("Import Media", "dialog")
+    ui.fill("Media file", str(path))
+    field = ui.named("Asset ID", "entry")
+    take = "a_Private_Take_4"
+    wait_for("private take ID", lambda: Atspi.Text.get_text(field, 0, -1) == take)
+    ui.click("Import", dialog)
+    ui.named(f"MEDIA BIN ({size + 1})", "heading")
+    assert ui.snapshot() == main
+    append = f"Append {path.name} ({take}) to timeline"
+    ui.click(append)
+    wait_for("placing take on draft", lambda: has_text(ui.window, placed_revision))
+    ui.click("main")
+    ui.named(f"MEDIA BIN ({size})", "heading")
+    assert not ui.find(append, "push button")
+    ui.click("alt_take")
+    ui.named(append, "push button")
+    assert ui.snapshot() == main
+    wait_for("draft revision restored", lambda: has_text(ui.window, placed_revision))
+    print("Added and placed a private take. The main bin, timeline and file stayed unchanged.", flush=True)
+
+
 def editor_export(ui):
     master = ui.tmp / "Checked master #1.mp4"
     ui.click("Export Master…")
@@ -370,5 +406,6 @@ if __name__ == "__main__":
             editor_export(ui)
             shader_authoring(ui)
             editor_photo(ui)
+            private_take(ui)
         finally:
             ui.close()
