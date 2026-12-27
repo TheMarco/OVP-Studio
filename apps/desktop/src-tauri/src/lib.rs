@@ -135,7 +135,7 @@ fn attach_workspace(
 ) -> OvpResult<Project> {
     let db = ovp_session::journal_path(&dir)?;
     let pfile = dir.join("project.json");
-    let loaded_init = if initial.is_none() && !db.exists() && pfile.exists() {
+    let loaded_init = if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
         Some(ovp_session::load_editor_project(&dir, false)?)
     } else {
         None
@@ -312,7 +312,7 @@ fn project_create(
 
 fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
     if demo_dir.exists() {
-        let _ = fs::remove_dir_all(demo_dir);
+        fs::remove_dir_all(demo_dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
     }
     fs::create_dir_all(demo_dir.join("media"))
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
@@ -575,7 +575,8 @@ fn project_open_demo(
     state: State<'_, AppState>,
     reset: Option<bool>,
 ) -> Result<OpenProjectResponse, String> {
-    let demo_dir = std::env::temp_dir().join("ovp-studio-demo-5");
+    let demo_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("ovp-studio-demo-5");
+    if demo_dir.is_symlink() { return Err("The demo folder cannot be a symbolic link.".into()); }
     let db_exists = demo_dir.is_dir() && ovp_session::journal_path(&demo_dir).map_err(err_str)?.exists();
     let proj_json = demo_dir.join("project.json");
     let needs_init = reset.unwrap_or(false) || !db_exists || !proj_json.exists();

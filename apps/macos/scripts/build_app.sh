@@ -9,7 +9,7 @@ APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
 BUNDLE_FFMPEG="${OVP_BUNDLE_FFMPEG:-1}"
 
 echo "==> [1/5] Building Rust C ABI Engine (libovp_engine.dylib) + Bundled ovp-mcp & ovp CLI..."
-(cd "${REPO_ROOT}" && cargo build --release -p ovp-sdk -p ovp-ffi -p ovp-mcp -p ovp-cli)
+(cd "${REPO_ROOT}" && cargo build --release --locked -p ovp-sdk -p ovp-ffi -p ovp-mcp -p ovp-cli)
 
 echo "==> [2/5] Building Native macOS SwiftUI + Metal App (OVPStudio)..."
 (cd "${MACOS_DIR}" && swift build -c release)
@@ -27,6 +27,7 @@ cp "${REPO_ROOT}/target/release/ovp-mcp" "${APP_BUNDLE}/Contents/MacOS/ovp-mcp"
 cp "${REPO_ROOT}/target/release/ovp" "${APP_BUNDLE}/Contents/MacOS/ovp"
 cp "${REPO_ROOT}/target/release/libovp_engine.dylib" "${APP_BUNDLE}/Contents/Frameworks/libovp_engine.dylib"
 
+cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/LICENSE-APACHE" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/website/assets/fonts/Manrope-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/OVP-Developer-Kit-v5/"{Studio-Help.html,MCP-GUIDE.md} "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/crates/ovp-io/vendor/pyaaf2-LICENSE" "${APP_BUNDLE}/Contents/Resources/"
@@ -82,6 +83,14 @@ def record_origin(dst, source):
             (resources / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(doc, resources / path)
             record["notices"].append(str(path))
+        # Preserve the exact installed build recipe, including upstream
+        # source URL, checksums, build flags and any inline patches.
+        recipe = base / ".brew" / (package + ".rb")
+        if recipe.is_file() and not recipe.is_symlink():
+            relative = Path("Notices", package, base.name, recipe.name)
+            (resources / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(recipe, resources / relative)
+            record["recipe"] = str(relative)
         provenance[os.path.basename(dst)] = record
         break
 
@@ -233,6 +242,7 @@ for helper in ovp ovp-check ovp-mcp ffmpeg ffprobe; do
 done
 if [ "${BUNDLE_FFMPEG}" = "1" ]; then
     python3 "${REPO_ROOT}/scripts/generate_inventory.py" --bundle "${APP_BUNDLE}"
+    "${APP_BUNDLE}/Contents/MacOS/ffmpeg" -version > "${APP_BUNDLE}/Contents/Resources/FFmpeg-build.txt"
     for tool in ffmpeg ffprobe; do
         PATH=/usr/bin:/bin "${APP_BUNDLE}/Contents/MacOS/${tool}" -version >/dev/null
     done

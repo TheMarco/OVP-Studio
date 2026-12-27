@@ -49,11 +49,20 @@ export function AgentDialogs({ open, onClose, notify, onChanged }: {
       try {
         const requests = await invoke<Request[]>('agent_requests');
         if (!alive) return;
-        const next = requests[0];
-        setRequest(prev => prev?.id === next?.id && prev?.imported === next?.imported ? prev : next);
+        // Pin the visible decision to its ID. If it expires, close it and
+        // wait for another poll before mounting a different approval dialog.
+        setRequest(prev => {
+          if (!prev) return requests[0];
+          const current = requests.find(item => item.id === prev.id);
+          return current && current.imported === prev.imported ? prev : current;
+        });
         timer = window.setTimeout(check, 700);
       } catch (e) {
-        if (alive) setIssue(message(e));
+        if (alive) {
+          setIssue(message(e));
+          setRequest(undefined);
+          timer = window.setTimeout(check, 2000);
+        }
       }
     }
     void check();

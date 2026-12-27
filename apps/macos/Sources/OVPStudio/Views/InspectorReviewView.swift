@@ -219,7 +219,7 @@ struct InspectorReviewView: View {
 
     private func effectControlCard(clipId: String, effectId: String, effect: EffectModel, spec: InspectorEffectSpec) -> some View {
         let clip = store.selectedClip
-        let localF = clip.map { max(0, min($0.length - 1, store.currentFrame - $0.start)) } ?? 0
+        let localF = clip.map { store.localEffectTime($0) } ?? 0
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {

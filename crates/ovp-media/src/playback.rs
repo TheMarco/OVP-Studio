@@ -1,6 +1,6 @@
 //! Refill hardware playback independently of UI polling. The callback only
 //! consumes the SPSC ring. Seeking replaces the clock and its queued samples.
-use super::mix_sequence_from_files;
+use super::{audio_cursor::Windows, mix_with_windows};
 use ovp_audio::{AudioBuffer48k, AudioClockController};
 use ovp_format::{ErrorCode, OvpError, OvpResult, Project};
 use std::{
@@ -48,11 +48,12 @@ impl SequencePlayback {
     pub fn start(project: Project, sequence: String, start: i64, dir: PathBuf) -> OvpResult<Self> {
         let fps = project.sequences.get(&sequence)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Sequence not found"))?.fps;
-        let read = move |pos: i64| {
+        let mut windows = Windows::default();
+        let mut read = move |pos: i64| {
             let end = pos
                 .checked_add(WINDOW)
                 .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "playback time overflow"))?;
-            mix_sequence_from_files(&project, &sequence, pos, end, &dir)
+            mix_with_windows(&project, &sequence, pos, end, &dir, &mut windows)
                 .map(|(buf, _)| Arc::new(buf))
         };
         let mut window = read(start)?;

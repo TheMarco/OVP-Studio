@@ -299,16 +299,17 @@ pub struct WorkspaceStore {
 }
 
 impl WorkspaceStore {
-    pub fn open(db_path: impl AsRef<Path>, initial: Option<&Project>) -> OvpResult<Self> {
-        if let Some(parent) = db_path.as_ref().parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(io_err)?;
-            }
-        }
-        let conn = Connection::open(db_path).map_err(db_err)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(db_err)?;
-        conn.execute_batch(SCHEMA_SQL).map_err(db_err)?;
+    /// Old versions could leave an empty database after a failed first open.
+    /// Corrupt or unreadable journals must never be treated as a fresh project.
+    pub fn initialized(path: &Path) -> OvpResult<bool> {
+        if !path.try_exists().map_err(io_err)? { return Ok(false); }
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db_err)?;
+        let schema: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='root')", [], |r| r.get(0)).map_err(db_err)?;
+        if !schema { return Ok(false); }
+        db.query_row("SELECT EXISTS(SELECT 1 FROM root WHERE id=1)", [], |r| r.get(0)).map_err(db_err)
+    }
 
+    pub fn open(db_path: impl AsRef<Path>, initial: Option<&Project>) -> OvpResult<Self> {
         if let Some(proj) = initial {
             if ovp_domain::validate::missing_features(proj).is_empty() {
                 ovp_domain::validate::validate_snapshot(proj)?;
@@ -316,17 +317,34 @@ impl WorkspaceStore {
                 // Inspection validates all known structure, preserving unknown
                 // feature declarations verbatim in the immutable snapshot.
                 let mut known = proj.clone();
-                known.required_features.clear();
+                let missing = ovp_domain::validate::missing_features(proj);
+                known.required_features.retain(|f| !missing.contains(f));
                 ovp_domain::validate::validate_snapshot(&known)?;
             }
+        } else if !db_path.as_ref().try_exists().map_err(io_err)? {
+            return Err(OvpError::new(ErrorCode::NotFound, "Open a project folder containing project.json"));
+        }
+        if let Some(parent) = db_path.as_ref().parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(io_err)?;
+            }
+        }
+        let mut conn = Connection::open(db_path).map_err(db_err)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(db_err)?;
+        conn.execute_batch(SCHEMA_SQL).map_err(db_err)?;
+
+        if let Some(proj) = initial {
             let body = canonical_serialize(proj)?;
-            conn.execute("INSERT OR IGNORE INTO root VALUES(1, ?1)", params![body])
-                .map_err(db_err)?;
-            conn.execute(
-                "INSERT OR IGNORE INTO branches VALUES('main', ?1, ?1, NULL, 'system', NULL, 'active')",
-                params![proj.revision],
-            )
-            .map_err(db_err)?;
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_err)?;
+            let inserted = tx.execute("INSERT OR IGNORE INTO root VALUES(1, ?1)", params![body]).map_err(db_err)?;
+            if inserted != 0 {
+                let occupied: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM branches) OR EXISTS(SELECT 1 FROM commits) OR EXISTS(SELECT 1 FROM pairing_ids) OR EXISTS(SELECT 1 FROM proposals)",
+                    [], |r| r.get(0)).map_err(db_err)?;
+                if occupied { return Err(OvpError::new(ErrorCode::Scope, "Journal has history without a root. Restore its backup.")); }
+                tx.execute("INSERT INTO branches VALUES('main', ?1, ?1, NULL, 'system', NULL, 'active')", params![proj.revision]).map_err(db_err)?;
+            }
+            tx.commit().map_err(db_err)?;
         }
 
         let stored_root: Option<String> = conn
@@ -1902,6 +1920,22 @@ impl WorkspaceStore {
             .with_current_revision(snap.revision))
     }
 
+    /// A journal commit may have outlived the editor's deferred disk write.
+    /// Never replace a divergent file here. write_portable rechecks under the writer lock.
+    pub fn portable_write_pending(&self, path: &Path) -> OvpResult<bool> {
+        let head = self.shared_head("main")?;
+        if head.revision == self.initial.revision { return Ok(false); }
+        let last = self.last_digest()?;
+        if last == digest_serialize(head.as_ref())? { return Ok(false); }
+        let raw = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+            Err(err) if err.kind() == std::io::ErrorKind::InvalidData => return Ok(false),
+            Err(err) => return Err(io_err(err)),
+        };
+        Ok(parse_strict_json(&raw).and_then(|v| digest_json(&v)).is_ok_and(|d| d == last))
+    }
+
     pub fn ensure_portable_current(&self, path: &Path) -> OvpResult<()> {
         let snap = self.shared_head("main")?;
         self.guard_disk(path, &snap)
@@ -1954,6 +1988,29 @@ mod tests {
 
     fn load_tx(rel: &str) -> Transaction {
         parse_dto(&std::fs::read_to_string(kit_root().join(rel)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn failed_first_open_leaves_no_journal_and_legacy_empty_journals_recover() {
+        let dir = TempDir::new().unwrap();
+        let db = dir.path().join("journal.sqlite");
+        let mut bad = base_project();
+        bad.main_sequence_id = "missing".into();
+        assert!(WorkspaceStore::open(&db, None).is_err());
+        assert!(WorkspaceStore::open(&db, Some(&bad)).is_err());
+        assert!(!db.exists());
+        Connection::open(&db).unwrap().execute_batch(SCHEMA_SQL).unwrap();
+        assert!(!WorkspaceStore::initialized(&db).unwrap());
+        let base = base_project();
+        drop(WorkspaceStore::open(&db, Some(&base)).unwrap());
+        assert!(WorkspaceStore::initialized(&db).unwrap());
+        assert_eq!(WorkspaceStore::open(&db, None).unwrap().snapshot(None, "main").unwrap(), base);
+        let broken = dir.path().join("partial.sqlite");
+        let conn = Connection::open(&broken).unwrap();
+        conn.execute_batch(SCHEMA_SQL).unwrap();
+        conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON branches BEGIN SELECT RAISE(FAIL,'stop'); END;").unwrap();
+        assert!(WorkspaceStore::open(&broken, Some(&base)).is_err());
+        assert!(!WorkspaceStore::initialized(&broken).unwrap());
     }
 
     #[test]

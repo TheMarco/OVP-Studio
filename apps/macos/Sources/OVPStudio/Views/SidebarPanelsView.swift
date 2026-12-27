@@ -480,13 +480,13 @@ struct SidebarPanelsView: View {
                                         .foregroundStyle(rc.runId != nil ? StudioTheme.pendingAmber : StudioTheme.studioCyan)
                                     Spacer()
                                     if let rid = rc.runId {
-                                        Button("Revert \(rid)") { store.revertRun(rid) }
+                                        Button("Revert \(rid)") { store.revertRun(rid) }.disabled(store.activeBranch != "main")
                                             .buttonStyle(.bordered)
                                             .tint(StudioTheme.dangerRed)
                                             .controlSize(.mini)
                                             .accessibilityHint("Selectively reverts this run, keeping later human edits")
                                     }
-                                    Button("Restore r\(rc.previousRevision)") { store.restoreRevision(rc.previousRevision) }
+                                    Button("Restore r\(rc.previousRevision)") { store.restoreRevision(rc.previousRevision) }.disabled(store.activeBranch != "main")
                                         .buttonStyle(.bordered)
                                         .controlSize(.mini)
                                         .accessibilityHint("Restores the revision before this commit")

@@ -50,6 +50,21 @@ mod tests {
     }
 
     #[test]
+    fn malformed_track_order_is_rejected_before_insertion() {
+        let base = base_project();
+        let mut sequence = base.sequences["main"].clone();
+        let track = sequence.tracks.values().next().unwrap().clone();
+        sequence.track_order.clear();
+        let batch = tx("bad_order", 0, vec![
+            Operation::SequenceAdd { sequence_id: "second".into(), sequence },
+            Operation::TrackAdd { sequence_id: "second".into(), track_id: "new".into(), track, index: 1 },
+        ]);
+        let mut reducer = ProjectReducer::new(base.clone(), "main").unwrap();
+        assert_eq!(reducer.submit(&batch, "human", false, None).unwrap_err().code, ErrorCode::InvalidOrder);
+        assert_eq!(reducer.project, base);
+    }
+
+    #[test]
     fn sequence_settings_respects_marks_locks_and_transaction_version() {
         let mut base = base_project();
         base.schema_version = V5_SCHEMA_VERSION.into();

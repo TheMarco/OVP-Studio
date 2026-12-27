@@ -328,7 +328,7 @@ enum BenchCmd {
 fn open_session(dir: &Path) -> OvpResult<(SessionHost, Grant)> {
     let db = ovp_session::journal_path(dir)?;
     let pfile = dir.join("project.json");
-    let init = if !db.exists() && pfile.exists() {
+    let init = if pfile.exists() && !ovp_session::journal_initialized(&db)? {
         Some(parse_dto::<Project>(&fs::read_to_string(&pfile).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?)?)
     } else {
         None

@@ -696,7 +696,7 @@ export function App() {
 
   const handleRevertRun = useCallback(
     async (runId: string) => {
-      if (!project) return;
+      if (!project || activeBranch !== "main") return;
       try {
         const rc = await client.runRevert(runId, project.revision, true);
         await refreshState(activeBranch);
@@ -1132,7 +1132,7 @@ export function App() {
                 onApprove={handleApproveProposal}
                 onOpenReject={(pid) => setRejectTarget(pid)}
                 onRestoreRevision={async (targetRev) => {
-                  if (!project) return;
+                  if (!project || activeBranch !== "main") return;
                   try {
                     const rc = await client.historyRestore(targetRev, project.revision);
                     await refreshState(activeBranch);

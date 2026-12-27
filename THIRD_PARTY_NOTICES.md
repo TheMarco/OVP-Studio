@@ -1,6 +1,16 @@
 # Third-Party Notices & Software Bill of Materials (OVP Studio 0.2.0)
 
-OVP Studio is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**, except where individual schemas/specifications in `OVP-Developer-Kit-v4/` carry their own notices.
+OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domain and ovp-sdk crates declare [Apache-2.0](LICENSE-APACHE). Individual schemas and specifications retain their own notices.
+
+## Finding the source for a build
+
+The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. Each package includes the Cargo notices. The SPDX inventory lists source URLs and hashes for locked registry crates.
+
+* macOS includes the installed Homebrew recipes under `Notices/` when available. Find the matching recipe using `NativeOrigins.json`. For FFmpeg, the recipe gives the source URL, checksum, patches and build options. Check `FFmpeg-build.txt` for the executable configuration.
+* Windows includes `BuildPackages.txt`, `FFmpeg-build.txt` and `FFmpeg-source.txt` with the installed package version, upstream archive and MSYS2 packaging history. Match the package revision when obtaining patches.
+* Linux uses the distribution's FFmpeg package. Use the matching distribution source package and its copyright records.
+
+Before distributing a build, verify the exact corresponding sources for all bundled components, including build scripts and patches, are available alongside the release. A version list alone does not establish that.
 
 The fallback typeface is Manrope Bold (Latin), copyright 2019 The Manrope Project Authors, distributed under the [SIL Open Font License 1.1](website/assets/fonts/Manrope-LICENSE.txt). The renderer uses the decompressed TrueType outlines from the website font.
 

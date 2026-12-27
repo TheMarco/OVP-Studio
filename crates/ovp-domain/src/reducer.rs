@@ -379,7 +379,7 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
                 OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
             })?;
-            if *index < 0 || (*index as usize) > seq.tracks.len() {
+            if *index < 0 || (*index as usize) > seq.track_order.len() {
                 return Err(OvpError::new(ErrorCode::InvalidOrder, "track insert index out of bounds"));
             }
             if seq.tracks.contains_key(track_id) {

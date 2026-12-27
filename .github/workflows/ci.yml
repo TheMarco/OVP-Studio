@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -39,9 +42,9 @@ jobs:
 
       - name: Run Rust workspace & portable wgpu GPU tests
         run: |
-          cargo test --workspace
-          cargo test -p ovp-metal --features wgpu-gpu
-          cargo test --release -p ovp-store --lib qualification -- --include-ignored
+          cargo test --locked --workspace
+          cargo test --locked -p ovp-metal --features wgpu-gpu
+          cargo test --release --locked -p ovp-store --lib qualification -- --include-ignored
           python3 scripts/generate_inventory.py --check
           python3 scripts/studio_help.py --check
 
@@ -57,7 +60,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ovp-kit"
           source "$RUNNER_TEMP/ovp-kit/bin/activate"
           python3 -m pip install jsonschema==4.26.0
-          cargo test --release -p ovp-domain --test reference_cases -- --ignored
+          cargo test --release --locked -p ovp-domain --test reference_cases -- --ignored
           # The same signed CLI creates and reads the temporary Keychain
           # grants on headless runners. The eval harness separately drives
           # the bundled ovp-mcp process with isolated ephemeral agents.
@@ -86,9 +89,9 @@ jobs:
 
       - name: Test core Rust crates, Suite/IO & portable wgpu compile check
         run: |
-          cargo test -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io
-          cargo check -p ovp-metal --features wgpu-gpu
-          cargo check -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
+          cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io
+          cargo check --locked -p ovp-metal --features wgpu-gpu
+          cargo check --locked -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
 
       - name: Verify desktop frontend (TypeScript + Vitest + Vite)
         working-directory: apps/desktop
@@ -103,7 +106,7 @@ jobs:
           OVP_COMPOSITOR: cpu
         run: |
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview
+          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
 
       - name: Build, install and exercise the Linux package
         run: |
@@ -119,14 +122,15 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP"
           # Explicitly exercise WGSL even on Mesa's software Vulkan driver.
-          OVP_REQUIRE_GPU=1 OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification
-          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture
+          OVP_REQUIRE_GPU=1 OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification identity_lut
+          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture audio_format_change compressed_seek untagged_yuv
           cargo build --release --locked -p ovp-plan --example playback_probe
           python3 scripts/verify_playback.py
 
       - name: Check the installed editor and agent approval dialog
         run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- python3 scripts/verify_desktop_agent.py /usr/bin
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: ovp-ubuntu-amd64
           path: apps/desktop/dist-packages/*.deb
@@ -175,13 +179,13 @@ jobs:
         run: |
           set -e
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview
+          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
         run: |
           set -e
           cargo test --release --locked -p ovp-metal --features wgpu-gpu -- sdr_single minification
-          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture
+          cargo test --release --locked -p ovp-media --lib -- normal_stream rotated_stream high_depth probes_fixture audio_format_change compressed_seek untagged_yuv
           cargo build --release --locked -p ovp-plan --example playback_probe
           python scripts/verify_playback.py
       - name: Check the extracted editor and agent approval dialog
@@ -190,6 +194,7 @@ jobs:
           Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"
           python scripts/verify_desktop_agent.py "$env:RUNNER_TEMP/portable/OVP Studio"
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: ovp-windows-x64
           path: apps/desktop/dist-packages/*.zip

@@ -44,8 +44,10 @@ impl PortableWriter {
                 // Always take the store lock first, like commits and explicit flush.
                 let journal = store.lock().unwrap();
                 let mut s = state.lock().unwrap();
-                if let (Some(first), Some(last)) = (s.first, s.last) {
-                    if !closing && first.elapsed() < Duration::from_secs(5) && last.elapsed() < Duration::from_millis(750) { continue; }
+                let due = s.first.zip(s.last).is_some_and(|(first, last)| {
+                    closing || first.elapsed() >= Duration::from_secs(5) || last.elapsed() >= Duration::from_millis(750)
+                });
+                if due || (closing && s.error.is_some()) {
                     s.error = journal.materialize_portable_snapshot(&path).err().map(|e| e.message);
                     if let Some(error) = &s.error { eprintln!("Project file pending. {error}"); }
                     s.first = None;
@@ -79,6 +81,48 @@ impl Drop for PortableWriter {
         drop(self.tx.take());
         if let Some(handle) = self.worker.take() { let _ = handle.join(); }
     }
+}
+
+#[test]
+fn desktop_reopens_deferred_commits_without_overwriting_external_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("project.json");
+    let project: Project = ovp_format::parse_dto(include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json")).unwrap();
+    let db = dir.path().join("test.sqlite");
+    let edit = |i| serde_json::from_value(serde_json::json!({
+        "apiVersion":project.schema_version, "projectId":project.project_id, "baseRevision":i,
+        "transactionId":format!("edit{i}"), "branchId":"main","description":"Rename",
+        "operations":[{"op":"clip.rename","sequenceId":"main","clipId":"opening","name":format!("Name {i}")}]
+    })).unwrap();
+    let journal = WorkspaceStore::open(&db, Some(&project)).unwrap();
+    std::fs::write(&file, ovp_format::to_pretty_json(&project).unwrap()).unwrap();
+    journal.direct_commit(&edit(0), "human").unwrap();
+    let reopen = || {
+        let mut host = SessionHost::open(&db, None, Some(file.clone())).unwrap();
+        host.enable_editor().unwrap();
+        host
+    };
+    drop(reopen());
+    assert_eq!(ovp_format::parse_dto::<Project>(&std::fs::read_to_string(&file).unwrap()).unwrap().revision, 1);
+    journal.direct_commit(&edit(1), "human").unwrap();
+    let host = reopen();
+    let older = std::fs::read(&file).unwrap();
+    std::fs::write(&file, b"external edit").unwrap();
+    assert!(host.flush_pending().is_err());
+    drop(host);
+    drop(reopen());
+    assert_eq!(std::fs::read(&file).unwrap(), b"external edit");
+    std::fs::write(&file, &older).unwrap();
+    let host = reopen();
+    std::fs::write(&file, b"transient conflict").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while host.writer.as_ref().unwrap().pending().1.is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(host.writer.as_ref().unwrap().pending().1.is_some());
+    std::fs::write(&file, older).unwrap();
+    drop(host);
+    assert_eq!(ovp_format::parse_dto::<Project>(&std::fs::read_to_string(&file).unwrap()).unwrap().revision, 2);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 
 
 mod playback;
+mod audio_cursor;
 pub use playback::SequencePlayback;
 use ovp_audio::{
     mix_sequence_interval_windowed, AudioBuffer48k, MixReport, WindowedSource,
@@ -92,16 +93,7 @@ extern "C" {
         out_was_mono: *mut i32,
     ) -> i32;
     fn ovp_free_audio_buf(buf: *mut f32);
-    fn ovp_decode_audio_48k_window(
-        path: *const std::os::raw::c_char,
-        stream_index: i32,
-        start_sample: i64,
-        num_samples: i64,
-        out_left: *mut *mut f32,
-        out_right: *mut *mut f32,
-        out_samples: *mut i64,
-        out_was_mono: *mut i32,
-    ) -> i32;
+
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -383,50 +375,7 @@ pub fn decode_audio_48k_window(
     if num_samples <= 0 {
         return Ok(AudioBuffer48k::silence(0));
     }
-    let cpath = CString::new(path.as_ref().to_string_lossy().as_bytes())
-        .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "path contains NUL"))?;
-    let mut ptr_l: *mut f32 = std::ptr::null_mut();
-    let mut ptr_r: *mut f32 = std::ptr::null_mut();
-    let mut count: i64 = 0;
-    let mut was_mono: i32 = 0;
-    let rc = unsafe {
-        ovp_decode_audio_48k_window(
-            cpath.as_ptr(),
-            stream_index,
-            start_sample,
-            num_samples,
-            &mut ptr_l,
-            &mut ptr_r,
-            &mut count,
-            &mut was_mono,
-        )
-    };
-    if rc != 0 {
-        return Err(OvpError::new(
-            ErrorCode::MediaMissing,
-            format!("failed to decode audio window of stream {stream_index} in {} (rc={rc})", path.as_ref().display()),
-        ));
-    }
-    let n = count.max(0) as usize;
-    let left = if n > 0 && !ptr_l.is_null() {
-        unsafe { std::slice::from_raw_parts(ptr_l, n) }.to_vec()
-    } else {
-        Vec::new()
-    };
-    let right = if n > 0 && !ptr_r.is_null() {
-        unsafe { std::slice::from_raw_parts(ptr_r, n) }.to_vec()
-    } else {
-        Vec::new()
-    };
-    unsafe {
-        if !ptr_l.is_null() {
-            ovp_free_audio_buf(ptr_l);
-        }
-        if !ptr_r.is_null() {
-            ovp_free_audio_buf(ptr_r);
-        }
-    }
-    Ok(AudioBuffer48k { left, right, is_mono: was_mono != 0 })
+    audio_cursor::Windows::default().read(path.as_ref(), stream_index, start_sample, num_samples)
 }
 
 /// Maximum nested-sequence depth followed while collecting decode windows
@@ -547,8 +496,9 @@ pub fn mix_chunks<'a>(project: &'a Project, sequence_id: &'a str, start: i64, en
         return Err(OvpError::new(ErrorCode::InvalidInput, "invalid mix range or sequence"));
     }
     const BLOCK: i64 = 48000 * 30;
+    let mut windows = audio_cursor::Windows::default();
     Ok((start..end).step_by(BLOCK as usize).map(move |pos|
-        mix_sequence_from_files(project,sequence_id,pos,pos.saturating_add(BLOCK).min(end),dir)))
+        mix_with_windows(project,sequence_id,pos,pos.saturating_add(BLOCK).min(end),dir,&mut windows)))
 }
 
 pub fn analyze_sequence(project:&Project,sequence_id:&str,start:i64,end:i64,dir:&Path)
@@ -594,6 +544,13 @@ pub fn mix_sequence_from_files(
     end_sample: i64,
     project_dir: &Path,
 ) -> OvpResult<(AudioBuffer48k, MixReport)> {
+    mix_with_windows(project, sequence_id, start_sample, end_sample, project_dir, &mut audio_cursor::Windows::default())
+}
+
+fn mix_with_windows(
+    project: &Project, sequence_id: &str, start_sample: i64, end_sample: i64,
+    project_dir: &Path, cache: &mut audio_cursor::Windows,
+) -> OvpResult<(AudioBuffer48k, MixReport)> {
     if start_sample < 0 || end_sample < start_sample {
         return Err(OvpError::new(ErrorCode::InvalidInput, "invalid audio mix interval"));
     }
@@ -624,7 +581,7 @@ pub fn mix_sequence_from_files(
         }
         let mut decoded = Vec::with_capacity(merged.len());
         for (lo,hi) in merged {
-            let buffer = decode_audio_48k_window(&path, index as i32, lo, hi-lo)?;
+            let buffer = cache.read(&path, index as i32, lo, hi-lo)?;
             decoded.push(WindowedSource { buffer, base_sample:lo });
         }
         sources.insert((asset_id.clone(),stream_id.clone()),decoded);
@@ -1359,13 +1316,42 @@ mod tests {
     }
 
     #[test]
+    fn audio_format_change_is_rejected_before_resampling() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut bytes = Vec::new();
+        for channels in ["2","1"] {
+            let audio = media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",
+                "sine=sample_rate=48000:duration=1","-ac",channels,"-c:a","aac","-f","adts","-"])
+                .output().unwrap();
+            assert!(audio.status.success());
+            bytes.extend(audio.stdout);
+        }
+        let path = dir.path().join("changed.aac");
+        std::fs::write(&path, bytes).unwrap();
+        assert!(decode_audio_48k(&path, 0).is_err());
+        assert!(decode_audio_48k_window(&path, 0, 0, 96000).is_err());
+    }
+
+    #[test]
     fn compressed_seek_and_resampled_tail_match_full_decode() {
         let tmp=tempfile::tempdir().unwrap();
-        for (file,codec,rate) in [("voice.m4a","aac",48000),("voice.flac","flac",48000),("lossless.m4a","alac",48000),("rate.wav","pcm_s16le",44100)] {
+        for (file,codec,rate) in [("voice.m4a","aac",48000),("voice.flac","flac",48000),("lossless.m4a","alac",48000),("rate.wav","pcm_s16le",44100),("voice.mp3","libmp3lame",44100),("voice.opus","libopus",48000)] {
             let path=tmp.path().join(file);
             let source=format!("anoisesrc=sample_rate={rate}:seed=71:duration=8:amplitude=0.25");
             assert!(media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",&source,"-c:a",codec]).arg(&path).status().unwrap().success());
             let full=decode_audio_48k(&path,0).unwrap();
+            let mut cache = audio_cursor::Windows::default();
+            let mut pos = 0;
+            while pos < full.len() {
+                let start = pos.saturating_sub(300);
+                let window = cache.read(&path,0,start as i64,24300).unwrap();
+                let end = (start+24300).min(full.len());
+                assert_eq!(window.len(), end-start);
+                assert_eq!(window.left, full.left[start..end], "sequential {file} at {start}");
+                assert_eq!(window.right, full.right[start..end], "sequential {file} at {start}");
+                pos += 24000;
+            }
+            assert_eq!(cache.opens, 1, "one decoder per sequential {file} mix");
             for start in [0,259129,full.len()-37] {
                 let win=decode_audio_48k_window(&path,0,start as i64,2047).unwrap();
                 let extent=(full.len()-start).min(2047);
@@ -1397,6 +1383,22 @@ mod tests {
         }
         std::fs::write(&inside,b"modified").unwrap();
         assert_eq!(read("media%20one.wav").unwrap_err().code, ErrorCode::HashMismatch);
+    }
+
+    #[test]
+    fn untagged_yuv_matches_explicit_709_without_overriding_601() {
+        let dir = tempfile::tempdir().unwrap();
+        let decode = |space: &str| {
+            let path = dir.path().join(format!("{space}.mkv"));
+            let result = media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",
+                "testsrc2=size=64x48:rate=24","-frames:v","1","-c:v","ffv1","-vf",&format!("setparams=colorspace={space}")])
+                .arg(&path).output().unwrap();
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            VideoDecoder::open(path, 0, false).unwrap().decode_rgba_at_pts(0).unwrap().0
+        };
+        let untagged = decode("unknown");
+        assert!(untagged == decode("bt709"));
+        assert!(untagged != decode("smpte170m"));
     }
 
     #[test]

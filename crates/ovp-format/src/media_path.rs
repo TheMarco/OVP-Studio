@@ -136,17 +136,50 @@ pub fn approve_import(project: &Path, file: &Path, hash: &str) -> OvpResult<()> 
     Ok(())
 }
 
-pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<PathBuf> {
-    let root = project.canonicalize().map_err(io)?;
+fn locator_path(uri: &str) -> OvpResult<PathBuf> {
     let locator = percent_encoding::percent_decode_str(uri)
         .decode_utf8()
         .map_err(|_| denied())?;
     let path = Path::new(locator.as_ref());
-    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+    // Refuse UNC and device paths before any filesystem operations. The
+    // Windows canonical local drive form (verbatim disk) is still supported.
+    #[cfg(windows)]
+    if let Some(Component::Prefix(prefix)) = path.components().next() {
+        use std::path::Prefix;
+        if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) || !path.is_absolute() {
+            return Err(denied());
+        }
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) || locator.contains('\0') {
         return Err(denied());
     }
+    Ok(path.to_path_buf())
+}
+
+/// Agent-authored transactions can reference only files under the project.
+pub fn require_relative(uri: &str) -> OvpResult<()> {
+    let path = locator_path(uri)?;
+    let text = path.to_string_lossy();
+    if text.is_empty() || path.has_root() || text.starts_with('\\') || text.as_bytes().get(1) == Some(&b':')
+        || text.contains("://") || text.split('\\').any(|s| s == "..") {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+#[test]
+fn agent_locators_are_checked_after_decoding() {
+    for bad in ["%2FUsers%2Fa", "C%3A%5CUsers%5Ca", "%5C%5Chost%5Cfile", "%2e%2e/foo", "file%3A///Users/a"] {
+        assert_eq!(require_relative(bad).unwrap_err().code, ErrorCode::PermissionDenied);
+    }
+    require_relative("media/shot%20one.mov").unwrap();
+}
+
+pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<PathBuf> {
+    let path = locator_path(uri)?;
+    let root = project.canonicalize().map_err(io)?;
     let file = root
-        .join(path)
+        .join(&path)
         .canonicalize()
         .map_err(|_| OvpError::new(ErrorCode::MediaMissing, "media offline"))?;
     if !file.is_file() {

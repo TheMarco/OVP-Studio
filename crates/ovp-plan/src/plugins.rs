@@ -424,11 +424,17 @@ pub fn refresh() -> OvpResult<Vec<Value>> {
         return Ok(list);
     }
     for item in fs::read_dir(dir).map_err(io)? {
-        let id = item.map_err(io)?.file_name().to_string_lossy().to_string();
+        let id = match item {
+            Ok(entry) => entry.file_name().to_string_lossy().to_string(),
+            Err(err) => { eprintln!("Skipping unreadable plug-in entry. {err}"); continue; }
+        };
         if !ovp_format::is_valid_hash(&id) {
             continue;
         }
-        let p = installed(&id)?;
+        let p = match installed(&id) {
+            Ok(p) => p,
+            Err(err) => { eprintln!("Skipping plug-in {id}. {}", err.message); continue; }
+        };
         let m = p.manifest;
         ovp_domain::validate::register_installed_effect(
             &m.id,
@@ -497,7 +503,12 @@ fn installed_effect_commits_and_processes_real_scene_pixels() {
     let hash = load_verified_plugin(&src, None).unwrap().package_hash;
     assert!(install(&src, &"0".repeat(64)).is_err());
     install(&src, &hash).unwrap();
-    refresh().unwrap();
+    let damaged = "a".repeat(64);
+    fs::create_dir(root().unwrap().join(&damaged)).unwrap();
+    assert!(installed(&damaged).is_err());
+    let verified = refresh().unwrap();
+    assert_eq!(verified.len(), 1);
+    assert_eq!(verified[0]["packageHash"], hash);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
     let p: Project = parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
     let tx:Transaction=parse_dto(&json!({"apiVersion":SCHEMA_VERSION,"projectId":"film",

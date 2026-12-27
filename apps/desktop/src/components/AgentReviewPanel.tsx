@@ -228,7 +228,7 @@ export function AgentReviewPanel({
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
-                      onClick={() => onRevertRun(p.runId)}
+                      disabled={activeBranch !== 'main'} onClick={() => onRevertRun(p.runId)}
                     >
                       Selective Revert Run
                     </button>
@@ -303,14 +303,14 @@ export function AgentReviewPanel({
                 </strong>
                 <div style={{ display: 'flex', gap: '4px' }}>
                   {rc.runId && (
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => onRevertRun(rc.runId!)}>
+                    <button type="button" className="btn btn-sm btn-danger" disabled={activeBranch !== 'main'} onClick={() => onRevertRun(rc.runId!)}>
                       Revert Run
                     </button>
                   )}
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => onRestoreRevision(rc.previousRevision)}
+                    disabled={activeBranch !== 'main'} onClick={() => onRestoreRevision(rc.previousRevision)}
                   >
                     Restore r{rc.previousRevision}
                   </button>

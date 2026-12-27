@@ -20,6 +20,7 @@ def copy_tree(output, name):
 
 
 def build(output):
+    shutil.copyfile(ROOT/"LICENSE-APACHE", output/"LICENSE-APACHE")
     for crate in CRATES:
         copy_tree(output, crate + '/src')
         shutil.copyfile(ROOT/crate/'Cargo.toml', output/crate/'Cargo.toml')

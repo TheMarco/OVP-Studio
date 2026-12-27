@@ -37,6 +37,7 @@ final class StudioStore {
     private var engine: OpaquePointer?
     init(engine: OpaquePointer? = nil) { self.engine = engine }
     private var loadingAudio = Set<String>()
+    private let summaryQueue = DispatchQueue(label: "org.ovp.studio.audio.summary", qos: .utility)
     private let audioSummaryTicket = RenderTicketCoalescer()
     weak var activeMetalLayer: CAMetalLayer?
 
@@ -296,7 +297,7 @@ final class StudioStore {
                   let fxId = clip.effectOrder.first(where: { clip.effects[$0]?.type == effectType }),
                   let raw = clip.effects[fxId]?.params[param] else { continue }
             carriers += 1
-            let at = localFrame ?? max(0, min(clip.length - 1, currentFrame - clip.start))
+            let at = localFrame ?? localEffectTime(clip)
             let keys = extractKeyframes(from: raw)
             values.append(keys.isEmpty ? (raw.doubleValue ?? 0) : evaluateParamValue(raw, at: at, default: raw.doubleValue ?? 0))
         }
@@ -317,7 +318,7 @@ final class StudioStore {
         for id in ids.sorted() {
             guard let clip = seq.clips[id],
                   let fxId = clip.effectOrder.first(where: { clip.effects[$0]?.type == effectType }) else { continue }
-            let localF = max(0, min(clip.length - 1, currentFrame - clip.start))
+            let localF = localEffectTime(clip)
             let keys = extractKeyframes(from: clip.effects[fxId]?.params[param])
             let wireVal: Any
             if !keys.isEmpty {
@@ -523,6 +524,7 @@ final class StudioStore {
             fileQueue.sync {}
             exportQueue.sync {}
             derivativeQueue.sync {}
+            summaryQueue.sync {}
             ovp_engine_destroy(eng)
             engine = nil
         }
@@ -539,13 +541,13 @@ final class StudioStore {
                 self.pollAgentRequests()
                 guard !self.playing else { return }
                 let engAddr = UInt(bitPattern: eng)
-                let br = self.activeBranch
+                let br = self.activeBranch, directory = self.projectDir
                 self.derivativeQueue.async { [weak self] in
                     let engPtr = OpaquePointer(bitPattern: engAddr)
                     let raw = Self.takeCString(ovp_poll_external_changes_json(engPtr, br))
                     guard case .success(let fp) = Self.decodeFfiStatic(raw, as: ExternalChangesModel.self) else { return }
                     Task { @MainActor [weak self] in
-                        guard let self else { return }
+                        guard let self, self.projectDir == directory, self.activeBranch == br else { return }
                         if let edit = fp.external, let digest = edit.digest,
                            digest != self.lastExternalFingerprint?.external?.digest {
                             self.statusMessage = edit.status == "pending"
@@ -569,7 +571,9 @@ final class StudioStore {
                             if let firstNew = newPending.first {
                                 self.activeRightTab = .review
                                 self.showRightSidebar = true
-                                self.selectAndReviewProposal(firstNew)
+                                if self.selectedProposalId == nil && self.activeReview == nil {
+                                    self.selectAndReviewProposal(firstNew)
+                                }
                                 self.statusMessage = "External MCP agent staged \(firstNew) — ready for review"
                             } else if fp.revision != prev.revision {
                                 self.statusMessage = "Live SQLite WAL synced → rev r\(fp.revision)"
@@ -683,22 +687,8 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_open_demo_json(eng, reset) }
         switch decodeFfi(raw, as: OpenProjectPayload.self) {
         case .success(let payload):
-            projectDir = payload.projectDir
-            project = payload.project
-            inspect = payload.inspect
-            activeBranch = "main"
-            waveforms.removeAll()
-            thumbnails.removeAll()
-            filmstrips.removeAll()
-            loadingFilmstrips.removeAll()
+            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect)
             selectedClipId = payload.project.sequences[payload.project.mainSequenceId]?.clips.keys.sorted().first
-            selectedProposalId = nil
-            activeReview = nil
-            activeDraftOverlays = []
-            compareProposalId = nil
-            transcriptWords = []
-            lastExternalFingerprint = nil
-            errorMessage = nil
             refreshAll()
             presentCurrentFrame()
             statusMessage = "Loaded \(payload.project.name) (rev r\(payload.project.revision), 1280×720 Metal)"
@@ -765,6 +755,43 @@ final class StudioStore {
         }
     }
 
+    private func switchProject(to directory: String, snapshot: ProjectModel, details: InspectModel) {
+        projectDir = directory
+        project = snapshot
+        inspect = details
+        activeBranch = "main"
+        waveforms.removeAll()
+        thumbnails.removeAll()
+        filmstrips.removeAll()
+        loadingFilmstrips.removeAll()
+        loadingAudio.removeAll()
+        _ = audioSummaryTicket.issue()
+        selectedClipId = nil
+        audioAnalysis = nil
+        proposals = []
+        history = []
+        rejectTargetProposalId = nil
+        reviewingImport = nil
+        lastLossReport = nil
+        showLossReportSheet = false
+        selectedProposalId = nil
+        activeReview = nil
+        activeDraftOverlays = []
+        compareProposalId = nil
+        branchCompare = nil
+        currentFrame = 0
+        inFrame = nil
+        outFrame = nil
+        transcriptWords = []
+        transcriptSearch = ""
+        agentRequests = []
+        grants = []
+        agentFeedback = nil
+        agentError = nil
+        lastExternalFingerprint = nil
+        errorMessage = nil
+    }
+
     func openProject(at url: URL) {
         guard let eng = engine, fileTasks == 0, !isExporting else { return }
         if case .success(true) = decodeFfi(callFfiRaw { ovp_has_history_json(url.path) }, as: Bool.self) {
@@ -788,15 +815,7 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_open_project_json(eng, url.path) }
         switch decodeFfi(raw, as: OpenProjectPayload.self) {
         case .success(let payload):
-            projectDir = payload.projectDir
-            project = payload.project
-            inspect = payload.inspect
-            activeBranch = "main"
-            waveforms.removeAll()
-            thumbnails.removeAll()
-            filmstrips.removeAll()
-            loadingFilmstrips.removeAll()
-            errorMessage = nil
+            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect)
             refreshAll()
             presentCurrentFrame()
             statusMessage = "Opened \(payload.project.name)"
@@ -853,31 +872,7 @@ final class StudioStore {
             } else {
                 payload = try create(url, with: eng)
             }
-            projectDir = payload.projectDir
-            project = payload.project
-            inspect = payload.inspect
-            activeBranch = "main"
-            waveforms.removeAll()
-            thumbnails.removeAll()
-            filmstrips.removeAll()
-            loadingFilmstrips.removeAll()
-            selectedClipId = nil
-            selectedProposalId = nil
-            activeReview = nil
-            activeDraftOverlays = []
-            compareProposalId = nil
-            branchCompare = nil
-            currentFrame = 0
-            inFrame = nil
-            outFrame = nil
-            transcriptWords = []
-            transcriptSearch = ""
-            agentRequests = []
-            grants = []
-            agentFeedback = nil
-            agentError = nil
-            lastExternalFingerprint = nil
-            errorMessage = nil
+            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect)
             refreshAll()
             presentCurrentFrame()
             statusMessage = backup.map { "Created \(name). Original kept as \($0.lastPathComponent)." }
@@ -949,6 +944,7 @@ final class StudioStore {
         guard let eng = engine, let proj = project else { return }
         let engAddr = UInt(bitPattern: eng)
 
+        let directory = projectDir
         for (aid, asset) in proj.assets {
             for (sid, stream) in asset.streams {
                 let key = "\(aid):\(sid)"
@@ -958,7 +954,7 @@ final class StudioStore {
                         let raw = Self.takeCString(ovp_waveform_tiles_json(OpaquePointer(bitPattern: engAddr), aid, sid, 180))
                         let waveform = Self.decodeFfiStatic(raw, as: WaveformTileModel.self)
                         Task { @MainActor [weak self] in
-                            guard let self else { return }
+                            guard let self, self.projectDir == directory else { return }
                             self.loadingAudio.remove(key)
                             if self.project?.assets[aid]?.sha256 == source, case .success(let wf) = waveform {
                                 self.waveforms[key] = wf
@@ -967,6 +963,7 @@ final class StudioStore {
                     }
                 } else if stream.kind == "video" && !loadingFilmstrips.contains(key) && filmstrips[key] == nil {
                     loadingFilmstrips.insert(key)
+                    let source = asset.sha256
                     derivativeQueue.async { [weak self] in
                         let engPtr = OpaquePointer(bitPattern: engAddr)
                         let thRaw = Self.takeCString(ovp_render_thumbnail_base64_json(engPtr, aid, sid))
@@ -985,7 +982,9 @@ final class StudioStore {
                             }
                         }
                         Task { @MainActor [weak self] in
-                            guard let self else { return }
+                            guard let self, self.projectDir == directory else { return }
+                            self.loadingFilmstrips.remove(key)
+                            guard self.project?.assets[aid]?.sha256 == source else { return }
                             if let thumbImg { self.thumbnails[key] = thumbImg }
                             if !stripImgs.isEmpty { self.filmstrips[key] = stripImgs }
                         }
@@ -994,15 +993,17 @@ final class StudioStore {
             }
         }
         if let seq = sequence {
-            let endF = min(Int64(360), sequenceTotalFrames(seq))
+            let endF = sequenceTotalFrames(seq)
             let tickets = audioSummaryTicket, ticket = tickets.issue()
-            let branch = activeBranch, sid = proj.mainSequenceId
-            derivativeQueue.async { [weak self] in
+            let branch = activeBranch, sid = proj.mainSequenceId, directory = projectDir, revision = proj.revision
+            audioAnalysis = nil
+            guard endF > 0 else { return }
+            summaryQueue.async { [weak self] in
                 guard tickets.isCurrent(ticket) else { return }
                 let raw = Self.takeCString(ovp_audio_summary_json(OpaquePointer(bitPattern: engAddr), sid, 0, endF, branch))
                 let result = Self.decodeFfiStatic(raw, as: AudioAnalysisModel.self)
                 Task { @MainActor [weak self] in
-                    guard let self, tickets.isCurrent(ticket) else { return }
+                    guard let self, tickets.isCurrent(ticket), self.projectDir == directory, self.activeBranch == branch, self.project?.revision == revision else { return }
                     self.audioAnalysis = try? result.get()
                 }
             }
@@ -1317,6 +1318,7 @@ final class StudioStore {
             startPlayback(from: currentFrame)
         } else {
             playbackRate = direction * min(4.0, abs(playbackRate) * 2.0)
+            startPlayback(from: currentFrame)
         }
     }
 
@@ -1776,7 +1778,7 @@ final class StudioStore {
     func commitEffectParamsBatch(clipId: String, effectType: String, params: [String: Double]) {
         guard let proj = project, let seq = sequence, let clip = seq.clips[clipId], let spec = registry[effectType] else { return }
         if let existingId = clip.effectOrder.first(where: { clip.effects[$0]?.type == effectType }) {
-            let localF = max(0, min(clip.length - 1, currentFrame - clip.start))
+            let localF = localEffectTime(clip)
             var ops: [[String: Any]] = []
             for (k, v) in params.sorted(by: { $0.key < $1.key }) {
                 let existingRaw = clip.effects[existingId]?.params[k]
@@ -1815,9 +1817,15 @@ final class StudioStore {
         }
     }
 
+    func localEffectTime(_ clip: ClipModel) -> Int64 {
+        guard let seq = sequence else { return 0 }
+        let position = seq.tracks[clip.trackId]?.kind == "audio" ? frameSample(currentFrame, fps: seq.fps) : currentFrame
+        return max(0, min(clip.length - 1, position - clip.start))
+    }
+
     func setParamValueSmart(clipId: String, effectId: String, param: String, value: Double) {
         guard let proj = project, let seq = sequence, let clip = seq.clips[clipId], let fx = clip.effects[effectId] else { return }
-        let localF = max(0, min(clip.length - 1, currentFrame - clip.start))
+        let localF = localEffectTime(clip)
         let existingKeys = extractKeyframes(from: fx.params[param])
         let wireVal: Any
         if !existingKeys.isEmpty {
@@ -1840,7 +1848,7 @@ final class StudioStore {
 
     func toggleKeyframe(clipId: String, effectId: String, param: String, defaultValue: Double) {
         guard let proj = project, let seq = sequence, let clip = seq.clips[clipId], let fx = clip.effects[effectId] else { return }
-        let localF = max(0, min(clip.length - 1, currentFrame - clip.start))
+        let localF = localEffectTime(clip)
         var keys = extractKeyframes(from: fx.params[param])
         let currentVal = evaluateParamValue(fx.params[param], at: localF, default: defaultValue)
 
@@ -1871,14 +1879,18 @@ final class StudioStore {
         guard let seq = sequence, let clip = seq.clips[clipId], let fx = clip.effects[effectId] else { return }
         let keys = extractKeyframes(from: fx.params[param])
         guard !keys.isEmpty else { return }
-        let localF = currentFrame - clip.start
+        let audio = seq.tracks[clip.trackId]?.kind == "audio"
+        let localF = (audio ? frameSample(currentFrame, fps: seq.fps) : currentFrame) - clip.start
+        func frame(_ at: Int64) -> Int64 {
+            audio ? sampleToFrame(clip.start + at, fps: seq.fps) : clip.start + at
+        }
         if direction < 0 {
             if let prev = keys.last(where: { $0.at < localF }) {
-                seek(to: clip.start + prev.at)
+                seek(to: frame(prev.at))
             }
         } else {
             if let next = keys.first(where: { $0.at > localF }) {
-                seek(to: clip.start + next.at)
+                seek(to: frame(next.at))
             }
         }
     }
@@ -1916,6 +1928,7 @@ final class StudioStore {
     }
 
     func restoreRevision(_ targetRev: Int64) {
+        guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
         guard let eng = engine, let proj = project else { return }
         let raw = callFfiRaw { ovp_restore_revision_json(eng, targetRev, proj.revision) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
@@ -2134,6 +2147,7 @@ final class StudioStore {
     }
 
     func revertRun(_ runId: String) {
+        guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
         guard let eng = engine, let proj = project else { return }
         let preview = callFfiRaw { ovp_run_revert_json(eng, runId, proj.revision, false) }
         switch decodeFfi(preview, as: ReceiptModel.self) {
@@ -2145,6 +2159,10 @@ final class StudioStore {
             alert.addButton(withTitle: "Revert")
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        guard activeBranch == "main", project?.projectId == proj.projectId, project?.revision == proj.revision else {
+            errorMessage = "The cut changed. Review the revert again."
+            return
         }
         let raw = callFfiRaw { ovp_run_revert_json(eng, runId, proj.revision, true) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
@@ -2279,6 +2297,7 @@ final class StudioStore {
     }
 
     func importInterchangePanel(format: String) {
+        guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
         guard let eng = engine else { return }
         let panel = NSOpenPanel()
         panel.prompt = "Import \(format.uppercased()) Timeline"
@@ -2289,25 +2308,23 @@ final class StudioStore {
             .plainText,
         ]
         guard panel.runModal() == .OK, let inUrl = panel.url else { return }
-        let outDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ovp_import_\(Int(Date().timeIntervalSince1970))")
-            .path
+        let destination = NSSavePanel()
+        destination.title = "Save Imported Project"
+        destination.message = "Choose a new project name and location. The original timeline stays in place."
+        destination.allowedContentTypes = [UTType(filenameExtension: "ovp") ?? .package]
+        destination.nameFieldStringValue = inUrl.deletingPathExtension().lastPathComponent + ".ovp"
+        destination.canCreateDirectories = true
+        destination.prompt = "Import"
+        guard destination.runModal() == .OK, let outDir = destination.url?.path else { return }
+        guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
 
         stopTransport()
         let raw = callFfiRaw { ovp_interchange_import_json(eng, format, inUrl.path, outDir) }
         switch decodeFfi(raw, as: InterchangeImportPayload.self) {
         case .success(let payload):
-            projectDir = payload.projectDir
-            project = payload.project
-            inspect = payload.inspect
-            activeBranch = "main"
-            waveforms.removeAll()
-            thumbnails.removeAll()
-            filmstrips.removeAll()
-            loadingFilmstrips.removeAll()
+            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect)
             lastLossReport = payload.lossReport
             showLossReportSheet = true
-            errorMessage = nil
             refreshAll()
             presentCurrentFrame()
             statusMessage = "Imported \(format.uppercased()) (\(payload.lossReport.preservedClips) clips, \(payload.lossReport.losses.count) loss notice(s))"
@@ -2405,6 +2422,11 @@ final class StudioStore {
         let newRequest = requests.contains { req in !agentRequests.contains { $0.id == req.id } }
         // Keep the current decision in front if another client connects.
         let visible = agentRequests.first?.id
+        if let visible, !requests.contains(where: { $0.id == visible }) {
+            // Keep a click intended for an expired decision off the next client.
+            agentRequests = []
+            return
+        }
         agentRequests = requests.filter { $0.id == visible } + requests.filter { $0.id != visible }
         if newRequest {
             agentError = nil

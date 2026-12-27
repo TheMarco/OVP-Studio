@@ -274,61 +274,64 @@ pub fn preflight_export(
 
     let mut verified_assets = Vec::new();
     let mut has_audio = false;
-
-    for (cid, clip) in &seq.clips {
-        if !clip.enabled || !seq.tracks[&clip.track_id].enabled { continue; }
-        for fx in clip.effects.values().filter(|fx|fx.enabled) {
-            if let Some(hash) = &fx.package_hash {
-                if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
-                    plugins::installed(hash)?;
-                }
-            }
-            if matches!(fx.effect_type.as_str(),"motion.mask"|"motion.depth") {
-                let aid=ovp_domain::motion::option(fx,"assetId");
-                if !aid.is_empty() && !verified_assets.iter().any(|s|s==aid) {
-                    let a=&project.assets[aid];
-                    let path=ovp_format::media_path::resolve(project_dir,&a.uri,Some(&a.sha256))?;
-                    if sha256_file(&path)?!=a.sha256 {return Err(OvpError::new(ErrorCode::HashMismatch,format!("map {aid} SHA-256 mismatch")))}
-                    verified_assets.push(aid.to_owned());
-                }
-            }
-            if fx.effect_type == "color.lut" {
-                let file = fx.params.get("lutPath").and_then(|x|x.as_str()).unwrap_or("");
-                CubeLut3D::parse_cube_file(&ovp_format::media_path::resolve(project_dir,file,None)?)?;
-            }
-        }
-        if seq.tracks[&clip.track_id].kind == TrackKind::Audio && clip.enabled && seq.tracks[&clip.track_id].enabled {
-            has_audio = true;
-        }
-        match &clip.source {
-            ClipSource::Placeholder { brief, .. } => {
-                return Err(OvpError::new(
-                    ErrorCode::PlaceholderUnresolved,
-                    format!("unresolved placeholder clip '{cid}': {brief}"),
-                )
-                .with_path(cid));
-            }
-            ClipSource::Asset { asset_id, .. } => {
-                if !verified_assets.contains(asset_id) {
-                    let asset = &project.assets[asset_id];
-                    let path = ovp_format::media_path::resolve(project_dir, &asset.uri, Some(&asset.sha256))?;
-                    let disk_hash = sha256_file(&path)?;
-                    if disk_hash != asset.sha256 {
-                        return Err(OvpError::new(
-                            ErrorCode::HashMismatch,
-                            format!("asset {asset_id} SHA-256 mismatch on disk"),
-                        )
-                        .with_path(asset_id));
+    let mut pending = vec![sequence_id];
+    let mut checked = std::collections::BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if !checked.insert(id) { continue; }
+        let seq = project.sequences.get(id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+        for (cid, clip) in &seq.clips {
+            if !clip.enabled || !seq.tracks[&clip.track_id].enabled { continue; }
+            for fx in clip.effects.values().filter(|fx|fx.enabled) {
+                if let Some(hash) = &fx.package_hash {
+                    if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
+                        plugins::installed(hash)?;
                     }
-                    verified_assets.push(asset_id.clone());
+                }
+                if matches!(fx.effect_type.as_str(),"motion.mask"|"motion.depth") {
+                    let aid=ovp_domain::motion::option(fx,"assetId");
+                    if !aid.is_empty() && !verified_assets.iter().any(|s|s==aid) {
+                        let a=&project.assets[aid];
+                        let path=ovp_format::media_path::resolve(project_dir,&a.uri,Some(&a.sha256))?;
+                        if sha256_file(&path)?!=a.sha256 {return Err(OvpError::new(ErrorCode::HashMismatch,format!("map {aid} SHA-256 mismatch")))}
+                        verified_assets.push(aid.to_owned());
+                    }
+                }
+                if fx.effect_type == "color.lut" {
+                    let file = fx.params.get("lutPath").and_then(|x|x.as_str()).unwrap_or("");
+                    CubeLut3D::parse_cube_file(&ovp_format::media_path::resolve(project_dir,file,None)?)?;
                 }
             }
-            ClipSource::Sequence {sequence_id: child, ..} => {
-                for aid in preflight_export(project, child, project_dir)?.verified_assets {
-                    if !verified_assets.contains(&aid) { verified_assets.push(aid); }
-                }
+            if id == sequence_id && seq.tracks[&clip.track_id].kind == TrackKind::Audio {
+                has_audio = true;
             }
-            _ => {}
+            match &clip.source {
+                ClipSource::Placeholder { brief, .. } => {
+                    return Err(OvpError::new(
+                        ErrorCode::PlaceholderUnresolved,
+                        format!("unresolved placeholder clip '{cid}': {brief}"),
+                    )
+                    .with_path(cid));
+                }
+                ClipSource::Asset { asset_id, .. } => {
+                    if !verified_assets.contains(asset_id) {
+                        let asset = &project.assets[asset_id];
+                        let path = ovp_format::media_path::resolve(project_dir, &asset.uri, Some(&asset.sha256))?;
+                        let disk_hash = sha256_file(&path)?;
+                        if disk_hash != asset.sha256 {
+                            return Err(OvpError::new(
+                                ErrorCode::HashMismatch,
+                                format!("asset {asset_id} SHA-256 mismatch on disk"),
+                            )
+                            .with_path(asset_id));
+                        }
+                        verified_assets.push(asset_id.clone());
+                    }
+                }
+                ClipSource::Sequence {sequence_id: child, ..} => {
+                    pending.push(child.as_str());
+                }
+                _ => {}
+            }
         }
     }
 
@@ -605,6 +608,11 @@ fn render_placeholder_slate(width: u32, height: u32) -> Vec<u8> {
 /// parsed `.cube` 3D LUTs, live OCIO view LUT, verified plugin workers, CoreText titles, and proxy toggle.
 type TimelineLanes = BTreeMap<String, BTreeMap<String, Vec<(i64, String)>>>;
 pub struct SceneRenderer {
+    // Valid only within one top-level frame. Limit retained linear RGBA16
+    // buffers and total work even for a DAG with distinct child times.
+    nested_frames: BTreeMap<(String, i64), Vec<u8>>,
+    nested_bytes: usize,
+    nested_renders: usize,
     workers: plugins::WorkerPool,
     motion: ovp_metal::motion::Engine,
     indexed: std::sync::Weak<Project>,
@@ -625,6 +633,7 @@ pub struct SceneRenderer {
 impl SceneRenderer {
     pub fn new(try_hardware: bool) -> OvpResult<Self> {
         Ok(Self {
+            nested_frames: BTreeMap::new(), nested_bytes: 0, nested_renders: 0,
             workers: Default::default(),
             motion: Default::default(),
             indexed: Default::default(), lanes: Default::default(),
@@ -1014,14 +1023,27 @@ impl SceneRenderer {
                 let (cw, ch) = (child.width as u32, child.height as u32);
                 let child_time = eval_clip_source_seconds(clip, local, fps)?;
                 let child_frame = child_time.checked_mul(child_fps)?.floor_i64()?;
-                visited.push(sequence_id.clone());
-                let (plan, mut child_warnings) =
-                    self.plan_scene(project, sequence_id, child_frame, project_dir, depth + 1, visited)?;
-                warnings.append(&mut child_warnings);
-                visited.pop();
-                // Evaluate the child in linear working light so the parent composite
-                // applies its single output transfer exactly once.
-                let rgba = self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?;
+                let key = (sequence_id.clone(), child_frame);
+                let rgba = if let Some(pixels) = self.nested_frames.get(&key) {
+                    pixels.clone()
+                } else {
+                    if self.nested_renders >= 256 {
+                        return Err(OvpError::new(ErrorCode::UnsupportedFeature, "Too many nested renders for one frame. Flatten a nested sequence."));
+                    }
+                    self.nested_renders += 1;
+                    visited.push(sequence_id.clone());
+                    let child_plan = self.plan_scene(project, sequence_id, child_frame, project_dir, depth + 1, visited);
+                    visited.pop();
+                    let (plan, mut child_warnings) = child_plan?;
+                    warnings.append(&mut child_warnings);
+                    // Cache before the parent clip's effects and display transfer.
+                    let pixels = self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?;
+                    if pixels.len() <= 128 * 1024 * 1024 - self.nested_bytes {
+                        self.nested_bytes += pixels.len();
+                        self.nested_frames.insert(key, pixels.clone());
+                    }
+                    pixels
+                };
                 Ok(SceneItem {
                     #[cfg(target_os = "macos")] passes: Vec::new(),
                     src: SceneSource::Pixels(rgba),
@@ -1067,6 +1089,9 @@ impl SceneRenderer {
         let fps = Rational::from_wire_positive(seq.fps)?;
         let mut warnings = Vec::new();
         if depth == 0 {
+            self.nested_frames.clear();
+            self.nested_bytes = 0;
+            self.nested_renders = 0;
             self.frame_decoders.clear();
             if let Err(error) = self.ensure_display(project) {
                 warnings.push(format!("OCIO display transform unavailable. Showing an sRGB preview. {}",error.message));
@@ -1394,6 +1419,9 @@ impl SceneRenderer {
         let (after_rgba, w2) =
             self.render_frame_rgba(after_project, sequence_id, frame_idx, project_dir, true, None)?;
         warnings.extend(w2);
+        let after = after_project.sequences.get(sequence_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+        let after_rgba = fit_comparison(after_rgba, after.width as usize, after.height as usize, w as usize, h as usize)?;
         let split_x = ((wipe_fraction.clamp(0.0, 1.0) * (w as f32)).round() as u32).min(w);
         for y in 0..h {
             let row_start = (y * w * 4) as usize;
@@ -1918,6 +1946,37 @@ impl SceneRenderer {
             elapsed_ms: t0.elapsed().as_millis() as u64,
         })
     }
+}
+
+fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> OvpResult<Vec<u8>> {
+    if sw == 0 || sh == 0 || w == 0 || h == 0 || sw.checked_mul(sh).and_then(|n| n.checked_mul(4)) != Some(pixels.len()) {
+        return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid comparison frame dimensions"));
+    }
+    if (sw, sh) == (w, h) { return Ok(pixels); }
+    // Center the proposed canvas in the original monitor without stretching it.
+    let scale = (w as f64 / sw as f64).min(h as f64 / sh as f64);
+    let dw = ((sw as f64 * scale).round() as usize).clamp(1, w);
+    let dh = ((sh as f64 * scale).round() as usize).clamp(1, h);
+    let mut out = [0, 0, 0, 255].repeat(w * h);
+    for y in 0..dh {
+        let sy = (2 * y + 1) * sh / (2 * dh);
+        let row = ((h - dh) / 2 + y) * w + (w - dw) / 2;
+        for x in 0..dw {
+            let src = (sy * sw + (2 * x + 1) * sw / (2 * dw)) * 4;
+            let dst = (row + x) * 4;
+            out[dst..dst + 4].copy_from_slice(&pixels[src..src + 4]);
+        }
+    }
+    Ok(out)
+}
+
+#[test]
+fn compare_wipe_fits_smaller_and_larger_canvases() {
+    for (w,h) in [(1,1), (10,10)] {
+        let frame = fit_comparison([9,8,7,255].repeat(w*h), w, h, 4, 2).unwrap();
+        assert_eq!(frame, [0,0,0,255, 9,8,7,255, 9,8,7,255, 0,0,0,255].repeat(2));
+    }
+    assert!(fit_comparison(vec![], 1,1,4,4).is_err());
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
@@ -2650,6 +2709,16 @@ LUT_3D_SIZE 2
         let (nested_frame, _) = renderer
             .render_frame_rgba(&proj_nocap, "main", 5, project_dir, false, Some(TransferMode::Linear))
             .unwrap();
+        let mut repeated = proj_nocap.clone();
+        let seq = repeated.sequences.get_mut("main").unwrap();
+        seq.track_order.push("repeat".into());
+        seq.tracks.insert("repeat".into(), seq.tracks["v1"].clone());
+        let mut duplicate = seq.clips["nest_c"].clone();
+        duplicate.track_id = "repeat".into();
+        seq.clips.insert("second".into(), duplicate);
+        preflight_export(&repeated, "main", project_dir).unwrap();
+        renderer.render_frame_rgba(&repeated, "main", 5, project_dir, false, None).unwrap();
+        assert_eq!(renderer.nested_renders, 1);
         let (child_frame, _) = renderer
             .render_frame_rgba(&proj, "kid", 1, project_dir, false, Some(TransferMode::Linear))
             .unwrap();

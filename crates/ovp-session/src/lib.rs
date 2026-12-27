@@ -225,6 +225,10 @@ struct PreviewComparison {
     result: Arc<Project>,
 }
 
+pub fn journal_initialized(path: &Path) -> OvpResult<bool> {
+    WorkspaceStore::initialized(path)
+}
+
 pub struct SessionHost {
     comparison: Mutex<Option<PreviewComparison>>,
     binding: String,
@@ -273,8 +277,12 @@ impl SessionHost {
     pub fn enable_editor(&mut self) -> OvpResult<()> {
         if self.writer.is_none() {
             if let Some(path) = &self.project_file {
-                self.store.lock().unwrap().protect_main()?;
-                self.writer = Some(portable::PortableWriter::start(self.store.clone(), path.clone())?);
+                let store = self.store.lock().unwrap();
+                store.protect_main()?;
+                let pending = store.portable_write_pending(path)?;
+                let writer = portable::PortableWriter::start(self.store.clone(), path.clone())?;
+                if pending { writer.schedule(); }
+                self.writer = Some(writer);
             }
         }
         Ok(())

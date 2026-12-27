@@ -169,7 +169,7 @@ fn sample_pixel(pos: vec2<f32>) -> vec4<f32> {
 
 fn lookup(rgb: vec3<f32>) -> vec3<f32> {
     let n = u.lut_size;
-    let coords = clamp(encode_transfer(rgb, TRANSFER_REC709) * f32(n) - 0.5,
+    let coords = clamp(encode_transfer(rgb, TRANSFER_REC709) * f32(n-1u),
                        vec3<f32>(0.0), vec3<f32>(f32(n-1u)));
     let t = fract(coords);
     var value = vec3<f32>(0.0);

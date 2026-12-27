@@ -92,7 +92,7 @@ impl McpServer {
     ) -> OvpResult<Self> {
         let project_dir = project_dir.as_ref().to_path_buf();
         let proj_file = project_dir.join("project.json");
-        let initial: Option<Project> = if !db_path.as_ref().exists() && proj_file.exists() {
+        let initial: Option<Project> = if proj_file.exists() && !ovp_session::journal_initialized(db_path.as_ref())? {
             let raw = fs::read_to_string(&proj_file)
                 .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
             Some(ovp_format::parse_dto(&raw)?)
@@ -344,9 +344,7 @@ impl McpServer {
         if let Some(ops) = tx.get("operations").and_then(Value::as_array) {
             for op in ops {
                 if let Some(uri) = op.get("asset").unwrap_or(op).get("uri").and_then(Value::as_str) {
-                    if Path::new(uri).is_absolute() {
-                        return Err(OvpError::new(ErrorCode::PermissionDenied, "agents may only ingest project media"));
-                    }
+                    ovp_format::media_path::require_relative(uri)?;
                 }
             }
         }
@@ -577,6 +575,13 @@ impl McpServer {
                     .sequences
                     .get(seq_id)
                     .ok_or_else(|| OvpError::new(ErrorCode::NotFound, seq_id))?;
+                let fps = ovp_time::Rational::from_wire_positive(seq.fps)?;
+                let duration = ovp_domain::sequence_duration(seq)?.checked_mul(fps)?.ceil_i64()?;
+                let limit = ovp_time::Rational::from_i64(300).checked_mul(fps)?.ceil_i64()?;
+                if s0 < 0 || s1 <= s0 || s1 > duration || s1 - s0 > limit {
+                    return Err(OvpError::new(ErrorCode::InvalidInput, format!(
+                        "Choose a nonempty range inside frames 0..{duration}, up to {limit} frames (5 minutes) at a time.")));
+                }
                 let analysis = self.with_renderer(|r| {
                     r.audio_summary(&snap, seq_id, s0, s1, &self.project_dir)
                 })?;
@@ -811,6 +816,9 @@ mod tests {
         let srv=McpServer::open(dir.path(),dir.path().join("test.sqlite"),None).unwrap();
         let agent=Grant::agent_default("editor","film",5);
         let call=|name,args:Value|srv.execute(agent.clone(),name,&args);
+        let invalid = call("audio_summary", json!({"projectId":"film","branchId":"main","sequenceId":"main",
+            "revision":0,"startFrame":0,"endFrame":999999999})).unwrap_err();
+        assert_eq!(invalid.code, ErrorCode::InvalidInput);
         let catalog=call("motion_catalog",json!({"projectId":"film","branchId":"main"})).unwrap();
         assert_eq!(catalog["report"]["effects"]["motion.shader"]["params"]["program"]["type"],"program");
         let result=call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","text":"Title","length":48,"effects":[{"type":"motion.type","params":{"mode":"wave"}}]})).unwrap();

@@ -86,7 +86,7 @@ impl OvpEngine {
     fn prepare_workspace(dir: PathBuf, initial: Option<&Project>) -> OvpResult<(ActiveWorkspace, Project)> {
         let db = ovp_session::journal_path(&dir)?;
         let pfile = dir.join("project.json");
-        let loaded_init = if initial.is_none() && !db.exists() && pfile.exists() {
+        let loaded_init = if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
             Some(ovp_session::load_editor_project(&dir, false)?)
         } else {
             None
@@ -701,9 +701,10 @@ pub unsafe extern "C" fn ovp_audio_summary_json(
         let br = cstr_or(branch, "main");
         let res = (|| {
             let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            let mut r_guard = eng.renderer.lock().unwrap();
-            let renderer = OvpEngine::ensure_renderer(&mut r_guard)?;
-            renderer.audio_summary(&proj, &sid, start_frame, end_frame, &dir)
+            // Audio analysis must not hold the video renderer during a full mix.
+            let seq = proj.sequences.get(&sid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
+            let fps = Rational::from_wire_positive(seq.fps)?;
+            ovp_media::analyze_sequence(&proj, &sid, frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir)
         })();
         wrap_result(res)
     })
@@ -2009,16 +2010,12 @@ pub unsafe extern "C" fn ovp_interchange_import_json(
                     _ => return Err(OvpError::new(ErrorCode::InvalidInput, "unsupported interchange format")),
                 }
             };
-            fs::create_dir_all(&out_dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            if out_dir.join("project.json").exists() || ovp_session::journal_path(&out_dir)?.is_file() {
-                return Err(OvpError::new(ErrorCode::RevisionConflict,"Choose an unused project folder for this import"));
-            }
-            let loaded = eng.attach_workspace(out_dir.clone(), Some(&proj))?;
-            eng.with_ws(|ws| {
-                ws.host.flush_portable(ws.dir.join("project.json"))?;
-                Ok(())
-            })?;
-            let inspect = eng.with_ws(|ws| ws.host.inspect(&ws.human, "main"))?;
+            ovp_domain::validate::validate_snapshot(&proj)?;
+            ovp_session::create_project_directory(&out_dir)?;
+            let (next, loaded) = OvpEngine::prepare_workspace(out_dir.clone(), Some(&proj))?;
+            next.host.flush_portable(next.dir.join("project.json"))?;
+            let inspect = next.host.inspect(&next.human, "main")?;
+            eng.activate_workspace(next);
             Ok(json!({
                 "projectDir": out_dir.to_string_lossy(),
                 "project": loaded,
@@ -2046,6 +2043,31 @@ mod tests {
         let response = unsafe { take(guard_json(|| panic!("test only"))) };
         assert_eq!(response["ok"],false);
         assert_eq!(response["error"]["code"],"WORKER_CRASH");
+    }
+
+    #[test]
+    fn interchange_requires_a_fresh_destination_and_reopens() {
+        let tmp = TempDir::new().unwrap();
+        let file = tmp.path().join("input.fcpxml");
+        fs::write(&file, r#"<fcpxml version="1.11"><resources><format id="r1" frameDuration="1/24s" width="1280" height="720"/></resources><library><event><project name="Imported"><sequence format="r1"><spine><asset-clip name="Clip" offset="0s" start="0s" duration="1s"/></spine></sequence></project></event></library></fcpxml>"#).unwrap();
+        let input = CString::new(file.to_str().unwrap()).unwrap();
+        let folder = tmp.path().join("Chosen.ovp");
+        let destination = CString::new(folder.to_str().unwrap()).unwrap();
+        unsafe {
+            let engine = ovp_engine_create();
+            let import = || take(ovp_interchange_import_json(engine, c"fcpxml".as_ptr(), input.as_ptr(), destination.as_ptr()));
+            let result = import();
+            assert_eq!(result["ok"],true,"{result}");
+            let bytes = fs::read(folder.join("project.json")).unwrap();
+            assert_eq!(import()["ok"], false);
+            assert_eq!(fs::read(folder.join("project.json")).unwrap(), bytes);
+            assert_eq!(take(ovp_snapshot_json(engine, c"main".as_ptr()))["data"], result["data"]["project"]);
+            ovp_engine_destroy(engine);
+            let next = ovp_engine_create();
+            let opened = take(ovp_open_project_json(next, destination.as_ptr()));
+            assert_eq!(opened["data"]["project"], result["data"]["project"]);
+            ovp_engine_destroy(next);
+        }
     }
 
     #[test]

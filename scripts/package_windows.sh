@@ -14,7 +14,8 @@ root="$stage/OVP Studio"
 mkdir -p "$root/Notices"
 cp target/release/{ovp,ovp-mcp,ovp-desktop}.exe "$root/"
 cp "$MSYSTEM_PREFIX"/bin/{ffmpeg,ffprobe}.exe "$root/"
-cp SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$root/"
+python scripts/generate_inventory.py --notices "$root/CargoNotices.txt"
+cp LICENSE LICENSE-APACHE SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$root/"
 cp OVP-Developer-Kit-v5/{Studio-Help.html,MCP-GUIDE.md} "$root/"
 # Resolve the complete runtime graph without copying arbitrary DLLs from PATH.
 queue=("$root"/*.exe)
@@ -46,6 +47,17 @@ test -s "$root/WebView2Loader.dll"
 # Keep the full MSYS2 component notices with the offline runtime.
 cp -R "$MSYSTEM_PREFIX/share/licenses/." "$root/Notices/"
 pacman -Q > "$root/BuildPackages.txt"
+"$root/ffmpeg.exe" -version > "$root/FFmpeg-build.txt"
+ffpkg="$(pacman -Q mingw-w64-ucrt-x86_64-ffmpeg)"
+ffversion="${ffpkg##* }"
+ffversion="${ffversion#*:}"
+ffversion="${ffversion%-*}"
+{
+    printf 'MSYS2 package %s\n' "$ffpkg"
+    printf 'https://ffmpeg.org/releases/ffmpeg-%s.tar.xz\n' "$ffversion"
+    printf 'https://packages.msys2.org/base/mingw-w64-ffmpeg\n'
+    printf 'https://github.com/msys2/MINGW-packages/commits/master/mingw-w64-ffmpeg/\n'
+} > "$root/FFmpeg-source.txt"
 # Remove the build toolchain from executable search paths for the installation test.
 cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
 (

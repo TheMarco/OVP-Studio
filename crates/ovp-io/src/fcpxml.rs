@@ -240,8 +240,26 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         .filter(|tid| seq.tracks[*tid].kind == TrackKind::Audio)
         .collect();
 
-    // Build connected-clip elements for secondary video tracks (lane=1,2,...) and audio tracks (lane=-1,-2,...)
-    let mut connected_xml = String::new();
+    // Anchors and markers live in their parent's local clock. Match the
+    // start emitted below, including the zero origin of retimed parents.
+    let fps = Rational::from_wire_positive(seq.fps)?;
+    let frame_time = |frame| Rational::from_i64(frame).checked_div(fps);
+    let mut anchors = BTreeMap::new();
+    for parent in seq.clips.values().filter(|c| video_tracks.first() == Some(&&c.track_id)
+        && matches!(c.source, ClipSource::Asset { .. })) {
+        let offset = frame_time(parent.start)?;
+        let start = if parent.speed == WireRational::from_reduced(1, 1)
+            && !parent.effects.values().any(|fx| fx.enabled && fx.effect_type == "core.timewarp") {
+            Rational::from_wire(parent.source_in)?
+        } else { Rational::ZERO };
+        anchors.insert(offset, start.checked_sub(offset)?);
+    }
+    let anchor = |time: Rational| -> OvpResult<(Rational, String)> {
+        let (offset, delta) = anchors.range(..=time).next_back().or_else(|| anchors.first_key_value())
+            .map(|(offset, delta)| (*offset, *delta)).unwrap_or((Rational::ZERO, Rational::ZERO));
+        Ok((offset, fmt_secs(time.checked_add(delta)?)))
+    };
+    let mut extras: BTreeMap<Rational, (String, String)> = BTreeMap::new();
     for (vi, tid) in video_tracks.iter().skip(1).enumerate() {
         let lane = (vi + 1) as i32;
         report.preserved_tracks += 1;
@@ -252,7 +270,8 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
             .collect();
         lane_clips.sort_by_key(|(_, c)| c.start);
         for (cid, clip) in lane_clips {
-            let off_s = frames_to_fcpxml_time(clip.start, seq.fps);
+            let (parent, off_s) = anchor(frame_time(clip.start)?)?;
+            let connected_xml = &mut extras.entry(parent).or_default().0;
             let dur_s = frames_to_fcpxml_time(clip.length, seq.fps);
             let src_s = format!("{}/{}s", clip.source_in.n, clip.source_in.d);
             match &clip.source {
@@ -312,7 +331,8 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
             .collect();
         lane_clips.sort_by_key(|(_, c)| c.start);
         for (cid, clip) in lane_clips {
-            let off_s = samples_to_fcpxml_time(clip.start);
+            let (parent, off_s) = anchor(Rational::new(clip.start as i128, AUDIO_RATE as i128)?)?;
+            let connected_xml = &mut extras.entry(parent).or_default().0;
             let dur_s = samples_to_fcpxml_time(clip.length);
             let src_s = format!("{}/{}s", clip.source_in.n, clip.source_in.d);
             if let ClipSource::Asset { asset_id, .. } = &clip.source {
@@ -344,11 +364,11 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         }
     }
 
-    let mut markers_xml = String::new();
-    for (_mid, m) in &seq.markers {
-        markers_xml.push_str(&format!(
+    for m in seq.markers.values() {
+        let (parent, start) = anchor(frame_time(m.frame)?)?;
+        extras.entry(parent).or_default().1.push_str(&format!(
             "              <marker start=\"{}\" duration=\"{}\" value=\"{}\"/>\n",
-            frames_to_fcpxml_time(m.frame, seq.fps),
+            start,
             frames_to_fcpxml_time(m.length.max(1), seq.fps),
             xml_escape(&m.label)
         ));
@@ -365,7 +385,6 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         spine_clips.sort_by_key(|(_, c)| c.start);
 
         let mut cursor = 0i64;
-        let mut attached_extras = false;
         for (cid, clip) in spine_clips {
             if clip.start > cursor {
                 xml.push_str(&format!(
@@ -377,8 +396,10 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
             let offset_s = frames_to_fcpxml_time(clip.start, seq.fps);
             let dur_s = frames_to_fcpxml_time(clip.length, seq.fps);
             let src_start_s = format!("{}/{}s", clip.source_in.n, clip.source_in.d);
-            let has_children =
-                !attached_extras && (!connected_xml.is_empty() || !markers_xml.is_empty());
+            let (connected_xml, markers_xml) = if matches!(clip.source, ClipSource::Asset { .. }) {
+                extras.remove(&frame_time(clip.start)?).unwrap_or_default()
+            } else { Default::default() };
+            let has_children = !connected_xml.is_empty() || !markers_xml.is_empty();
 
             match &clip.source {
                 ClipSource::Asset { asset_id, .. } => {
@@ -397,7 +418,6 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         "0s"
                     };
                     if has_children {
-                        attached_extras = true;
                         xml.push_str(&format!(
                             "            <asset-clip ref=\"{rid}\" name=\"{}\" offset=\"{offset_s}\" start=\"{src_start_s}\" duration=\"{dur_s}\">\n",
                             xml_escape(&clip.name)
@@ -461,7 +481,9 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                 }
             }
         }
-        if !attached_extras && (!connected_xml.is_empty() || !markers_xml.is_empty()) {
+    }
+    for (connected_xml, markers_xml) in extras.into_values() {
+        if !connected_xml.is_empty() || !markers_xml.is_empty() {
             xml.push_str("            <gap name=\"TimelineBase\" offset=\"0s\" duration=\"1s\">\n");
             xml.push_str(&connected_xml);
             xml.push_str(&markers_xml);
@@ -669,6 +691,9 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
     let mut pending_markers: Vec<PendingMarker> = Vec::new();
 
     let mut stack: Vec<String> = Vec::new();
+    // Each depth stores the delta from local time to sequence elapsed time.
+    let mut clocks = vec![Rational::ZERO];
+    let mut primary_end = Rational::ZERO;
     let mut root_seen = false;
     let mut pending_asset: Option<(String, String, String)> = None;
     let mut active_title: Option<usize> = None;
@@ -699,6 +724,8 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                 name, attributes, ..
             } => {
                 let local = name.local_name.clone();
+                let parent = *clocks.last().unwrap();
+                clocks.push(parent);
                 stack.push(local.clone());
                 if skip_until_depth.is_some() {
                     continue;
@@ -714,6 +741,29 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                     continue;
                 }
                 let in_sequence = stack.iter().any(|e| e == "sequence");
+                let time = |key| -> OvpResult<Option<Rational>> {
+                    elem_attr(&attributes, key).and_then(parse_fcpxml_rational)
+                        .map(|(n,d)| Ok(Rational::new(n,d)?)).transpose()
+                };
+                let pair = |t: Rational| (t.numer(), t.denom());
+                let mut offset = None;
+                if local == "sequence" {
+                    primary_end = Rational::ZERO;
+                    *clocks.last_mut().unwrap() = Rational::ZERO.checked_sub(time("tcStart")?.unwrap_or(Rational::ZERO))?;
+                } else if in_sequence && matches!(local.as_str(), "asset-clip" | "title" | "gap" | "clip" | "ref-clip") {
+                    let primary = stack.iter().rev().nth(1).is_some_and(|s| s == "spine")
+                        && elem_attr(&attributes, "lane").unwrap_or("0") == "0";
+                    let position = match time("offset")? {
+                        Some(t) => parent.checked_add(t)?,
+                        None if primary => primary_end,
+                        None => parent,
+                    };
+                    if primary {
+                        primary_end = position.checked_add(time("duration")?.unwrap_or(Rational::ZERO))?;
+                    }
+                    offset = Some(pair(position));
+                    *clocks.last_mut().unwrap() = position.checked_sub(time("start")?.unwrap_or(Rational::ZERO))?;
+                }
                 match local.as_str() {
                     "format" => {
                         let id = elem_attr(&attributes, "id").unwrap_or("r1").to_string();
@@ -785,8 +835,7 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                             is_audio,
                             asset_ref: elem_attr(&attributes, "ref").map(|s| s.to_string()),
                             title_text: None,
-                            offset: elem_attr(&attributes, "offset")
-                                .and_then(parse_fcpxml_rational),
+                            offset,
                             start: elem_attr(&attributes, "start").and_then(parse_fcpxml_rational),
                             duration: elem_attr(&attributes, "duration")
                                 .and_then(parse_fcpxml_rational),
@@ -809,8 +858,7 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                             is_audio: lane < 0,
                             asset_ref: None,
                             title_text: Some(String::new()),
-                            offset: elem_attr(&attributes, "offset")
-                                .and_then(parse_fcpxml_rational),
+                            offset,
                             start: elem_attr(&attributes, "start").and_then(parse_fcpxml_rational),
                             duration: elem_attr(&attributes, "duration")
                                 .and_then(parse_fcpxml_rational),
@@ -829,8 +877,7 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                             && elem_attr(&attributes, "lane").is_none()
                         {
                             ops.push(SpineOp::Gap {
-                                offset: elem_attr(&attributes, "offset")
-                                    .and_then(parse_fcpxml_rational),
+                                offset,
                                 duration: elem_attr(&attributes, "duration")
                                     .and_then(parse_fcpxml_rational),
                             });
@@ -842,8 +889,7 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                                 label: elem_attr(&attributes, "value")
                                     .unwrap_or("Marker")
                                     .to_string(),
-                                start: elem_attr(&attributes, "start")
-                                    .and_then(parse_fcpxml_rational),
+                                start: Some(pair(parent.checked_add(time("start")?.unwrap_or(Rational::ZERO))?)),
                                 duration: elem_attr(&attributes, "duration")
                                     .and_then(parse_fcpxml_rational),
                             });
@@ -960,6 +1006,7 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                 } else if local == "asset-clip" {
                     clip_stack.pop();
                 }
+                clocks.pop();
                 if stack.last().is_some_and(|top| *top == local) {
                     stack.pop();
                 } else if let Some(pos) = stack.iter().rposition(|e| *e == local) {
@@ -1259,10 +1306,10 @@ mod tests {
             <asset-clip ref="r2" name="A &amp; B &lt;test&gt;" offset="0s" start="10s" duration="1001/30000s">
               <effect name="Blur"/>
               <timeMap><timept time="0s" value="0s" interp="linear"/></timeMap>
-              <asset-clip lane="1" ref="r2" name="Pip" offset="1s" start="0s" duration="2s"/>
-              <asset-clip lane="-1" role="dialogue" ref="r3" name="Line" offset="48000/48000s" start="0s" duration="96000/48000s"/>
-              <asset-clip lane="-2" role="dialogue" ref="r3" name="Room" offset="0s" start="0s" duration="1s"/>
-              <marker start="2s" duration="1s" value="M &amp; M"/>
+              <asset-clip lane="1" ref="r2" name="Pip" offset="11s" start="0s" duration="2s"/>
+              <asset-clip lane="-1" role="dialogue" ref="r3" name="Line" offset="528000/48000s" start="0s" duration="96000/48000s"/>
+              <asset-clip lane="-2" role="dialogue" ref="r3" name="Room" offset="10s" start="0s" duration="1s"/>
+              <marker start="12s" duration="1s" value="M &amp; M"/>
             </asset-clip>
             <gap name="Gap" offset="1001/30000s" duration="6000/30000s"/>
             <transition name="t1" offset="7001/30000s" duration="1001/30000s"/>
@@ -1504,6 +1551,24 @@ mod tests {
             required_features: vec![],
             extensions: None,
         }
+    }
+
+    #[test]
+    fn anchors_use_parent_source_time_and_sequence_position() {
+        let mut proj = roundtrip_project();
+        let seq = proj.sequences.get_mut("main").unwrap();
+        let base = seq.clips.get_mut("c1").unwrap();
+        base.source_in = WireRational::from_reduced(10, 1);
+        base.start = 12;
+        let (xml, _) = export_fcpxml(&proj, "main").unwrap();
+        // Timeline position 1s - parent offset 1001/2000s + parent start 10s.
+        assert!(xml.contains("name=\"Line\" offset=\"20999/2000s\""), "{xml}");
+        assert!(xml.contains("name=\"Pip\" offset=\"21001/2000s\""));
+        assert!(xml.contains("<marker start=\"23003/2000s\""));
+        let (back, _) = import_fcpxml(&xml).unwrap();
+        let seq = &back.sequences["main"];
+        assert_eq!(seq.clips.values().find(|c| c.name == "Line").unwrap().start, 48000);
+        assert_eq!(seq.markers["m_1"].frame, 48);
     }
 
     #[test]

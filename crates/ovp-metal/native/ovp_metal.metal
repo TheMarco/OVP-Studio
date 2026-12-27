@@ -207,7 +207,10 @@ inline float3 apply_color_grade(
     if (u.has_lut != 0 && u.lut_intensity > 1e-6f) {
         constexpr sampler s_lut(coord::normalized, filter::linear, address::clamp_to_edge);
         float3 enc = encode_transfer(c, TRANSFER_REC709);
-        float3 lut_enc = lut_tex.sample(s_lut, clamp(enc, float3(0.0f), float3(1.0f))).rgb;
+        // .cube endpoints occupy the centers of the first and last texels.
+        float n = float(lut_tex.get_width());
+        float3 uvw = (clamp(enc, float3(0.0f), float3(1.0f)) * (n - 1.0f) + 0.5f) / n;
+        float3 lut_enc = lut_tex.sample(s_lut, uvw).rgb;
         float3 lut_lin = decode_transfer(lut_enc, TRANSFER_REC709);
         c = mix(c, lut_lin, clamp(u.lut_intensity, 0.0f, 1.0f));
     }

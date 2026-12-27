@@ -197,4 +197,4 @@ Without `OVP_TEST_APP`, the harnesses use `target/release`. The [CI workflow](.g
 
 ## License
 
-The Rust workspace declares GPL-3.0-or-later. See the [third-party notices](THIRD_PARTY_NOTICES.md), [workspace inventory](SPDX-INVENTORY.json) and the license information supplied with the V4 kit. The Mac bundle contains a separate inventory with checksums of its packaged helpers and libraries.
+OVP Studio is distributed under [GPL-3.0-or-later](LICENSE). The standalone SDK and the ovp-time, ovp-format and ovp-domain crates declare [Apache-2.0](LICENSE-APACHE). See the [third-party notices](THIRD_PARTY_NOTICES.md), [workspace inventory](SPDX-INVENTORY.json) and the license information supplied with the V4 kit. The Mac bundle contains a separate inventory with checksums of its packaged helpers and libraries.

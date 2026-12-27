@@ -802,7 +802,7 @@ mod cpu_fallback {
         }
         if let Some(cube)=layer.lut_3d.filter(|c|c.size>=2 && layer.lut_intensity>0.0){
             let n=cube.size as usize;
-            let coords=encode_tr(rgb,TransferMode::Rec709Scene).map(|v|(v*n as f32-0.5).clamp(0.0,(n-1) as f32));
+            let coords=encode_tr(rgb,TransferMode::Rec709Scene).map(|v|(v*(n-1) as f32).clamp(0.0,(n-1) as f32));
             let mut sample=[0.0;3];
             for corner in 0..8 {
                 let mut weight=1.0;
@@ -1210,6 +1210,35 @@ mod tests {
         }
         assert_eq!(bad_pixels, 0, "Metal GPU dissolve had {bad_pixels} bad pixels (max_err={max_err:?})");
         assert!(max_err.iter().all(|&e| e <= 1), "max channel error exceeded 1: {max_err:?}");
+    }
+
+    #[test]
+    fn identity_lut_preserves_interior_values_on_every_backend() {
+        let px = [64, 127, 191, 255].repeat(16 * 16);
+        for size in [2, 33] {
+            let mut lut = CubeLut3D { size, title: "Identity".into(), rgba32f: Vec::new() };
+            for b in 0..size {
+                for g in 0..size {
+                    for r in 0..size {
+                        let scale = (size - 1) as f32;
+                        lut.rgba32f.extend([r as f32 / scale, g as f32 / scale, b as f32 / scale, 1.0]);
+                    }
+                }
+            }
+            let mut layer = MetalLayer::from_rgba(16, 16, &px, TransferMode::Rec709Scene);
+            layer.lut_3d = Some(&lut);
+            layer.lut_intensity = 1.0;
+            let check = |output: Vec<u8>| {
+                assert_eq!(output.len(), px.len());
+                assert!(output.iter().zip(&px).all(|(a,b)| a.abs_diff(*b) <= 1), "{size}: {:?}", &output[..4]);
+            };
+            let layers = &[layer];
+            check(cpu_fallback::MetalCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+            #[cfg(target_os = "macos")]
+            check(MetalCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+            #[cfg(feature = "wgpu-gpu")]
+            check(wgpu_backend::WgpuCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+        }
     }
 
     #[test]

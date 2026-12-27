@@ -16,6 +16,28 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def cargo_notices(known):
+    notices = bytearray()
+    for (name, version), pkg in sorted(known.items()):
+        if not (pkg.get("source") or "").startswith("registry+"):
+            continue
+        directory = Path(pkg["manifest_path"]).parent
+        notices.extend(f"\n\n--- {name} {version} | {pkg['license'] or NONE} ---\n".encode())
+        for doc in sorted(directory.iterdir()):
+            if doc.is_symlink() or not doc.is_file() or not doc.name.upper().startswith(
+                    ("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT")):
+                continue
+            notices.extend(f"\n{doc.name}\n".encode() + doc.read_bytes() + b"\n")
+    return notices
+
+
+def write_notices(destination):
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--all-features", "--format-version", "1"], cwd=ROOT))
+    known = {(p["name"], p["version"]): p for p in metadata["packages"]}
+    destination.write_bytes(cargo_notices(known))
+
+
 def build(bundle=None, check=False):
     packages, edges = [], set()
     def add(kind, name, version, license=None, url=NONE, checksum=None, comment=None):
@@ -43,17 +65,7 @@ def build(bundle=None, check=False):
     if bundle:
         resources = bundle / "Contents/Resources"
         origins = json.loads((resources/"NativeOrigins.json").read_text())
-        notices = bytearray()
-        for (name, version), pkg in sorted(known.items()):
-            if not (pkg.get("source") or "").startswith("registry+"):
-                continue
-            directory = Path(pkg["manifest_path"]).parent
-            notices.extend(f"\n\n--- {name} {version} | {pkg['license'] or NONE} ---\n".encode())
-            for doc in sorted(directory.iterdir()):
-                if doc.is_symlink() or not doc.is_file() or not doc.name.upper().startswith(
-                        ("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT")):
-                    continue
-                notices.extend(f"\n{doc.name}\n".encode() + doc.read_bytes() + b"\n")
+        notices = cargo_notices(known)
         output = resources / "CargoNotices.txt"
         if check:
             if output.read_bytes() != notices:
@@ -132,7 +144,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle",type=Path)
     parser.add_argument("--check",action="store_true")
+    parser.add_argument("--notices", type=Path, help="Only write locked crate notices to this file")
     args = parser.parse_args()
+    if args.notices:
+        write_notices(args.notices)
+        raise SystemExit(0)
     output = (args.bundle/"Contents/Resources" if args.bundle else ROOT)/"SPDX-INVENTORY.json"
     inventory = build(args.bundle,args.check)
     if args.check:
