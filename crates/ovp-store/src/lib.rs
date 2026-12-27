@@ -2,6 +2,7 @@
 //! namespaced notes, idempotent requests, smart/semantic run_revert, atomic snapshot flush).
 
 mod external;
+mod merge;
 pub mod portable_history;
 #[cfg(test)]
 fn crash_at(point: &str) {
@@ -1468,7 +1469,8 @@ impl WorkspaceStore {
         let tgt = self.get_branch_row(target_branch)?;
 
         let mut selected_revs: Vec<i64> = Vec::new();
-        let mut combined_ops: Vec<Operation> = Vec::new();
+        let mut commands = Some(Vec::new());
+        let check_merge;
 
         match &mode {
             BranchMergeMode::Squash => {
@@ -1488,6 +1490,7 @@ impl WorkspaceStore {
                     desc.push(cur);
                     cur = self.parent_of(cur)?.unwrap_or(self.initial.revision);
                 }
+                check_merge = cur != tgt.head_revision;
                 desc.reverse();
                 for rev in desc {
                     let ops_raw: String = self
@@ -1503,17 +1506,12 @@ impl WorkspaceStore {
                                 format!("branch commit r{rev} not found"),
                             )
                         })?;
-                    let ops: Vec<Operation> = serde_json::from_str(&ops_raw).map_err(|e| {
-                        OvpError::new(
-                            ErrorCode::SchemaInvalid,
-                            format!("branch commit r{rev} ops cannot be squashed: {e}"),
-                        )
-                    })?;
+                    merge::append_commands(&mut commands, rev, &ops_raw)?;
                     selected_revs.push(rev);
-                    combined_ops.extend(ops);
                 }
             }
             BranchMergeMode::CherryPick(wanted) => {
+                check_merge = true;
                 let mut stmt = self
                     .conn
                     .prepare("SELECT rev, ops FROM commits WHERE branch_id=?1 ORDER BY rev ASC")
@@ -1526,14 +1524,8 @@ impl WorkspaceStore {
                 let wanted_set: BTreeSet<i64> = wanted.iter().copied().collect();
                 for (rev, ops_raw) in &rows {
                     if wanted_set.contains(rev) {
-                        let ops: Vec<Operation> = serde_json::from_str(ops_raw).map_err(|e| {
-                            OvpError::new(
-                                ErrorCode::SchemaInvalid,
-                                format!("branch commit r{rev} ops cannot be cherry-picked: {e}"),
-                            )
-                        })?;
+                        merge::append_commands(&mut commands, *rev, ops_raw)?;
                         selected_revs.push(*rev);
-                        combined_ops.extend(ops);
                     }
                 }
                 if selected_revs.len() != wanted_set.len() {
@@ -1545,6 +1537,24 @@ impl WorkspaceStore {
             }
         }
 
+        let target_snap = self.snapshot(Some(tgt.head_revision), target_branch)?;
+        // A valid replay of a stale absolute edit can still silently replace an
+        // independent main edit. Bind the proposal to the three-way result.
+        let (combined_ops, expected) = match commands {
+            None => {
+                let desired = self.merge_snapshots(branch_id, &target_snap, &selected_revs)?;
+                let ops = merge::commands_for(&target_snap, &desired)?;
+                if ops.is_empty() {
+                    merge::require_exact_edit(&target_snap, &desired)?;
+                }
+                (ops, Some(desired))
+            }
+            Some(ops) if check_merge => (
+                ops,
+                Some(self.merge_snapshots(branch_id, &target_snap, &selected_revs)?),
+            ),
+            Some(ops) => (ops, None),
+        };
         if combined_ops.is_empty() {
             return Err(OvpError::new(
                 ErrorCode::InvalidInput,
@@ -1568,13 +1578,15 @@ impl WorkspaceStore {
             base_revision: tgt.head_revision,
             transaction_id: merge_tx_id(proposal_id),
             description: mode_label,
-            operations: combined_ops.clone(),
+            operations: combined_ops,
         };
 
-        // Pre-validate on target head before staging so invalid cherry-picks fail fast with exact error!
-        let target_snap = self.snapshot(None, target_branch)?;
-        let mut sim = ProjectReducer::new(target_snap, target_branch)?;
-        sim.submit(&tx, actor, true, None)?;
+        let (mut simulated, _) =
+            ProjectReducer::reduce_snapshot(&target_snap, target_branch, &tx, actor, true, None)?;
+        simulated.revision = tgt.head_revision;
+        if let Some(desired) = expected {
+            merge::require_exact_edit(&simulated, &desired)?;
+        }
 
         let author = if actor == "human" { &br.author } else { actor };
         let source =
@@ -1585,7 +1597,7 @@ impl WorkspaceStore {
             source_branch: branch_id.to_string(),
             target_branch: target_branch.to_string(),
             commit_revisions: selected_revs,
-            operation_count: combined_ops.len(),
+            operation_count: tx.operations.len(),
         })
     }
 
@@ -1997,6 +2009,14 @@ impl WorkspaceStore {
         run_id: &str,
         tx: &Transaction,
     ) -> OvpResult<Proposal> {
+        // Only the separate branch merge entry point builds a reviewed request
+        // for a human. A cherry-pick does not close its source branch.
+        if actor == "human" {
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "stage_proposal is for non-human actors",
+            ));
+        }
         self.stage_from(pid, actor, run_id, tx, None)
     }
 
@@ -2008,12 +2028,6 @@ impl WorkspaceStore {
         tx: &Transaction,
         source: Option<(&str, i64)>,
     ) -> OvpResult<Proposal> {
-        if actor == "human" && source.is_none() {
-            return Err(OvpError::new(
-                ErrorCode::Scope,
-                "stage_proposal is for non-human actors",
-            ));
-        }
         if !ovp_format::is_valid_id(pid) || !ovp_format::is_valid_id(run_id) {
             return Err(OvpError::new(
                 ErrorCode::SchemaInvalid,
@@ -3606,6 +3620,43 @@ mod tests {
         let from_ckpt = w.snapshot(None, "main").unwrap();
         assert_eq!(from_ckpt.revision, head_rev);
         assert!(from_ckpt.sequences["main"].markers.contains_key("m1"));
+    }
+
+    #[test]
+    fn branch_squash_preserves_concurrent_main_changes() {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("db"), Some(&base_project())).unwrap();
+        w.branch_create("draft", "main", "human", None).unwrap();
+        let mut tx = load_tx("fixture/trim.json");
+        tx.branch_id = "draft".into();
+        tx.operations = vec![Operation::ProjectRename {
+            name: "Private title".into(),
+        }];
+        w.branch_commit("draft", &tx, "human").unwrap();
+        tx.branch_id = "main".into();
+        assert_eq!(
+            w.stage_proposal("direct", "human", "test", &tx)
+                .unwrap_err()
+                .code,
+            ErrorCode::Scope
+        );
+        tx.transaction_id = "main_title".into();
+        tx.operations = vec![Operation::ProjectRename {
+            name: "New title".into(),
+        }];
+        w.direct_commit(&tx, "human").unwrap();
+        for mode in [
+            BranchMergeMode::Squash,
+            BranchMergeMode::CherryPick(vec![1]),
+        ] {
+            let blocked = w
+                .branch_stage_merge("draft", "main", mode, "proposed", "human", "draft_title")
+                .unwrap_err();
+            assert_eq!(blocked.code, ErrorCode::RevisionConflict);
+            assert!(blocked.message.contains("/name"));
+        }
+        assert!(w.list_proposals("main").unwrap().is_empty());
+        assert_eq!(w.snapshot(None, "main").unwrap().name, "New title");
     }
 
     #[test]

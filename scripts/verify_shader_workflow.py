@@ -472,6 +472,42 @@ def verify_protected_sources(tmp, project, original):
     cli("preview", "frame", project, "--frame", "1", "--out", source)
     assert source.read_bytes().startswith(b"\x89PNG")
     print("Export preserved private and undo-only sources after a restart.", flush=True)
+    verify_transferred_branch(tmp, project, original)
+
+
+def verify_transferred_branch(tmp, project, original):
+    """Reopen a collected edit with nested private takes, then merge and save."""
+    package = tmp / "Review cut Δ.ovp"
+    with editor(project) as (lib, invoke):
+        invoke(lib.ovp_branch_create_json, b"nested", b"alt")
+        base = invoke(lib.ovp_snapshot_json, b"nested")
+        invoke(lib.ovp_append_asset_json, b"nested", base["revision"], b"private")
+        assert invoke(lib.ovp_collect_project_json, os.fsencode(package), True)
+    media, = (package / "media").iterdir()
+    assert media.read_bytes() == original, "Identical rolls should be collected once"
+    assert cli("project", "restore-package-history", package)["restored"]
+    with editor(package) as (lib, invoke):
+        main = invoke(lib.ovp_snapshot_json, b"main")
+        draft = invoke(lib.ovp_snapshot_json, b"nested")
+        assert "private" not in main["assets"] and "private" in draft["assets"]
+        assert (package / draft["assets"]["private"]["uri"]) == media
+        assert not invoke(lib.ovp_proposal_list_json, b"main"), "Approvals must not transfer"
+        pid = b"merge_restored"
+        invoke(lib.ovp_branch_stage_merge_json, b"nested", b"main", pid, b"restored_run")
+        review = invoke(lib.ovp_proposal_review_json, pid)
+        assert invoke(lib.ovp_snapshot_json, b"main") == main
+        invoke(lib.ovp_proposal_decide_json, pid, review["expectedRevision"],
+               review["reviewDigest"].encode(), b"accept", b"Reviewed here")
+        merged = invoke(lib.ovp_snapshot_json, b"main")
+        assert merged["sequences"] == draft["sequences"] and merged["assets"] == draft["assets"]
+        for redo, expected in [(False, main), (True, merged)]:
+            current = invoke(lib.ovp_snapshot_json, b"main")
+            invoke(lib.ovp_history_step_on_branch_json, b"main", redo, current["revision"])
+            saved = invoke(lib.ovp_snapshot_json, b"main")
+            assert saved["assets"] == expected["assets"] and saved["sequences"] == expected["sequences"]
+    assert json.loads((package / "project.json").read_bytes()) == saved
+    assert cli("project", "verify-package", package)["revision"] == saved["revision"]
+    print("Restored a nested draft, approved it locally, saved, undid and redid the merged cut.", flush=True)
 
 
 def verify(tmp):

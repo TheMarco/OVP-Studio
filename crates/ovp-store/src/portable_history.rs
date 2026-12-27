@@ -232,6 +232,14 @@ impl PortableHistory {
             if s.snapshot(None, "main")? != *expected {
                 return Err(invalid("history does not match project.json"));
             }
+            // The on-disk file is the exported head, which may be many edits
+            // ahead of the journal root. Bind only the snapshot verified above.
+            s.conn
+                .execute(
+                    "INSERT OR REPLACE INTO meta VALUES('last_materialized_digest',?1)",
+                    [digest_serialize(expected)?],
+                )
+                .map_err(db_err)?;
             Ok(())
         })?;
         store

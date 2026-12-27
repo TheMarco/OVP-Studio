@@ -221,6 +221,39 @@ mod tests {
             "Old alternate"
         );
         assert_eq!(store.snapshot(None, "main").unwrap().name, "Pass B");
+        store
+            .branch_stage_merge(
+                "external_2",
+                "main",
+                BranchMergeMode::Squash,
+                "external_review",
+                "human",
+                "review_run",
+            )
+            .unwrap();
+        let review = store.review_proposal("external_review").unwrap();
+        assert_eq!(review.paths, Some(vec!["/name".into()]));
+        assert_eq!(store.snapshot(None, "main").unwrap().name, "Pass B");
+        // No transaction command exists for renaming a sequence. Never let
+        // the supported title edit through on its own.
+        p.name = "Partial".into();
+        p.sequences.get_mut("main").unwrap().name = "External title".into();
+        let d = put(&p);
+        store.resolve_external(&path, &d, 1, "branch").unwrap();
+        let blocked = store
+            .branch_stage_merge(
+                "external_3",
+                "main",
+                BranchMergeMode::Squash,
+                "partial",
+                "human",
+                "partial_run",
+            )
+            .unwrap_err();
+        assert_eq!(blocked.code, ErrorCode::RevisionConflict);
+        assert!(blocked.message.contains("/sequences/main/name"));
+        assert!(store.get_proposal("partial", "main").is_err());
+        assert_eq!(store.snapshot(None, "main").unwrap().name, "Pass B");
         fs::write(&path, b"unfinished {").unwrap();
         let review = store.external_review(&path).unwrap();
         assert_eq!(review["status"], "invalid");

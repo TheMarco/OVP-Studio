@@ -324,11 +324,46 @@ mod tests {
             reopened.snapshot(Some(0), "main").unwrap().sequences["main"].clips["opening"].length,
             144
         );
+        // A transfer carries snapshots and verified changes, never executable requests.
+        // Both ways of reviewing the restored draft must produce the same edit.
+        for (id, mode) in [
+            ("pick", BranchMergeMode::CherryPick(vec![2])),
+            ("all", BranchMergeMode::Squash),
+        ] {
+            reopened
+                .branch_stage_merge("alt", "main", mode, id, "human", id)
+                .unwrap();
+            let rv = reopened.review_proposal(id).unwrap();
+            assert_eq!(
+                rv.paths,
+                Some(vec!["/sequences/main/clips/opening/name".into()])
+            );
+            assert_eq!(reopened.snapshot(None, "main").unwrap(), p);
+        }
         reopened.step_history(false, p.revision, "human").unwrap();
         assert_eq!(
             reopened.snapshot(None, "main").unwrap().sequences["main"].clips["opening"].length,
             144
         );
+        // The package on disk is its exported main head, not the history root.
+        // A first save after reopening must publish without dismissing a warning.
+        let path = dst.join("project.json");
+        reopened.materialize_portable_snapshot(&path).unwrap();
+        assert_eq!(
+            load_editor_project(&dst, false).unwrap(),
+            reopened.snapshot(None, "main").unwrap()
+        );
+        let mut changed = p.clone();
+        changed.name = "Outside edit".into();
+        fs::write(&path, ovp_format::project_json(&changed).unwrap()).unwrap();
+        assert_eq!(
+            reopened
+                .materialize_portable_snapshot(&path)
+                .unwrap_err()
+                .code,
+            ErrorCode::RevisionConflict
+        );
+        assert_eq!(load_editor_project(&dst, false).unwrap(), changed);
         let media = dst.join(&p.assets["roll"].uri);
         fs::write(media, b"changed").unwrap();
         assert!(verify_material(&dst, &p).is_err());
