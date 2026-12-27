@@ -114,18 +114,90 @@ fn skill_import_keeps_exact_source_frames_across_fractional_rates_and_reverse() 
 }
 
 #[test]
+fn skill_import_keeps_sync_after_subtracting_large_timestamps() {
+    let mut p = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let a = 2426.0 / 24.0;
+    let b = 2735.0 / 24.0;
+    apply(
+        &mut p,
+        tmp.path(),
+        json!({"action":"import","song":{"fps":24},"edl":{"main":[
+            {"src":"roll","start":a,"in":a - 100.75,"dur":0.25},
+            {"src":"roll","start":b,"in":b - 113.0,"dur":0.25},
+            {"src":"roll","start":114.5,"in":0.333333,"dur":0.25}
+        ]}}),
+    );
+    let clips = &p.sequences["main"].clips;
+    for (i, n, d) in [(0, 1, 3), (1, 23, 24), (2, 333333, 1000000)] {
+        let source_in = clips[&format!("mv_main_{i}")].source_in;
+        assert_eq!(
+            Rational::from_wire_nonneg(source_in).unwrap(),
+            Rational::new(n, d).unwrap()
+        );
+    }
+}
+
+#[test]
+fn skill_grid_excludes_count_in_and_preserves_the_bar_phase() {
+    let tmp = tempfile::tempdir().unwrap();
+    for timing in [
+        json!({"bpm":120, "t0":-1.5}),
+        json!({"beats":[-1.5,-1.0,-0.5,0,0.5,0.5001,1.0,1.5,2.0]}),
+    ] {
+        let mut p = fixture();
+        let report = apply(
+            &mut p,
+            tmp.path(),
+            json!({"action":"import","song":timing,
+            "edl":{"main":[{"src":"BLACK","dur":2}]}}),
+        );
+        let markers = &p.sequences["main"].markers;
+        assert_eq!(markers.len(), 4);
+        assert_eq!(report["beatMarkers"], 4);
+        assert_eq!(markers["music_beat_3"].frame, 0);
+        assert_eq!(markers["music_beat_4"].frame, 12);
+        assert_eq!(markers["music_beat_4"].label, "Bar 2");
+    }
+}
+
+#[test]
+fn skill_long_set_keeps_cuts_and_sections_and_spaces_bars_through_the_end() {
+    let mut p = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let report = apply(
+        &mut p,
+        tmp.path(),
+        json!({"action":"import",
+        "song":{"bpm":135,"duration":1800,"sections":[{"name":"Finale","start":1780}]},
+        "edl":{"main":[{"src":"GEN_GRID","dur":1790},{"src":"BLACK","start":1790,"dur":10}]}}),
+    );
+    let seq = &p.sequences["main"];
+    assert_eq!(report["beats"], 4050);
+    assert_eq!(report["beatMarkers"], 507);
+    assert!(!report["warnings"].as_array().unwrap().is_empty());
+    assert_eq!(seq.clips.len(), 2);
+    assert_eq!(seq.markers.len(), 508);
+    assert_eq!(seq.markers["mv_section_0"].frame, 1780 * 24);
+    assert_eq!(seq.markers["music_beat_4048"].frame, 43179);
+}
+
+#[test]
 fn skill_grid_tracks_and_dissolve_are_editable() {
     let mut p = fixture();
     let tmp = tempfile::tempdir().unwrap();
     let report = apply(
         &mut p,
         tmp.path(),
-        json!({"action":"import","song":{"fps":24,"beats":[0,0.52,1.01,1.53],"duration":2},"edl":{"main":[
+        json!({"action":"import","song":{"fps":24,"beats":[0,0.52,1.01,1.53],"duration":2,
+        "shocks":[0.52],"drops":[]},"edl":{"main":[
         {"src":"GEN_GRID","start":0,"dur":1,"zoom":[1,1.1],"grade":"mono"},
         {"src":"GEN_PLASMA","start":1,"dur":1,"x":"dissolve","xd":0.25}],
         "over":[{"src":"GEN_TUNNEL","start":0.5,"dur":1,"blend":"diff","op":0.4}]}}),
     );
     assert_eq!(report["shots"], 3);
+    assert_eq!(report["warnings"].as_array().unwrap().len(), 1);
+    assert!(report["warnings"][0].as_str().unwrap().contains("shocks"));
     let seq = &p.sequences[&p.main_sequence_id];
     assert_eq!(seq.fps.n, 24);
     assert_eq!(seq.markers["music_beat_3"].frame, 37);
@@ -208,6 +280,27 @@ fn installed_vision_models_generate_portable_maps() {
 }
 
 #[test]
+fn beat_link_keeps_the_first_and_last_samples_on_their_picture_frame() {
+    for n in [30000, 60000] {
+        let fps = Rational::new(n, 1001).unwrap();
+        let clip = layer(ClipSource::Generator, "Pulse", "v1", 1, 10);
+        let first = frame_sample(clip.start, fps).unwrap();
+        let next = frame_sample(clip.start + 1, fps).unwrap();
+        for (pulse, expected) in [(next - 1, 0), (next, 1)] {
+            let mut samples = vec![0.; 8000];
+            samples[(pulse - first) as usize] = 1.;
+            let mut analyzer = MusicAnalyzer::new();
+            analyzer.push(&samples, &samples);
+            let report = analyzer.finish();
+            assert_eq!(report.beats, vec![(pulse - first) as u64]);
+            let curve = envelope(&report, "beat", 0, &clip, fps).unwrap();
+            let keys = curve["keys"].as_array().unwrap();
+            assert_eq!(keys.iter().position(|k| k["value"] == 1.0), Some(expected));
+        }
+    }
+}
+
+#[test]
 fn import_soundtrack_analyze_and_link_to_a_visible_effect() {
     let mut p = fixture();
     let tmp = tempfile::tempdir().unwrap();
@@ -236,7 +329,8 @@ fn import_soundtrack_analyze_and_link_to_a_visible_effect() {
     apply(
         &mut p,
         d,
-        json!({"action":"import","song":{"fps":24,"duration":4,"song":"clicks.wav"},
+        json!({"action":"import","song":{"fps":24,"duration":4,"song":"clicks.wav",
+        "beats":[0.0,3.5],"sections":[{"name":"Cut","start":1.25}]},
         "edl":{"main":[{"src":"BLACK","start":0,"dur":4,"in":0}]}}),
     );
     let r = request(&p, d, "main", &json!({"action":"music","featureCount":2})).unwrap();
@@ -248,6 +342,23 @@ fn import_soundtrack_analyze_and_link_to_a_visible_effect() {
         48
     );
     assert!((r["report"]["bpm"].as_f64().unwrap() - 120.).abs() < 1.);
+    // Reanalyzing a range can find more beats than the original grid. An
+    // explicit offset may also restart numbering inside an existing song.
+    let before = p.sequences["main"].markers.clone();
+    for offset in [json!(null), json!(0)] {
+        let edit = json!({"action":"markers","start":24,"end":72,"offset":offset});
+        apply(&mut p, d, edit.clone());
+        let after = p.sequences["main"].markers.clone();
+        for (id, old) in &before {
+            assert_eq!(&after[id], old, "{id}");
+        }
+        assert!(after.len() > before.len());
+        for (id, placed) in &after {
+            assert!(before.contains_key(id) || (24..72).contains(&placed.frame));
+        }
+        apply(&mut p, d, edit);
+        assert_eq!(after, p.sequences["main"].markers);
+    }
     apply(&mut p, d, json!({"action":"markers"}));
     let f = apply(
         &mut p,

@@ -10,7 +10,12 @@ pub(super) fn core(ty: &str, v: Value) -> Effect {
         params: serde_json::from_value(v).unwrap(),
     }
 }
-fn asset(p: &Project, a: &Value, code: &str, audio: bool) -> OvpResult<(ClipSource, bool)> {
+fn asset(
+    p: &Project,
+    a: &Value,
+    code: &str,
+    audio: bool,
+) -> OvpResult<(ClipSource, bool, Rational)> {
     let mapping = a["assets"][code].as_str();
     let mut found = vec![];
     for (id, file) in &p.assets {
@@ -32,12 +37,22 @@ fn asset(p: &Project, a: &Value, code: &str, audio: bool) -> OvpResult<(ClipSour
                 matches!(s, Stream::Video { .. } | Stream::Still { .. })
             }
         }) {
+            let offset = match s {
+                Stream::Video { start_offset, .. } | Stream::Audio { start_offset, .. } => {
+                    *start_offset
+                }
+                Stream::Still { .. } => None,
+            };
             found.push((
                 ClipSource::Asset {
                     asset_id: id.clone(),
                     stream_id: st.clone(),
                 },
                 matches!(s, Stream::Still { .. }),
+                offset
+                    .map(Rational::from_wire_nonneg)
+                    .transpose()?
+                    .unwrap_or(Rational::ZERO),
             ));
         }
     }
@@ -52,12 +67,15 @@ fn asset(p: &Project, a: &Value, code: &str, audio: bool) -> OvpResult<(ClipSour
 // round-trips at float precision. Rounding 14/24 to microseconds, for example,
 // moves a floor-based presentation-time lookup to frame 13.
 fn rational(v: f64) -> OvpResult<Rational> {
+    rational_at_scale(v, v.abs())
+}
+fn rational_at_scale(v: f64, scale: f64) -> OvpResult<Rational> {
     const LIMIT: i128 = 1_000_000;
     if !v.is_finite() || v.abs() > ovp_time::MAX_SAFE_INT as f64 {
         return Err(err("Invalid edit-list time or rate"));
     }
     let mut x = v.abs();
-    let tolerance = 8.0 * f64::EPSILON * x.max(1.);
+    let tolerance = 8.0 * f64::EPSILON * x.max(scale).max(1.);
     let (mut prev, mut curr) = ((0_i128, 1_i128), (1_i128, 0_i128));
     // Continued-fraction convergents have increasing denominators. Cap both
     // the denominator and each multiplier before taking another step.
@@ -251,6 +269,52 @@ fn adapt(
     }
     Ok(())
 }
+fn beat_grid(
+    song: &Value,
+    rate: f64,
+    tail: i64,
+    to_frame: impl Fn(f64) -> i64,
+) -> OvpResult<BTreeMap<i64, usize>> {
+    // Keep the source beat index when dropping a count-in. Renumbering the
+    // retained beats would put every bar on the wrong beat. Only one marker
+    // fits a frame, so prefer the downbeat if dense timings round together.
+    let mut grid = BTreeMap::<i64, usize>::new();
+    let mut record = |i: usize, t: f64| {
+        let frame = to_frame(t);
+        if t >= -1e-9 && frame < tail {
+            grid.entry(frame)
+                .and_modify(|old| {
+                    if i % 4 == 0 && *old % 4 != 0 {
+                        *old = i;
+                    }
+                })
+                .or_insert(i);
+        }
+    };
+    if let Some(beats) = song["beats"].as_array() {
+        for (i, value) in beats.iter().enumerate() {
+            record(
+                i,
+                value
+                    .as_f64()
+                    .ok_or_else(|| err(format!("Invalid beat time at index {i}")))?,
+            );
+        }
+    } else if num(song, "bpm", 0.) > 0. {
+        let origin = num(song, "t0", 0.);
+        let bpm = num(song, "bpm", 0.);
+        let first = (-origin * bpm / 60.).floor().max(0.) as usize;
+        let stop = ((tail as f64 / rate - origin) * bpm / 60.).ceil().max(0.) as usize;
+        if stop > ovp_time::MAX_SAFE_INT as usize || stop.saturating_sub(first) > 1_000_000 {
+            return Err(err("Check the tempo and beat origin for this edit"));
+        }
+        for i in first..stop {
+            record(i, origin + i as f64 * 60. / bpm);
+        }
+    }
+    Ok(grid)
+}
+
 pub(super) fn compile(
     p: &Project,
     sid: &str,
@@ -279,6 +343,15 @@ pub(super) fn compile(
     }
     let end = rational(duration)?.checked_mul(fps)?.ceil_i64()?;
     let mut loss = BTreeSet::new();
+    // These analyzer cues only produce visible changes when external look or
+    // overlay code uses them. Warn without inventing flashes or other effects.
+    for cue in ["drops", "shocks", "countdowns", "letterbox"] {
+        if song[cue].as_array().is_some_and(|items| !items.is_empty()) {
+            loss.insert(format!(
+                "Song cue '{cue}' skipped. Check the original edit for custom effects."
+            ));
+        }
+    }
     let mut tracks = seq.tracks.clone();
     let mut lane = |name: &str, kind: TrackKind| {
         let id = fresh(&tracks, "mv");
@@ -342,13 +415,18 @@ pub(super) fn compile(
                     );
                 }
                 _ => {
-                    let (src, still) = asset(p, a, code, false)?;
+                    let (src, still, stream_start) = asset(p, a, code, false)?;
                     c.source = src;
                     if !still {
                         let speed = num(s, "speed", 1.);
                         let reverse = s["rev"] == true;
                         let speed = rational(if reverse { -speed } else { speed })?;
-                        let origin = rational(num(s, "in", 0.))?;
+                        // The EDL counts from this stream's first frame. OVP uses the
+                        // shared asset clock, even when audio starts before picture.
+                        // A small in-point may be the difference of two late song
+                        // timestamps. Its rounding error scales with those operands.
+                        let source_in = rational_at_scale(num(s, "in", 0.), at)?;
+                        let origin = stream_start.checked_add(source_in)?;
                         c.speed = speed.to_wire_signed()?;
                         // A reversed shot starts on its last displayed source frame.
                         let offset = if reverse { 1 - c.length } else { 0 };
@@ -382,7 +460,7 @@ pub(super) fn compile(
         }
     }
     if let Some(code) = song["song"].as_str().filter(|s| !s.is_empty()) {
-        let (source, _) = asset(p, a, code, true)?;
+        let (source, _, stream_start) = asset(p, a, code, true)?;
         let mut c = layer(
             source,
             "Soundtrack",
@@ -391,6 +469,7 @@ pub(super) fn compile(
             if end > 0 { end } else { tail },
         );
         // Audio clips use samples in the existing OVP model.
+        c.source_in = stream_start.to_wire_nonneg()?;
         c.length = frame_sample(c.length, fps)?;
         if let ClipSource::Asset {
             asset_id,
@@ -405,6 +484,10 @@ pub(super) fn compile(
                 );
             }
         }
+        let audio_tail = Rational::new(c.length as i128, ovp_time::AUDIO_RATE as i128)?
+            .checked_mul(fps)?
+            .ceil_i64()?;
+        tail = tail.max(audio_tail);
         edits.push(Operation::ClipInsert {
             sequence_id: sid.into(),
             clip_id: "mv_song".into(),
@@ -445,26 +528,34 @@ pub(super) fn compile(
             ))
         }
     }
-    let grid: Vec<i64> = if let Some(beats) = song["beats"].as_array() {
-        beats
-            .iter()
-            .filter_map(Value::as_f64)
-            .map(to_frame)
-            .collect()
-    } else if num(song, "bpm", 0.) > 0. {
-        (0..100000)
-            .map(|i| to_frame(num(song, "t0", 0.) + i as f64 * 60. / num(song, "bpm", 0.)))
-            .take_while(|&f| f < tail)
-            .collect()
-    } else {
-        vec![]
-    };
-    let bars = ops.len() + grid.len() > 1000;
-    if bars {
-        loss.insert("Long edit. Placed bars only to fit the transaction limit".into());
+    // Reserve room for all picture, sound and section edits before placing markers.
+    let budget = 1000_usize.checked_sub(ops.len()).ok_or_else(||
+        err("The cuts and sections alone exceed 1000 operations. Split the edit into shorter sequences."))?;
+    let mut grid = beat_grid(song, rate, tail, to_frame)?;
+    let count = grid.len();
+    let mut stride = 1;
+    if count > budget {
+        grid.retain(|_, i| *i % 4 == 0);
+        if budget == 0 || grid.is_empty() {
+            loss.insert("Long edit. No beat markers fit alongside the cuts and sections.".into());
+            grid.clear();
+        } else if grid.len() > budget {
+            stride = grid.len().div_ceil(budget);
+            loss.insert(format!(
+                "Long edit. Placed one marker every {stride} bars to fit the transaction limit."
+            ));
+        } else {
+            loss.insert("Long edit. Placed bars only to fit the transaction limit".into());
+        }
     }
-    ops.extend(beats(sid, &grid, 4, 0, bars));
-    Ok(
-        json!({"shots":total,"fps":rate,"beats":grid.len(),"warnings":loss,"note":"Native approximations of skill effects. Supply custom Python/GL artwork as rendered overlays."}),
-    )
+    let placed = grid.len().div_ceil(stride);
+    ops.extend(
+        grid.into_iter()
+            .step_by(stride)
+            .map(|(frame, index)| beat_marker(sid, index, frame, 4)),
+    );
+    Ok(json!({
+        "shots":total, "fps":rate, "beats":count, "beatMarkers":placed, "warnings":loss,
+        "note":"Native approximations of skill effects. Supply custom Python/GL artwork as rendered overlays."
+    }))
 }

@@ -38,30 +38,30 @@ fn marker(sid: &str, id: String, label: String, frame: i64, kind: MarkerKind) ->
         },
     }
 }
+fn beat_marker(sid: &str, index: usize, frame: i64, meter: usize) -> Operation {
+    let name = if index % meter == 0 {
+        format!("Bar {}", 1 + index / meter)
+    } else {
+        format!("Beat {}", index + 1)
+    };
+    marker(
+        sid,
+        format!("music_beat_{index}"),
+        name,
+        frame,
+        MarkerKind::Note,
+    )
+}
+
 fn beats(sid: &str, values: &[i64], meter: usize, offset: usize, bars: bool) -> Vec<Operation> {
     values
         .iter()
         .enumerate()
-        .filter_map(|(i, &at)| {
-            let bar = (i + offset) % meter == 0;
-            if bars && !bar {
-                return None;
-            }
-            let name = if bar {
-                format!("Bar {}", 1 + (i + offset) / meter)
-            } else {
-                format!("Beat {}", i + offset + 1)
-            };
-            Some(marker(
-                sid,
-                format!("music_beat_{}", i + offset),
-                name,
-                at,
-                MarkerKind::Note,
-            ))
-        })
+        .filter(|(i, _)| !bars || (i + offset) % meter == 0)
+        .map(|(i, &at)| beat_marker(sid, i + offset, at, meter))
         .collect()
 }
+
 fn music(p: &Project, dir: &Path, sid: &str, start: i64, end: i64) -> OvpResult<MusicReport> {
     if end <= start || end - start > 48000 * 60 * 60 {
         return Err(err("select a nonempty music range of at most one hour"));
@@ -77,17 +77,23 @@ fn envelope(
     m: &MusicReport,
     source: &str,
     band: usize,
-    len: i64,
+    clip: &Clip,
     fps: Rational,
 ) -> OvpResult<Value> {
-    if band >= 48 || len > 100000 || m.frames.is_empty() {
+    if band >= 48 || clip.length > 100000 || m.frames.is_empty() {
         return Err(err("use band 0–47 and a clip up to 100000 frames"));
     }
     let mut keys = Vec::new();
     let mut peak = 0f32;
-    for i in 0..len {
-        let a = frame_sample(i, fps)? as u64;
-        let b = frame_sample(i + 1, fps)? as u64;
+    // The mix starts on B(clip.start). At fractional rates the local
+    // boundary is B(clip.start + i) - B(clip.start), which can differ from
+    // B(i) by a sample and put a transient on the wrong picture.
+    let origin = frame_sample(clip.start, fps)?;
+    let mut boundary = 0;
+    for i in 0..clip.length {
+        let a = boundary;
+        let b = (frame_sample(clip.start + i + 1, fps)? - origin) as u64;
+        boundary = b;
         let v = if source == "beat" {
             let j = m.beats.partition_point(|&t| t < b);
             if j == 0 {
@@ -496,7 +502,7 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
                         frame_sample(c.start, fps)?,
                         frame_sample(c.start + c.length, fps)?,
                     )?;
-                    let envelope = envelope(&m, source, band, c.length, fps)?;
+                    let envelope = envelope(&m, source, band, c, fps)?;
                     motion::effect(
                         "motion.link",
                         json!({"target":target,"param":param,"source":source,"band":band,
@@ -529,7 +535,7 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
                         &m,
                         motion::option(&fx, "source"),
                         motion::number(&fx, "band", 0) as usize,
-                        c.length,
+                        c,
                         fps,
                     )?;
                     fx.params.insert("envelope".into(), curve);
@@ -547,11 +553,10 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
             }
             let from = frame_sample(start, fps)?;
             let m = music(p, dir, sid, from, frame_sample(end, fps)?)?;
-            let grid: Vec<_> = m
-                .beats
-                .iter()
-                .map(|&s| frame_of(s + from as u64, rate))
-                .collect();
+            // The last few samples of a selection can round up to its
+            // exclusive end. Keep detected events on a frame we analyzed.
+            let in_range = |sample| frame_of(sample + from as u64, rate).clamp(start, end - 1);
+            let grid: Vec<_> = m.beats.iter().copied().map(in_range).collect();
             let meter = a["meter"].as_u64().unwrap_or(4).clamp(1, 16) as usize;
             if action == "markers" {
                 if grid.is_empty() {
@@ -580,7 +585,7 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
                 .iter()
                 .enumerate()
                 .map(|(i, s)| {
-                    let f = frame_of(s.sample + from as u64, rate);
+                    let f = in_range(s.sample);
                     if action == "markers" {
                         ops.push(marker(
                             sid,
@@ -594,13 +599,28 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
                 })
                 .collect();
             if action == "markers" {
-                let new_ids = ops
-                    .iter()
-                    .filter_map(|op| match op {
-                        Operation::MarkerPut { marker_id, .. } => Some(marker_id.clone()),
-                        _ => None,
-                    })
-                    .collect::<std::collections::BTreeSet<_>>();
+                // MarkerPut is an upsert. A denser pass (or an explicit offset)
+                // can reuse an ID belonging to a beat outside this selection.
+                // Reserve those IDs and reuse in-range IDs on repeat analysis.
+                let mut new_ids = std::collections::BTreeSet::new();
+                for op in &mut ops {
+                    if let Operation::MarkerPut { marker_id, .. } = op {
+                        let reserved = |id: &str| {
+                            new_ids.contains(id)
+                                || seq
+                                    .markers
+                                    .get(id)
+                                    .is_some_and(|m| !(start..end).contains(&m.frame))
+                        };
+                        if reserved(marker_id) {
+                            *marker_id = (1..)
+                                .map(|n| format!("{marker_id}_{n}"))
+                                .find(|id| !reserved(id))
+                                .unwrap();
+                        }
+                        new_ids.insert(marker_id.clone());
+                    }
+                }
                 for (id, marker) in &seq.markers {
                     if (id.starts_with("music_beat_") || id.starts_with("music_section_"))
                         && marker.frame >= start

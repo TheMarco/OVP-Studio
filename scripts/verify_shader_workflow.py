@@ -8,6 +8,7 @@ Windows uses a disposable GitHub-hosted runner because its known folders
 are independent of HOME. Test the extracted executables with the matching
 engine DLL built for local approval calls.
 """
+from array import array
 import base64
 import ctypes as c
 import json
@@ -338,6 +339,45 @@ def verify_shader_copies(project, digest, first):
     print("Independent preview, update and removal of two copies verified.", flush=True)
 
 
+def verify_delayed_streams(tmp):
+    """Cut by stream-local time even when picture and sound start on different clocks."""
+    project = tmp / "Two cameras.ovp"
+    cli("project", "init", project, "--id", "film", "--name", "Sync", "--size", "320x180", "--fps", "24")
+    for i, (picture, sound) in enumerate([("0.25", "0"), ("0", "0.375")]):
+        capture = tmp / f"Tape {i}.mov"
+        run("ffmpeg", "-v", "error", "-itsoffset", picture, "-f", "lavfi", "-i",
+            "testsrc2=size=320x180:rate=24:duration=3", "-itsoffset", sound, "-f", "lavfi",
+            "-i", "sine=f=901:r=48000:d=3", "-c:v", "png", "-threads:v", "1", "-fps_mode", "passthrough",
+            "-c:a", "pcm_s16le", "-ac", "2", capture)
+        cli("project", "import", project, capture, "--asset-id", f"camera{i}", "--copy")
+
+    with agent(project) as call:
+        result = call("music_video_import", width=320, height=180,
+                      edl={"main": [{"src": "camera0", "dur": 1},
+                                    {"src": "camera0", "start": 1, "dur": 1, "in": 0.5, "rev": True}]},
+                      song={"duration": 2, "fps": 24, "song": "camera1"})
+        stage(call, "sync", result)
+    approve(project, "sync")
+    clips = json.loads((project / "project.json").read_bytes())["sequences"]["main"]["clips"]
+    assert clips["mv_main_0"]["sourceIn"] == {"n": 1, "d": 4}
+    assert clips["mv_main_1"]["sourceIn"] == {"n": 41, "d": 24}
+    assert clips["mv_song"]["sourceIn"] == {"n": 3, "d": 8}
+
+    movie = tmp / "Sync.mov"
+    cli("render", "export", project, "--preset", "lossless-png-mov", "--out", movie)
+    audio = array("h", run("ffmpeg", "-v", "error", "-i", movie, "-map", "0:a:0", "-f", "s16le", "-"))
+    assert len(audio) == 2 * 96000 and min(max(audio[:4800]), max(audio[-4800:])) > 1000
+    frames = video_hashes(movie)
+    assert len(frames) == 48 and len(set(frames[:24])) == 24 and frames[12:24] == frames[36:][::-1]
+    print("Delayed streams matched 12 mirrored frames and 96000 stereo samples.", flush=True)
+
+
+def video_hashes(movie):
+    hashes = run("ffmpeg", "-v", "error", "-i", movie, "-map", "0:v:0",
+                 "-fps_mode", "passthrough", "-f", "framemd5", "-")
+    return [line.split(b",")[-1].strip() for line in hashes.splitlines() if line and not line.startswith(b"#")]
+
+
 def verify_numbered_cuts(tmp):
     """Use 24 continuous frames as the pixel oracle for a shuffled edit of the same roll."""
     project = tmp / "Numbered.ovp"
@@ -363,10 +403,7 @@ def verify_numbered_cuts(tmp):
     assert seq["fps"] == {"n": 24000, "d": 1001}, seq["fps"]
     movie = tmp / "Cuts.mov"
     cli("render", "export", project, "--preset", "lossless-png-mov", "--out", movie)
-    hashes = run("ffmpeg", "-v", "error", "-i", movie, "-map", "0:v:0",
-                 "-fps_mode", "passthrough", "-f", "framemd5", "-")
-    frames = [line.split(b",")[-1].strip() for line in hashes.splitlines()
-              if line and not line.startswith(b"#")]
+    frames = video_hashes(movie)
     reference = frames[:24]
     assert len(frames) == 64 and len(set(reference)) == 24, (len(frames), len(set(reference)))
     expected = order + list(range(12, 4, -1)) + [2 + i * 3 // 2 for i in range(8)]
@@ -389,6 +426,7 @@ def verify(tmp):
             raise SystemExit("Expected an empty shader library on the test runner.")
         os.environ["PATH"] = str(BIN) + os.pathsep + os.environ["PATH"]
     verify_numbered_cuts(tmp)
+    verify_delayed_streams(tmp)
     project = tmp / "Montage – QA.ovp"
     assemble(project)
     digest, draft = install(project, library_root)
