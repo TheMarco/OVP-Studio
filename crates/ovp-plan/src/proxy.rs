@@ -151,7 +151,13 @@ pub fn generate_prores_proxy(
     }
 
     let size_bytes = fs::metadata(&tmp).map_err(io)?.len();
-    tmp.persist(&dst).map_err(|e| io(e.error))?;
+    // Rust's Windows rename can replace an open, delete-shared file on
+    // supported volumes. Keep the previous proxy intact on publication failure.
+    let staged = tmp.keep().map_err(|e| io(e.error))?;
+    if let Err(error) = fs::rename(&staged, &dst) {
+        let _ = fs::remove_file(&staged);
+        return Err(io(error));
+    }
     Ok(ProxyInfo {
         asset_sha256: asset_sha256.to_string(),
         proxy_path: dst.display().to_string(),
@@ -265,6 +271,16 @@ fn prores_proxy_preview_tracks_camera_and_cache_changes_without_toggling() {
             .iter()
             .all(|d| d.codec_name == "prores"));
     }
+    // Re-encode with both camera decoders open. The next seek follows the
+    // newly published file, and deleting it must fall back without a toggle.
+    let fresh = generate_prores_proxy(dir, &source, &hash).unwrap();
+    assert_eq!(fresh.proxy_path, info.proxy_path);
+    let (blue, _) = frame(&mut renderer, &mut p, "picture_1");
+    assert!(blue[4 * (90 * 320 + 160) + 2] > 220);
+    assert!(renderer
+        .decoder_telemetry()
+        .iter()
+        .all(|d| d.codec_name == "prores"));
     fs::remove_file(&info.proxy_path).unwrap();
     assert!(frame(&mut renderer, &mut p, "picture").0 == original);
     // A different movie renamed to the cache path has no matching track.

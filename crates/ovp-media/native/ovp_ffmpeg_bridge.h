@@ -27,7 +27,7 @@ typedef struct {
 } OvpDecoderInfo;
 
 OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info);
-OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, int try_hardware, OvpDecoderInfo *info);
+OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, intptr_t proxy_handle, int try_hardware, OvpDecoderInfo *info);
 void ovp_vdec_close(OvpVideoDecoder *dec);
 void ovp_vdec_get_info(OvpVideoDecoder *dec, OvpDecoderInfo *info);
 void ovp_vdec_orientation(const OvpVideoDecoder *v, int *rotation, int *flip_y);

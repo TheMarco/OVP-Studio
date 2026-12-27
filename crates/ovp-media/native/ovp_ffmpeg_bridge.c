@@ -18,6 +18,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <libavutil/time.h>
+#include <libavutil/mem.h>
+#include <errno.h>
+#include <stdio.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 static double monotonic_ms(void) {
     return (double)av_gettime_relative() / 1000.0;
@@ -25,6 +35,8 @@ static double monotonic_ms(void) {
 
 struct OvpVideoDecoder {
     AVFormatContext *fmt;
+    AVIOContext *proxy_io;
+    intptr_t proxy_handle;
     AVCodecContext *dec;
     AVBufferRef *hw_device;
     enum AVPixelFormat hw_format;
@@ -222,18 +234,81 @@ static int decode_at(OvpVideoDecoder *v, int64_t target_pts);
 int64_t ovp_vdec_start_pts(const OvpVideoDecoder *v);
 
 OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info) {
-    return ovp_vdec_open_track(path, stream_index, NULL, try_hardware, info);
+    return ovp_vdec_open_track(path, stream_index, NULL, -1, try_hardware, info);
 }
 
-OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, int try_hardware, OvpDecoderInfo *info) {
+// Use a seekable handle owned by VideoDecoder for the life of the proxy.
+// A replacement can publish under the same name while readers finish safely.
+static int proxy_read(void *opaque, uint8_t *dst, int size) {
+    OvpVideoDecoder *v = opaque;
+#ifdef _WIN32
+    DWORD n = 0;
+    if (!ReadFile((HANDLE)v->proxy_handle, dst, (DWORD)size, &n, NULL))
+        return AVERROR(EIO);
+#else
+    ssize_t n;
+    do { n = read((int)v->proxy_handle, dst, (size_t)size); } while (n < 0 && errno == EINTR);
+    if (n < 0) return AVERROR(errno);
+#endif
+    return n == 0 ? AVERROR_EOF : (int)n;
+}
+
+static int64_t proxy_seek(void *opaque, int64_t offset, int whence) {
+    OvpVideoDecoder *v = opaque;
+    whence &= ~AVSEEK_FORCE;
+#ifdef _WIN32
+    HANDLE file = (HANDLE)v->proxy_handle;
+    LARGE_INTEGER pos, delta;
+    if (whence == AVSEEK_SIZE)
+        return GetFileSizeEx(file, &pos) ? pos.QuadPart : AVERROR(EIO);
+    DWORD method;
+    switch (whence) {
+        case SEEK_SET: method = FILE_BEGIN; break;
+        case SEEK_CUR: method = FILE_CURRENT; break;
+        case SEEK_END: method = FILE_END; break;
+        default: return AVERROR(EINVAL);
+    }
+    delta.QuadPart = offset;
+    return SetFilePointerEx(file, delta, &pos, method) ? pos.QuadPart : AVERROR(EIO);
+#else
+    int fd = (int)v->proxy_handle;
+    if (whence == AVSEEK_SIZE) {
+        struct stat st;
+        return fstat(fd, &st) == 0 ? st.st_size : AVERROR(errno);
+    }
+    off_t pos = lseek(fd, offset, whence);
+    return pos < 0 ? AVERROR(errno) : pos;
+#endif
+}
+
+static int attach_proxy_io(OvpVideoDecoder *v, intptr_t handle) {
+    if (handle == -1) return -1;
+    v->proxy_handle = handle;
+    const int buffer_size = 64 * 1024;
+    uint8_t *buffer = av_malloc(buffer_size);
+    if (!buffer) return -1;
+    v->proxy_io = avio_alloc_context(buffer, buffer_size, 0, v, proxy_read, NULL, proxy_seek);
+    if (!v->proxy_io) {
+        av_free(buffer);
+        return -1;
+    }
+    v->fmt = avformat_alloc_context();
+    if (!v->fmt) return -1;
+    v->fmt->pb = v->proxy_io;
+    v->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    return 0;
+}
+
+OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, intptr_t proxy_handle, int try_hardware, OvpDecoderInfo *info) {
     if (!path) return NULL;
     av_log_set_level(AV_LOG_ERROR);
 
     OvpVideoDecoder *v = (OvpVideoDecoder *)calloc(1, sizeof(OvpVideoDecoder));
     if (!v) return NULL;
 
-    if (avformat_open_input(&v->fmt, path, NULL, NULL) < 0) {
-        free(v);
+    if ((proxy_track && attach_proxy_io(v, proxy_handle) < 0) ||
+        avformat_open_input(&v->fmt, path, NULL, NULL) < 0) {
+        ovp_vdec_close(v);
         return NULL;
     }
     if (avformat_find_stream_info(v->fmt, NULL) < 0) {
@@ -394,6 +469,11 @@ void ovp_vdec_close(OvpVideoDecoder *v) {
     if (v->dec) avcodec_free_context(&v->dec);
     if (v->hw_device) av_buffer_unref(&v->hw_device);
     if (v->fmt) avformat_close_input(&v->fmt);
+    if (v->proxy_io) {
+        // The demuxer can replace the buffer initially passed to avio_alloc_context.
+        av_freep(&v->proxy_io->buffer);
+        avio_context_free(&v->proxy_io);
+    }
     free(v);
 }
 

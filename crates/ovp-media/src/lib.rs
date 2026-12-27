@@ -65,6 +65,7 @@ extern "C" {
         path: *const std::os::raw::c_char,
         stream_index: i32,
         proxy_track: *const std::os::raw::c_char,
+        proxy_handle: isize,
         try_hardware: i32,
         info: *mut OvpDecoderInfoRaw,
     ) -> *mut OvpVideoDecoderRaw;
@@ -196,6 +197,8 @@ pub enum DecodedVideoFrame {
 
 pub struct VideoDecoder {
     raw: *mut OvpVideoDecoderRaw,
+    // FFmpeg borrows this handle until ovp_vdec_close runs in Drop.
+    _proxy_file: Option<File>,
     width: u32,
     height: u32,
     time_base: Rational,
@@ -229,11 +232,29 @@ impl VideoDecoder {
         let try_hardware = try_hardware
             && std::env::var_os("OVP_VIDEO_DECODE").as_deref()
                 != Some(std::ffi::OsStr::new("software"));
+        // File::open allows delete sharing on Windows. FFmpeg's regular file
+        // protocol can otherwise keep an active camera cache from being replaced.
+        let proxy_file = proxy
+            .as_ref()
+            .map(|_| File::open(path))
+            .transpose()
+            .map_err(|e| OvpError::new(ErrorCode::MediaMissing, e.to_string()))?;
+        #[cfg(windows)]
+        let handle = proxy_file.as_ref().map_or(-1, |f| {
+            use std::os::windows::io::AsRawHandle;
+            f.as_raw_handle() as isize
+        });
+        #[cfg(unix)]
+        let handle = proxy_file.as_ref().map_or(-1, |f| {
+            use std::os::fd::AsRawFd;
+            f.as_raw_fd() as isize
+        });
         let raw = unsafe {
             ovp_vdec_open_track(
                 cpath.as_ptr(),
                 stream_index,
                 proxy.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+                handle,
                 i32::from(try_hardware),
                 info.as_mut_ptr(),
             )
@@ -251,6 +272,7 @@ impl VideoDecoder {
         )?;
         Ok(Self {
             raw,
+            _proxy_file: proxy_file,
             width: info.width as u32,
             height: info.height as u32,
             time_base: tb,
