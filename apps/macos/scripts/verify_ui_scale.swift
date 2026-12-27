@@ -65,8 +65,7 @@ struct StudioUIBench {
         // Neither queued appends nor delayed previews may follow a UI branch switch.
         store.importMediaURL(take, autoAppend: true)
         store.importMediaURL(take, autoAppend: true)
-        store.activeBranch = "main"
-        store.refreshAll()
+        store.switchBranch("main")
         let deadline = Date().addingTimeInterval(30)
         var draft = try check(ovp_snapshot_json(eng, "draft"), ProjectModel.self)
         while draft.revision < 4, store.errorMessage == nil, Date() < deadline {
@@ -79,8 +78,7 @@ struct StudioUIBench {
               Set(clips.compactMap(\.linkGroup)).count == 2 else {
             throw StudioError(message: store.errorMessage ?? "A queued take was lost or crossed into main")
         }
-        store.activeBranch = "draft"
-        store.refreshAll()
+        store.switchBranch("draft")
         while (store.filmstrips.count < 2 || store.waveforms.count < 2), Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
@@ -88,11 +86,42 @@ struct StudioUIBench {
               Set(store.proxyReadyByAsset.keys) == Set(draft.assets.keys) else {
             throw StudioError(message: "Draft media previews unavailable")
         }
-        store.activeBranch = "main"
-        store.refreshAll()
+        store.seek(to: 36)
+        store.inFrame = 15
+        store.outFrame = 45
+        store.jog(direction: 2)
+        guard store.playing else { throw StudioError(message: "Could not start draft playback") }
+        store.stageBranchSquashMerge("draft")
+        guard store.activeBranch == "main", store.project == main, !store.playing,
+              store.currentFrame == 0, store.inFrame == nil, store.outFrame == nil,
+              let pid = store.selectedProposalId, store.activeReview?.proposalId == pid else {
+            throw StudioError(message: store.errorMessage ?? "Merge did not open a clean review on main")
+        }
         guard store.thumbnails.isEmpty, store.filmstrips.isEmpty,
               store.waveforms.isEmpty, store.proxyReadyByAsset.isEmpty else {
             throw StudioError(message: "Draft previews leaked into main")
+        }
+        store.compareProposalId = pid
+        store.switchBranch("draft")
+        guard store.activeReview == nil, store.compareProposalId == nil, store.selectedProposalId == nil else {
+            throw StudioError(message: "Main review followed us back to the draft")
+        }
+        store.decideProposal(pid: pid, decision: "accept", reason: "Wrong cut")
+        let untouched = try check(ovp_snapshot_json(eng, "main"), ProjectModel.self)
+        guard untouched == main else { throw StudioError(message: "Approved a merge while viewing a private cut") }
+        store.switchBranch("main")
+        store.selectAndReviewProposal(pid)
+        store.decideProposal(pid: pid, decision: "accept", reason: "Reviewed on main")
+        guard store.project?.assets == draft.assets, store.project?.sequences == draft.sequences else {
+            throw StudioError(message: store.errorMessage ?? "Approved cut differs from the draft")
+        }
+        store.undoLast()
+        guard store.project?.assets == main.assets, store.project?.sequences == main.sequences else {
+            throw StudioError(message: "Undo failed to restore the original main cut")
+        }
+        store.undoLast(redo: true)
+        guard store.project?.assets == draft.assets, store.project?.sequences == draft.sequences else {
+            throw StudioError(message: "Redo lost a take")
         }
     }
 

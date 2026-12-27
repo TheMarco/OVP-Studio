@@ -166,6 +166,13 @@ code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.
 
 <p>Open <strong>Connect Agent</strong> to see who has access and when it expires. Choose <strong>Revoke</strong> to stop access immediately. Your agent follows the open project and asks for permission again when needed.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
+<h3>Try a different cut</h3>
+<ol>
+<li>On Mac, open <strong>History</strong> and choose <strong>+ Branch</strong>. On Windows and Ubuntu, open <strong>Agent Review</strong> and choose <strong>+ New Branch</strong>. Name the new cut and check the branch selector before editing.</li>
+<li>Import or place a take on this branch. Switch back to <code>main</code> to see the original bin and timeline. An import already in progress stays with the cut where you started it.</li>
+<li>To bring the changes into <code>main</code>, choose <strong>Squash → main</strong> on Mac or <strong>Stage merge</strong> on Windows and Ubuntu. Studio opens the proposal for review. Your main cut stays unchanged until you approve.</li>
+<li>If you switch away while comparing edits, choose <strong>Review on main</strong> and inspect the proposal again. Once approved, you can undo the whole merge in one step.</li>
+</ol>
 </section>
 <section id="export">
 <h2>Share and export</h2>
@@ -175,7 +182,7 @@ code,kbd{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}li{margin:.
 <li>On Mac choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Select the preset and destination, then choose <strong>Render Checked Master</strong>.</li>
 <li>On Windows and Ubuntu choose <strong>Export Master…</strong>, select a preset and choose <strong>Save master as…</strong>. Confirm the filename and folder in the system window to start rendering. If you chose the destination with <strong>Browse…</strong>, use <strong>Render master</strong> to start.</li>
 </ul>
-<p>Choose a separate output file. Studio protects the open project and its source media. You can replace a previous export. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
+<p>Choose a separate output file. Studio protects the open project and its source files, including files used by private branches or earlier edits you can restore. You can replace a previous export if it is no longer needed as a source. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
 <p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
 <h3>Send a clip or frame to another editor on Mac</h3>
 <p>On the main branch, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>

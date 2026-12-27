@@ -432,9 +432,7 @@ struct SidebarPanelsView: View {
                             ForEach(branches, id: \.self) { b in
                                 HStack {
                                     Button {
-                                        store.activeBranch = b
-                                        store.refreshAll()
-                                        store.presentCurrentFrame()
+                                        store.switchBranch(b)
                                     } label: {
                                         HStack(spacing: 5) {
                                             Image(systemName: "arrow.triangle.branch")

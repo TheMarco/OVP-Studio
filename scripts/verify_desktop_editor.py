@@ -370,7 +370,26 @@ def private_take(ui):
     ui.named(append, "push button")
     assert ui.snapshot() == main
     wait_for("draft revision restored", lambda: has_text(ui.window, placed_revision))
-    print("Added and placed a private take. The main bin, timeline and file stayed unchanged.", flush=True)
+    ui.click("Stage merge of alt_take into main")
+    ui.named("Approve & Commit", "push button")
+    assert ui.snapshot() == main
+    ui.click("alt_take")
+    ui.named("Review on main", "push button")
+    assert not ui.find("Approve & Commit", "push button")
+    ui.click("Review on main")
+    ui.click("Review & Inspect")
+    ui.click("Approve & Commit")
+    wait_for("merge committed", lambda: take in ui.snapshot()["assets"])
+    merged = ui.snapshot()
+    assert len(merged["assets"]) == size + 1
+    assert sum(c["source"].get("assetId") == take
+               for c in merged["sequences"]["main"]["clips"].values()) == 1
+    for action, expected in (("ctrl+z", main), ("ctrl+shift+z", merged)):
+        ui.named(f"MEDIA BIN ({len(ui.snapshot()['assets'])})", "heading")
+        ui.keys(action)
+        wait_for("merge history", lambda: ui.snapshot()["assets"] == expected["assets"])
+        assert ui.snapshot()["sequences"] == expected["sequences"]
+    print("Kept a take private, reviewed it on main, committed it, then verified undo and redo.", flush=True)
 
 
 def editor_export(ui):

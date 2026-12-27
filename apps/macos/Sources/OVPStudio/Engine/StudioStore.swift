@@ -111,14 +111,7 @@ final class StudioStore {
         didSet { timelineIndex = TimelineIndex(sequence) }
     }
     var inspect: InspectModel?
-    var activeBranch: String = "main" {
-        didSet {
-            if oldValue != activeBranch {
-                selectedClipId = nil
-                clearMediaPreviews()
-            }
-        }
-    }
+    private(set) var activeBranch = "main"
     var registry: [String: InspectorEffectSpec] = [:]
     var history: [ReceiptModel] = []
     var proposals: [ProposalModel] = []
@@ -999,6 +992,10 @@ final class StudioStore {
            case .success(let p) = decodeFfi(callFfiRaw { ovp_snapshot_json(eng, activeBranch) }, as: ProjectModel.self) {
             project = p
         }
+        refreshPanels(eng)
+    }
+
+    private func refreshPanels(_ eng: OpaquePointer) {
         if case .success(let i) = decodeFfi(callFfiRaw { ovp_inspect_json(eng, activeBranch) }, as: InspectModel.self) {
             inspect = i
             if let warning = i.warning { statusMessage = warning }
@@ -1175,6 +1172,7 @@ final class StudioStore {
             guard coalescerRef.isCurrent(ticket) else { return }
             if case .success(let tel) = Self.decodeFfiStatic(raw, as: MetalPresentTelemetry.self) {
                 Task { @MainActor [weak self] in
+                    guard coalescerRef.isCurrent(ticket) else { return }
                     self?.gpuTelemetry = tel
                     if let warning = tel.warnings.first { self?.statusMessage = warning }
                 }
@@ -1211,6 +1209,7 @@ final class StudioStore {
             if case .success(let payload) = Self.decodeFfiStatic(raw, as: VideoScopesPayload.self),
                let parsed = VideoScopesData(payload: payload) {
                 Task { @MainActor [weak self] in
+                    guard coalescerRef.isCurrent(ticket) else { return }
                     self?.videoScopes = parsed
                 }
             }
@@ -2242,6 +2241,7 @@ final class StudioStore {
     // MARK: - Agent Review, Rebase, Selective Revert, Branches & Pairing
 
     func selectAndReviewProposal(_ pid: String) {
+        guard activeBranch == "main" else { errorMessage = "Switch to main to review this proposal."; return }
         guard let eng = engine else { return }
         selectedProposalId = pid
         activeReview = nil
@@ -2299,7 +2299,8 @@ final class StudioStore {
     }
 
     func decideProposal(pid: String, decision: String, reason: String) {
-        guard let eng = engine, let rv = activeReview, rv.proposalId == pid, selectedProposalId == pid else {
+        guard activeBranch == "main", let eng = engine, let rv = activeReview,
+              rv.proposalId == pid, selectedProposalId == pid else {
             errorMessage = "Review this proposal before deciding."
             return
         }
@@ -2353,14 +2354,56 @@ final class StudioStore {
         }
     }
 
+    /// Commit the selection only after the requested snapshot is available.
+    /// A comparison and its decision always belong to the cut that was reviewed.
+    @discardableResult
+    func switchBranch(_ branch: String) -> Bool {
+        guard let eng = engine else { return false }
+        let raw = callFfiRaw { ovp_snapshot_json(eng, branch) }
+        let snapshot: ProjectModel
+        switch decodeFfi(raw, as: ProjectModel.self) {
+        case .success(let next): snapshot = next
+        case .failure(let error):
+            errorMessage = error.message
+            return false
+        }
+        if playing { stopTransport() }
+        if branch != activeBranch {
+            _ = coalescer.issue()
+            _ = scopeCoalescer.issue()
+            _ = audioSummaryTicket.issue()
+            videoScopes = nil
+            requestedMix = nil
+            completedMix = nil
+            audioAnalysis = nil
+            clearMediaPreviews()
+            selectedClipId = nil
+            dragPreview = nil
+            inFrame = nil
+            outFrame = nil
+            selectedProposalId = nil
+            activeReview = nil
+            activeDraftOverlays = []
+            rejectTargetProposalId = nil
+            compareProposalId = nil
+            branchCompare = nil
+            transcriptWords = []
+            transcriptSearch = ""
+        }
+        activeBranch = branch
+        project = snapshot
+        currentFrame = min(currentFrame, max(0, totalFrames - 1))
+        errorMessage = nil
+        refreshPanels(eng)
+        presentCurrentFrame()
+        return true
+    }
+
     func createBranch(_ branchId: String) {
         guard let eng = engine else { return }
         let raw = callFfiRaw { ovp_branch_create_json(eng, branchId, activeBranch) }
         if raw.contains("\"ok\":true") {
-            activeBranch = branchId
-            errorMessage = nil
-            refreshAll()
-            presentCurrentFrame()
+            guard switchBranch(branchId) else { return }
             statusMessage = "Created private branch '\(branchId)'"
         } else {
             errorMessage = raw
@@ -2388,11 +2431,9 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_branch_stage_merge_json(eng, branchId, "main", pid, runId) }
         switch decodeFfi(raw, as: BranchMergeStagedPayload.self) {
         case .success(let res):
-            errorMessage = nil
-            activeBranch = "main"
+            guard switchBranch("main") else { return }
             activeRightTab = .review
             showRightSidebar = true
-            refreshAll()
             selectAndReviewProposal(res.proposal.proposalId)
             statusMessage = "Staged squash merge of '\(branchId)' (\(res.commitRevisions.count) commits, \(res.operationCount) ops) → review in Agent Review"
         case .failure(let err):

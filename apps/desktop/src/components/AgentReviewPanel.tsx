@@ -2,6 +2,8 @@ import type { BranchCompare, Proposal, Receipt, ReviewResult } from '../types';
 
 interface AgentReviewPanelProps {
   onConnect?: () => void;
+  onStageMerge?: (branch: string) => void;
+  merging?: boolean;
   currentRevision: number;
   proposals: Proposal[];
   selectedProposalId: string | null;
@@ -26,6 +28,8 @@ interface AgentReviewPanelProps {
 
 export function AgentReviewPanel({
   onConnect,
+  onStageMerge,
+  merging,
   currentRevision,
   proposals,
   selectedProposalId,
@@ -64,6 +68,12 @@ export function AgentReviewPanel({
 
   return (
     <>
+      {activeBranch !== 'main' ? <div className="card">
+        <p>Proposals apply to the main cut. Switch to main to compare and approve edits.</p>
+        <button type="button" className="btn btn-sm" onClick={() => onSwitchBranch('main')}>
+          Review on main
+        </button>
+      </div> : <>
       {onConnect ? <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Agent access</span>
@@ -117,7 +127,7 @@ export function AgentReviewPanel({
         ) : (
           proposals.map((p) => {
             const badge = statusBadge(p);
-            const isSel = selectedProposalId === p.proposalId;
+            const isSel = selectedProposalId === p.proposalId && review?.proposalId === p.proposalId;
             const stale = Boolean(isSel && review && review.expectedRevision !== currentRevision);
 
             return (
@@ -244,6 +254,8 @@ export function AgentReviewPanel({
         )}
       </div>
 
+      </>}
+
       {/* Private Branches */}
       <div className="card">
         <div className="card-title-row">
@@ -254,7 +266,7 @@ export function AgentReviewPanel({
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
           {branches.map((b) => (
-            <div key={b} style={{ display: 'flex', gap: '4px' }}>
+            <div key={b} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${b === activeBranch ? 'btn-primary' : ''}`}
@@ -269,6 +281,18 @@ export function AgentReviewPanel({
                   onClick={() => onCompareBranch(b)}
                 >
                   Diff vs main
+                </button>
+              )}
+              {b !== 'main' && onStageMerge && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-pending"
+                  aria-label={'Stage merge of ' + b + ' into main'}
+                  title="Review the changes on main before committing them"
+                  disabled={merging}
+                  onClick={() => onStageMerge(b)}
+                >
+                  Stage merge
                 </button>
               )}
             </div>

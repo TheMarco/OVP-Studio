@@ -177,9 +177,7 @@ struct TopToolbarView: View {
                 Menu {
                     ForEach(store.inspect?.branches ?? ["main"], id: \.self) { br in
                         Button {
-                            store.activeBranch = br
-                            store.refreshAll()
-                            store.presentCurrentFrame()
+                            store.switchBranch(br)
                         } label: {
                             HStack {
                                 Text(br)

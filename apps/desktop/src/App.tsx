@@ -101,8 +101,21 @@ export function App() {
   const waveformCache = useRef(new Map<string, WaveformTile>());
   const audioKey = useRef<string | null>(null);
   const refreshVersion = useRef(0);
+  const requestedBranch = useRef('main');
+  const reviewGeneration = useRef(0);
+  const [merging, setMerging] = useState(false);
+  const clearReview = useCallback(() => {
+    ++reviewGeneration.current;
+    setReview(null);
+    setSelectedProposalId(null);
+    setCompareProposalId(null);
+    setActiveProposalTx(null);
+    setRejectTarget(null);
+  }, []);
   const refreshState = useCallback(
-    async (branch: string) => {
+    async (branch: string, switching = false) => {
+      // Late imports and session notifications can refer to the previous cut.
+      if (branch !== requestedBranch.current) return;
       const version = ++refreshVersion.current;
       const [snap, insp, hist, props] = await Promise.all([
         client.snapshot(branch),
@@ -111,6 +124,16 @@ export function App() {
         client.proposalList('main'),
       ]);
       if (version !== refreshVersion.current) return;
+      if (switching) {
+        const next = snap.sequences[snap.mainSequenceId];
+        const last = next ? Math.max(0, sequenceTotalFrames(next) - 1) : 0;
+        setFrame(f => Math.min(f, last));
+        setFrameData(null);
+        setWaveforms({});
+        setAudioAnalysis(null);
+        audioKey.current = null;
+      }
+      setActiveBranch(branch);
       setProject(snap);
       setInspectInfo(insp);
       if (insp.warning) setSaveWarning(insp.warning);
@@ -160,7 +183,31 @@ export function App() {
     [client, notify]
   );
 
+  async function switchBranch(branch: string) {
+    const previous = activeBranch;
+    requestedBranch.current = branch;
+    clearReview();
+    const generation = reviewGeneration.current;
+    setBranchCompare(null);
+    setPlaying(false);
+    setRate(1);
+    setInFrame(null);
+    setOutFrame(null);
+    try {
+      await refreshState(branch, true);
+      return requestedBranch.current === branch && generation === reviewGeneration.current;
+    } catch (e) {
+      if (generation === reviewGeneration.current) {
+        requestedBranch.current = previous;
+        notify('err', String(e));
+      }
+      return false;
+    }
+  }
+
   async function activateProject(opened: OpenProjectResponse) {
+    requestedBranch.current = 'main';
+    clearReview();
     waveformCache.current.clear();
     setAudioAnalysis(null);
     setSaveWarning(null);
@@ -169,16 +216,12 @@ export function App() {
     setActiveBranch('main');
     setSelection([]);
     setSelectedClipId(null);
-    setReview(null);
     setBranchCompare(null);
     setExportOpen(false);
     setHistory([]);
     setProposals([]);
     setWaveforms({});
     setInspectInfo(opened.inspect);
-    setSelectedProposalId(null);
-    setCompareProposalId(null);
-    setActiveProposalTx(null);
     setFrameData(null);
     setFrame(0);
     setInFrame(null);
@@ -624,7 +667,8 @@ export function App() {
   // Agent Review & Rebase actions
   const handleSimulateProposal = useCallback(
     async (kind: 'trim-linked' | 'grade-ev' | 'dissolve') => {
-      if (!project || !sequence) return;
+      if (!project || !sequence || activeBranch !== 'main' || requestedBranch.current !== 'main') return;
+      const ticket = ++reviewGeneration.current;
       const idx = proposals.length + 1;
       const pid = `p_${kind.replace('-', '_')}_${idx}`;
       const runId = `run_${idx}`;
@@ -684,6 +728,8 @@ export function App() {
         }
         await client.proposalStageSimulated('assistant', pid, runId, tx);
         const [rv, pTx] = await Promise.all([client.proposalReview(pid), client.proposalTransaction(pid, 'main')]);
+        if (ticket !== reviewGeneration.current || rv.proposalId !== pid) return;
+        setCompareProposalId(null);
         setSelectedProposalId(pid);
         setReview(rv);
         setActiveProposalTx(pTx);
@@ -703,48 +749,69 @@ export function App() {
 
   const handleSelectProposal = useCallback(
     async (pid: string) => {
+      if (requestedBranch.current !== 'main') return;
+      const ticket = ++reviewGeneration.current;
       try {
         const [rv, tx] = await Promise.all([client.proposalReview(pid), client.proposalTransaction(pid, 'main')]);
+        if (ticket !== reviewGeneration.current || rv.proposalId !== pid) return;
+        setCompareProposalId(null);
         setSelectedProposalId(pid);
         setReview(rv);
         setActiveProposalTx(tx);
       } catch (e) {
-        notify('err', String(e));
+        if (ticket === reviewGeneration.current) notify('err', String(e));
       }
     },
     [client, notify]
   );
 
+  async function stageMerge(branch: string) {
+    if (merging || branch === 'main') return;
+    setMerging(true);
+    const generation = reviewGeneration.current;
+    const pid = 'merge_' + crypto.getRandomValues(new Uint32Array(3)).join('_');
+    try {
+      await client.branchStageMerge(branch, pid);
+      if (generation !== reviewGeneration.current || !await switchBranch('main')) return;
+      setRightTab('review');
+      await handleSelectProposal(pid);
+    } catch (e) {
+      notify('err', String(e));
+    } finally {
+      setMerging(false);
+    }
+  }
+
   const handleApproveProposal = useCallback(
     async (pid: string, rv: ReviewResult) => {
+      if (activeBranch !== 'main' || requestedBranch.current !== 'main' || rv !== review || rv.proposalId !== pid) return;
+      const ticket = reviewGeneration.current;
       try {
         const res = await client.proposalDecide(pid, rv.expectedRevision, rv.reviewDigest, 'accept', 'Approved in OVP Studio');
-        setCompareProposalId(null);
-        setActiveProposalTx(null);
+        if (ticket === reviewGeneration.current) clearReview();
         await refreshState(activeBranch);
         notify('ok', `Approved ${pid} → committed rev r${res.receipt?.revision}`);
       } catch (e) {
         notify('err', `Decision blocked: ${String(e)}`);
       }
     },
-    [client, activeBranch, refreshState, notify]
+    [client, activeBranch, review, clearReview, refreshState, notify]
   );
 
   const handleRejectConfirm = useCallback(
     async (reason: string) => {
-      if (!rejectTarget || !review) return;
+      if (activeBranch !== 'main' || requestedBranch.current !== 'main' || !rejectTarget || review?.proposalId !== rejectTarget) return;
+      const ticket = reviewGeneration.current;
       try {
         await client.proposalDecide(rejectTarget, review.expectedRevision, review.reviewDigest, 'reject', reason);
-        setRejectTarget(null);
-        setCompareProposalId(null);
-        setActiveProposalTx(null);
+        if (ticket === reviewGeneration.current) clearReview();
         await refreshState(activeBranch);
         notify('info', `Rejected ${rejectTarget}`);
       } catch (e) {
         notify('err', String(e));
       }
     },
-    [client, rejectTarget, review, activeBranch, refreshState, notify]
+    [client, rejectTarget, review, activeBranch, clearReview, refreshState, notify]
   );
 
   const handleRevertRun = useCallback(
@@ -851,11 +918,7 @@ export function App() {
             id="branch-switcher"
             className="select-input mono"
             value={activeBranch}
-            onChange={(e) => {
-              const br = e.target.value;
-              setActiveBranch(br);
-              void refreshState(br);
-            }}
+            onChange={(e) => void switchBranch(e.target.value)}
           >
             {(inspectInfo?.branches ?? ['main']).map((b) => (
               <option key={b} value={b}>
@@ -1164,13 +1227,15 @@ export function App() {
                   }
                 }}
                 onRevertRun={handleRevertRun}
-                onSwitchBranch={(b) => {
-                  setActiveBranch(b);
-                  void refreshState(b);
-                }}
+                onSwitchBranch={switchBranch}
+                onStageMerge={client.isTauri ? stageMerge : undefined}
+                merging={merging}
                 onCompareBranch={async (b) => {
-                  const cmp = await client.branchCompare(b, 'main');
-                  setBranchCompare(cmp);
+                  const generation = reviewGeneration.current;
+                  try {
+                    const cmp = await client.branchCompare(b, 'main');
+                    if (generation === reviewGeneration.current) setBranchCompare(cmp);
+                  } catch (e) { notify('err', String(e)); }
                 }}
                 onOpenNewBranch={() => setNewBranchOpen(true)}
               />
@@ -1312,9 +1377,8 @@ export function App() {
         onCreate={async (branchId) => {
           try {
             await client.branchCreate(branchId, activeBranch);
-            setActiveBranch(branchId);
+            if (!await switchBranch(branchId)) return;
             setNewBranchOpen(false);
-            await refreshState(branchId);
             notify('ok', `Created private branch ${branchId}`);
           } catch (e) {
             notify('err', String(e));
