@@ -2,6 +2,7 @@
 import json
 import os
 import select
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -301,6 +302,41 @@ def relay_edit(ui):
         print("Reviewed and committed a staged Halftone effect in the running editor.", flush=True)
 
 
+def editor_photo(ui):
+    path = ui.tmp / "Portrait #06.jpg"
+    raw = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x96",
+        "-frames:v", "1", "-pix_fmt", "yuvj444p", "-q:v", "3", "-f", "image2pipe",
+        "-vcodec", "mjpeg", "-"])
+    # A landscape JPEG with the camera's EXIF "rotate 90 clockwise" tag.
+    exif = b"Exif\0\0II" + struct.pack("<HIHHHIHHI", 42, 8, 1, 274, 3, 1, 6, 0, 0)
+    path.write_bytes(raw[:2] + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + raw[2:])
+    ui.click("Import Media")
+    dialog = ui.named("Import Media", "dialog")
+    ui.fill("Media file", str(path))
+    asset_id = "a_Portrait_06"
+    field = ui.named("Asset ID", "entry")
+    wait_for("suggested photo ID", lambda: Atspi.Text.get_text(field, 0, -1) == asset_id)
+    ui.click("Import", dialog)
+    asset = wait_for("photo import", lambda: ui.snapshot()["assets"].get(asset_id))
+    wait_for("portrait in Media bin", lambda: has_text(ui.window, "96×160 srgb/rgb/full (Still)"))
+    assert not has_text(ui.window, "undefined Hz")
+    ui.click(f"Append {asset['name']} ({asset_id}) to timeline")
+
+    def placed():
+        clips = ui.snapshot()["sequences"]["main"]["clips"].values()
+        return next((c for c in clips if c["source"].get("assetId") == asset_id), None)
+
+    clip = wait_for("photo on Picture", placed)
+    fps = ui.snapshot()["sequences"]["main"]["fps"]
+    assert clip["length"] == (5 * fps["n"] + fps["d"] - 1) // fps["d"]
+    ui.keys("ctrl+z")
+    wait_for("photo undo", lambda: not placed())
+    ui.keys("ctrl+shift+z")
+    wait_for("photo redo", placed)
+    print("Placed, undid and restored a five-second portrait photo.", flush=True)
+
+
 def editor_export(ui):
     master = ui.tmp / "Checked master #1.mp4"
     ui.click("Export Master…")
@@ -333,5 +369,6 @@ if __name__ == "__main__":
             relay_edit(ui)
             editor_export(ui)
             shader_authoring(ui)
+            editor_photo(ui)
         finally:
             ui.close()

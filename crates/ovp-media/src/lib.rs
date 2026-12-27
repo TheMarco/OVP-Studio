@@ -69,6 +69,7 @@ extern "C" {
         info: *mut OvpDecoderInfoRaw,
     ) -> *mut OvpVideoDecoderRaw;
     fn ovp_vdec_close(dec: *mut OvpVideoDecoderRaw);
+    fn ovp_vdec_orientation(dec: *const OvpVideoDecoderRaw, rotation: *mut i32, flip_y: *mut i32);
     fn ovp_vdec_get_info(dec: *mut OvpVideoDecoderRaw, info: *mut OvpDecoderInfoRaw);
     fn ovp_vdec_decode_rgba_at_pts(
         dec: *mut OvpVideoDecoderRaw,
@@ -255,6 +256,12 @@ impl VideoDecoder {
             time_base: tb,
             yuv_full_range: info.yuv_full_range != 0,
         })
+    }
+
+    fn orientation(&self) -> (i32, bool) {
+        let (mut rotation, mut flip_y) = (0, 0);
+        unsafe { ovp_vdec_orientation(self.raw, &mut rotation, &mut flip_y) };
+        (rotation, flip_y != 0)
     }
 
     pub fn telemetry(&self) -> DecoderTelemetry {
@@ -1083,10 +1090,16 @@ fn probed_raster(
     h: i64,
     id: &str,
     notes: &mut Vec<(String, String)>,
+    still: Option<(&Path, i32)>,
 ) -> OvpResult<(i64, i64)> {
-    let rotation = display_rotation_ccw(st, id)?;
+    let (rotation, reflected) = if let Some((file, index)) = still {
+        // A photo's display matrix may only exist on the decoded frame.
+        // Ask the same decoder used for project playback and export.
+        VideoDecoder::open(file, index, false)?.orientation()
+    } else {
+        (display_rotation_ccw(st, id)?, display_reflected(st))
+    };
     let (dw, dh) = display_dimensions(st, w, h, rotation, id)?;
-    let reflected = display_reflected(st);
     let color = color_source_note(st);
     if reflected || rotation != 0 || (dw, dh) != (w, h) || color.is_some() {
         let flip = if reflected { "vflip " } else { "" };
@@ -1428,7 +1441,14 @@ pub fn probe_media_asset_with_progress(
                 };
                 still_n += 1;
                 let color = sdr_color_profile(st, &stream_id)?;
-                let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes)?;
+                let (dw, dh) = probed_raster(
+                    st,
+                    w,
+                    h,
+                    &stream_id,
+                    &mut display_notes,
+                    Some((path, idx as i32)),
+                )?;
                 streams.insert(
                     stream_id,
                     Stream::Still {
@@ -1475,7 +1495,7 @@ pub fn probe_media_asset_with_progress(
             };
 
             let color = sdr_color_profile(st, &stream_id)?;
-            let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes)?;
+            let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes, None)?;
 
             // Use one timestamp walk for all streams, irrespective of rate estimates.
             // Missing or ambiguous timestamps must not silently become CFR.
@@ -2665,6 +2685,78 @@ mod tests {
         let loaded = read_vfr_sidecar(&sidecar).unwrap();
         assert_eq!(loaded, index);
         check_vfr_sidecar(&loaded, &hash, "picture", &digest).unwrap();
+    }
+
+    #[test]
+    fn jpeg_exif_orientation_matches_import_dimensions_and_cached_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("camera.jpg");
+        run_ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=160x96",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "yuvj444p",
+            "-q:v",
+            "3",
+            photo.to_str().unwrap(),
+        ]);
+        let src = VideoDecoder::open(&photo, 0, false)
+            .unwrap()
+            .decode_rgba_at_pts(0)
+            .unwrap()
+            .0;
+        let jpeg = std::fs::read(&photo).unwrap();
+        assert_eq!(&jpeg[..2], b"\xff\xd8");
+        for orientation in 1..=8u8 {
+            // Insert one little-endian EXIF Orientation entry in a JPEG
+            // APP1 segment. The compressed pixels stay identical.
+            let mut tagged = jpeg[..2].to_vec();
+            tagged.extend_from_slice(b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0");
+            tagged.extend_from_slice(b"\x01\0\x12\x01\x03\0\x01\0\0\0");
+            tagged.extend_from_slice(&[orientation, 0, 0, 0, 0, 0, 0, 0]);
+            tagged.extend_from_slice(&jpeg[2..]);
+            let path = dir.path().join(format!("photo-{orientation}.jpg"));
+            std::fs::write(&path, tagged).unwrap();
+            let (w, h) = if orientation < 5 {
+                (160usize, 96usize)
+            } else {
+                (96, 160)
+            };
+            let asset = probe_media_asset(&path, "photo.jpg", None).unwrap().asset;
+            assert!(
+                matches!(&asset.streams["still"], Stream::Still{width,height,..}
+                if (*width as usize,*height as usize)==(w,h)),
+                "EXIF {orientation}"
+            );
+            let mut dec = VideoDecoder::open(&path, 0, false).unwrap();
+            assert_eq!((dec.width() as usize, dec.height() as usize), (w, h));
+            let (pixels, _) = dec.decode_rgba_at_pts(0).unwrap();
+            assert_eq!(dec.telemetry().frames_decoded, 1, "Reuse the initial still");
+            for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+                let (x, y) = (i % w, i / w);
+                let (sx, sy) = match orientation {
+                    1 => (x, y),
+                    2 => (159 - x, y),
+                    3 => (159 - x, 95 - y),
+                    4 => (x, 95 - y),
+                    5 => (y, x),
+                    6 => (y, 95 - x),
+                    7 => (159 - y, 95 - x),
+                    8 => (159 - y, x),
+                    _ => unreachable!(),
+                };
+                let off = (sy * 160 + sx) * 4;
+                assert_eq!(
+                    pixel,
+                    &src[off..off + 4],
+                    "EXIF {orientation} at ({x}, {y})"
+                );
+            }
+        }
     }
 
     #[test]

@@ -2027,7 +2027,7 @@ impl SceneRenderer {
             .sequences
             .get(sequence_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let after_rgba = fit_comparison(
+        let after_rgba = fit_rgba_to_canvas(
             after_rgba,
             after.width as usize,
             after.height as usize,
@@ -2780,22 +2780,29 @@ fn fitted_size(sw: usize, sh: usize, w: usize, h: usize) -> (usize, usize) {
     (dw, dh)
 }
 
-fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> OvpResult<Vec<u8>> {
+/// Fit one RGBA frame into an opaque black canvas, preserving its aspect ratio.
+pub fn fit_rgba_to_canvas(
+    pixels: Vec<u8>,
+    sw: usize,
+    sh: usize,
+    w: usize,
+    h: usize,
+) -> OvpResult<Vec<u8>> {
     if sw == 0
         || sh == 0
         || w == 0
         || h == 0
+        || w.checked_mul(h).and_then(|n| n.checked_mul(4)).is_none()
         || sw.checked_mul(sh).and_then(|n| n.checked_mul(4)) != Some(pixels.len())
     {
         return Err(OvpError::new(
             ErrorCode::InvalidInput,
-            "Invalid comparison frame dimensions",
+            "Invalid frame dimensions",
         ));
     }
     if (sw, sh) == (w, h) {
         return Ok(pixels);
     }
-    // Center the proposed canvas in the original monitor without stretching it.
     let (dw, dh) = fitted_size(sw, sh, w, h);
     let mut out = [0, 0, 0, 255].repeat(w * h);
     for y in 0..dh {
@@ -2813,13 +2820,13 @@ fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> 
 #[test]
 fn compare_wipe_fits_smaller_and_larger_canvases() {
     for (w, h) in [(1, 1), (10, 10)] {
-        let frame = fit_comparison([9, 8, 7, 255].repeat(w * h), w, h, 4, 2).unwrap();
+        let frame = fit_rgba_to_canvas([9, 8, 7, 255].repeat(w * h), w, h, 4, 2).unwrap();
         assert_eq!(
             frame,
             [0, 0, 0, 255, 9, 8, 7, 255, 9, 8, 7, 255, 0, 0, 0, 255].repeat(2)
         );
     }
-    assert!(fit_comparison(vec![], 1, 1, 4, 4).is_err());
+    assert!(fit_rgba_to_canvas(vec![], 1, 1, 4, 4).is_err());
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {

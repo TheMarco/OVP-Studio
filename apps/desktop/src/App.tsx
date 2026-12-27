@@ -28,6 +28,7 @@ import type {
   Receipt,
   RenderedFramePayload,
   ReviewResult,
+  Stream,
   Transaction,
   ViewerRect,
   WaveformTile,
@@ -579,7 +580,8 @@ export function App() {
         return;
       }
       // In-browser demo only. Both native editors use the shared rational compiler.
-      const video = Object.entries(asset.streams).find(([, stream]) => stream.kind === 'video');
+      const video = Object.entries(asset.streams).find(([, stream]) => stream.kind !== 'audio');
+      const offset = (stream: Stream) => stream.kind === 'still' ? undefined : stream.startOffset;
       const audio = Object.entries(asset.streams).find(([, stream]) => stream.kind === 'audio');
       const lane = (kind: string) => sequence.trackOrder.find(id => sequence.tracks[id]?.kind === kind);
       const end = (id?: string) => Object.values(sequence.clips).reduce(
@@ -590,7 +592,7 @@ export function App() {
       const suffix = Date.now().toString(36);
       let frame = end(v), sample = end(a);
       if (video && audio) {
-        const delay = Math.round((seconds(audio[1].startOffset) - seconds(video[1].startOffset)) * 48000);
+        const delay = Math.round((seconds(offset(audio[1])) - seconds(offset(video[1]))) * 48000);
         if (frameSample(frame, sequence.fps) + delay < sample) {
           frame = Math.ceil((sample - delay) * fps / 48000);
           if (frame > 0 && frameSample(frame - 1, sequence.fps) + delay >= sample) frame--;
@@ -605,8 +607,8 @@ export function App() {
           op: 'clip.insert', sequenceId: project.mainSequenceId, clipId: prefix + '_' + suffix, mode: 'place',
           clip: {
             name: asset.name, trackId, source: { kind: 'asset', assetId, streamId: entry[0] },
-            start, length: Math.floor(seconds(entry[1].duration) * rate),
-            sourceIn: entry[1].startOffset ?? { n: 0, d: 1 },
+            start, length: entry[1].kind === 'still' ? Math.ceil(5 * fps) : Math.floor(seconds(entry[1].duration) * rate),
+            sourceIn: offset(entry[1]) ?? { n: 0, d: 1 },
             speed: { n: 1, d: 1 }, enabled: true, effects: {}, effectOrder: [],
             ...(video && audio ? { linkGroup: 'lg_' + suffix } : {}),
           },
@@ -973,9 +975,11 @@ export function App() {
                         <div key={sid} style={{ display: 'contents' }}>
                           <span className="meta-label">Stream {sid}</span>
                           <span className="meta-val">
-                            {st.kind === 'video'
-                              ? `${st.width}×${st.height} ${st.color} (${st.cadence.toUpperCase()})`
-                              : `${st.sampleRate} Hz ${st.layout}`}
+                            {st.kind === 'still'
+                              ? `${st.width}×${st.height} ${st.color} (Still)`
+                              : st.kind === 'video'
+                                ? `${st.width}×${st.height} ${st.color} (${st.cadence.toUpperCase()})`
+                                : `${st.sampleRate} Hz ${st.layout}`}
                           </span>
                         </div>
                       ))}
@@ -983,6 +987,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn btn-sm"
+                      aria-label={`Append ${asset.name} (${aid}) to timeline`}
                       onClick={() => void handlePlaceAsset(aid)}
                     >
                       + Append to Timeline

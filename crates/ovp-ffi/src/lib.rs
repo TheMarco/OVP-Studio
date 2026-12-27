@@ -1872,6 +1872,26 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
     })
 }
 
+fn thumbnail_png(dec: &VideoDecoder, rgba: Vec<u8>, width: u32, height: u32) -> OvpResult<String> {
+    let thumb = ovp_plan::fit_rgba_to_canvas(
+        rgba,
+        dec.width() as usize,
+        dec.height() as usize,
+        width as usize,
+        height as usize,
+    )?;
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, width, height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header()
+            .and_then(|mut writer| writer.write_image_data(&thumb))
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    }
+    Ok(encode_base64(&bytes))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
     eng: *mut OvpEngine,
@@ -1893,43 +1913,19 @@ pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
                 .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
             let idx = match asset.streams.get(&sid) {
                 Some(Stream::Video { index, .. }) => *index as i32,
+                Some(Stream::Still { .. }) => 0,
                 _ => {
                     return Err(OvpError::new(
                         ErrorCode::StreamType,
-                        "expected video stream",
+                        "expected a video or still image",
                     ))
                 }
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
             let mut dec = VideoDecoder::open(&path, idx, false)?;
             let (rgba, _) = dec.decode_rgba_at_pts(dec.start_pts())?;
-            let sw = dec.width();
-            let sh = dec.height();
-            // Downscale neatly to 160x90 thumbnail for crisp Media Pool cards
-            let tw = 160u32;
-            let th = 90u32;
-            let mut thumb = vec![0u8; (tw * th * 4) as usize];
-            for y in 0..th {
-                let sy = ((y as u64 * sh as u64) / th as u64).min(sh as u64 - 1) as u32;
-                for x in 0..tw {
-                    let sx = ((x as u64 * sw as u64) / tw as u64).min(sw as u64 - 1) as u32;
-                    let src_off = ((sy * sw + sx) * 4) as usize;
-                    let dst_off = ((y * tw + x) * 4) as usize;
-                    thumb[dst_off..dst_off + 4].copy_from_slice(&rgba[src_off..src_off + 4]);
-                }
-            }
-            let mut png_bytes = Vec::new();
-            {
-                let mut enc = png::Encoder::new(&mut png_bytes, tw, th);
-                enc.set_color(png::ColorType::Rgba);
-                enc.set_depth(png::BitDepth::Eight);
-                let mut w = enc
-                    .write_header()
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                w.write_image_data(&thumb)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            }
-            Ok(json!({ "width": tw, "height": th, "pngBase64": encode_base64(&png_bytes) }))
+            let png = thumbnail_png(&dec, rgba, 160, 90)?;
+            Ok(json!({ "width": 160, "height": 90, "pngBase64": png }))
         });
         wrap_result(res)
     })
@@ -1956,57 +1952,27 @@ pub unsafe extern "C" fn ovp_render_filmstrip_json(
                 .assets
                 .get(&aid)
                 .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
-            let (idx, dur_sec) = match asset.streams.get(&sid) {
+            let (idx, duration, n) = match asset.streams.get(&sid) {
                 Some(Stream::Video {
                     index, duration, ..
-                }) => (
-                    *index as i32,
-                    (duration.n as f64) / (duration.d.max(1) as f64),
-                ),
+                }) => (*index as i32, Rational::from_wire_positive(*duration)?, n),
+                Some(Stream::Still { .. }) => (0, Rational::ZERO, 1),
                 _ => {
                     return Err(OvpError::new(
                         ErrorCode::StreamType,
-                        "expected video stream",
+                        "expected a video or still image",
                     ))
                 }
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
             let mut dec = VideoDecoder::open(&path, idx, false)?;
-            let sw = dec.width();
-            let sh = dec.height();
-            let tw = 96u32;
-            let th = 54u32;
-            let mut frames_out = Vec::with_capacity(n);
-
+            let mut frames = Vec::with_capacity(n);
             for i in 0..n {
-                let frac = if n == 1 { 0.0 } else { (i as f64) / (n as f64) };
-                let sec = (dur_sec * frac).clamp(0.0, (dur_sec - 0.1).max(0.0));
-                let target_sec = Rational::new((sec * 1000.0).round() as i128, 1000)?;
-                let (rgba, _) = dec.decode_rgba_at_seconds(target_sec)?;
-                let mut thumb = vec![0u8; (tw * th * 4) as usize];
-                for y in 0..th {
-                    let sy = ((y as u64 * sh as u64) / th as u64).min(sh as u64 - 1) as u32;
-                    for x in 0..tw {
-                        let sx = ((x as u64 * sw as u64) / tw as u64).min(sw as u64 - 1) as u32;
-                        let src_off = ((sy * sw + sx) * 4) as usize;
-                        let dst_off = ((y * tw + x) * 4) as usize;
-                        thumb[dst_off..dst_off + 4].copy_from_slice(&rgba[src_off..src_off + 4]);
-                    }
-                }
-                let mut png_bytes = Vec::new();
-                {
-                    let mut enc = png::Encoder::new(&mut png_bytes, tw, th);
-                    enc.set_color(png::ColorType::Rgba);
-                    enc.set_depth(png::BitDepth::Eight);
-                    let mut w = enc
-                        .write_header()
-                        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                    w.write_image_data(&thumb)
-                        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                }
-                frames_out.push(encode_base64(&png_bytes));
+                let at = duration.checked_mul(Rational::new(i as i128, n as i128)?)?;
+                let (rgba, _) = dec.decode_rgba_at_seconds(at)?;
+                frames.push(thumbnail_png(&dec, rgba, 96, 54)?);
             }
-            Ok(json!({ "width": tw, "height": th, "frames": frames_out }))
+            Ok(json!({ "width": 96, "height": 54, "frames": frames }))
         });
         wrap_result(res)
     })

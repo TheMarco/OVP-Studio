@@ -129,16 +129,18 @@ struct SidebarPanelsView: View {
     }
 
     private func assetCard(assetId: String, asset: AssetModel) -> some View {
-        let videoStream = asset.streams.first(where: { $0.value.kind == "video" })
-        let thumbKey = videoStream.map { "\(assetId):\($0.key)" } ?? ""
+        let videoStream = asset.streams.filter { $0.value.kind == "video" }.min { $0.key < $1.key }
+        let visual = videoStream ?? asset.streams.first(where: { $0.value.kind == "still" })
+        let thumbKey = visual.map { "\(assetId):\($0.key)" } ?? ""
         let thumb = store.thumbnails[thumbKey]
 
         return VStack(alignment: .leading, spacing: 6) {
             if let img = thumb {
                 Image(nsImage: img)
                     .resizable()
-                    .aspectRatio(16 / 9, contentMode: .fill)
-                    .frame(height: 82)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 82)
+                    .background(Color.black)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .overlay(alignment: .topTrailing) {
@@ -153,9 +155,9 @@ struct SidebarPanelsView: View {
             }
 
             HStack {
-                Image(systemName: videoStream != nil ? "film.fill" : "waveform")
+                Image(systemName: videoStream != nil ? "film.fill" : visual != nil ? "photo" : "waveform")
                     .font(.system(size: 11))
-                    .foregroundStyle(videoStream != nil ? StudioTheme.studioBlue : StudioTheme.studioCyan)
+                    .foregroundStyle(visual != nil ? StudioTheme.studioBlue : StudioTheme.studioCyan)
                 Text(asset.name)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(StudioTheme.textPrimary)

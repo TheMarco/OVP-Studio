@@ -1044,13 +1044,14 @@ final class StudioStore {
                             }
                         }
                     }
-                } else if stream.kind == "video" && !loadingFilmstrips.contains(key) && filmstrips[key] == nil {
+                } else if (stream.kind == "video" || stream.kind == "still") && !loadingFilmstrips.contains(key) && filmstrips[key] == nil {
                     loadingFilmstrips.insert(key)
                     let source = asset.sha256
+                    let isStill = stream.kind == "still"
                     derivativeQueue.async { [weak self] in
                         let engPtr = OpaquePointer(bitPattern: engAddr)
                         let thRaw = Self.takeCString(ovp_render_thumbnail_base64_json(engPtr, aid, sid))
-                        let fsRaw = Self.takeCString(ovp_render_filmstrip_json(engPtr, aid, sid, 8))
+                        let fsRaw = isStill ? nil : Self.takeCString(ovp_render_filmstrip_json(engPtr, aid, sid, 8))
 
                         var thumbImg: NSImage? = nil
                         if case .success(let th) = Self.decodeFfiStatic(thRaw, as: ThumbnailPayload.self),
@@ -1058,7 +1059,9 @@ final class StudioStore {
                             thumbImg = NSImage(data: data)
                         }
                         var stripImgs: [NSImage] = []
-                        if case .success(let fs) = Self.decodeFfiStatic(fsRaw, as: FilmstripPayload.self) {
+                        if isStill, let thumbImg {
+                            stripImgs = [thumbImg]
+                        } else if let fsRaw, case .success(let fs) = Self.decodeFfiStatic(fsRaw, as: FilmstripPayload.self) {
                             stripImgs = fs.frames.compactMap { b64 in
                                 guard let d = Data(base64Encoded: b64) else { return nil }
                                 return NSImage(data: d)

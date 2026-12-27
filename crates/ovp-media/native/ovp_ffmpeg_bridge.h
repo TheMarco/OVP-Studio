@@ -30,6 +30,7 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardw
 OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const char *proxy_track, int try_hardware, OvpDecoderInfo *info);
 void ovp_vdec_close(OvpVideoDecoder *dec);
 void ovp_vdec_get_info(OvpVideoDecoder *dec, OvpDecoderInfo *info);
+void ovp_vdec_orientation(const OvpVideoDecoder *v, int *rotation, int *flip_y);
 
 // Decode the exact frame covering `target_pts` (last frame with pts <= target_pts).
 // Writes straight RGBA8 into `out_rgba` (must hold width * height * 4 bytes).

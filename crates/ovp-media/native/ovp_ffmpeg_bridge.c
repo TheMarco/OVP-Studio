@@ -218,6 +218,9 @@ static int scale_cpu_to(OvpVideoDecoder *v, AVFrame *cpu, AVFrame *src, enum AVP
     return lines == dst_h ? 0 : -4;
 }
 
+static int decode_at(OvpVideoDecoder *v, int64_t target_pts);
+int64_t ovp_vdec_start_pts(const OvpVideoDecoder *v);
+
 OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardware, OvpDecoderInfo *info) {
     return ovp_vdec_open_track(path, stream_index, NULL, try_hardware, info);
 }
@@ -306,6 +309,24 @@ OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const c
         display = (const int32_t *)matrix;
     }
 #endif
+    v->info.time_base_num = st->time_base.num;
+    v->info.time_base_den = st->time_base.den;
+    // JPEG EXIF and some other still formats deliver orientation on the
+    // decoded image, not the stream. Cache that first image before publishing
+    // dimensions to the caller. Do not pre-decode ordinary video or apply
+    // both a container and a frame transform.
+    if (!display && av_match_name(v->fmt->iformat->name,
+                    "image2,image2pipe,jpeg_pipe,tiff_pipe,png_pipe,webp_pipe,mjpeg")) {
+        if (v->dec->width <= 0 || v->dec->height <= 0 ||
+            v->dec->width > 32768 || v->dec->height > 32768 ||
+            decode_at(v, ovp_vdec_start_pts(v)) < 0) {
+            ovp_vdec_close(v);
+            return NULL;
+        }
+        const AVFrameSideData *side = av_frame_get_side_data(v->cached, AV_FRAME_DATA_DISPLAYMATRIX);
+        if (side && side->size >= 9 * sizeof(int32_t))
+            display = (const int32_t *)side->data;
+    }
     if (display) {
         // The angle describes the display direction of the source X axis.
         // For a negative determinant its Y axis points the opposite way
@@ -348,8 +369,6 @@ OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const c
         return NULL;
     }
     v->needs_resample = (rotation != 0 || v->flip_y || v->pre_w != v->coded_w);
-    v->info.time_base_num = st->time_base.num;
-    v->info.time_base_den = st->time_base.den;
     AVRational fr = st->avg_frame_rate.num > 0 ? st->avg_frame_rate : st->r_frame_rate;
     v->info.fps_num = fr.num > 0 ? fr.num : 24;
     v->info.fps_den = fr.den > 0 ? fr.den : 1;
@@ -376,6 +395,11 @@ void ovp_vdec_close(OvpVideoDecoder *v) {
     if (v->hw_device) av_buffer_unref(&v->hw_device);
     if (v->fmt) avformat_close_input(&v->fmt);
     free(v);
+}
+
+void ovp_vdec_orientation(const OvpVideoDecoder *v, int *rotation, int *flip_y) {
+    *rotation = v->rotation_deg;
+    *flip_y = v->flip_y;
 }
 
 void ovp_vdec_get_info(OvpVideoDecoder *v, OvpDecoderInfo *info) {

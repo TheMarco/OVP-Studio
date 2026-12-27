@@ -28,7 +28,14 @@ export interface AudioStream {
   sampleCount?: number;
 }
 
-export type Stream = VideoStream | AudioStream;
+export interface StillStream {
+  kind: 'still';
+  width: number;
+  height: number;
+  color: string;
+}
+
+export type Stream = VideoStream | AudioStream | StillStream;
 
 export interface Provenance {
   origin: 'import' | 'generated' | 'proxy' | 'derived';
