@@ -1730,6 +1730,26 @@ mod tests {
             .unwrap();
         assert!(audio.status.success());
         let mut packets = audio.stdout;
+        let path = dir.path().join("damaged.aac");
+        // FFmpeg 6.1 can return success even with -xerror after dropping a
+        // packet. Verify the actual decode loss against the pristine stream.
+        let decode = |data: &[u8]| {
+            std::fs::write(&path, data).unwrap();
+            let out = media_tool("ffmpeg")
+                .args(["-v", "error", "-i"])
+                .arg(&path)
+                .args(["-ac", "1", "-f", "s16le", "pipe:1"])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout.len() / 2, out.stderr)
+        };
+        let (intact, errors) = decode(&packets);
+        assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
         // Walk intact ADTS headers to the middle of the stream. Keep the
         // packet boundary but reference an unallocated LFE element (tag 15).
         let mut offset = 0;
@@ -1739,20 +1759,11 @@ mod tests {
             offset += ((h[3] as usize & 3) << 11) | ((h[4] as usize) << 3) | (h[5] as usize >> 5);
         }
         packets[offset + 7] = 0x7e;
-        let path = dir.path().join("damaged.aac");
-        std::fs::write(&path, packets).unwrap();
-        let strict = media_tool("ffmpeg")
-            .args(["-v", "error", "-xerror", "-i"])
-            .arg(&path)
-            .args(["-f", "null", "-"])
-            .output()
-            .unwrap();
-        assert!(
-            !strict.status.success(),
-            "fixture must trigger a decoder error"
-        );
+        let (damaged, errors) = decode(&packets);
+        assert!(!errors.is_empty(), "fixture must trigger a decoder error");
+        assert_eq!(intact, damaged + 1024, "expected a single lost AAC frame");
         let full = decode_audio_48k(&path, 0).unwrap();
-        assert!(full.len() >= 93_000);
+        assert_eq!(full.len(), damaged);
         assert!(full.left[90_000..].iter().any(|s| s.abs() > 0.01));
         let window = decode_audio_48k_window(&path, 0, 44_000, 48_000).unwrap();
         assert_eq!(window.left, full.left[44_000..92_000]);
@@ -2896,7 +2907,12 @@ mod tests {
                 "-i",
                 &sar_s,
                 "-vf",
-                "scale=85:64:flags=bilinear",
+                // Match the editor's BT.709 fallback for untagged input and
+                // centered chroma. FFmpeg CLI defaults vary by build.
+                concat!(
+                    "scale=85:64:flags=bilinear+accurate_rnd+full_chroma_int",
+                    ":in_h_chr_pos=128:in_v_chr_pos=128:in_color_matrix=bt709"
+                ),
                 "-frames:v",
                 "1",
                 "-f",
@@ -2908,9 +2924,10 @@ mod tests {
             .output()
             .unwrap();
         assert!(out.status.success() && out.stdout.len() == 85 * 64 * 4);
+        let difference = mean_abs_diff(&rgba, &out.stdout);
         assert!(
-            mean_abs_diff(&rgba, &out.stdout) < 6.0,
-            "SAR resampling must match bilinear scale"
+            difference < 4.0,
+            "SAR resampling must match bilinear scale, MAE {difference}"
         );
     }
 

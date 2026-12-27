@@ -155,7 +155,7 @@ fn compile_inner(p: &Package) -> OvpResult<Module> {
     let wg = p.wgsl();
     let mut defs = String::new();
     let mut setup = String::new();
-    for (i, (name, c)) in p.controls().iter().enumerate() {
+    for (i, (name, c)) in p.bindings().enumerate() {
         let color = c["type"] == "color";
         let ty = match (wg, color) {
             (true, true) => "vec4<f32>",

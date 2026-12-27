@@ -132,7 +132,7 @@ jobs:
           OVP_COMPOSITOR: cpu
         run: |
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
 
       - name: Build, install and exercise the Linux package
         run: |
@@ -215,7 +215,7 @@ jobs:
         run: |
           set -e
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
         run: |

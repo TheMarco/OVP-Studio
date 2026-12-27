@@ -109,6 +109,8 @@ def build(args):
     study = KIT / "examples/motion/Afterglow.ovp/project.json"
     sdk_crates = ["crates/ovp-time", "crates/ovp-format", "crates/ovp-domain"]
     shaders = ROOT / "OVP-Shader-SDK"
+    if not (shaders / "README.md").is_file() or not (shaders / "package.schema.json").is_file():
+        raise ValueError("Missing OVP-Shader-SDK. Include the shader SDK in the website checkout.")
     shader_files = sorted(p for p in shaders.rglob("*") if p.is_file()
                           and p.suffix in {".md", ".json", ".glsl", ".wgsl"})
     sdk_sources = sorted((KIT / "src").rglob("*.rs"))

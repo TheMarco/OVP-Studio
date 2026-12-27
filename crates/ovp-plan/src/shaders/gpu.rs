@@ -294,7 +294,7 @@ pub(crate) fn draw(
     data[0] = [f.width as f32, f.height as f32, f.time, f.progress];
     data[1].copy_from_slice(&f.audio[..4]);
     data[2][0] = f.audio[4];
-    for (index, (k, c)) in p.controls().iter().enumerate() {
+    for (index, (k, c)) in p.bindings().enumerate() {
         let v = params.get(k).unwrap_or(&c["default"]);
         let slot = &mut data[index + 3];
         slot[0] = match c["type"].as_str() {

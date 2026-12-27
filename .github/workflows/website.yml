@@ -10,6 +10,7 @@ on:
       - 'scripts/vision*.lock'
       - 'scripts/setup_vision.py'
       - 'OVP-Developer-Kit-v5/**'
+      - 'OVP-Shader-SDK/**'
       - 'OVP-Developer-Kit-v5.zip'
       - 'OVP-Developer-Kit-v4/docs/normative.md'
       - '.github/workflows/website.yml'
@@ -22,6 +23,7 @@ on:
       - 'scripts/vision*.lock'
       - 'scripts/setup_vision.py'
       - 'OVP-Developer-Kit-v5/**'
+      - 'OVP-Shader-SDK/**'
       - 'OVP-Developer-Kit-v5.zip'
       - 'OVP-Developer-Kit-v4/docs/normative.md'
       - '.github/workflows/website.yml'
@@ -41,6 +43,7 @@ jobs:
           sparse-checkout: |
             website
             OVP-Developer-Kit-v5
+            OVP-Shader-SDK
             OVP-Developer-Kit-v4/docs
             crates/ovp-time/src
             crates/ovp-format/src

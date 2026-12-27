@@ -32,6 +32,15 @@ impl Package {
             .as_object()
             .unwrap_or_else(|| EMPTY.get_or_init(Map::new))
     }
+    // Package hashes ignore object member order. The pipeline and its
+    // uniforms must therefore share a stable layout even if a client or
+    // editor reorders controls. Keep the author's display order in the UI.
+    fn bindings(&self) -> impl Iterator<Item = (&String, &Value)> {
+        let mut entries: Vec<_> = self.controls().iter().collect();
+        entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+        entries.into_iter()
+    }
+
     fn wgsl(&self) -> bool {
         self.manifest["language"] == "wgsl"
     }
@@ -506,6 +515,21 @@ fn shader_pixels_match_identity_and_all_examples_draw() {
         let pixels = preview(&package, 28);
         assert!(pixels != original, "{} has no effect", p.manifest["name"]);
         assert!(pixels == preview(&package, 28));
+        // Exercise a cache hit from a different JSON serializer.
+        let mut reordered = package.clone();
+        if let Some(controls) = reordered["manifest"]["controls"].as_object_mut() {
+            *controls = controls
+                .iter()
+                .rev()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            assert_eq!(digest_json(&reordered).unwrap(), p.hash);
+            assert!(
+                pixels == preview(&reordered, 28),
+                "{} changed when controls were reordered",
+                p.manifest["name"]
+            );
+        }
         if p.kind() == "transition" {
             assert!(preview(&package, 0) == png(&demo(0, false)).unwrap());
             assert!(preview(&package, 95) == png(&demo(95, true)).unwrap());
