@@ -35,6 +35,18 @@ class Document(HTMLParser):
             self.urls.append(data["content"])
 
 
+def check_segments(archive, prefix):
+    index = json.loads(archive.read(prefix + "segments/index.json"))
+    assert index["snapshot"] == sha256(archive.read(prefix + "project.json")).hexdigest()
+    digests = {index["meta"]}
+    for sequence in index["sequences"].values():
+        digests.add(sequence["meta"])
+        digests.update(d for d in sequence["clips"] if d is not None)
+    for digest in digests:
+        assert sha256(archive.read(prefix + "segments/" + digest + ".json")).hexdigest() == digest
+    assert not any(n.endswith(".segments.lock") for n in archive.namelist())
+
+
 def check():
     docs = {p: Document(p) for p in SITE.rglob("*.html")}
     assert len(docs) == 4
@@ -67,6 +79,7 @@ def check():
         assert guide == z.read("MCP-GUIDE.md")
         assert b'id="motion"' in z.read("Studio-Help.html")
     with ZipFile(SITE / "assets/Afterglow.zip") as z:
+        check_segments(z, "Afterglow.ovp/")
         study = json.loads(z.read("Afterglow.ovp/project.json"))
         assert "studio.motion" in study["requiredFeatures"] and not study["assets"]
         assert len(study["sequences"]["main"]["clips"]) == 7
@@ -77,7 +90,7 @@ def check():
         p = json.loads(raw)
         for record in p["assets"].values():
             assert sha256(z.read(prefix + record["uri"])).hexdigest() == record["sha256"]
-        assert json.loads(z.read(prefix + "segments/index.json"))["snapshot"] == sha256(raw).hexdigest()
+        check_segments(z, prefix)
         seq = p["sequences"]["main"]
         assert seq["fps"] == {"n": 24, "d": 1}
         assert [(seq["clips"][key]["start"], seq["clips"][key]["length"])

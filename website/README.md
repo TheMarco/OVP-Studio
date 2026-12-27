@@ -35,6 +35,8 @@ Select **GitHub Actions** as the Pages source in the repository settings. The [w
 
 ## Artwork and examples
 
+The SDK build indexes and validates the Afterglow project with the workspace’s offline `ovp-check`. After editing that sample, run `python3 scripts/package_sdk.py` before rebuilding the site. The site uses the same project and segment files as the SDK download.
+
 The logo is derived from the supplied Studio app icon. OpenAI ImageGen made the reel, folder and two original North Atlantic stills. The sample is a 24 fps still-frame edit with a synthetic surf sound bed. Its ZIP contains the media, checked project and segment index. The browser demo previews the first two shots silently and downloads a ripple trim for the unmodified sample at revision 0. The exposure comparison uses Studio renders of frame 132 before and after a +0.8 EV edit.
 
 The gallery shows the Mac app’s SwiftUI workspace rendered offscreen with the sample. For bitmap capture the monitor uses the Studio CLI render at the same frame in place of its Metal surface. Agent Review shows the editor’s example dissolve proposal. The browser frame and social preview use site typography.

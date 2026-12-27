@@ -122,10 +122,16 @@ def build(args):
         for source in [*reference, guide, manual, study, *SCHEMA.glob("*.json"), *sdk_sources]:
             if source.read_bytes() != sdk.read("OVP-SDK-5/" + source.relative_to(ROOT).as_posix()):
                 raise ValueError("Update the kit archive with python3 scripts/package_sdk.py")
+        study_prefix = "OVP-SDK-5/" + study.parent.relative_to(ROOT).as_posix() + "/"
+        if study_prefix + "segments/index.json" not in sdk.namelist():
+            raise ValueError("Refresh the Afterglow package with python3 scripts/package_sdk.py")
+        with ZipFile(OUT / "assets/Afterglow.zip", "w") as sample:
+            for member in sdk.namelist():
+                rel = member.removeprefix(study_prefix)
+                if rel != member and re.fullmatch(r"(?:project|segments/(?:index|[0-9a-f]{64}))[.]json", rel):
+                    sample.writestr(ZipInfo("Afterglow.ovp/" + rel), sdk.read(member), compress_type=ZIP_DEFLATED)
     shutil.copyfile(guide, OUT / "assets" / guide.name)
     shutil.copyfile(guide, OUT / "llms.txt")
-    with ZipFile(OUT / "assets/Afterglow.zip", "w") as sample:
-        sample.writestr(ZipInfo("Afterglow.ovp/project.json"), study.read_bytes(), compress_type=ZIP_DEFLATED)
     with ZipFile(files / "Studio-Help.zip", "w") as docs:
         for path in [manual, guide]:
             docs.writestr(ZipInfo(path.name), path.read_bytes(), compress_type=ZIP_DEFLATED)

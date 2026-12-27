@@ -53,12 +53,18 @@ def build(output):
     shutil.copyfile(ROOT/'Cargo.lock', output/'Cargo.lock')
     subprocess.run(['cargo','metadata','--offline','--format-version','1'],
                    cwd=output, stdout=subprocess.DEVNULL, check=True)
-    files = sorted(p for p in output.rglob('*') if p.is_file())
+    # Generate from the staged project. Never copy a developer's local segments
+    # or publish the transient reader/writer lock in the downloadable sample.
+    study = output / KIT / 'examples/motion/Afterglow.ovp'
+    check = ['cargo', 'run', '--quiet', '--offline', '--locked', '--bin', 'ovp-check', '--']
+    for action in (['index'], ['validate', '--package']):
+        subprocess.run([*check, *action, study], cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
+    files = sorted(p for p in output.rglob('*') if p.is_file() and p.name != '.segments.lock')
     (output/'SHA256SUMS').write_text(''.join(
-        f'{sha256(p.read_bytes()).hexdigest()}  {p.relative_to(output)}\n' for p in files))
+        f'{sha256(p.read_bytes()).hexdigest()}  {p.relative_to(output).as_posix()}\n' for p in files))
     with ZipFile(ROOT/(KIT+'.zip'), 'w', ZIP_DEFLATED) as archive:
         for path in [*files, output/'SHA256SUMS']:
-            archive.write(path, 'OVP-SDK-5/'+str(path.relative_to(output)))
+            archive.write(path, 'OVP-SDK-5/'+path.relative_to(output).as_posix())
 
 
 if __name__ == '__main__':
