@@ -3,3 +3,6 @@ crates/ovp-domain/src/studio-effects.json text eol=lf
 OVP-Developer-Kit-v5/studio-effects.json text eol=lf
 crates/ovp-domain/src/motion.json text eol=lf
 OVP-Developer-Kit-v5/motion.json text eol=lf
+# Distribute the same help bytes in the application, MCP resource and SDK.
+OVP-Developer-Kit-v5/MCP-GUIDE.md text eol=lf
+OVP-Developer-Kit-v5/Studio-Help.html text eol=lf

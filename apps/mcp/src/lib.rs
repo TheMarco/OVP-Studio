@@ -793,8 +793,13 @@ mod tests {
                 _ => assert_eq!(reply["error"]["code"], -32002),
             }
         }
-        let example = GUIDE.split("```json\n").nth(1).unwrap().split("\n```").next().unwrap();
-        let args: Value = serde_json::from_str(example).unwrap();
+        fn example_args(guide: &str) -> Value {
+            let (_, rest) = guide.split_once("```json").expect("missing MCP guide JSON example");
+            let (example, _) = rest.split_once("```").expect("missing end of JSON example");
+            serde_json::from_str(example).expect("invalid MCP guide example")
+        }
+        let args = example_args(GUIDE);
+        assert_eq!(args, example_args(&GUIDE.replace('\n', "\r\n")));
         let result = server.execute(Grant::agent_default("editor","film",5), "motion_compile", &args).unwrap();
         assert!(result["transaction"]["operations"].as_array().is_some_and(|ops| !ops.is_empty()));
     }
