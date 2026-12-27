@@ -7,10 +7,10 @@ use ovp_format::{
     OvpResult, Project, TrackKind, Transaction, SCHEMA_VERSION,
 };
 mod contract;
-mod transaction;
+pub mod install;
 pub mod ipc;
 pub mod studio;
-pub mod install;
+mod transaction;
 use contract::Page;
 use ovp_plan::SceneRenderer;
 use ovp_session::{Capability, Grant, SessionHost};
@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/project.schema.json");
-static TRANSACTION_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
+static TRANSACTION_V5: &str =
+    include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
 static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/mcp-tools.json");
 const GUIDE_URI: &str = "ovp://studio/guide";
 const GUIDE: &str = include_str!("../../../OVP-Developer-Kit-v5/MCP-GUIDE.md");
@@ -47,17 +48,26 @@ fn guide_resource(method: &str, params: &Value) -> Result<Value, (i32, String)> 
         _ => Err((-32601, "Unknown method".into())),
     }
 }
-static EXPANDED_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/expanded-tools.json");
-static PROJECT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/project.schema.json");
-static TRANSACTION_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json");
-static RECEIPT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/receipt.schema.json");
+static EXPANDED_TOOLS_JSON: &str =
+    include_str!("../../../OVP-Developer-Kit-v5/schemas/expanded-tools.json");
+static PROJECT_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/project.schema.json");
+static TRANSACTION_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/transaction.schema.json");
+static RECEIPT_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/receipt.schema.json");
 static ERROR_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/error.schema.json");
-static INTENT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/intent.schema.json");
-static PROPOSAL_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/proposal.schema.json");
+static INTENT_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/intent.schema.json");
+static PROPOSAL_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/proposal.schema.json");
 static INDEX_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/index.schema.json");
-static PLUGIN_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/plugin.schema.json");
-static JOB_INTENT_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/job-intent.schema.json");
-static HANDOFF_SCHEMA: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/handoff.schema.json");
+static PLUGIN_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/plugin.schema.json");
+static JOB_INTENT_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/job-intent.schema.json");
+static HANDOFF_SCHEMA: &str =
+    include_str!("../../../OVP-Developer-Kit-v4/schemas/handoff.schema.json");
 static INSPECTOR_JSON: &str = include_str!("../../../OVP-Developer-Kit-v4/schemas/inspector.json");
 
 struct PreviewEntry {
@@ -69,7 +79,8 @@ struct PreviewEntry {
 
 impl PreviewEntry {
     fn intact(&self) -> bool {
-        !self.path.is_symlink() && fs::metadata(&self.path).is_ok_and(|m| m.is_file() && m.len() == self.bytes)
+        !self.path.is_symlink()
+            && fs::metadata(&self.path).is_ok_and(|m| m.is_file() && m.len() == self.bytes)
             && fs::read(&self.path).is_ok_and(|bytes| ovp_format::sha256_hex(&bytes) == self.digest)
     }
 }
@@ -92,13 +103,14 @@ impl McpServer {
     ) -> OvpResult<Self> {
         let project_dir = project_dir.as_ref().to_path_buf();
         let proj_file = project_dir.join("project.json");
-        let initial: Option<Project> = if proj_file.exists() && !ovp_session::journal_initialized(db_path.as_ref())? {
-            let raw = fs::read_to_string(&proj_file)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            Some(ovp_format::parse_dto(&raw)?)
-        } else {
-            None
-        };
+        let initial: Option<Project> =
+            if proj_file.exists() && !ovp_session::journal_initialized(db_path.as_ref())? {
+                let raw = fs::read_to_string(&proj_file)
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                Some(ovp_format::parse_dto(&raw)?)
+            } else {
+                None
+            };
         ovp_plan::plugins::refresh()?;
         let session = SessionHost::open(db_path, initial.as_ref(), Some(proj_file))?;
         Ok(Self {
@@ -113,24 +125,35 @@ impl McpServer {
     }
 
     fn resolve_grant_for_request(&self, params: &Value) -> OvpResult<Grant> {
-        let provided = params.get("_meta").and_then(|m| m.get("io.ovp/grantToken")).and_then(Value::as_str);
-        let token = self.default_token.as_deref().or(provided)
-            .ok_or_else(|| OvpError::new(ErrorCode::PermissionDenied, "missing paired grant"))?;
+        let provided = params
+            .get("_meta")
+            .and_then(|m| m.get("io.ovp/grantToken"))
+            .and_then(Value::as_str);
+        let token =
+            self.default_token.as_deref().or(provided).ok_or_else(|| {
+                OvpError::new(ErrorCode::PermissionDenied, "missing paired grant")
+            })?;
         if provided.is_some_and(|p| p != token) {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "transport identity mismatch"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "transport identity mismatch",
+            ));
         }
         self.session.agent_for_request(token)
     }
 
     pub fn use_pairing(&mut self, id: &str) -> OvpResult<()> {
         self.default_token = Some(self.session.paired_agent(id)?.token);
-        self.pairing=Some(id.to_owned());
+        self.pairing = Some(id.to_owned());
         Ok(())
     }
 
     pub fn use_ephemeral_agent(&mut self, actor: String) -> OvpResult<()> {
         if self.session.editor_owned()? {
-            return Err(OvpError::new(ErrorCode::PermissionDenied,"Pair this agent in Studio"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Pair this agent in Studio",
+            ));
         }
         let id = self.session.project_id();
         let grant = Grant::agent_default(actor, &id, 120);
@@ -139,20 +162,39 @@ impl McpServer {
         Ok(())
     }
 
-
     fn preview_path(&self, id: &str) -> OvpResult<PathBuf> {
-        let mut dir = self.project_dir.canonicalize().map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        let mut dir = self
+            .project_dir
+            .canonicalize()
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         for part in ["cache", "previews"] {
             dir.push(part);
-            if dir.is_symlink() { return Err(OvpError::new(ErrorCode::PermissionDenied, "preview directory must be local")); }
-            if !dir.is_dir() { fs::create_dir(&dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?; }
+            if dir.is_symlink() {
+                return Err(OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "preview directory must be local",
+                ));
+            }
+            if !dir.is_dir() {
+                fs::create_dir(&dir)
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            }
         }
         let target = dir.join(format!("{id}.png"));
-        if target.is_symlink() { return Err(OvpError::new(ErrorCode::PermissionDenied, "invalid preview path")); }
+        if target.is_symlink() {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "invalid preview path",
+            ));
+        }
         Ok(target)
     }
 
-    fn cached_preview(&self, path: &Path, render: impl FnOnce(&Path) -> OvpResult<Vec<String>>) -> OvpResult<Vec<String>> {
+    fn cached_preview(
+        &self,
+        path: &Path,
+        render: impl FnOnce(&Path) -> OvpResult<Vec<String>>,
+    ) -> OvpResult<Vec<String>> {
         // One writer per server. Only evict intact artifacts that this server produced.
         let mut cache = self.previews.lock().unwrap();
         if cache.is_empty() {
@@ -161,12 +203,24 @@ impl McpServer {
             if let Ok(files) = fs::read_dir(path.parent().unwrap()) {
                 for file in files.flatten() {
                     let name = file.file_name();
-                    let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".png")) else { continue; };
-                    if !stem.strip_prefix("frame_").or_else(|| stem.strip_prefix("sheet_"))
-                        .is_some_and(ovp_format::is_valid_hash) { continue; }
-                    if file.file_type().is_ok_and(|t| t.is_file()) && file.metadata()
-                        .and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok())
-                        .is_some_and(|age| age.as_secs() > 86400) {
+                    let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".png")) else {
+                        continue;
+                    };
+                    if !stem
+                        .strip_prefix("frame_")
+                        .or_else(|| stem.strip_prefix("sheet_"))
+                        .is_some_and(ovp_format::is_valid_hash)
+                    {
+                        continue;
+                    }
+                    if file.file_type().is_ok_and(|t| t.is_file())
+                        && file
+                            .metadata()
+                            .and_then(|m| m.modified())
+                            .ok()
+                            .and_then(|t| t.elapsed().ok())
+                            .is_some_and(|age| age.as_secs() > 86400)
+                    {
                         let _ = fs::remove_file(file.path());
                     }
                 }
@@ -185,16 +239,27 @@ impl McpServer {
         let warnings = render(staged.path())?;
         let bytes = fs::read(staged.path()).map_err(io)?;
         staged.persist(path).map_err(|e| io(e.error))?;
-        cache.push_back(PreviewEntry { path: path.into(), bytes: bytes.len() as u64,
-            digest: ovp_format::sha256_hex(&bytes), warnings: warnings.clone() });
-        while cache.len() > 1 && (cache.len() > 64 || cache.iter().map(|e| e.bytes).sum::<u64>() > 256 * 1024 * 1024) {
+        cache.push_back(PreviewEntry {
+            path: path.into(),
+            bytes: bytes.len() as u64,
+            digest: ovp_format::sha256_hex(&bytes),
+            warnings: warnings.clone(),
+        });
+        while cache.len() > 1
+            && (cache.len() > 64 || cache.iter().map(|e| e.bytes).sum::<u64>() > 256 * 1024 * 1024)
+        {
             let old = cache.pop_front().unwrap();
-            if old.intact() { let _ = fs::remove_file(old.path); }
+            if old.intact() {
+                let _ = fs::remove_file(old.path);
+            }
         }
         Ok(warnings)
     }
 
-    fn with_renderer<T, F: FnOnce(&mut SceneRenderer) -> OvpResult<T>>(&self, f: F) -> OvpResult<T> {
+    fn with_renderer<T, F: FnOnce(&mut SceneRenderer) -> OvpResult<T>>(
+        &self,
+        f: F,
+    ) -> OvpResult<T> {
         let mut guard = self.renderer.lock().unwrap();
         if guard.is_none() {
             *guard = Some(SceneRenderer::new(true)?);
@@ -236,11 +301,16 @@ impl McpServer {
         let result = match method {
             "initialize" => Ok(Self::initialize(&params)),
             "ping" => Ok(json!({})),
-            "resources/list" | "resources/templates/list" | "resources/read" => guide_resource(method, &params),
+            "resources/list" | "resources/templates/list" | "resources/read" => {
+                guide_resource(method, &params)
+            }
             "tools/list" => self.handle_tools_list(&params),
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 match self.dispatch_tool(&params, name, &args) {
                     Ok(payload) => {
                         let text = canonical_json(&payload).unwrap_or_else(|_| payload.to_string());
@@ -250,7 +320,9 @@ impl McpServer {
                             "structuredContent": payload
                         });
                         if proto == "2026-07-28" {
-                            res.as_object_mut().unwrap().insert("resultType".into(), json!("complete"));
+                            res.as_object_mut()
+                                .unwrap()
+                                .insert("resultType".into(), json!("complete"));
                         }
                         Ok(res)
                     }
@@ -262,7 +334,9 @@ impl McpServer {
                             "content": [{ "type": "text", "text": text }]
                         });
                         if proto == "2026-07-28" {
-                            res.as_object_mut().unwrap().insert("resultType".into(), json!("complete"));
+                            res.as_object_mut()
+                                .unwrap()
+                                .insert("resultType".into(), json!("complete"));
                         }
                         Ok(res)
                     }
@@ -273,7 +347,9 @@ impl McpServer {
 
         Some(match result {
             Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
-            Err((code, msg)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }),
+            Err((code, msg)) => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
+            }
         })
     }
 
@@ -313,15 +389,15 @@ impl McpServer {
     }
 
     fn req_str<'a>(args: &'a Value, key: &str) -> OvpResult<&'a str> {
-        args.get(key)
-            .and_then(Value::as_str)
-            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, format!("missing string '{key}'")))
+        args.get(key).and_then(Value::as_str).ok_or_else(|| {
+            OvpError::new(ErrorCode::SchemaInvalid, format!("missing string '{key}'"))
+        })
     }
 
     fn req_i64(args: &Value, key: &str) -> OvpResult<i64> {
-        args.get(key)
-            .and_then(Value::as_i64)
-            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, format!("missing integer '{key}'")))
+        args.get(key).and_then(Value::as_i64).ok_or_else(|| {
+            OvpError::new(ErrorCode::SchemaInvalid, format!("missing integer '{key}'"))
+        })
     }
 
     fn dispatch_tool(&self, params: &Value, name: &str, args: &Value) -> OvpResult<Value> {
@@ -331,8 +407,18 @@ impl McpServer {
 
     /// Only called by the local reviewer UI/CLI, never by JSON-RPC dispatch.
     pub fn review_locally(&self, name: &str, args: &Value) -> OvpResult<Value> {
-        if !matches!(name, "proposal_get" | "proposal_review" | "proposal_decide" | "project_commit" | "run_revert") {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "unsupported local decision"));
+        if !matches!(
+            name,
+            "proposal_get"
+                | "proposal_review"
+                | "proposal_decide"
+                | "project_commit"
+                | "run_revert"
+        ) {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "unsupported local decision",
+            ));
         }
         self.execute(self.session.local_reviewer(), name, args)
     }
@@ -343,24 +429,46 @@ impl McpServer {
         contract::validate("run_revert", args, false)?;
         let grant = self.session.local_reviewer();
         let br = Self::req_str(args, "branchId")?;
-        grant.check(Self::req_str(args, "projectId")?, Some(br), Capability::Revert)?;
-        if br != "main" { return Err(OvpError::new(ErrorCode::InvalidInput, "revert requires main")); }
-        Ok(json!(self.session.revert_run(&grant, br, Self::req_str(args,"runId")?,
-            Self::req_i64(args,"expectedRevision")?, true, Some(Self::req_str(args,"transactionId")?))?))
+        grant.check(
+            Self::req_str(args, "projectId")?,
+            Some(br),
+            Capability::Revert,
+        )?;
+        if br != "main" {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "revert requires main",
+            ));
+        }
+        Ok(json!(self.session.revert_run(
+            &grant,
+            br,
+            Self::req_str(args, "runId")?,
+            Self::req_i64(args, "expectedRevision")?,
+            true,
+            Some(Self::req_str(args, "transactionId")?)
+        )?))
     }
 
     fn execute(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
         contract::validate(name, args, false)?;
         let tx = args.get("transaction").unwrap_or(args);
-        for field in ["branchId","targetBranchId","fromBranchId"] {
-            if name == "branch_create" && field == "branchId" { continue; }
+        for field in ["branchId", "targetBranchId", "fromBranchId"] {
+            if name == "branch_create" && field == "branchId" {
+                continue;
+            }
             if let Some(br) = tx.get(field).and_then(Value::as_str) {
                 self.session.authorize_branch(&grant, br)?;
             }
         }
         if let Some(ops) = tx.get("operations").and_then(Value::as_array) {
             for op in ops {
-                if let Some(uri) = op.get("asset").unwrap_or(op).get("uri").and_then(Value::as_str) {
+                if let Some(uri) = op
+                    .get("asset")
+                    .unwrap_or(op)
+                    .get("uri")
+                    .and_then(Value::as_str)
+                {
                     ovp_format::media_path::require_relative(uri)?;
                 }
             }
@@ -392,12 +500,18 @@ impl McpServer {
                 let seq = Self::req_str(args, "sequenceId")?;
                 let s0 = Self::req_i64(args, "startFrame")?;
                 let s1 = Self::req_i64(args, "endFrame")?;
-                let limit = args.get("limit").and_then(Value::as_u64).map(|v| v as usize);
+                let limit = args
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .map(|v| v as usize);
                 grant.check(pid, Some(br), Capability::Read)?;
                 let page = Page::new(name, args, &grant, &json!(rev))?;
-                let mut result = self.session.timeline_page(&grant, br, rev, seq, s0, s1, limit, page.offset)?;
+                let mut result =
+                    self.session
+                        .timeline_page(&grant, br, rev, seq, s0, s1, limit, page.offset)?;
                 if result.next_cursor.is_some() {
-                    result.next_cursor = Some(page.cursor(page.offset + result.data.clip_order.len()));
+                    result.next_cursor =
+                        Some(page.cursor(page.offset + result.data.clip_order.len()));
                 }
                 Ok(json!(result))
             }
@@ -410,7 +524,11 @@ impl McpServer {
                 let mut result = json!({ "projectId": pid, "branchId": br, "receipts": receipts });
                 if receipts.len() == 100 {
                     let next = receipts[0].revision;
-                    if !self.session.history_list(&grant, br, Some(next), 1)?.is_empty() {
+                    if !self
+                        .session
+                        .history_list(&grant, br, Some(next), 1)?
+                        .is_empty()
+                    {
                         result["nextBeforeRevision"] = json!(next);
                     }
                 }
@@ -429,23 +547,24 @@ impl McpServer {
                     "pathCount": count, "changes": all
                 }), "changes", 128)
             }
-            "motion_catalog" | "motion_compile" | "music_analyze" | "visual_qc" | "music_video_import" | "vision_compile" => {
-                let br=Self::req_str(args,"branchId")?;
-                let pid=Self::req_str(args,"projectId")?;
-                grant.check(pid,Some(br),Capability::Read)?;
-                if matches!(name,"vision_compile"|"visual_qc") {
-                    grant.check(pid,Some(br),Capability::PreviewRead)?;
+            "motion_catalog" | "motion_compile" | "music_analyze" | "visual_qc"
+            | "music_video_import" | "vision_compile" => {
+                let br = Self::req_str(args, "branchId")?;
+                let pid = Self::req_str(args, "projectId")?;
+                grant.check(pid, Some(br), Capability::Read)?;
+                if matches!(name, "vision_compile" | "visual_qc") {
+                    grant.check(pid, Some(br), Capability::PreviewRead)?;
                 }
-                let project=self.session.preview_head(&grant,br)?;
-                let mut body=args.clone();
+                let project = self.session.preview_head(&grant, br)?;
+                let mut body = args.clone();
                 match name {
-                    "motion_catalog"=>body["action"]=json!("catalog"),
-                    "music_analyze"=>body["action"]=json!("music"),
-                    "visual_qc"=>body["action"]=json!("qc"),
-                    "music_video_import"=>body["action"]=json!("import"),
-                    _=>{}
+                    "motion_catalog" => body["action"] = json!("catalog"),
+                    "music_analyze" => body["action"] = json!("music"),
+                    "visual_qc" => body["action"] = json!("qc"),
+                    "music_video_import" => body["action"] = json!("import"),
+                    _ => {}
                 }
-                ovp_plan::studio::request(&project,&self.project_dir,br,&body)
+                ovp_plan::studio::request(&project, &self.project_dir, br, &body)
             }
             "edit_compile" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -456,18 +575,30 @@ impl McpServer {
                 let intent_v = args
                     .get("intent")
                     .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing intent"))?;
-                let intent: EditorialIntent = serde_json::from_value(intent_v.clone())
-                    .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid intent: {e}")))?;
+                let intent: EditorialIntent =
+                    serde_json::from_value(intent_v.clone()).map_err(|e| {
+                        OvpError::new(ErrorCode::SchemaInvalid, format!("invalid intent: {e}"))
+                    })?;
                 Ok(serde_json::to_value(
-                    self.session.compile_edit(&grant, br, base_rev, tx_id, &intent)?,
+                    self.session
+                        .compile_edit(&grant, br, base_rev, tx_id, &intent)?,
                 )
                 .unwrap())
             }
             "schema_get" => {
                 let target = Self::req_str(args, "name")?;
-                let br = grant.allowed_branches.iter().find(|s|s.as_str()!="*").map(String::as_str).unwrap_or("main");
-                let version = self.session.preview_head(&grant,br)?.schema_version.clone();
-                let schema_val = schema_for(target,&version)?;
+                let br = grant
+                    .allowed_branches
+                    .iter()
+                    .find(|s| s.as_str() != "*")
+                    .map(String::as_str)
+                    .unwrap_or("main");
+                let version = self
+                    .session
+                    .preview_head(&grant, br)?
+                    .schema_version
+                    .clone();
+                let schema_val = schema_for(target, &version)?;
                 let dig = digest_json(&schema_val)?;
                 Ok(json!({
                     "version": version,
@@ -488,7 +619,10 @@ impl McpServer {
                 let pid = Self::req_str(args, "proposalId")?;
                 let run = Self::req_str(args, "runId")?;
                 let tx = transaction::parse(args)?;
-                Ok(serde_json::to_value(self.session.stage_proposal(&grant, pid, run, &tx)?).unwrap())
+                Ok(
+                    serde_json::to_value(self.session.stage_proposal(&grant, pid, run, &tx)?)
+                        .unwrap(),
+                )
             }
             "proposal_get" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -503,7 +637,10 @@ impl McpServer {
                 grant.check(pid, Some(br), Capability::Read)?;
                 let props = self.session.list_proposals(&grant, br)?;
                 Page::new(name, args, &grant, &json!(props))?.slice(
-                    json!({ "projectId": pid, "branchId": br, "proposals": props }), "proposals", 100)
+                    json!({ "projectId": pid, "branchId": br, "proposals": props }),
+                    "proposals",
+                    100,
+                )
             }
             "proposal_review" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -522,7 +659,8 @@ impl McpServer {
                 let reason = Self::req_str(args, "reason")?;
                 grant.check(pid, Some(br), Capability::ReviewDecide)?;
                 Ok(serde_json::to_value(
-                    self.session.decide_proposal(&grant, prop_id, exp_rev, rev_dig, decision, reason)?,
+                    self.session
+                        .decide_proposal(&grant, prop_id, exp_rev, rev_dig, decision, reason)?,
                 )
                 .unwrap())
             }
@@ -535,7 +673,8 @@ impl McpServer {
                 grant.check(pid, Some(br), Capability::Revert)?;
                 // The catalog tool proposes a reversal. A local user explicitly applies it.
                 Ok(serde_json::to_value(
-                    self.session.revert_run(&grant, br, run_id, exp_rev, false, tx_id)?,
+                    self.session
+                        .revert_run(&grant, br, run_id, exp_rev, false, tx_id)?,
                 )
                 .unwrap())
             }
@@ -545,7 +684,10 @@ impl McpServer {
                 let from = Self::req_str(args, "fromBranchId")?;
                 let run = args.get("runId").and_then(Value::as_str);
                 grant.check(pid, Some(from), Capability::BranchWrite)?;
-                Ok(serde_json::to_value(self.session.branch_create(&grant, br, from, run)?).unwrap())
+                Ok(
+                    serde_json::to_value(self.session.branch_create(&grant, br, from, run)?)
+                        .unwrap(),
+                )
             }
             "branch_compare" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -553,8 +695,13 @@ impl McpServer {
                 let tgt = Self::req_str(args, "targetBranchId")?;
                 grant.check(pid, Some(br), Capability::Read)?;
                 let diff = self.session.branch_compare(&grant, br, tgt)?;
-                Page::new(name, args, &grant, &json!([diff.branch_head_revision, diff.target_head_revision]))?
-                    .slice(json!(diff), "changes", 128)
+                Page::new(
+                    name,
+                    args,
+                    &grant,
+                    &json!([diff.branch_head_revision, diff.target_head_revision]),
+                )?
+                .slice(json!(diff), "changes", 128)
             }
             "claim_range" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -565,10 +712,10 @@ impl McpServer {
                 let s1 = Self::req_i64(args, "endFrame")?;
                 let ttl = Self::req_i64(args, "ttlSeconds")?;
                 grant.check(pid, Some(br), Capability::ClaimWrite)?;
-                Ok(serde_json::to_value(
-                    self.session.claim_range(&grant, seq, rev, s0, s1, ttl)?,
+                Ok(
+                    serde_json::to_value(self.session.claim_range(&grant, seq, rev, s0, s1, ttl)?)
+                        .unwrap(),
                 )
-                .unwrap())
             }
             "note_put" => {
                 let pid = Self::req_str(args, "projectId")?;
@@ -593,19 +740,31 @@ impl McpServer {
                     .get(seq_id)
                     .ok_or_else(|| OvpError::new(ErrorCode::NotFound, seq_id))?;
                 let fps = ovp_time::Rational::from_wire_positive(seq.fps)?;
-                let duration = ovp_domain::sequence_duration(seq)?.checked_mul(fps)?.ceil_i64()?;
-                let limit = ovp_time::Rational::from_i64(300).checked_mul(fps)?.ceil_i64()?;
+                let duration = ovp_domain::sequence_duration(seq)?
+                    .checked_mul(fps)?
+                    .ceil_i64()?;
+                let limit = ovp_time::Rational::from_i64(300)
+                    .checked_mul(fps)?
+                    .ceil_i64()?;
                 if s0 < 0 || s1 <= s0 || s1 > duration || s1 - s0 > limit {
                     return Err(OvpError::new(ErrorCode::InvalidInput, format!(
                         "Choose a nonempty range inside frames 0..{duration}, up to {limit} frames (5 minutes) at a time.")));
                 }
-                let analysis = self.with_renderer(|r| {
-                    r.audio_summary(&snap, seq_id, s0, s1, &self.project_dir)
-                })?;
+                let analysis = self
+                    .with_renderer(|r| r.audio_summary(&snap, seq_id, s0, s1, &self.project_dir))?;
                 let tracks_map: BTreeMap<String, &str> = seq
                     .tracks
                     .iter()
-                    .map(|(k, t)| (k.clone(), if t.kind == TrackKind::Audio { "sample" } else { "frame" }))
+                    .map(|(k, t)| {
+                        (
+                            k.clone(),
+                            if t.kind == TrackKind::Audio {
+                                "sample"
+                            } else {
+                                "frame"
+                            },
+                        )
+                    })
                     .collect();
                 Ok(json!({
                     "revision": rev,
@@ -637,12 +796,32 @@ impl McpServer {
                 let max_w = Self::req_i64(args, "maxWidth")?;
                 grant.check(pid, Some(br), Capability::PreviewRead)?;
                 let snap = self.session.snapshot(&grant, Some(rev), br)?;
-                let art_id = format!("frame_{}", digest_json(&json!([ovp_format::digest_serialize(&snap)?,pid,br,rev,seq_id,frame,max_w]))?);
+                let art_id = format!(
+                    "frame_{}",
+                    digest_json(&json!([
+                        ovp_format::digest_serialize(&snap)?,
+                        pid,
+                        br,
+                        rev,
+                        seq_id,
+                        frame,
+                        max_w
+                    ]))?
+                );
                 let rel = format!("cache/previews/{art_id}.png");
                 let out_path = self.preview_path(&art_id)?;
-                let warnings = self.cached_preview(&out_path, |tmp| self.with_renderer(|r| {
-                    r.write_preview_png(&snap, seq_id, &[frame], &self.project_dir, tmp, max_w as u32)
-                }))?;
+                let warnings = self.cached_preview(&out_path, |tmp| {
+                    self.with_renderer(|r| {
+                        r.write_preview_png(
+                            &snap,
+                            seq_id,
+                            &[frame],
+                            &self.project_dir,
+                            tmp,
+                            max_w as u32,
+                        )
+                    })
+                })?;
                 Ok(json!({
                     "projectId": pid, "branchId": br, "revision": rev,
                     "sequenceId": seq_id, "frame": frame,
@@ -662,16 +841,31 @@ impl McpServer {
                     .and_then(Value::as_array)
                     .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "missing frames array"))?
                     .iter()
-                    .map(|v| v.as_i64().ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "non-int frame")))
+                    .map(|v| {
+                        v.as_i64()
+                            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "non-int frame"))
+                    })
                     .collect::<OvpResult<Vec<_>>>()?;
                 grant.check(pid, Some(br), Capability::PreviewRead)?;
                 let snap = self.session.snapshot(&grant, Some(rev), br)?;
-                let art_id = format!("sheet_{}", digest_json(&json!([ovp_format::digest_serialize(&snap)?,pid,br,rev,seq_id,frames]))?);
+                let art_id = format!(
+                    "sheet_{}",
+                    digest_json(&json!([
+                        ovp_format::digest_serialize(&snap)?,
+                        pid,
+                        br,
+                        rev,
+                        seq_id,
+                        frames
+                    ]))?
+                );
                 let rel = format!("cache/previews/{art_id}.png");
                 let out_path = self.preview_path(&art_id)?;
-                let warnings = self.cached_preview(&out_path, |tmp| self.with_renderer(|r| {
-                    r.write_contact_sheet_png(&snap, seq_id, &frames, &self.project_dir, tmp)
-                }))?;
+                let warnings = self.cached_preview(&out_path, |tmp| {
+                    self.with_renderer(|r| {
+                        r.write_contact_sheet_png(&snap, seq_id, &frames, &self.project_dir, tmp)
+                    })
+                })?;
                 Ok(json!({
                     "projectId": pid, "branchId": br, "revision": rev,
                     "sequenceId": seq_id, "frames": frames,
@@ -691,26 +885,30 @@ impl McpServer {
                         return Ok(rec.mcp_status());
                     }
                 }
-                self.jobs
-                    .lock()
-                    .unwrap()
-                    .get(jid)
-                    .cloned()
-                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("job {jid} not found")))
+                self.jobs.lock().unwrap().get(jid).cloned().ok_or_else(|| {
+                    OvpError::new(ErrorCode::NotFound, format!("job {jid} not found"))
+                })
             }
-            _ => Err(OvpError::new(ErrorCode::NotFound, format!("unknown tool '{name}'"))),
+            _ => Err(OvpError::new(
+                ErrorCode::NotFound,
+                format!("unknown tool '{name}'"),
+            )),
         }
     }
 
-    pub fn serve_stdio<R: BufRead, W: Write>(&self, reader: R, mut writer: W) -> std::io::Result<()> {
+    pub fn serve_stdio<R: BufRead, W: Write>(
+        &self,
+        reader: R,
+        mut writer: W,
+    ) -> std::io::Result<()> {
         for line in reader.lines() {
             let line = line?;
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
             }
-            let response=if let Some(id)=&self.pairing {
-                ipc::forward(self,id,trimmed).unwrap_or_else(|_| ipc::rejected(trimmed))
+            let response = if let Some(id) = &self.pairing {
+                ipc::forward(self, id, trimmed).unwrap_or_else(|_| ipc::rejected(trimmed))
             } else if self.session.editor_owned().unwrap_or(true) {
                 ipc::rejected(trimmed)
             } else {
@@ -726,13 +924,17 @@ impl McpServer {
 }
 
 pub fn lookup_schema(name: &str) -> OvpResult<Value> {
-    schema_for(name,SCHEMA_VERSION)
+    schema_for(name, SCHEMA_VERSION)
 }
-fn schema_for(name:&str,version:&str)->OvpResult<Value> {
-    let v5=version==ovp_format::V5_SCHEMA_VERSION;
-    let tx=if v5 {TRANSACTION_V5} else {TRANSACTION_SCHEMA};
+fn schema_for(name: &str, version: &str) -> OvpResult<Value> {
+    let v5 = version == ovp_format::V5_SCHEMA_VERSION;
+    let tx = if v5 {
+        TRANSACTION_V5
+    } else {
+        TRANSACTION_SCHEMA
+    };
     let raw = match name {
-        "project" => Some(if v5 {PROJECT_V5} else {PROJECT_SCHEMA}),
+        "project" => Some(if v5 { PROJECT_V5 } else { PROJECT_SCHEMA }),
         "transaction" => Some(tx),
         "receipt" => Some(RECEIPT_SCHEMA),
         "error" => Some(ERROR_SCHEMA),
@@ -762,9 +964,10 @@ fn schema_for(name:&str,version:&str)->OvpResult<Value> {
     if let Some(ops) = tx_schema["$defs"]["operation"]["oneOf"].as_array() {
         for op in ops {
             let matches_direct = op["properties"]["op"]["const"].as_str() == Some(name);
-            let matches_oneof = op["oneOf"]
-                .as_array()
-                .is_some_and(|subs| subs.iter().any(|sub| sub["properties"]["op"]["const"].as_str() == Some(name)));
+            let matches_oneof = op["oneOf"].as_array().is_some_and(|subs| {
+                subs.iter()
+                    .any(|sub| sub["properties"]["op"]["const"].as_str() == Some(name))
+            });
             if matches_direct || matches_oneof {
                 let mut standalone = op.clone();
                 standalone["$defs"] = tx_schema["$defs"].clone();
@@ -773,7 +976,10 @@ fn schema_for(name:&str,version:&str)->OvpResult<Value> {
             }
         }
     }
-    Err(OvpError::new(ErrorCode::NotFound, format!("unknown schema or operation '{name}'")))
+    Err(OvpError::new(
+        ErrorCode::NotFound,
+        format!("unknown schema or operation '{name}'"),
+    ))
 }
 
 #[cfg(test)]
@@ -809,38 +1015,82 @@ mod tests {
             assert_eq!(reply, bridge);
             match method {
                 "resources/list" => assert_eq!(reply["result"]["resources"][0]["uri"], GUIDE_URI),
-                "resources/templates/list" => assert_eq!(reply["result"]["resourceTemplates"], json!([])),
-                _ if params["uri"] == GUIDE_URI => assert_eq!(reply["result"]["contents"][0]["text"], GUIDE),
+                "resources/templates/list" => {
+                    assert_eq!(reply["result"]["resourceTemplates"], json!([]))
+                }
+                _ if params["uri"] == GUIDE_URI => {
+                    assert_eq!(reply["result"]["contents"][0]["text"], GUIDE)
+                }
                 _ if params["uri"].is_null() => assert_eq!(reply["error"]["code"], -32602),
                 _ => assert_eq!(reply["error"]["code"], -32002),
             }
         }
         fn example_args(guide: &str) -> Value {
-            let (_, rest) = guide.split_once("```json").expect("missing MCP guide JSON example");
+            let (_, rest) = guide
+                .split_once("```json")
+                .expect("missing MCP guide JSON example");
             let (example, _) = rest.split_once("```").expect("missing end of JSON example");
             serde_json::from_str(example).expect("invalid MCP guide example")
         }
         let args = example_args(GUIDE);
         assert_eq!(args, example_args(&GUIDE.replace('\n', "\r\n")));
-        let result = server.execute(Grant::agent_default("editor","film",5), "motion_compile", &args).unwrap();
-        assert!(result["transaction"]["operations"].as_array().is_some_and(|ops| !ops.is_empty()));
+        let result = server
+            .execute(
+                Grant::agent_default("editor", "film", 5),
+                "motion_compile",
+                &args,
+            )
+            .unwrap();
+        assert!(result["transaction"]["operations"]
+            .as_array()
+            .is_some_and(|ops| !ops.is_empty()));
     }
 
     #[test]
     fn motion_discovery_compilation_and_agent_review() {
-        let dir=TempDir::new().unwrap();
-        fs::write(dir.path().join("project.json"),include_str!("../../../OVP-Developer-Kit-v5/examples/project.json")).unwrap();
-        let srv=McpServer::open(dir.path(),dir.path().join("test.sqlite"),None).unwrap();
-        let agent=Grant::agent_default("editor","film",5);
-        let call=|name,args:Value|srv.execute(agent.clone(),name,&args);
-        let invalid = call("audio_summary", json!({"projectId":"film","branchId":"main","sequenceId":"main",
-            "revision":0,"startFrame":0,"endFrame":999999999})).unwrap_err();
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("project.json"),
+            include_str!("../../../OVP-Developer-Kit-v5/examples/project.json"),
+        )
+        .unwrap();
+        let srv = McpServer::open(dir.path(), dir.path().join("test.sqlite"), None).unwrap();
+        let agent = Grant::agent_default("editor", "film", 5);
+        let call = |name, args: Value| srv.execute(agent.clone(), name, &args);
+        let invalid = call(
+            "audio_summary",
+            json!({"projectId":"film","branchId":"main","sequenceId":"main",
+            "revision":0,"startFrame":0,"endFrame":999999999}),
+        )
+        .unwrap_err();
         assert_eq!(invalid.code, ErrorCode::InvalidInput);
-        let catalog=call("motion_catalog",json!({"projectId":"film","branchId":"main"})).unwrap();
-        assert_eq!(catalog["report"]["effects"]["motion.shader"]["params"]["program"]["type"],"program");
+        let catalog = call(
+            "motion_catalog",
+            json!({"projectId":"film","branchId":"main"}),
+        )
+        .unwrap();
+        assert_eq!(
+            catalog["report"]["effects"]["motion.shader"]["params"]["program"]["type"],
+            "program"
+        );
+        let font = &catalog["report"]["font"];
+        assert_eq!(font["family"], "OVP Manrope");
+        assert_eq!(font["fontHash"], ovp_plan::font_fingerprint("OVP Manrope"));
+        assert!(call(
+            "motion_catalog",
+            json!({"projectId":"film","branchId":"main","family":"Missing OVP Test Family 947"})
+        )
+        .is_err());
         let result=call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","text":"Title","length":48,"effects":[{"type":"motion.type","params":{"mode":"wave"}}]})).unwrap();
-        call("proposal_stage",json!({"proposalId":"animated","runId":"mv","transaction":result["transaction"]})).unwrap();
-        assert_eq!(srv.session.preview_head(&agent,"main").unwrap().revision,0);
+        call(
+            "proposal_stage",
+            json!({"proposalId":"animated","runId":"mv","transaction":result["transaction"]}),
+        )
+        .unwrap();
+        assert_eq!(
+            srv.session.preview_head(&agent, "main").unwrap().revision,
+            0
+        );
         assert!(call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","effects":[{"type":"motion.shader","params":{"program":"add"}}]})).is_err());
     }
 
@@ -848,7 +1098,9 @@ mod tests {
     fn agent_can_configure_empty_timeline_then_stage_frame_exact_cut() {
         let dir = TempDir::new().unwrap();
         let mut project: Value = serde_json::from_str(include_str!(
-            "../../../OVP-Developer-Kit-v5/examples/project.json")).unwrap();
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
         let seq = &mut project["sequences"]["main"];
         let mut clip = seq["clips"]["opening"].take();
         seq["clips"] = json!({});
@@ -863,75 +1115,138 @@ mod tests {
             "baseRevision":0,"transactionId":"first_cut","description":"24 fps assembly",
             "operations":[{"op":"sequence.remove","sequenceId":"main"}]
         });
-        assert_eq!(call("project_validate", json!({"transaction":tx})).unwrap_err().code, ErrorCode::InUse);
+        assert_eq!(
+            call("project_validate", json!({"transaction":tx}))
+                .unwrap_err()
+                .code,
+            ErrorCode::InUse
+        );
         clip["sourceIn"] = json!({"n":0,"d":24000});
         clip["speed"] = json!({"n":24,"d":24});
         tx["operations"] = json!([{"op":"clip.insert","sequenceId":"main","clipId":"shot","mode":"place","clip":clip}]);
         let raw: Transaction = serde_json::from_value(tx.clone()).unwrap();
-        assert_eq!(srv.session.validate_tx(&agent, &raw).unwrap_err().code, ErrorCode::NoncanonicalRational);
+        assert_eq!(
+            srv.session.validate_tx(&agent, &raw).unwrap_err().code,
+            ErrorCode::NoncanonicalRational
+        );
         call("project_validate", json!({"transaction":tx})).unwrap();
-        tx["operations"].as_array_mut().unwrap().insert(0, json!({
-            "op":"sequence.settings","sequenceId":"main","fps":{"n":24000,"d":1000},
-            "width":1920,"height":1080
-        }));
+        tx["operations"].as_array_mut().unwrap().insert(
+            0,
+            json!({
+                "op":"sequence.settings","sequenceId":"main","fps":{"n":24000,"d":1000},
+                "width":1920,"height":1080
+            }),
+        );
         call("project_validate", json!({"transaction":tx})).unwrap();
-        let staged = call("proposal_stage",json!({"proposalId":"first","runId":"test","transaction":tx})).unwrap();
-        assert_eq!(staged["status"],"pending");
-        let stored = srv.session.get_proposal_transaction(&agent, "main", "first").unwrap();
+        let staged = call(
+            "proposal_stage",
+            json!({"proposalId":"first","runId":"test","transaction":tx}),
+        )
+        .unwrap();
+        assert_eq!(staged["status"], "pending");
+        let stored = srv
+            .session
+            .get_proposal_transaction(&agent, "main", "first")
+            .unwrap();
         let ops = serde_json::to_value(stored.operations).unwrap();
-        assert_eq!(ops[0]["fps"],json!({"n":24,"d":1}));
-        assert_eq!(ops[1]["clip"]["sourceIn"],json!({"n":0,"d":1}));
-        assert_eq!(ops[1]["clip"]["speed"],json!({"n":1,"d":1}));
-        assert_eq!(srv.session.preview_head(&agent,"main").unwrap().revision, 0);
+        assert_eq!(ops[0]["fps"], json!({"n":24,"d":1}));
+        assert_eq!(ops[1]["clip"]["sourceIn"], json!({"n":0,"d":1}));
+        assert_eq!(ops[1]["clip"]["speed"], json!({"n":1,"d":1}));
+        assert_eq!(
+            srv.session.preview_head(&agent, "main").unwrap().revision,
+            0
+        );
         tx["operations"][1]["clip"]["speed"]["d"] = json!(0);
-        assert!(call("project_validate",json!({"transaction":tx})).is_err());
+        assert!(call("project_validate", json!({"transaction":tx})).is_err());
         let human = srv.session.local_reviewer();
         let review = srv.session.review_proposal(&human, "first").unwrap();
-        srv.session.decide_proposal(&human, "first", 0, &review.review_digest, "accept", "approved").unwrap();
+        srv.session
+            .decide_proposal(
+                &human,
+                "first",
+                0,
+                &review.review_digest,
+                "accept",
+                "approved",
+            )
+            .unwrap();
         let head = srv.session.preview_head(&agent, "main").unwrap();
         let seq = &head.sequences["main"];
-        assert_eq!((seq.width, seq.height, seq.fps.n, seq.fps.d), (1920,1080,24,1));
+        assert_eq!(
+            (seq.width, seq.height, seq.fps.n, seq.fps.d),
+            (1920, 1080, 24, 1)
+        );
         assert_eq!(seq.clips["shot"].source_in.d, 1);
         tx["baseRevision"] = json!(1);
         tx["transactionId"] = json!("resize");
         tx["operations"].as_array_mut().unwrap().truncate(1);
         tx["operations"][0]["fps"] = json!({"n":25,"d":1});
-        assert_eq!(call("project_validate",json!({"transaction":tx})).unwrap_err().code, ErrorCode::InUse);
-        assert!(srv.session.step_history(&human, "private", false, 1).is_err());
-        assert!(srv.session.restore_revision(&human, "private", 0, 1).is_err());
-        assert!(srv.session.revert_run(&human, "private", "run", 1, true, None).is_err());
+        assert_eq!(
+            call("project_validate", json!({"transaction":tx}))
+                .unwrap_err()
+                .code,
+            ErrorCode::InUse
+        );
+        assert!(srv
+            .session
+            .step_history(&human, "private", false, 1)
+            .is_err());
+        assert!(srv
+            .session
+            .restore_revision(&human, "private", 0, 1)
+            .is_err());
+        assert!(srv
+            .session
+            .revert_run(&human, "private", "run", 1, true, None)
+            .is_err());
         srv.session.step_history(&human, "main", false, 1).unwrap();
-        let original = srv.session.preview_head(&agent,"main").unwrap();
-        assert_eq!(serde_json::to_value(&original.sequences["main"]).unwrap(), project["sequences"]["main"]);
+        let original = srv.session.preview_head(&agent, "main").unwrap();
+        assert_eq!(
+            serde_json::to_value(&original.sequences["main"]).unwrap(),
+            project["sequences"]["main"]
+        );
     }
 
     #[test]
     fn desktop_ipc_rechecks_interleaved_clients_and_reconnects() {
-        let tmp=TempDir::new().unwrap();
-        let dir=tmp.path();
-        fs::copy(kit_fixture_dir().join("project.json"),dir.join("project.json")).unwrap();
-        let db=ovp_session::journal_path(dir).unwrap();
-        let mut editor=McpServer::open(dir,&db,None).unwrap();
-        std::sync::Arc::get_mut(&mut editor.session).unwrap().enable_editor().unwrap();
-        let _host=ipc::DesktopHost::start(dir,&db,&editor.session).unwrap();
-        let pair=|name:&str|{
-            let info=editor.session.begin_pairing(Grant::agent_default(name,"film",5)).unwrap();
-            let id=info["pairingId"].as_str().unwrap();
-            editor.session.confirm_pairing(id,info["challenge"].as_str().unwrap()).unwrap();
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        fs::copy(
+            kit_fixture_dir().join("project.json"),
+            dir.join("project.json"),
+        )
+        .unwrap();
+        let db = ovp_session::journal_path(dir).unwrap();
+        let mut editor = McpServer::open(dir, &db, None).unwrap();
+        std::sync::Arc::get_mut(&mut editor.session)
+            .unwrap()
+            .enable_editor()
+            .unwrap();
+        let _host = ipc::DesktopHost::start(dir, &db, &editor.session).unwrap();
+        let pair = |name: &str| {
+            let info = editor
+                .session
+                .begin_pairing(Grant::agent_default(name, "film", 5))
+                .unwrap();
+            let id = info["pairingId"].as_str().unwrap();
+            editor
+                .session
+                .confirm_pairing(id, info["challenge"].as_str().unwrap())
+                .unwrap();
             id.to_string()
         };
-        let a=pair("editor_a");
-        let b=pair("editor_b");
-        let s=McpServer::open(dir,&db,None).unwrap();
-        let req=r#"{"jsonrpc":"2.0","method":"tools/list","id":1,"params":{}}"#;
-        for id in [&a,&b,&a] {
-            let reply=ipc::forward(&s,id,req).unwrap().unwrap();
-            assert!(reply["result"]["tools"].is_array(),"{reply}");
+        let a = pair("editor_a");
+        let b = pair("editor_b");
+        let s = McpServer::open(dir, &db, None).unwrap();
+        let req = r#"{"jsonrpc":"2.0","method":"tools/list","id":1,"params":{}}"#;
+        for id in [&a, &b, &a] {
+            let reply = ipc::forward(&s, id, req).unwrap().unwrap();
+            assert!(reply["result"]["tools"].is_array(), "{reply}");
         }
         editor.session.unpair_id(&a).unwrap();
-        assert!(ipc::forward(&s,&a,req).is_err());
-        let reopened=McpServer::open(dir,&db,None).unwrap();
-        assert!(ipc::forward(&reopened,&b,req).is_ok());
+        assert!(ipc::forward(&s, &a, req).is_err());
+        let reopened = McpServer::open(dir, &db, None).unwrap();
+        assert!(ipc::forward(&reopened, &b, req).is_ok());
         editor.session.unpair_id(&b).unwrap();
     }
 
@@ -940,7 +1255,11 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let proj_dir = tmp.path().join("film");
         fs::create_dir_all(proj_dir.join("media")).unwrap();
-        fs::copy(kit_fixture_dir().join("project.json"), proj_dir.join("project.json")).unwrap();
+        fs::copy(
+            kit_fixture_dir().join("project.json"),
+            proj_dir.join("project.json"),
+        )
+        .unwrap();
         fs::copy(
             kit_fixture_dir().join("media/numbered.mov"),
             proj_dir.join("media/numbered.mov"),
@@ -948,34 +1267,34 @@ mod tests {
         .unwrap();
         let db = tmp.path().join("journal.sqlite");
 
-
         let agent = Grant::agent_default("assistant", "film", 60);
         let human = Grant::human_local("film");
         let agent_tok = agent.token.clone();
         let human_tok = human.token.clone();
 
-
-        let call = |srv: &McpServer, tok: &str, method: &str, name: Option<&str>, args: Value| -> Value {
-            let req = if let Some(tname) = name {
-                json!({
-                    "jsonrpc": "2.0", "id": 1, "method": method,
-                    "params": {
-                        "_meta": {
-                            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                            "io.ovp/grantToken": tok
-                        },
-                        "name": tname,
-                        "arguments": args
-                    }
-                })
-            } else {
-                json!({
-                    "jsonrpc": "2.0", "id": 1, "method": method,
-                    "params": { "_meta": { "io.ovp/grantToken": tok } }
-                })
+        let call =
+            |srv: &McpServer, tok: &str, method: &str, name: Option<&str>, args: Value| -> Value {
+                let req = if let Some(tname) = name {
+                    json!({
+                        "jsonrpc": "2.0", "id": 1, "method": method,
+                        "params": {
+                            "_meta": {
+                                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                                "io.ovp/grantToken": tok
+                            },
+                            "name": tname,
+                            "arguments": args
+                        }
+                    })
+                } else {
+                    json!({
+                        "jsonrpc": "2.0", "id": 1, "method": method,
+                        "params": { "_meta": { "io.ovp/grantToken": tok } }
+                    })
+                };
+                srv.handle_message(&serde_json::to_string(&req).unwrap())
+                    .unwrap()
             };
-            srv.handle_message(&serde_json::to_string(&req).unwrap()).unwrap()
-        };
 
         let srv = McpServer::open(&proj_dir, &db, Some(agent_tok.clone())).unwrap();
         srv.session.register_grant(agent.clone());
@@ -994,7 +1313,13 @@ mod tests {
         assert!(!names.contains(&"run_revert"));
 
         // 2. schema_get works for both tools ("timeline_query") and operations ("clip.trim")
-        let sg = call(&srv, &agent_tok, "tools/call", Some("schema_get"), json!({"name": "clip.trim"}));
+        let sg = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("schema_get"),
+            json!({"name": "clip.trim"}),
+        );
         assert_eq!(sg["result"]["isError"], false);
         assert_eq!(sg["result"]["resultType"], "complete");
 
@@ -1007,8 +1332,14 @@ mod tests {
             json!({"projectId": "film", "branchId": "main", "revision": 0, "sequenceId": "main", "startFrame": 0, "endFrame": 144}),
         );
         assert_eq!(tq["result"]["isError"], false);
-        assert_eq!(tq["result"]["structuredContent"]["units"]["audioRate"], 48000);
-        assert_eq!(tq["result"]["structuredContent"]["data"]["clips"]["opening"]["length"], 144);
+        assert_eq!(
+            tq["result"]["structuredContent"]["units"]["audioRate"],
+            48000
+        );
+        assert_eq!(
+            tq["result"]["structuredContent"]["data"]["clips"]["opening"]["length"],
+            144
+        );
 
         // 4. edit_compile -> proposal_stage by assistant
         let comp = call(
@@ -1036,14 +1367,26 @@ mod tests {
         let srv = McpServer::open(&proj_dir, &db, Some(agent_tok.clone())).unwrap();
         srv.session.register_grant(agent.clone());
 
-        assert!(call(&srv, &human_tok, "tools/list", None, json!({})).get("error").is_some());
+        assert!(call(&srv, &human_tok, "tools/list", None, json!({}))
+            .get("error")
+            .is_some());
         assert!(srv.session.agent_for_request("local-human").is_err());
-        let rv = srv.review_locally("proposal_review", &json!({"projectId":"film","branchId":"main","proposalId":"first"})).unwrap();
-        let dec = srv.review_locally("proposal_decide", &json!({
-            "projectId":"film", "branchId":"main","proposalId":"first",
-            "reviewDigest":rv["reviewDigest"], "expectedRevision":0,
-            "decision":"accept", "reason":"Ship tighter opening"
-        })).unwrap();
+        let rv = srv
+            .review_locally(
+                "proposal_review",
+                &json!({"projectId":"film","branchId":"main","proposalId":"first"}),
+            )
+            .unwrap();
+        let dec = srv
+            .review_locally(
+                "proposal_decide",
+                &json!({
+                    "projectId":"film", "branchId":"main","proposalId":"first",
+                    "reviewDigest":rv["reviewDigest"], "expectedRevision":0,
+                    "decision":"accept", "reason":"Ship tighter opening"
+                }),
+            )
+            .unwrap();
         assert_eq!(dec["status"], "accepted");
         let invalid = json!({"projectId":"film","branchId":"main","runId":"assembly","expectedRevision":1,"apply":true});
         assert!(contract::validate("run_revert", &invalid, false).is_err());
@@ -1058,27 +1401,49 @@ mod tests {
         );
         assert_eq!(pf["result"]["isError"], false, "{pf}");
         let rel_uri = pf["result"]["structuredContent"]["uri"].as_str().unwrap();
-        assert!(proj_dir.join(rel_uri).exists(), "Metal preview PNG must be created on disk");
+        assert!(
+            proj_dir.join(rel_uri).exists(),
+            "Metal preview PNG must be created on disk"
+        );
         let path = proj_dir.join(rel_uri).canonicalize().unwrap();
-        srv.cached_preview(&path, |_| panic!("identical frame should hit the cache")).unwrap();
+        srv.cached_preview(&path, |_| panic!("identical frame should hit the cache"))
+            .unwrap();
         fs::write(&path, b"partial").unwrap();
         srv.cached_preview(&path, |tmp| {
             fs::write(tmp, b"new").unwrap();
             Ok(vec![])
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"new");
-        let small = call(&srv,&agent_tok,"tools/call",Some("preview_get_frame"),
-            json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frame":95,"maxWidth":80}));
-        let png = fs::read(proj_dir.join(small["result"]["structuredContent"]["uri"].as_str().unwrap())).unwrap();
-        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()),80);
+        let small = call(
+            &srv,
+            &agent_tok,
+            "tools/call",
+            Some("preview_get_frame"),
+            json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frame":95,"maxWidth":80}),
+        );
+        let png = fs::read(
+            proj_dir.join(
+                small["result"]["structuredContent"]["uri"]
+                    .as_str()
+                    .unwrap(),
+            ),
+        )
+        .unwrap();
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 80);
         let mut sheets = Vec::new();
-        for frames in [[10,12],[12,10]] {
-            let sheet = call(&srv,&agent_tok,"tools/call",Some("preview_contact_sheet"),
-                json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frames":frames}));
-            assert_eq!(sheet["result"]["isError"],false,"{sheet}");
+        for frames in [[10, 12], [12, 10]] {
+            let sheet = call(
+                &srv,
+                &agent_tok,
+                "tools/call",
+                Some("preview_contact_sheet"),
+                json!({"projectId":"film","branchId":"main","revision":1,"sequenceId":"main","frames":frames}),
+            );
+            assert_eq!(sheet["result"]["isError"], false, "{sheet}");
             sheets.push(sheet["result"]["structuredContent"]["artifactId"].clone());
         }
-        assert_ne!(sheets[0],sheets[1]);
+        assert_ne!(sheets[0], sheets[1]);
 
         assert!(srv.session.revoke_token(&agent_tok));
         let denied = call(
@@ -1090,7 +1455,8 @@ mod tests {
         );
         assert_eq!(denied["result"]["isError"], true);
         assert!(denied["result"].get("structuredContent").is_none());
-        let error: Value = serde_json::from_str(denied["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        let error: Value =
+            serde_json::from_str(denied["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(error["code"], "PERMISSION_DENIED");
     }
 }

@@ -240,67 +240,77 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         .filter(|tid| seq.tracks[*tid].kind == TrackKind::Audio)
         .collect();
 
-    // Anchors and markers live in their parent's local clock. Match the
-    // start emitted below, including the zero origin of retimed parents.
+    // Connected children live in their parent's local clock. The parent
+    // is the emitted spine element covering the child's timeline position
+    // (an asset-clip, a spine title, a replacement gap for placeholder /
+    // generator / nested material, or an explicit inter-clip gap including
+    // the leading gap). Replacement gaps run from zero; asset parents reuse
+    // their emitted source start (zero for retimed parents).
+    let overflow = |what: &str| {
+        OvpError::new(
+            ErrorCode::NumberRange,
+            format!("FCPXML {what} exceeds range"),
+        )
+    };
     let fps = Rational::from_wire_positive(seq.fps)?;
     let frame_time = |frame| Rational::from_i64(frame).checked_div(fps);
-    let mut anchors = BTreeMap::new();
-    for parent in seq.clips.values().filter(|c| video_tracks.first() == Some(&&c.track_id)
-        && matches!(c.source, ClipSource::Asset { .. })) {
-        let offset = frame_time(parent.start)?;
-        let start = if parent.speed == WireRational::from_reduced(1, 1)
-            && !parent.effects.values().any(|fx| fx.enabled && fx.effect_type == "core.timewarp") {
-            Rational::from_wire(parent.source_in)?
-        } else { Rational::ZERO };
-        anchors.insert(offset, start.checked_sub(offset)?);
-    }
-    let anchor = |time: Rational| -> OvpResult<(Rational, String)> {
-        let (offset, delta) = anchors.range(..=time).next_back().or_else(|| anchors.first_key_value())
-            .map(|(offset, delta)| (*offset, *delta)).unwrap_or((Rational::ZERO, Rational::ZERO));
-        Ok((offset, fmt_secs(time.checked_add(delta)?)))
-    };
-    // Spine geometry in timeline order for gap-attached extras. Extras
-    // inside a spine clip reuse that clip's source clock above; extras in a
-    // gap (including ahead of the first spine asset) hang off the emitted gap
-    // so their local offsets stay non-negative and round-trip exactly.
-    let overflow = |what: &str| OvpError::new(ErrorCode::NumberRange, format!("FCPXML {what} exceeds range"));
     let mut spine_sorted: Vec<(&String, &Clip)> = seq
         .clips
         .iter()
         .filter(|(_, c)| video_tracks.first() == Some(&&c.track_id))
         .collect();
     spine_sorted.sort_by_key(|(_, c)| c.start);
-    let mut spine_ends: Vec<i64> = Vec::with_capacity(spine_sorted.len());
+    // Emitted spine segments in timeline order: explicit gaps plus every
+    // spine clip (asset, title, or replacement gap). Each carries its
+    // timeline start/end and its emitted local origin.
+    let mut segs: Vec<(Rational, Rational, Rational, bool)> =
+        Vec::with_capacity(spine_sorted.len() * 2);
+    let mut seg_cursor = 0i64;
     for (_, c) in &spine_sorted {
-        spine_ends.push(
-            c.start
-                .checked_add(c.length)
-                .ok_or_else(|| overflow("spine clip end"))?,
-        );
-    }
-    enum Attach {
-        Clip,
-        Gap(Rational),
-    }
-    let attach = |time: Rational| -> OvpResult<Attach> {
-        for (i, (_, c)) in spine_sorted.iter().enumerate() {
-            if time < frame_time(c.start)? {
-                let gap_start = if i == 0 {
-                    Rational::ZERO
-                } else {
-                    frame_time(spine_ends[i - 1])?
-                };
-                return Ok(Attach::Gap(gap_start));
+        if c.start > seg_cursor {
+            segs.push((
+                frame_time(seg_cursor)?,
+                frame_time(c.start)?,
+                Rational::ZERO,
+                true,
+            ));
+        }
+        let end = c
+            .start
+            .checked_add(c.length)
+            .ok_or_else(|| overflow("spine clip end"))?;
+        let base = match &c.source {
+            ClipSource::Asset { .. }
+                if c.speed == WireRational::from_reduced(1, 1)
+                    && !c
+                        .effects
+                        .values()
+                        .any(|fx| fx.enabled && fx.effect_type == "core.timewarp") =>
+            {
+                Rational::from_wire(c.source_in)?
             }
-            if time <= frame_time(spine_ends[i])? {
-                return Ok(Attach::Clip);
+            _ => Rational::ZERO,
+        };
+        segs.push((frame_time(c.start)?, frame_time(end)?, base, false));
+        seg_cursor = seg_cursor.max(end);
+    }
+    // Each emitted clip or gap owns [start, end). A child on a cut
+    // uses the incoming parent's local clock. Keep the final parent for
+    // trailing children, or synthesize a TimelineBase for an empty spine.
+    let parent_for = |time: Rational| -> OvpResult<(Rational, Rational, bool)> {
+        if segs.is_empty() {
+            return Ok((Rational::ZERO, time, true));
+        }
+        for (s, e, b, is_gap) in &segs {
+            if time < *e {
+                if time < *s {
+                    return Ok((*s, *b, *is_gap));
+                }
+                return Ok((*s, time.checked_sub(*s)?.checked_add(*b)?, *is_gap));
             }
         }
-        if spine_sorted.is_empty() {
-            Ok(Attach::Gap(Rational::ZERO))
-        } else {
-            Ok(Attach::Clip)
-        }
+        let (s, _, b, _) = segs.last().expect("non-empty");
+        Ok((*s, time.checked_sub(*s)?.checked_add(*b)?, false))
     };
     let mut clip_extras: BTreeMap<Rational, (String, String)> = BTreeMap::new();
     // Gap-attached extras keyed by gap start, tracking the latest child end
@@ -317,14 +327,8 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         lane_clips.sort_by_key(|(_, c)| c.start);
         for (cid, clip) in lane_clips {
             let time = frame_time(clip.start)?;
-            let gap_key = match attach(time)? {
-                Attach::Clip => None,
-                Attach::Gap(gap_start) => Some(gap_start),
-            };
-            let (parent, off_s) = match gap_key {
-                Some(gap_start) => (gap_start, fmt_secs(time.checked_sub(gap_start)?)),
-                None => anchor(time)?,
-            };
+            let (parent, local, is_gap) = parent_for(time)?;
+            let off_s = fmt_secs(local);
             let mut chunk = String::new();
             let connected_xml = &mut chunk;
             let dur_s = frames_to_fcpxml_time(clip.length, seq.fps);
@@ -371,18 +375,18 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         "Secondary motion generator omitted in connected FCPXML lane",
                     );
                 }
-                ClipSource::Sequence { sequence_id: nested } => {
+                ClipSource::Sequence {
+                    sequence_id: nested,
+                } => {
                     report.add_loss(
                         "approximated",
                         cid,
                         "clip.nestedSequence",
-                        format!(
-                            "Nested sequence '{nested}' omitted in connected FCPXML lane"
-                        ),
+                        format!("Nested sequence '{nested}' omitted in connected FCPXML lane"),
                     );
                 }
             }
-            if gap_key.is_some() {
+            if is_gap {
                 let end = frame_time(
                     clip.start
                         .checked_add(clip.length)
@@ -421,14 +425,8 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         lane_clips.sort_by_key(|(_, c)| c.start);
         for (cid, clip) in lane_clips {
             let time = Rational::new(clip.start as i128, AUDIO_RATE as i128)?;
-            let gap_key = match attach(time)? {
-                Attach::Clip => None,
-                Attach::Gap(gap_start) => Some(gap_start),
-            };
-            let (parent, off_s) = match gap_key {
-                Some(gap_start) => (gap_start, fmt_secs(time.checked_sub(gap_start)?)),
-                None => anchor(time)?,
-            };
+            let (parent, local, is_gap) = parent_for(time)?;
+            let off_s = fmt_secs(local);
             let mut chunk = String::new();
             let connected_xml = &mut chunk;
             let dur_s = samples_to_fcpxml_time(clip.length);
@@ -451,11 +449,12 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                     ));
                 }
                 report.preserved_clips += 1;
-                if gap_key.is_some() {
+                if is_gap {
                     let end = Rational::new(
                         clip.start
                             .checked_add(clip.length)
-                            .ok_or_else(|| overflow("audio clip end"))? as i128,
+                            .ok_or_else(|| overflow("audio clip end"))?
+                            as i128,
                         AUDIO_RATE as i128,
                     )?;
                     let slot = gap_extras
@@ -488,21 +487,15 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
 
     for m in seq.markers.values() {
         let time = frame_time(m.frame)?;
-        let gap_key = match attach(time)? {
-            Attach::Clip => None,
-            Attach::Gap(gap_start) => Some(gap_start),
-        };
-        let (parent, start) = match gap_key {
-            Some(gap_start) => (gap_start, fmt_secs(time.checked_sub(gap_start)?)),
-            None => anchor(time)?,
-        };
+        let (parent, local, is_gap) = parent_for(time)?;
+        let start = fmt_secs(local);
         let marker_xml = format!(
             "              <marker start=\"{}\" duration=\"{}\" value=\"{}\"/>\n",
             start,
             frames_to_fcpxml_time(m.length.max(1), seq.fps),
             xml_escape(&m.label)
         );
-        if gap_key.is_some() {
+        if is_gap {
             let end = frame_time(
                 m.frame
                     .checked_add(m.length.max(1))
@@ -516,7 +509,11 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                 slot.2 = end;
             }
         } else {
-            clip_extras.entry(parent).or_default().1.push_str(&marker_xml);
+            clip_extras
+                .entry(parent)
+                .or_default()
+                .1
+                .push_str(&marker_xml);
         }
         report.preserved_markers += 1;
     }
@@ -560,9 +557,9 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
             let offset_s = frames_to_fcpxml_time(clip.start, seq.fps);
             let dur_s = frames_to_fcpxml_time(clip.length, seq.fps);
             let src_start_s = format!("{}/{}s", clip.source_in.n, clip.source_in.d);
-            let (connected_xml, markers_xml) = if matches!(clip.source, ClipSource::Asset { .. }) {
-                clip_extras.remove(&frame_time(clip.start)?).unwrap_or_default()
-            } else { Default::default() };
+            let (connected_xml, markers_xml) = clip_extras
+                .remove(&frame_time(clip.start)?)
+                .unwrap_or_default();
             let has_children = !connected_xml.is_empty() || !markers_xml.is_empty();
 
             match &clip.source {
@@ -603,11 +600,22 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                     }
                 }
                 ClipSource::Text { text, .. } => {
-                    xml.push_str(&format!(
-                        "            <title name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"><text>{}</text></title>\n",
-                        xml_escape(&clip.name),
-                        xml_escape(text)
-                    ));
+                    if has_children {
+                        xml.push_str(&format!(
+                            "            <title name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"><text>{}</text>\n",
+                            xml_escape(&clip.name),
+                            xml_escape(text)
+                        ));
+                        xml.push_str(&connected_xml);
+                        xml.push_str(&markers_xml);
+                        xml.push_str("            </title>\n");
+                    } else {
+                        xml.push_str(&format!(
+                            "            <title name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"><text>{}</text></title>\n",
+                            xml_escape(&clip.name),
+                            xml_escape(text)
+                        ));
+                    }
                 }
                 ClipSource::Placeholder { .. } => {
                     report.add_loss(
@@ -616,10 +624,20 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         "clip.placeholder",
                         "Exported placeholder clip as FCPXML gap",
                     );
-                    xml.push_str(&format!(
-                        "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
-                        xml_escape(&clip.name)
-                    ));
+                    if has_children {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\">\n",
+                            xml_escape(&clip.name)
+                        ));
+                        xml.push_str(&connected_xml);
+                        xml.push_str(&markers_xml);
+                        xml.push_str("            </gap>\n");
+                    } else {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    }
                 }
                 ClipSource::Generator => {
                     report.add_loss(
@@ -628,12 +646,24 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                         "clip.generator",
                         "Exported procedural layer as FCPXML gap",
                     );
-                    xml.push_str(&format!(
-                        "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
-                        xml_escape(&clip.name)
-                    ));
+                    if has_children {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\">\n",
+                            xml_escape(&clip.name)
+                        ));
+                        xml.push_str(&connected_xml);
+                        xml.push_str(&markers_xml);
+                        xml.push_str("            </gap>\n");
+                    } else {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    }
                 }
-                ClipSource::Sequence { sequence_id: nested } => {
+                ClipSource::Sequence {
+                    sequence_id: nested,
+                } => {
                     report.add_loss(
                         "approximated",
                         cid,
@@ -642,10 +672,20 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                             "Nested sequence '{nested}' cannot nest in a CMX-style FCPXML spine; exported as a gap"
                         ),
                     );
-                    xml.push_str(&format!(
-                        "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
-                        xml_escape(&clip.name)
-                    ));
+                    if has_children {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\">\n",
+                            xml_escape(&clip.name)
+                        ));
+                        xml.push_str(&connected_xml);
+                        xml.push_str(&markers_xml);
+                        xml.push_str("            </gap>\n");
+                    } else {
+                        xml.push_str(&format!(
+                            "            <gap name=\"{}\" offset=\"{offset_s}\" duration=\"{dur_s}\"/>\n",
+                            xml_escape(&clip.name)
+                        ));
+                    }
                 }
             }
             if !clip.effects.is_empty() {
@@ -954,15 +994,23 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                 }
                 let in_sequence = stack.iter().any(|e| e == "sequence");
                 let time = |key| -> OvpResult<Option<Rational>> {
-                    elem_attr(&attributes, key).and_then(parse_fcpxml_rational)
-                        .map(|(n,d)| Ok(Rational::new(n,d)?)).transpose()
+                    elem_attr(&attributes, key)
+                        .and_then(parse_fcpxml_rational)
+                        .map(|(n, d)| Ok(Rational::new(n, d)?))
+                        .transpose()
                 };
                 let pair = |t: Rational| (t.numer(), t.denom());
                 let mut offset = None;
                 if local == "sequence" {
                     primary_end = Rational::ZERO;
-                    *clocks.last_mut().unwrap() = Rational::ZERO.checked_sub(time("tcStart")?.unwrap_or(Rational::ZERO))?;
-                } else if in_sequence && matches!(local.as_str(), "asset-clip" | "title" | "gap" | "clip" | "ref-clip") {
+                    *clocks.last_mut().unwrap() =
+                        Rational::ZERO.checked_sub(time("tcStart")?.unwrap_or(Rational::ZERO))?;
+                } else if in_sequence
+                    && matches!(
+                        local.as_str(),
+                        "asset-clip" | "title" | "gap" | "clip" | "ref-clip"
+                    )
+                {
                     let primary = stack.iter().rev().nth(1).is_some_and(|s| s == "spine")
                         && elem_attr(&attributes, "lane").unwrap_or("0") == "0";
                     let position = match time("offset")? {
@@ -971,10 +1019,12 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                         None => parent,
                     };
                     if primary {
-                        primary_end = position.checked_add(time("duration")?.unwrap_or(Rational::ZERO))?;
+                        primary_end =
+                            position.checked_add(time("duration")?.unwrap_or(Rational::ZERO))?;
                     }
                     offset = Some(pair(position));
-                    *clocks.last_mut().unwrap() = position.checked_sub(time("start")?.unwrap_or(Rational::ZERO))?;
+                    *clocks.last_mut().unwrap() =
+                        position.checked_sub(time("start")?.unwrap_or(Rational::ZERO))?;
                 }
                 match local.as_str() {
                     "format" => {
@@ -1108,7 +1158,10 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                         if elem_attr(&attributes, "duration").is_none() {
                             report.add_loss(
                                 "approximated",
-                                clip_stack.last().cloned().unwrap_or_else(|| "timeline".to_string()),
+                                clip_stack
+                                    .last()
+                                    .cloned()
+                                    .unwrap_or_else(|| "timeline".to_string()),
                                 "clip.duration",
                                 "FCPXML title has no duration; defaulted to one frame",
                             );
@@ -1159,7 +1212,9 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
                                     .filter(|s| !s.is_empty())
                                     .unwrap_or("Marker")
                                     .to_string(),
-                                start: Some(pair(parent.checked_add(time("start")?.unwrap_or(Rational::ZERO))?)),
+                                start: Some(pair(
+                                    parent.checked_add(time("start")?.unwrap_or(Rational::ZERO))?,
+                                )),
                                 duration: elem_attr(&attributes, "duration")
                                     .and_then(parse_fcpxml_rational),
                             });
@@ -1344,7 +1399,12 @@ pub fn import_fcpxml(xml: &str) -> OvpResult<(Project, LossReport)> {
     let mut markers_map: BTreeMap<String, Marker> = BTreeMap::new();
     let mut cursor = 0i64;
 
-    let range_err = |what: &str| OvpError::new(ErrorCode::NumberRange, format!("FCPXML {what} exceeds range"));
+    let range_err = |what: &str| {
+        OvpError::new(
+            ErrorCode::NumberRange,
+            format!("FCPXML {what} exceeds range"),
+        )
+    };
     for op in ops {
         match op {
             SpineOp::Gap { offset, duration } => {
@@ -1848,12 +1908,18 @@ mod tests {
         base.start = 12;
         let (xml, _) = export_fcpxml(&proj, "main").unwrap();
         // Timeline position 1s - parent offset 1001/2000s + parent start 10s.
-        assert!(xml.contains("name=\"Line\" offset=\"20999/2000s\""), "{xml}");
+        assert!(
+            xml.contains("name=\"Line\" offset=\"20999/2000s\""),
+            "{xml}"
+        );
         assert!(xml.contains("name=\"Pip\" offset=\"21001/2000s\""));
         assert!(xml.contains("<marker start=\"23003/2000s\""));
         let (back, _) = import_fcpxml(&xml).unwrap();
         let seq = &back.sequences["main"];
-        assert_eq!(seq.clips.values().find(|c| c.name == "Line").unwrap().start, 48000);
+        assert_eq!(
+            seq.clips.values().find(|c| c.name == "Line").unwrap().start,
+            48000
+        );
         assert_eq!(seq.markers["m_1"].frame, 48);
     }
 
@@ -2039,6 +2105,93 @@ mod tests {
     }
 
     #[test]
+    fn extras_on_cuts_use_the_incoming_parent_clock() {
+        // 23.976 fps gives exactly 2002 audio samples per frame. Distinct
+        // source clocks expose wrong parents even when re-import hides them.
+        for (second_start, cut, expected) in [(48, 48, "7s"), (72, 48, "0s"), (72, 72, "7s")] {
+            let mut project = roundtrip_project();
+            let seq = project.sequences.get_mut("main").unwrap();
+            seq.clips.get_mut("c1").unwrap().source_in = WireRational::from_reduced(1, 1);
+            let next = seq.clips.get_mut("c2").unwrap();
+            next.start = second_start;
+            next.source_in = WireRational::from_reduced(7, 1);
+            let pip = seq.clips.get_mut("c3").unwrap();
+            pip.start = cut;
+            pip.length = 12;
+            seq.clips.get_mut("c4").unwrap().start = cut * 2002;
+            seq.markers.get_mut("m1").unwrap().frame = cut;
+            let (xml, _) = export_fcpxml(&project, "main").unwrap();
+            for child in [
+                format!("name=\"Pip\" offset=\"{expected}\""),
+                format!("name=\"Line\" offset=\"{expected}\""),
+                format!("<marker start=\"{expected}\""),
+            ] {
+                assert!(
+                    xml.contains(&child),
+                    "missing {child} at frame {cut}\n{xml}"
+                );
+            }
+            let (back, _) = import_fcpxml(&xml).unwrap();
+            let main = &back.sequences["main"];
+            assert_eq!(main.markers["m_1"].frame, cut);
+            let start = |name: &str| main.clips.values().find(|c| c.name == name).unwrap().start;
+            assert_eq!((start("Pip"), start("Line")), (cut, cut * 2002));
+        }
+    }
+
+    #[test]
+    fn non_asset_spine_uses_its_own_clock_for_all_children() {
+        for parent in [
+            ClipSource::Placeholder {
+                brief: "Intro".into(),
+                media_kind: ovp_format::PlaceholderKind::Video,
+            },
+            ClipSource::Generator,
+            ClipSource::Text {
+                text: "Intro".into(),
+                style_id: "s1".into(),
+            },
+            ClipSource::Sequence {
+                sequence_id: "other".into(),
+            },
+        ] {
+            let mut proj = roundtrip_project();
+            let seq = proj.sequences.get_mut("main").unwrap();
+            seq.clips.get_mut("c1").unwrap().source = parent;
+            seq.clips.get_mut("c2").unwrap().start = 48;
+            seq.markers.insert(
+                "intro".into(),
+                Marker {
+                    frame: 10,
+                    length: 1,
+                    kind: MarkerKind::Note,
+                    label: "Intro".into(),
+                },
+            );
+            let (xml, _) = export_fcpxml(&proj, "main").unwrap();
+            assert!(
+                !xml.contains("start=\"-") && !xml.contains("offset=\"-"),
+                "{xml}"
+            );
+            let (back, _) = import_fcpxml(&xml).unwrap();
+            let main = &back.sequences["main"];
+            let start = |name: &str| main.clips.values().find(|c| c.name == name).unwrap().start;
+            assert_eq!((start("Pip"), start("Line")), (24, 48000));
+            for (name, frame) in [("Intro", 10), ("Hi & Bye", 48)] {
+                assert_eq!(
+                    main.markers
+                        .values()
+                        .find(|m| m.label == name)
+                        .unwrap()
+                        .frame,
+                    frame,
+                    "{xml}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn preceding_gap_and_marker_extras_roundtrip() {
         let mut proj = roundtrip_project();
         let seq = proj.sequences.get_mut("main").unwrap();
@@ -2077,18 +2230,33 @@ mod tests {
             },
         );
         let (xml, _) = export_fcpxml(&proj, "main").unwrap();
-        assert!(!xml.contains("offset=\"-"), "no negative local offsets:\n{xml}");
+        assert!(
+            !xml.contains("offset=\"-"),
+            "no negative local offsets:\n{xml}"
+        );
         let (back, _) = import_fcpxml(&xml).unwrap();
         let seq = &back.sequences["main"];
-        let at = |name: &str| {
-            seq.clips.values().find(|c| c.name == name).unwrap().start
-        };
+        let at = |name: &str| seq.clips.values().find(|c| c.name == name).unwrap().start;
         assert_eq!(at("Early"), 0);
         assert_eq!(at("EarlyAudio"), 0);
         assert_eq!(at("Mid"), 180);
         assert_eq!(at("Line"), 48000);
-        assert_eq!(seq.markers.values().find(|m| m.label == "Pre").unwrap().frame, 0);
-        assert_eq!(seq.markers.values().find(|m| m.label == "Hi & Bye").unwrap().frame, 48);
+        assert_eq!(
+            seq.markers
+                .values()
+                .find(|m| m.label == "Pre")
+                .unwrap()
+                .frame,
+            0
+        );
+        assert_eq!(
+            seq.markers
+                .values()
+                .find(|m| m.label == "Hi & Bye")
+                .unwrap()
+                .frame,
+            48
+        );
     }
 
     #[test]
@@ -2101,7 +2269,10 @@ mod tests {
         seq.clips.retain(|_, c| c.track_id == "a1");
         seq.markers.clear();
         let (xml, _) = export_fcpxml(&proj, "main").unwrap();
-        assert!(xml.contains("name=\"TimelineBase\" offset=\"0s\" duration=\"2s\""), "covering TimelineBase:\n{xml}");
+        assert!(
+            xml.contains("name=\"TimelineBase\" offset=\"0s\" duration=\"2s\""),
+            "covering TimelineBase:\n{xml}"
+        );
         let (back, _) = import_fcpxml(&xml).unwrap();
         let audio = back.sequences["main"]
             .clips

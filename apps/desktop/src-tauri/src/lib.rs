@@ -7,19 +7,18 @@
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod monitor;
 
-use ovp_audio::{
-    write_wav_f32, AudioAnalysis, AudioBuffer48k,
-     WaveformTile,
-};
+use ovp_audio::{write_wav_f32, AudioAnalysis, AudioBuffer48k, WaveformTile};
 use ovp_format::{
-    to_pretty_json, BlendSpace, Clip, ClipFades, ClipSource, ColorConfig,
-    EditorialIntent, ErrorCode, Operation, OvpError, OvpResult, Project, Proposal, Receipt,
-    ReviewResult, SdrView, Sequence, Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
+    to_pretty_json, BlendSpace, Clip, ClipFades, ClipSource, ColorConfig, EditorialIntent,
+    ErrorCode, Operation, OvpError, OvpResult, Project, Proposal, Receipt, ReviewResult, SdrView,
+    Sequence, Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
 };
 use ovp_io::{export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio};
 use ovp_media::probe_media_asset;
 use ovp_plan::{preflight_export, ExportPreset, ExportReport, PreflightResult, SceneRenderer};
-use ovp_session::{Capability, Grant, InspectResponse, SessionEvent, SessionHost, TimelineQueryResponse};
+use ovp_session::{
+    Capability, Grant, InspectResponse, SessionEvent, SessionHost, TimelineQueryResponse,
+};
 use ovp_store::{BranchCompare, BranchMergeMode, DiffEntry};
 use ovp_suite::{export_audacity_stem_handoff, export_neuralchroma_plate_handoff};
 use ovp_time::{frame_sample, Rational, WireRational, AUDIO_RATE};
@@ -56,7 +55,9 @@ struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            bridge: ovp_mcp::studio::Bridge::start().map(Arc::new).map_err(err_str),
+            bridge: ovp_mcp::studio::Bridge::start()
+                .map(Arc::new)
+                .map_err(err_str),
             monitor: Mutex::new(Default::default()),
             workspace: Mutex::new(None),
             export: Arc::new(std::sync::atomic::AtomicI32::new(-1)),
@@ -75,9 +76,17 @@ fn err_str<E: Into<OvpError>>(e: E) -> String {
 
 // The control channel carries an opaque handle, never pixel data. On hosts
 // without a native viewer, keep only three bounded before/after preview pairs.
-fn software_preview(state: &AppState, renderer: &mut SceneRenderer, project: &Project, sid: &str,
-                    frame: i64, dir: &Path) -> Result<(String, Vec<String>), String> {
-    let (pixels, dw, dh, warnings) = renderer.render_monitor_rgba(project, sid, frame, dir).map_err(err_str)?;
+fn software_preview(
+    state: &AppState,
+    renderer: &mut SceneRenderer,
+    project: &Project,
+    sid: &str,
+    frame: i64,
+    dir: &Path,
+) -> Result<(String, Vec<String>), String> {
+    let (pixels, dw, dh, warnings) = renderer
+        .render_monitor_rgba(project, sid, frame, dir)
+        .map_err(err_str)?;
     let mut png = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut png, dw, dh);
@@ -85,11 +94,15 @@ fn software_preview(state: &AppState, renderer: &mut SceneRenderer, project: &Pr
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&pixels).map_err(|e| e.to_string())?;
+        writer
+            .write_image_data(&pixels)
+            .map_err(|e| e.to_string())?;
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
     let mut frames = state.monitor.lock().unwrap();
-    if frames.len() >= 6 { frames.pop_front(); }
+    if frames.len() >= 6 {
+        frames.pop_front();
+    }
     frames.push_back((id.clone(), png));
     Ok((id, warnings))
 }
@@ -105,9 +118,7 @@ fn with_ws<T>(
     f(ws).map_err(err_str)
 }
 
-fn ensure_renderer<'a>(
-    guard: &'a mut Option<SceneRenderer>,
-) -> OvpResult<&'a mut SceneRenderer> {
+fn ensure_renderer<'a>(guard: &'a mut Option<SceneRenderer>) -> OvpResult<&'a mut SceneRenderer> {
     if guard.is_none() {
         *guard = Some(SceneRenderer::new(true)?);
     }
@@ -137,11 +148,12 @@ fn attach_workspace(
 ) -> OvpResult<Project> {
     let db = ovp_session::journal_path(&dir)?;
     let pfile = dir.join("project.json");
-    let loaded_init = if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
-        Some(ovp_session::load_editor_project(&dir, false)?)
-    } else {
-        None
-    };
+    let loaded_init =
+        if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
+            Some(ovp_session::load_editor_project(&dir, false)?)
+        } else {
+            None
+        };
     let eff_init = initial.or(loaded_init.as_ref());
     ovp_plan::plugins::refresh()?;
     let mut session = SessionHost::open(&db, eff_init, Some(pfile))?;
@@ -158,7 +170,12 @@ fn attach_workspace(
     if let Ok(bridge) = &state.bridge {
         bridge.select(&agent_host);
     }
-    *workspace = Some(ActiveWorkspace { _agent_host: agent_host, dir, host, human });
+    *workspace = Some(ActiveWorkspace {
+        _agent_host: agent_host,
+        dir,
+        host,
+        human,
+    });
     Ok(snap)
 }
 
@@ -276,7 +293,10 @@ fn project_create(
                             kind: TrackKind::Audio,
                             locked: false,
                             enabled: true,
-                            mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                            mix: Some(TrackMix {
+                                gain_db: 0.0,
+                                pan: 0.0,
+                            }),
                             extensions: None,
                         },
                     ),
@@ -287,7 +307,10 @@ fn project_create(
                             kind: TrackKind::Audio,
                             locked: false,
                             enabled: true,
-                            mix: Some(TrackMix { gain_db: -4.0, pan: 0.0 }),
+                            mix: Some(TrackMix {
+                                gain_db: -4.0,
+                                pan: 0.0,
+                            }),
                             extensions: None,
                         },
                     ),
@@ -303,7 +326,9 @@ fn project_create(
         extensions: None,
     };
     let project = attach_workspace(&state, &app, path.clone(), Some(&proj)).map_err(err_str)?;
-    with_ws(&state, |ws| ws.host.flush_portable(ws.dir.join("project.json")))?;
+    with_ws(&state, |ws| {
+        ws.host.flush_portable(ws.dir.join("project.json"))
+    })?;
     let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
     Ok(OpenProjectResponse {
         project_dir: path.to_string_lossy().into_owned(),
@@ -314,7 +339,8 @@ fn project_create(
 
 fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
     if demo_dir.exists() {
-        fs::remove_dir_all(demo_dir).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        fs::remove_dir_all(demo_dir)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
     }
     fs::create_dir_all(demo_dir.join("media"))
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
@@ -322,19 +348,38 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
     // Synthesize a crisp 16-second 1280x720 HD H.264 clip via VideoToolbox (takes ~0.4s on Apple Silicon)
     // so the studio opens directly into real HD zero-copy VideoToolbox -> Metal playback!
     let hd_mov = demo_dir.join("media/demo_hd.mov");
-    let ffmpeg_ok = cfg!(target_os = "macos") && std::process::Command::new("ffmpeg")
-        .args([
-            "-y", "-v", "error",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24000/1001:duration=16",
-            "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "nv12",
-            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-            hd_mov.to_str().unwrap(),
-        ])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+    let ffmpeg_ok = cfg!(target_os = "macos")
+        && std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=1280x720:rate=24000/1001:duration=16",
+                "-c:v",
+                "h264_videotoolbox",
+                "-b:v",
+                "8M",
+                "-pix_fmt",
+                "nv12",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-colorspace",
+                "bt709",
+                "-color_range",
+                "tv",
+                hd_mov.to_str().unwrap(),
+            ])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
 
-    let (video_path, video_uri, seq_w, seq_h, s_in1, s_in2, s_in3) = if ffmpeg_ok && hd_mov.exists() {
+    let (video_path, video_uri, seq_w, seq_h, s_in1, s_in2, s_in3) = if ffmpeg_ok && hd_mov.exists()
+    {
         (
             hd_mov,
             "media/demo_hd.mov",
@@ -345,7 +390,8 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
             WireRational::from_reduced(10, 1),
         )
     } else {
-        let kit_fixture = include_bytes!("../../../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
+        let kit_fixture =
+            include_bytes!("../../../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
         let dst_mov = demo_dir.join("media/numbered.mov");
         fs::write(&dst_mov, kit_fixture)
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
@@ -432,7 +478,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                             kind: TrackKind::Audio,
                             locked: false,
                             enabled: true,
-                            mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                            mix: Some(TrackMix {
+                                gain_db: 0.0,
+                                pan: 0.0,
+                            }),
                             extensions: None,
                         },
                     ),
@@ -443,7 +492,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                             kind: TrackKind::Audio,
                             locked: false,
                             enabled: true,
-                            mix: Some(TrackMix { gain_db: -6.0, pan: 0.0 }),
+                            mix: Some(TrackMix {
+                                gain_db: -6.0,
+                                pan: 0.0,
+                            }),
                             extensions: None,
                         },
                     ),
@@ -454,7 +506,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Opening shot".into(),
                             track_id: "v1".into(),
-                            source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
                             start: 0,
                             length: 144,
                             source_in: s_in1,
@@ -472,7 +527,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Mid beat".into(),
                             track_id: "v1".into(),
-                            source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
                             start: 144,
                             length: 96,
                             source_in: s_in2,
@@ -490,7 +548,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Closing shot".into(),
                             track_id: "v1".into(),
-                            source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
                             start: 240,
                             length: 120,
                             source_in: s_in3,
@@ -508,7 +569,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Voice Take 1".into(),
                             track_id: "a1".into(),
-                            source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
                             start: 0,
                             length: s144,
                             source_in: WireRational::from_reduced(0, 1),
@@ -518,7 +582,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                             effect_order: vec![],
                             link_group: Some("lg1".into()),
                             extensions: None,
-                            fades: Some(ClipFades { head: Some(480), tail: Some(480) }),
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(480),
+                            }),
                         },
                     ),
                     (
@@ -526,7 +593,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Voice Take 2".into(),
                             track_id: "a1".into(),
-                            source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
                             start: s144,
                             length: s240 - s144,
                             source_in: WireRational::from_reduced(6, 1),
@@ -536,7 +606,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                             effect_order: vec![],
                             link_group: Some("lg2".into()),
                             extensions: None,
-                            fades: Some(ClipFades { head: Some(480), tail: Some(480) }),
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(480),
+                            }),
                         },
                     ),
                     (
@@ -544,7 +617,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                         Clip {
                             name: "Voice Closing".into(),
                             track_id: "a1".into(),
-                            source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
                             start: s240,
                             length: s360 - s240,
                             source_in: WireRational::from_reduced(10, 1),
@@ -554,7 +630,10 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                             effect_order: vec![],
                             link_group: Some("lg3".into()),
                             extensions: None,
-                            fades: Some(ClipFades { head: Some(480), tail: Some(960) }),
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(960),
+                            }),
                         },
                     ),
                 ]),
@@ -577,18 +656,29 @@ fn project_open_demo(
     state: State<'_, AppState>,
     reset: Option<bool>,
 ) -> Result<OpenProjectResponse, String> {
-    let demo_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("ovp-studio-demo-5");
-    if demo_dir.is_symlink() { return Err("The demo folder cannot be a symbolic link.".into()); }
-    let db_exists = demo_dir.is_dir() && ovp_session::journal_path(&demo_dir).map_err(err_str)?.exists();
+    let demo_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("ovp-studio-demo-5");
+    if demo_dir.is_symlink() {
+        return Err("The demo folder cannot be a symbolic link.".into());
+    }
+    let db_exists = demo_dir.is_dir()
+        && ovp_session::journal_path(&demo_dir)
+            .map_err(err_str)?
+            .exists();
     let proj_json = demo_dir.join("project.json");
     let needs_init = reset.unwrap_or(false) || !db_exists || !proj_json.exists();
 
     if needs_init {
         let proj = create_demo_workspace(&demo_dir).map_err(err_str)?;
-        let project = attach_workspace(&state, &app, demo_dir.clone(), Some(&proj)).map_err(err_str)?;
+        let project =
+            attach_workspace(&state, &app, demo_dir.clone(), Some(&proj)).map_err(err_str)?;
         with_ws(&state, |ws| {
             ws.host.flush_portable(ws.dir.join("project.json"))?;
-            ws.host.register_grant(Grant::agent_default("assistant", &project.project_id, 120));
+            ws.host
+                .register_grant(Grant::agent_default("assistant", &project.project_id, 120));
             Ok(())
         })?;
         let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
@@ -601,7 +691,8 @@ fn project_open_demo(
 
     let project = attach_workspace(&state, &app, demo_dir.clone(), None).map_err(err_str)?;
     with_ws(&state, |ws| {
-        ws.host.register_grant(Grant::agent_default("assistant", &project.project_id, 120));
+        ws.host
+            .register_grant(Grant::agent_default("assistant", &project.project_id, 120));
         Ok(())
     })?;
     let inspect = with_ws(&state, |ws| ws.host.inspect(&ws.human, "main"))?;
@@ -619,51 +710,98 @@ fn project_snapshot(
     revision: Option<i64>,
 ) -> Result<Project, String> {
     with_ws(&state, |ws| {
-        ws.host.snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))
+        ws.host
+            .snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))
     })
 }
 
 #[tauri::command]
-fn clip_source_time(state:State<'_,AppState>,branch:String,revision:i64,id:String,offset:i64)->Result<ovp_time::WireRational,String>{
-    with_ws(&state, |ws|{
-        let p=ws.host.preview_head(&ws.human,&branch)?;
-        if p.revision!=revision {return Err(OvpError::new(ErrorCode::RevisionConflict,"Refresh the selected clip"));}
-        let seq=&p.sequences[&p.main_sequence_id];
-        let c=seq.clips.get(&id).ok_or_else(||OvpError::new(ErrorCode::NotFound,"Unknown clip"))?;
-        if !(0..c.length).contains(&offset) {return Err(OvpError::new(ErrorCode::InvalidInput,"Move the playhead inside the clip"));}
-        Ok(ovp_domain::clip_handle(seq,c,offset)?.to_wire_nonneg()?)
+fn clip_source_time(
+    state: State<'_, AppState>,
+    branch: String,
+    revision: i64,
+    id: String,
+    offset: i64,
+) -> Result<ovp_time::WireRational, String> {
+    with_ws(&state, |ws| {
+        let p = ws.host.preview_head(&ws.human, &branch)?;
+        if p.revision != revision {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "Refresh the selected clip",
+            ));
+        }
+        let seq = &p.sequences[&p.main_sequence_id];
+        let c = seq
+            .clips
+            .get(&id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Unknown clip"))?;
+        if !(0..c.length).contains(&offset) {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "Move the playhead inside the clip",
+            ));
+        }
+        Ok(ovp_domain::clip_handle(seq, c, offset)?.to_wire_nonneg()?)
     })
 }
 
 #[tauri::command]
-fn project_collect(state: State<'_, AppState>, out:String, history:bool) -> Result<Value, String> {
-    with_ws(&state, |ws| ws.host.export_package(&ws.human, &ws.dir, Path::new(&out), history, ovp_plan::ocio::collect))
+fn project_collect(
+    state: State<'_, AppState>,
+    out: String,
+    history: bool,
+) -> Result<Value, String> {
+    with_ws(&state, |ws| {
+        ws.host.export_package(
+            &ws.human,
+            &ws.dir,
+            Path::new(&out),
+            history,
+            ovp_plan::ocio::collect,
+        )
+    })
 }
 
 #[tauri::command]
-fn project_package_history(dir:String, restore:bool) -> Result<bool,String>{
-    let dir=PathBuf::from(dir);
-    let available=dir.join("history.json").is_file() && !ovp_session::journal_path(&dir).map_err(err_str)?.exists();
-    if restore && available {ovp_session::package::import_history(&dir).map_err(err_str)?;}
+fn project_package_history(dir: String, restore: bool) -> Result<bool, String> {
+    let dir = PathBuf::from(dir);
+    let available = dir.join("history.json").is_file()
+        && !ovp_session::journal_path(&dir).map_err(err_str)?.exists();
+    if restore && available {
+        ovp_session::package::import_history(&dir).map_err(err_str)?;
+    }
     Ok(available)
 }
 
 #[tauri::command]
 fn project_save(state: State<'_, AppState>) -> Result<String, String> {
-    with_ws(&state, |ws| ws.host.flush_portable(ws.dir.join("project.json")))
+    with_ws(&state, |ws| {
+        ws.host.flush_portable(ws.dir.join("project.json"))
+    })
 }
 
 #[tauri::command]
 fn project_inspect(
-    app: AppHandle, state: State<'_, AppState>, branch: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    branch: Option<String>,
 ) -> Result<Value, String> {
-    let info = with_ws(&state, |ws| ws.host.editor_inspect(&ws.human, branch.as_deref().unwrap_or("main")))?;
-    if let Some(message) = info.get("warning") { let _ = app.emit("session.warning", message); }
+    let info = with_ws(&state, |ws| {
+        ws.host
+            .editor_inspect(&ws.human, branch.as_deref().unwrap_or("main"))
+    })?;
+    if let Some(message) = info.get("warning") {
+        let _ = app.emit("session.warning", message);
+    }
     Ok(info)
 }
 
 #[tauri::command]
-fn project_validate(state: State<'_, AppState>, transaction: Transaction) -> Result<Receipt, String> {
+fn project_validate(
+    state: State<'_, AppState>,
+    transaction: Transaction,
+) -> Result<Receipt, String> {
     let mut transaction = transaction;
     ovp_domain::validate::prepare_inspector_tx(&mut transaction);
     with_ws(&state, |ws| ws.host.validate_tx(&ws.human, &transaction))
@@ -754,13 +892,29 @@ fn project_diff(
 }
 
 #[tauri::command]
-fn media_append(state: State<'_, AppState>, branch: String, revision: i64, asset_id: String) -> Result<Receipt, String> {
-    with_ws(&state, |ws| ws.host.append_asset(&ws.human, &branch, revision, &asset_id))
+fn media_append(
+    state: State<'_, AppState>,
+    branch: String,
+    revision: i64,
+    asset_id: String,
+) -> Result<Receipt, String> {
+    with_ws(&state, |ws| {
+        ws.host
+            .append_asset(&ws.human, &branch, revision, &asset_id)
+    })
 }
 
 #[tauri::command]
-fn history_step(state: State<'_, AppState>, branch: String, redo: bool, expected_revision: i64) -> Result<Receipt, String> {
-    with_ws(&state, |ws| ws.host.step_history(&ws.human, &branch, redo, expected_revision))
+fn history_step(
+    state: State<'_, AppState>,
+    branch: String,
+    redo: bool,
+    expected_revision: i64,
+) -> Result<Receipt, String> {
+    with_ws(&state, |ws| {
+        ws.host
+            .step_history(&ws.human, &branch, redo, expected_revision)
+    })
 }
 
 #[tauri::command]
@@ -771,7 +925,8 @@ fn history_restore(
     expected_revision: i64,
 ) -> Result<Receipt, String> {
     with_ws(&state, |ws| {
-        ws.host.restore_revision(&ws.human, &branch, target_revision, expected_revision)
+        ws.host
+            .restore_revision(&ws.human, &branch, target_revision, expected_revision)
     })
 }
 
@@ -818,7 +973,8 @@ fn proposal_stage_simulated(
     with_ws(&state, |ws| {
         let mut agent = Grant::agent_default(&actor, &transaction.project_id, 60);
         agent.capabilities.insert(Capability::Stage);
-        ws.host.stage_proposal(&agent, &proposal_id, &run_id, &transaction)
+        ws.host
+            .stage_proposal(&agent, &proposal_id, &run_id, &transaction)
     })
 }
 
@@ -828,7 +984,8 @@ fn proposal_list(
     branch: Option<String>,
 ) -> Result<Vec<Proposal>, String> {
     with_ws(&state, |ws| {
-        ws.host.list_proposals(&ws.human, branch.as_deref().unwrap_or("main"))
+        ws.host
+            .list_proposals(&ws.human, branch.as_deref().unwrap_or("main"))
     })
 }
 
@@ -839,7 +996,11 @@ fn proposal_transaction(
     branch: Option<String>,
 ) -> Result<Transaction, String> {
     with_ws(&state, |ws| {
-        ws.host.get_proposal_transaction(&ws.human, branch.as_deref().unwrap_or("main"), &proposal_id)
+        ws.host.get_proposal_transaction(
+            &ws.human,
+            branch.as_deref().unwrap_or("main"),
+            &proposal_id,
+        )
     })
 }
 
@@ -848,7 +1009,9 @@ fn proposal_review(
     state: State<'_, AppState>,
     proposal_id: String,
 ) -> Result<ReviewResult, String> {
-    with_ws(&state, |ws| ws.host.review_proposal(&ws.human, &proposal_id))
+    with_ws(&state, |ws| {
+        ws.host.review_proposal(&ws.human, &proposal_id)
+    })
 }
 
 #[tauri::command]
@@ -882,25 +1045,51 @@ fn run_revert(
     transaction_id: Option<String>,
 ) -> Result<Receipt, String> {
     with_ws(&state, |ws| {
-        ws.host.revert_run(&ws.human, &branch, &run_id, expected_revision, apply, transaction_id.as_deref())
+        ws.host.revert_run(
+            &ws.human,
+            &branch,
+            &run_id,
+            expected_revision,
+            apply,
+            transaction_id.as_deref(),
+        )
     })
 }
 
 #[tauri::command]
-async fn history_storage(state:State<'_,AppState>,archive:bool)->Result<Option<String>,String>{
-    let host=with_ws(&state,|ws|Ok((ws.host.clone(),ws.human.clone())))?;
-    tauri::async_runtime::spawn_blocking(move||host.0.choose_storage(&host.1,archive).map_err(err_str)).await.map_err(|e|e.to_string())?
+async fn history_storage(
+    state: State<'_, AppState>,
+    archive: bool,
+) -> Result<Option<String>, String> {
+    let host = with_ws(&state, |ws| Ok((ws.host.clone(), ws.human.clone())))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        host.0.choose_storage(&host.1, archive).map_err(err_str)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn recover_folder(state:State<'_,AppState>,folder:String,branch:String,revision:i64)->Result<Receipt,String>{
-    let (host,human,root)=with_ws(&state,|ws|Ok((ws.host.clone(),ws.human.clone(),ws.dir.clone())))?;
-    tauri::async_runtime::spawn_blocking(move||{
-        let head=host.preview_head(&human,&branch).map_err(err_str)?;
-        if head.revision!=revision || folder.is_empty(){return Err("Refresh before relinking".to_string());}
-        let tx=ovp_io::recover_folder(&head,&branch,&root,Path::new(&folder)).map_err(err_str)?;
-        host.commit_tx(&human,&tx).map_err(err_str)
-    }).await.map_err(|e|e.to_string())?
+async fn recover_folder(
+    state: State<'_, AppState>,
+    folder: String,
+    branch: String,
+    revision: i64,
+) -> Result<Receipt, String> {
+    let (host, human, root) = with_ws(&state, |ws| {
+        Ok((ws.host.clone(), ws.human.clone(), ws.dir.clone()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let head = host.preview_head(&human, &branch).map_err(err_str)?;
+        if head.revision != revision || folder.is_empty() {
+            return Err("Refresh before relinking".to_string());
+        }
+        let tx =
+            ovp_io::recover_folder(&head, &branch, &root, Path::new(&folder)).map_err(err_str)?;
+        host.commit_tx(&human, &tx).map_err(err_str)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -913,16 +1102,21 @@ async fn media_import(
 ) -> Result<Value, String> {
     with_ws(&state, |ws| {
         let src = PathBuf::from(&media_path);
-        let (actual_path, uri) = ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
-        let probed = ovp_media::probe_media_asset_with_progress(&actual_path,&uri,None,|percent|{
-            let _=app.emit("media.progress",percent);
-        })?;
+        let (actual_path, uri) =
+            ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
+        let probed =
+            ovp_media::probe_media_asset_with_progress(&actual_path, &uri, None, |percent| {
+                let _ = app.emit("media.progress", percent);
+            })?;
         ovp_format::media_path::approve_import(&ws.dir, &actual_path, &probed.asset.sha256)?;
         for (_, (hash, idx_doc)) in &probed.vfr_indices {
             fs::create_dir_all(ws.dir.join("timing"))
                 .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            fs::write(ws.dir.join("timing").join(format!("{hash}.json")), to_pretty_json(idx_doc)?)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            fs::write(
+                ws.dir.join("timing").join(format!("{hash}.json")),
+                to_pretty_json(idx_doc)?,
+            )
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         }
         let head = ws.host.snapshot(&ws.human, None, "main")?;
         let tx = Transaction {
@@ -944,25 +1138,50 @@ async fn media_import(
 
 #[tauri::command]
 async fn waveform_tiles(
-    state: State<'_, AppState>, asset_id: String, stream_id: String, bins: Option<usize>,
+    state: State<'_, AppState>,
+    asset_id: String,
+    stream_id: String,
+    bins: Option<usize>,
 ) -> Result<WaveformTile, String> {
-    let (proj, dir) = with_ws(&state, |ws| Ok((ws.host.snapshot(&ws.human, None, "main")?, ws.dir.clone())))?;
+    let (proj, dir) = with_ws(&state, |ws| {
+        Ok((ws.host.snapshot(&ws.human, None, "main")?, ws.dir.clone()))
+    })?;
     tauri::async_runtime::spawn_blocking(move || -> OvpResult<_> {
-        let asset = proj.assets.get(&asset_id)
+        let asset = proj
+            .assets
+            .get(&asset_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {asset_id}")))?;
-        let Some(ovp_format::Stream::Audio { index, duration, .. }) = asset.streams.get(&stream_id) else {
-            return Err(OvpError::new(ErrorCode::StreamType, "expected audio stream"));
+        let Some(ovp_format::Stream::Audio {
+            index, duration, ..
+        }) = asset.streams.get(&stream_id)
+        else {
+            return Err(OvpError::new(
+                ErrorCode::StreamType,
+                "expected audio stream",
+            ));
         };
         let path = ovp_format::media_path::verified(&dir, &asset.uri, &asset.sha256)?;
         ovp_media::waveform_file(&path, *index as i32, *duration, bins.unwrap_or(160))
-    }).await.map_err(|e| e.to_string())?.map_err(err_str)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(err_str)
 }
 
 #[tauri::command]
-async fn studio_request(state: State<'_, AppState>, body:Value, branch:String)->Result<Value,String>{
-    let (proj,dir)=with_ws(&state,|ws|Ok((ws.host.snapshot(&ws.human,None,&branch)?,ws.dir.clone())))?;
-    tauri::async_runtime::spawn_blocking(move||ovp_plan::studio::request(&proj,&dir,&branch,&body).map_err(err_str))
-        .await.map_err(|e|e.to_string())?
+async fn studio_request(
+    state: State<'_, AppState>,
+    body: Value,
+    branch: String,
+) -> Result<Value, String> {
+    let (proj, dir) = with_ws(&state, |ws| {
+        Ok((ws.host.snapshot(&ws.human, None, &branch)?, ws.dir.clone()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        ovp_plan::studio::request(&proj, &dir, &branch, &body).map_err(err_str)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -975,33 +1194,65 @@ async fn audio_summary(
     revision: Option<i64>,
 ) -> Result<AudioAnalysis, String> {
     let (proj, dir) = with_ws(&state, |ws| {
-        let snap = ws.host.snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
+        let snap = ws
+            .host
+            .snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
         Ok((snap, ws.dir.clone()))
     })?;
     use std::sync::atomic::Ordering;
     let generation = state.summary_generation.clone();
     let ticket = generation.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     tauri::async_runtime::spawn_blocking(move || -> OvpResult<_> {
-        let seq = proj.sequences.get(&sequence_id)
+        let seq = proj
+            .sequences
+            .get(&sequence_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sequence_id))?;
         let fps = Rational::from_wire_positive(seq.fps)?;
-        ovp_media::analyze_sequence_controlled(&proj, &sequence_id,
-            frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir,
-            || generation.load(Ordering::Relaxed) == ticket)
-    }).await.map_err(|e| e.to_string())?.map_err(err_str)
+        ovp_media::analyze_sequence_controlled(
+            &proj,
+            &sequence_id,
+            frame_sample(start_frame, fps)?,
+            frame_sample(end_frame, fps)?,
+            &dir,
+            || generation.load(Ordering::Relaxed) == ticket,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(err_str)
 }
 
 // Open only the packaged manual. No client-controlled path or command.
 #[tauri::command]
 fn open_editor_help() -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let (opener, manual) = ("explorer.exe", std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Studio-Help.html"));
+    let (opener, manual) = (
+        "explorer.exe",
+        std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("Studio-Help.html"),
+    );
     #[cfg(target_os = "linux")]
-    let (opener, manual) = ("xdg-open", PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html"));
+    let (opener, manual) = (
+        "xdg-open",
+        PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html"),
+    );
     #[cfg(target_os = "macos")]
-    let (opener, manual) = ("open", PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../OVP-Developer-Kit-v5/Studio-Help.html"));
-    let path = if manual.is_file() { manual } else { PathBuf::from("https://themarco.github.io/OVP-Studio/manual/") };
-    std::process::Command::new(opener).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let (opener, manual) = (
+        "open",
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../OVP-Developer-Kit-v5/Studio-Help.html"),
+    );
+    let path = if manual.is_file() {
+        manual
+    } else {
+        PathBuf::from("https://themarco.github.io/OVP-Studio/manual/")
+    };
+    std::process::Command::new(opener)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1013,7 +1264,9 @@ async fn preview_configure(
 ) -> Result<ViewerTelemetry, String> {
     #[cfg(not(target_os = "macos"))]
     {
-        if mode!=HostMode::Detached {return Err("Select the detached native monitor".into());}
+        if mode != HostMode::Detached {
+            return Err("Select the detached native monitor".into());
+        }
         monitor::attach(window.app_handle())?;
     }
     let mut v_guard = state.viewer.lock().unwrap();
@@ -1026,7 +1279,10 @@ async fn preview_configure(
     #[cfg(target_os = "macos")]
     let ns_win = window.ns_window().unwrap_or(std::ptr::null_mut());
     #[cfg(not(target_os = "macos"))]
-    let ns_win = { let _ = window; std::ptr::null_mut() };
+    let ns_win = {
+        let _ = window;
+        std::ptr::null_mut()
+    };
 
     let viewer = unsafe { NativeViewer::attach(ns_win, mode, rect) };
     let tel = viewer.telemetry();
@@ -1035,7 +1291,7 @@ async fn preview_configure(
 }
 
 #[tauri::command]
-fn preview_detach(app:AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+fn preview_detach(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     monitor::detach(&app);
     *state.viewer.lock().unwrap() = None;
     Ok(())
@@ -1075,9 +1331,20 @@ async fn preview_render_frame(
     // display interval. Keep audio-clock queries and other commands responsive.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        render_preview(&app, state, sequence_id, frame, branch, revision, compare_proposal_id,
-                       present_native, wipe_fraction)
-    }).await.map_err(|e| e.to_string())?
+        render_preview(
+            &app,
+            state,
+            sequence_id,
+            frame,
+            branch,
+            revision,
+            compare_proposal_id,
+            present_native,
+            wipe_fraction,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn render_preview(
@@ -1093,12 +1360,18 @@ fn render_preview(
 ) -> Result<RenderedFramePayload, String> {
     let started = std::time::Instant::now();
     let br = branch.as_deref().unwrap_or("main");
-    let (proj, dir, proposal_after): (Arc<Project>, PathBuf, Option<Arc<Project>>) = with_ws(&state, |ws| {
-        let snap = match revision { Some(r) => Arc::new(ws.host.snapshot(&ws.human, Some(r), br)?), None => ws.host.preview_head(&ws.human, br)? };
-        let after_proj = compare_proposal_id.as_deref().map(|id|
-            ws.host.preview_comparison(&ws.human, br, id, &snap)).transpose()?;
-        Ok((snap, ws.dir.clone(), after_proj))
-    })?;
+    let (proj, dir, proposal_after): (Arc<Project>, PathBuf, Option<Arc<Project>>) =
+        with_ws(&state, |ws| {
+            let snap = match revision {
+                Some(r) => Arc::new(ws.host.snapshot(&ws.human, Some(r), br)?),
+                None => ws.host.preview_head(&ws.human, br)?,
+            };
+            let after_proj = compare_proposal_id
+                .as_deref()
+                .map(|id| ws.host.preview_comparison(&ws.human, br, id, &snap))
+                .transpose()?;
+            Ok((snap, ws.dir.clone(), after_proj))
+        })?;
 
     let mut r_guard = state.renderer.lock().unwrap();
     let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
@@ -1110,33 +1383,54 @@ fn render_preview(
     if present_native.unwrap_or(false) {
         if let Some(ref viewer) = *state.viewer.lock().unwrap() {
             generation = viewer.bump_generation();
-            #[cfg(not(target_os="macos"))]
+            #[cfg(not(target_os = "macos"))]
             {
-                let seq=proj.sequences.get(&sequence_id).ok_or("Unknown sequence")?;
-                let (w,h)=(seq.width as u32,seq.height as u32);
-                let (mut rgba,extra)=renderer.render_frame_rgba(&proj,&sequence_id,frame,&dir,true,None).map_err(err_str)?;
+                let seq = proj.sequences.get(&sequence_id).ok_or("Unknown sequence")?;
+                let (w, h) = (seq.width as u32, seq.height as u32);
+                let (mut rgba, extra) = renderer
+                    .render_frame_rgba(&proj, &sequence_id, frame, &dir, true, None)
+                    .map_err(err_str)?;
                 native_warnings.extend(extra);
-                if let Some(after)=&proposal_after {
-                    let (other,extra)=renderer.render_frame_rgba(after,&sequence_id,frame,&dir,true,None).map_err(err_str)?;
+                if let Some(after) = &proposal_after {
+                    let (other, extra) = renderer
+                        .render_frame_rgba(after, &sequence_id, frame, &dir, true, None)
+                        .map_err(err_str)?;
                     native_warnings.extend(extra);
-                    let edge=(wipe_fraction.unwrap_or(0.5).clamp(0.0,1.0)*w as f32).round() as usize*4;
-                    for (left,right) in rgba.chunks_exact_mut(w as usize*4).zip(other.chunks_exact(w as usize*4)){
+                    let edge = (wipe_fraction.unwrap_or(0.5).clamp(0.0, 1.0) * w as f32).round()
+                        as usize
+                        * 4;
+                    for (left, right) in rgba
+                        .chunks_exact_mut(w as usize * 4)
+                        .zip(other.chunks_exact(w as usize * 4))
+                    {
                         left[edge..].copy_from_slice(&right[edge..]);
                     }
                 }
-                match monitor::present(app,w,h,rgba) {
-                    Ok(())=>{viewer.record_presented();presented_native=true;}
-                    Err(e)=>native_warnings.push(e)
+                match monitor::present(app, w, h, rgba) {
+                    Ok(()) => {
+                        viewer.record_presented();
+                        presented_native = true;
+                    }
+                    Err(e) => native_warnings.push(e),
                 }
             }
             let ml = viewer.metal_layer_ptr();
             if !ml.is_null() {
                 unsafe {
                     native_warnings = if let Some(after) = &proposal_after {
-                        renderer.present_compare_to_metal_layer(&proj, after, &sequence_id, frame, wipe_fraction.unwrap_or(0.5), &dir, ml)
+                        renderer.present_compare_to_metal_layer(
+                            &proj,
+                            after,
+                            &sequence_id,
+                            frame,
+                            wipe_fraction.unwrap_or(0.5),
+                            &dir,
+                            ml,
+                        )
                     } else {
                         renderer.present_frame_to_metal_layer(&proj, &sequence_id, frame, &dir, ml)
-                    }.map_err(err_str)?;
+                    }
+                    .map_err(err_str)?;
                 }
                 viewer.record_presented();
                 presented_native = true;
@@ -1154,7 +1448,8 @@ fn render_preview(
         frame_handle = Some(handle);
         warnings.extend(extra);
         if let Some(after) = &proposal_after {
-            let (handle, extra) = software_preview(&state, renderer, after, &sequence_id, frame, &dir)?;
+            let (handle, extra) =
+                software_preview(&state, renderer, after, &sequence_id, frame, &dir)?;
             after_handle = Some(handle);
             warnings.extend(extra);
         }
@@ -1187,7 +1482,9 @@ fn render_preview(
 #[tauri::command]
 fn transport_poll(state: State<'_, AppState>) -> Value {
     match state.audio_clock.lock().unwrap().as_ref() {
-        Some(clock) => json!({"playing":clock.is_playing(),"positionSamples":clock.position_samples()}),
+        Some(clock) => {
+            json!({"playing":clock.is_playing(),"positionSamples":clock.position_samples()})
+        }
         None => json!({"playing":false,"positionSamples":0}),
     }
 }
@@ -1205,7 +1502,9 @@ fn transport_set(
         return Ok(json!({"playing":false,"positionSamples":0}));
     }
     let (proj, dir) = with_ws(&state, |ws| {
-        let snap = ws.host.snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
+        let snap = ws
+            .host
+            .snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
         Ok((snap, ws.dir.clone()))
     })?;
     let seq = proj
@@ -1218,7 +1517,10 @@ fn transport_set(
     let mut clk_guard = state.audio_clock.lock().unwrap();
     *clk_guard = None;
     if playing {
-        *clk_guard = Some(ovp_media::SequencePlayback::start(proj, sequence_id, start_sample, dir).map_err(err_str)?);
+        *clk_guard = Some(
+            ovp_media::SequencePlayback::start(proj, sequence_id, start_sample, dir)
+                .map_err(err_str)?,
+        );
     }
     if let Some(ref clk) = *clk_guard {
         return Ok(json!({
@@ -1240,7 +1542,9 @@ fn export_preflight(
     revision: Option<i64>,
 ) -> Result<PreflightResult, String> {
     with_ws(&state, |ws| {
-        let snap = ws.host.snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
+        let snap = ws
+            .host
+            .snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
         preflight_export(&snap, &sequence_id, &ws.dir)
     })
 }
@@ -1248,7 +1552,10 @@ fn export_preflight(
 #[tauri::command]
 fn job_cancel(state: State<'_, AppState>) -> bool {
     use std::sync::atomic::Ordering::SeqCst;
-    state.export.fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(-2)).is_ok()
+    state
+        .export
+        .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(-2))
+        .is_ok()
 }
 
 #[tauri::command]
@@ -1263,26 +1570,50 @@ async fn job_submit(
 ) -> Result<ExportReport, String> {
     let (proj, dir) = with_ws(&state, |ws| {
         ws.host.flush_pending()?;
-        let snap = ws.host.snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
+        let snap = ws
+            .host
+            .snapshot(&ws.human, revision, branch.as_deref().unwrap_or("main"))?;
         Ok((snap, ws.dir.clone()))
     })?;
     use std::sync::atomic::Ordering::SeqCst;
     let progress = state.export.clone();
-    progress.compare_exchange(-1, 0, SeqCst, SeqCst).map_err(|_| "An export is already running".to_owned())?;
+    progress
+        .compare_exchange(-1, 0, SeqCst, SeqCst)
+        .map_err(|_| "An export is already running".to_owned())?;
     let control = progress.clone();
     let events = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut renderer = SceneRenderer::new(true).map_err(err_str)?;
-        renderer.export_controlled(&proj, &sequence_id, &dir, Path::new(&out_path), preset, |done,total| {
-            let percent = if total == 0 { 0 } else { (100 * done / total) as i32 };
-            let last = control.fetch_update(SeqCst,SeqCst,|n| (n >= 0).then_some(percent))
-                .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))?;
-            if last != percent { let _ = events.emit("job.progress", json!({"percent":percent})); }
-            Ok(())
-        }).map_err(err_str)
-    }).await;
+        renderer
+            .export_controlled(
+                &proj,
+                &sequence_id,
+                &dir,
+                Path::new(&out_path),
+                preset,
+                |done, total| {
+                    let percent = if total == 0 {
+                        0
+                    } else {
+                        (100 * done / total) as i32
+                    };
+                    let last = control
+                        .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
+                        .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))?;
+                    if last != percent {
+                        let _ = events.emit("job.progress", json!({"percent":percent}));
+                    }
+                    Ok(())
+                },
+            )
+            .map_err(err_str)
+    })
+    .await;
     progress.store(-1, SeqCst);
-    let _ = app.emit("job.completed", json!({"success": matches!(&result, Ok(Ok(_)))}));
+    let _ = app.emit(
+        "job.completed",
+        json!({"success": matches!(&result, Ok(Ok(_)))}),
+    );
     result.map_err(|err| err.to_string())?
 }
 
@@ -1290,22 +1621,36 @@ async fn job_submit(
 async fn agent_requests(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let bridge = state.bridge.clone()?;
     tauri::async_runtime::spawn_blocking(move || bridge.requests())
-        .await.map_err(|e| e.to_string())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn agent_decide(state: State<'_, AppState>, id: String, allow: bool, minutes: i64) -> Result<bool, String> {
+async fn agent_decide(
+    state: State<'_, AppState>,
+    id: String,
+    allow: bool,
+    minutes: i64,
+) -> Result<bool, String> {
     let bridge = state.bridge.clone()?;
     // Probing and copying a media batch must never block the webview thread.
     tauri::async_runtime::spawn_blocking(move || bridge.decide(&id, allow, minutes))
-        .await.map_err(|e| e.to_string())?.map_err(err_str)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err_str)
 }
 
 #[tauri::command]
-async fn agent_configure(state: State<'_, AppState>, client: String, install: bool) -> Result<bool, String> {
+async fn agent_configure(
+    state: State<'_, AppState>,
+    client: String,
+    install: bool,
+) -> Result<bool, String> {
     state.bridge.as_ref().map_err(Clone::clone)?;
     tauri::async_runtime::spawn_blocking(move || ovp_mcp::install::configure(&client, install))
-        .await.map_err(|e| e.to_string())?.map_err(err_str)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err_str)
 }
 
 #[tauri::command]
@@ -1327,7 +1672,12 @@ fn pairing_create_grant(
             // Never allow creating a CommitMain or ReviewDecide grant for an external agent through pairing!
             let filtered: BTreeSet<Capability> = caps
                 .into_iter()
-                .filter(|c| !matches!(c, Capability::CommitMain | Capability::ReviewDecide | Capability::Revert))
+                .filter(|c| {
+                    !matches!(
+                        c,
+                        Capability::CommitMain | Capability::ReviewDecide | Capability::Revert
+                    )
+                })
                 .collect();
             grant.capabilities = filtered;
         }
@@ -1337,9 +1687,7 @@ fn pairing_create_grant(
 
 #[tauri::command]
 fn pairing_revoke_grant(state: State<'_, AppState>, pairing_id: String) -> Result<bool, String> {
-    with_ws(&state, |ws| {
-        ws.host.unpair_id(&pairing_id)
-    })
+    with_ws(&state, |ws| ws.host.unpair_id(&pairing_id))
 }
 
 #[tauri::command]
@@ -1371,13 +1719,20 @@ fn interchange_export(
 ) -> Result<Value, String> {
     with_ws(&state, |ws| {
         ws.host.flush_pending()?;
-        let snap = ws.host.snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
+        let snap = ws
+            .host
+            .snapshot(&ws.human, None, branch.as_deref().unwrap_or("main"))?;
         let (text, report) = match format.as_str() {
             "fcpxml" => export_fcpxml(&snap, &sequence_id)?,
             "edl" => export_cmx3600_edl(&snap, &sequence_id)?,
             "aaf" => export_aaf_manifest(&snap, &sequence_id)?,
             "otio" => export_otio(&snap, &sequence_id)?,
-            _ => return Err(OvpError::new(ErrorCode::InvalidInput, "Unknown interchange format")),
+            _ => {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Unknown interchange format",
+                ))
+            }
         };
         ovp_io::write_interchange(std::path::Path::new(&out_path), &text)?;
         Ok(json!({ "outputPath": out_path, "lossReport": report }))
@@ -1403,11 +1758,31 @@ fn handoff_export(
     let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
     let req_id = format!("desk_{}_{}", target, uuid::Uuid::new_v4().simple());
     let res = if target == "audacity" {
-        export_audacity_stem_handoff(&proj, &dir, renderer, &br, &sequence_id, &clip_id, &req_id, 24000, 24000)
+        export_audacity_stem_handoff(
+            &proj,
+            &dir,
+            renderer,
+            &br,
+            &sequence_id,
+            &clip_id,
+            &req_id,
+            24000,
+            24000,
+        )
     } else {
-        export_neuralchroma_plate_handoff(&proj, &dir, renderer, &br, &sequence_id, &clip_id, frame, &req_id)
+        export_neuralchroma_plate_handoff(
+            &proj,
+            &dir,
+            renderer,
+            &br,
+            &sequence_id,
+            &clip_id,
+            frame,
+            &req_id,
+        )
     };
-    res.map(|v| serde_json::to_value(v).unwrap()).map_err(err_str)
+    res.map(|v| serde_json::to_value(v).unwrap())
+        .map_err(err_str)
 }
 
 pub fn run() {
@@ -1420,9 +1795,14 @@ pub fn run() {
             let frames = state.monitor.lock().unwrap();
             match frames.iter().find(|(key, _)| key == id) {
                 Some((_, data)) => tauri::http::Response::builder()
-                    .header("Content-Type", "image/png").header("Cache-Control", "no-store")
-                    .body(data.clone()).unwrap(),
-                None => tauri::http::Response::builder().status(404).body(Vec::new()).unwrap(),
+                    .header("Content-Type", "image/png")
+                    .header("Cache-Control", "no-store")
+                    .body(data.clone())
+                    .unwrap(),
+                None => tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .unwrap(),
             }
         })
         .setup(|app| {
@@ -1494,8 +1874,17 @@ mod tests {
     fn bundled_inspector_registry_parses_all_five_effects() {
         let v: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON).unwrap();
         let obj = v.as_object().unwrap();
-        for fx in ["core.opacity", "color.exposure", "audio.gain", "core.transform", "core.crop"] {
-            assert!(obj.contains_key(fx), "missing inspector registry entry {fx}");
+        for fx in [
+            "core.opacity",
+            "color.exposure",
+            "audio.gain",
+            "core.transform",
+            "core.crop",
+        ] {
+            assert!(
+                obj.contains_key(fx),
+                "missing inspector registry entry {fx}"
+            );
         }
     }
 
@@ -1503,15 +1892,23 @@ mod tests {
     fn embedded_monitor_renders_demo_and_evicts_old_preview_frames() {
         let tmp = tempfile::TempDir::new().unwrap();
         let proj = create_demo_workspace(tmp.path()).unwrap();
-        let host = SessionHost::open(ovp_session::journal_path(tmp.path()).unwrap(), Some(&proj), Some(tmp.path().join("project.json"))).unwrap();
+        let host = SessionHost::open(
+            ovp_session::journal_path(tmp.path()).unwrap(),
+            Some(&proj),
+            Some(tmp.path().join("project.json")),
+        )
+        .unwrap();
         let human = host.local_reviewer();
         let snap = host.snapshot(&human, None, "main").unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
-        let (png, w, h, _) = renderer.render_frame_png_bytes(&snap, "main", 24, tmp.path()).unwrap();
+        let (png, w, h, _) = renderer
+            .render_frame_png_bytes(&snap, "main", 24, tmp.path())
+            .unwrap();
         assert!(png.len() > 2000, "rendered preview PNG must be non-empty");
         assert!(w >= 320 && h >= 180);
         let state = AppState::default();
-        let (first, _) = software_preview(&state, &mut renderer, &snap, "main", 24, tmp.path()).unwrap();
+        let (first, _) =
+            software_preview(&state, &mut renderer, &snap, "main", 24, tmp.path()).unwrap();
         for frame in 25..31 {
             software_preview(&state, &mut renderer, &snap, "main", frame, tmp.path()).unwrap();
         }
@@ -1524,7 +1921,9 @@ mod tests {
             assert!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()) <= 720);
         }
         drop(monitor);
-        let aud = renderer.audio_summary(&snap, "main", 0, 240, tmp.path()).unwrap();
+        let aud = renderer
+            .audio_summary(&snap, "main", 0, 240, tmp.path())
+            .unwrap();
         assert!(aud.integrated_lufs.is_some());
     }
 }

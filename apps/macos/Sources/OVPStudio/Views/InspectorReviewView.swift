@@ -753,7 +753,7 @@ private struct TitleClipEditorCard: View {
     let style: TextStyleModel
 
     @State private var text: String = ""
-    @State private var family: String = "HelveticaNeue-Bold"
+    @State private var family: String = "OVP Manrope"
     @State private var sizePx: Double = 64
     @State private var rgba: String = "#FFFFFFFF"
     @State private var align: String = "center"
@@ -797,6 +797,7 @@ private struct TitleClipEditorCard: View {
 
             HStack {
                 Picker("Font", selection: $family) {
+                    Text("OVP Manrope (portable)").tag("OVP Manrope")
                     Text("Helvetica Neue Bold").tag("HelveticaNeue-Bold")
                     Text("SF Pro Display Bold").tag("SFProDisplay-Bold")
                     Text("Avenir Next Heavy").tag("AvenirNext-Heavy")

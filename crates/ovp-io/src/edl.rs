@@ -111,13 +111,20 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
     }
 
     let mut reels = std::collections::BTreeMap::new();
-    let mut used: std::collections::BTreeSet<String> = project.assets.values()
-        .filter_map(|asset| asset.reel.as_ref().map(|v| v.to_uppercase())).collect();
+    let mut used: std::collections::BTreeSet<String> = project
+        .assets
+        .values()
+        .filter_map(|asset| asset.reel.as_ref().map(|v| v.to_uppercase()))
+        .collect();
     for (id, asset) in &project.assets {
-        if asset.reel.is_some() { continue; }
+        if asset.reel.is_some() {
+            continue;
+        }
         let mut reel = fallback_reel(id);
         for n in 1u64.. {
-            if used.insert(reel.clone()) { break; }
+            if used.insert(reel.clone()) {
+                break;
+            }
             reel = ovp_format::sha256_hex(format!("{id}/{n}").as_bytes())[..8].to_ascii_uppercase();
         }
         reels.insert(id, reel);
@@ -220,7 +227,12 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
                 "BL".into()
             }
             ClipSource::Generator => {
-                report.add_loss("dropped", *cid, "clip.generator", "Motion generator exported as a BL black slug");
+                report.add_loss(
+                    "dropped",
+                    *cid,
+                    "clip.generator",
+                    "Motion generator exported as a BL black slug",
+                );
                 "BL".into()
             }
             ClipSource::Text { .. } => {
@@ -901,7 +913,11 @@ mod tests {
         let proj = project(
             vec![
                 asset(&format!("linked_{}", "a".repeat(64)), None, None),
-                asset(&format!("linked_{}", format!("{}b", "a".repeat(63))), None, None),
+                asset(
+                    &format!("linked_{}", format!("{}b", "a".repeat(63))),
+                    None,
+                    None,
+                ),
             ],
             vec![("v1".to_string(), track("Picture", TrackKind::Video))],
             vec![

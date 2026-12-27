@@ -108,7 +108,11 @@ impl OcioConfig {
                 }
                 Section::Displays => {
                     if indent <= 2 && trimmed.ends_with(':') {
-                        let dname = trimmed.trim_end_matches(':').trim().trim_matches('"').to_string();
+                        let dname = trimmed
+                            .trim_end_matches(':')
+                            .trim()
+                            .trim_matches('"')
+                            .to_string();
                         displays.entry(dname.clone()).or_default();
                         cur_display = Some(dname);
                     } else if let Some(ref dname) = cur_display {
@@ -120,11 +124,15 @@ impl OcioConfig {
                                 let end = rest.find([',', '}']).unwrap_or(rest.len());
                                 Some(rest[..end].trim().trim_matches('"').to_string())
                             };
-                            if let (Some(vn), Some(cs)) = (extract("name:"), extract("colorspace:")) {
-                                displays.entry(dname.clone()).or_default().push(OcioViewEntry {
-                                    name: vn,
-                                    colorspace: cs,
-                                });
+                            if let (Some(vn), Some(cs)) = (extract("name:"), extract("colorspace:"))
+                            {
+                                displays
+                                    .entry(dname.clone())
+                                    .or_default()
+                                    .push(OcioViewEntry {
+                                        name: vn,
+                                        colorspace: cs,
+                                    });
                             }
                         }
                     }
@@ -135,10 +143,12 @@ impl OcioConfig {
                         cur_cs = None;
                     } else if let Some(rest) = trimmed.strip_prefix("name:") {
                         let name = rest.trim().trim_matches('"').to_string();
-                        colorspaces.entry(name.clone()).or_insert_with(|| OcioColorspaceInfo {
-                            name: name.clone(),
-                            lut_src: None,
-                        });
+                        colorspaces
+                            .entry(name.clone())
+                            .or_insert_with(|| OcioColorspaceInfo {
+                                name: name.clone(),
+                                lut_src: None,
+                            });
                         cur_cs = Some(name);
                     } else if let Some(ref cname) = cur_cs {
                         if trimmed.contains("src:") {
@@ -198,7 +208,10 @@ impl OcioConfig {
         }
         Err(OvpError::new(
             ErrorCode::MediaMissing,
-            format!("OCIO LUT '{lut_rel}' not found in search paths {:?}", self.search_paths),
+            format!(
+                "OCIO LUT '{lut_rel}' not found in search paths {:?}",
+                self.search_paths
+            ),
         ))
     }
 }

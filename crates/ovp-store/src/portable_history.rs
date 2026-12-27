@@ -98,7 +98,11 @@ impl PortableHistory {
         {
             return Err(invalid("requires V5 editorial history and a fresh journal"));
         }
-        if self.branches.iter().any(|b| !matches!(b.status.as_str(), "active" | "merged" | "abandoned")) {
+        if self
+            .branches
+            .iter()
+            .any(|b| !matches!(b.status.as_str(), "active" | "merged" | "abandoned"))
+        {
             return Err(invalid("invalid branch status"));
         }
         let parent = path

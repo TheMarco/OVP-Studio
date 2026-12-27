@@ -174,7 +174,10 @@ impl CubeLut3D {
         }
 
         let sz = size.ok_or_else(|| {
-            OvpError::new(ErrorCode::SchemaInvalid, "missing LUT_3D_SIZE in .cube file")
+            OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "missing LUT_3D_SIZE in .cube file",
+            )
         })?;
         let expected_floats = (sz as usize).pow(3) * 4;
         if rgba32f.len() != expected_floats {
@@ -387,7 +390,8 @@ mod macos_metal {
     }
 
     extern "C" {
-        fn ovp_metal_create(metallib_bytes: *const u8, metallib_len: usize) -> *mut OvpMetalContext;
+        fn ovp_metal_create(metallib_bytes: *const u8, metallib_len: usize)
+            -> *mut OvpMetalContext;
         fn ovp_metal_destroy(ctx: *mut OvpMetalContext);
         fn ovp_metal_get_stats(ctx: *mut OvpMetalContext, out_stats: *mut OvpMetalStatsRaw);
         fn ovp_metal_transfer_probe(
@@ -463,7 +467,10 @@ mod macos_metal {
             }
         }
 
-        pub fn transfer_probe(&mut self, linear_samples: &[f32]) -> OvpResult<Vec<(u32, u32, u32)>> {
+        pub fn transfer_probe(
+            &mut self,
+            linear_samples: &[f32],
+        ) -> OvpResult<Vec<(u32, u32, u32)>> {
             let mut codes = vec![0u32; linear_samples.len() * 3];
             let rc = unsafe {
                 ovp_metal_transfer_probe(
@@ -482,7 +489,10 @@ mod macos_metal {
             Ok(codes.chunks_exact(3).map(|c| (c[0], c[1], c[2])).collect())
         }
 
-        fn build_inputs(layers: &[MetalLayer<'_>], storage: &mut Vec<Vec<OvpMetalLayerInput>>) -> OvpResult<Vec<OvpMetalLayerInput>> {
+        fn build_inputs(
+            layers: &[MetalLayer<'_>],
+            storage: &mut Vec<Vec<OvpMetalLayerInput>>,
+        ) -> OvpResult<Vec<OvpMetalLayerInput>> {
             let mut out = Vec::with_capacity(layers.len());
             for l in layers {
                 let ptr = match l.rgba_pixels {
@@ -511,7 +521,8 @@ mod macos_metal {
                     ptr
                 };
                 out.push(OvpMetalLayerInput {
-                    passes, pass_count: l.passes.len() as u32,
+                    passes,
+                    pass_count: l.passes.len() as u32,
                     src_w: l.src_w,
                     src_h: l.src_h,
                     transfer_in: l.transfer_in as u32,
@@ -543,7 +554,10 @@ mod macos_metal {
                     lut_intensity: l.lut_intensity,
                     lut_size,
                     lut_rgba32f: lut_ptr,
-                    rgba16: u32::from(l.rgba_pixels.is_some_and(|p| p.len() == l.src_w as usize * l.src_h as usize * 8)),
+                    rgba16: u32::from(
+                        l.rgba_pixels
+                            .is_some_and(|p| p.len() == l.src_w as usize * l.src_h as usize * 8),
+                    ),
                     rgba_pixels: ptr,
                     cv_pixel_buffer: l.cv_pixel_buffer,
                 });
@@ -560,7 +574,15 @@ mod macos_metal {
             transfer_out: TransferMode,
             opaque_black_bg: bool,
         ) -> OvpResult<Vec<u8>> {
-            self.composite_encoded(width, height, layers, dissolve_weight, transfer_out, opaque_black_bg, false)
+            self.composite_encoded(
+                width,
+                height,
+                layers,
+                dissolve_weight,
+                transfer_out,
+                opaque_black_bg,
+                false,
+            )
         }
 
         pub fn composite_encoded(
@@ -575,7 +597,8 @@ mod macos_metal {
         ) -> OvpResult<Vec<u8>> {
             let mut storage = Vec::new();
             let inputs = Self::build_inputs(layers, &mut storage)?;
-            let mut out = vec![0u8; (width as usize) * (height as usize) * if wide { 8 } else { 4 }];
+            let mut out =
+                vec![0u8; (width as usize) * (height as usize) * if wide { 8 } else { 4 }];
             let w = dissolve_weight.unwrap_or(-1.0);
             let rc = unsafe {
                 ovp_metal_composite(
@@ -703,120 +726,222 @@ pub use macos_metal::MetalCompositor;
 // Portable CPU Linear-Light Fallback for Linux & Windows Targets (Track #4)
 // ============================================================================
 
-#[cfg(any(test, not(target_os="macos")))]
+#[cfg(any(test, not(target_os = "macos")))]
 mod sdr;
 
-#[cfg(any(test,not(target_os = "macos")))]
-#[cfg_attr(test,allow(dead_code))]
+#[cfg(any(test, not(target_os = "macos")))]
+#[cfg_attr(test, allow(dead_code))]
 mod cpu_fallback {
     use super::*;
 
     fn srgb_to_linear(x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
-        if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        if x <= 0.04045 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
     }
     fn linear_to_srgb(x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
-        if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }
+        if x <= 0.0031308 {
+            12.92 * x
+        } else {
+            1.055 * x.powf(1.0 / 2.4) - 0.055
+        }
     }
     fn rec709_to_linear(x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
-        if x < 0.081 { x / 4.5 } else { ((x + 0.099) / 1.099).powf(1.0 / 0.45) }
+        if x < 0.081 {
+            x / 4.5
+        } else {
+            ((x + 0.099) / 1.099).powf(1.0 / 0.45)
+        }
     }
     fn linear_to_rec709(x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
-        if x < 0.018 { 4.5 * x } else { 1.099 * x.powf(0.45) - 0.099 }
+        if x < 0.018 {
+            4.5 * x
+        } else {
+            1.099 * x.powf(0.45) - 0.099
+        }
     }
-    fn bt1886_to_linear(x: f32) -> f32 { x.clamp(0.0, 1.0).powf(2.4) }
-    fn linear_to_bt1886(x: f32) -> f32 { x.clamp(0.0, 1.0).powf(1.0 / 2.4) }
+    fn bt1886_to_linear(x: f32) -> f32 {
+        x.clamp(0.0, 1.0).powf(2.4)
+    }
+    fn linear_to_bt1886(x: f32) -> f32 {
+        x.clamp(0.0, 1.0).powf(1.0 / 2.4)
+    }
     fn pq_to_linear(e: f32) -> f32 {
         let e = e.clamp(0.0, 1.0);
-        let (m1, m2, c1, c2, c3) = (2610.0 / 16384.0, 2523.0 / 32.0, 3424.0 / 4096.0, 2413.0 / 128.0, 2392.0 / 128.0);
+        let (m1, m2, c1, c2, c3) = (
+            2610.0 / 16384.0,
+            2523.0 / 32.0,
+            3424.0 / 4096.0,
+            2413.0 / 128.0,
+            2392.0 / 128.0,
+        );
         let p = e.powf(1.0 / m2);
         ((p - c1).max(0.0) / (c2 - c3 * p).max(1e-6)).powf(1.0 / m1) * 100.0
     }
     fn linear_to_pq(y: f32) -> f32 {
         let l = (y / 100.0).clamp(0.0, 1.0);
-        let (m1, m2, c1, c2, c3) = (2610.0 / 16384.0, 2523.0 / 32.0, 3424.0 / 4096.0, 2413.0 / 128.0, 2392.0 / 128.0);
+        let (m1, m2, c1, c2, c3) = (
+            2610.0 / 16384.0,
+            2523.0 / 32.0,
+            3424.0 / 4096.0,
+            2413.0 / 128.0,
+            2392.0 / 128.0,
+        );
         let ym1 = l.powf(m1);
         ((c1 + c2 * ym1) / (1.0 + c3 * ym1)).powf(m2)
     }
     fn hlg_to_linear(e: f32) -> f32 {
         let e = e.clamp(0.0, 1.0);
-        if e <= 0.5 { (e * e) / 3.0 } else { (((e - 0.55991073) / 0.17883277).exp() + 0.28466892) / 12.0 }
+        if e <= 0.5 {
+            (e * e) / 3.0
+        } else {
+            (((e - 0.55991073) / 0.17883277).exp() + 0.28466892) / 12.0
+        }
     }
     fn linear_to_hlg(y: f32) -> f32 {
         let l = y.clamp(0.0, 1.0);
-        if l <= 1.0 / 12.0 { (3.0 * l).sqrt() } else { 0.17883277 * (12.0 * l - 0.28466892).ln() + 0.55991073 }
+        if l <= 1.0 / 12.0 {
+            (3.0 * l).sqrt()
+        } else {
+            0.17883277 * (12.0 * l - 0.28466892).ln() + 0.55991073
+        }
     }
 
     // Linear D65 primaries conversion between the working space and HDR masters.
     fn to_bt2020(c: [f32; 3]) -> [f32; 3] {
         [
-            0.627404*c[0] + (0.329283)*c[1] + (0.043313)*c[2],
-            0.069097*c[0] + (0.919540)*c[1] + (0.011363)*c[2],
-            0.016391*c[0] + (0.088013)*c[1] + (0.895596)*c[2],
+            0.627404 * c[0] + (0.329283) * c[1] + (0.043313) * c[2],
+            0.069097 * c[0] + (0.919540) * c[1] + (0.011363) * c[2],
+            0.016391 * c[0] + (0.088013) * c[1] + (0.895596) * c[2],
         ]
     }
     fn to_bt709(c: [f32; 3]) -> [f32; 3] {
         [
-            1.660491*c[0] + (-0.587641)*c[1] + (-0.072850)*c[2],
-            -0.124550*c[0] + (1.132900)*c[1] + (-0.008350)*c[2],
-            -0.018151*c[0] + (-0.100579)*c[1] + (1.118730)*c[2],
+            1.660491 * c[0] + (-0.587641) * c[1] + (-0.072850) * c[2],
+            -0.124550 * c[0] + (1.132900) * c[1] + (-0.008350) * c[2],
+            -0.018151 * c[0] + (-0.100579) * c[1] + (1.118730) * c[2],
         ]
     }
     pub(super) fn decode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
         match mode {
-            TransferMode::Srgb => [srgb_to_linear(c[0]), srgb_to_linear(c[1]), srgb_to_linear(c[2])],
-            TransferMode::Rec709Scene => [rec709_to_linear(c[0]), rec709_to_linear(c[1]), rec709_to_linear(c[2])],
-            TransferMode::Bt1886Display => [bt1886_to_linear(c[0]), bt1886_to_linear(c[1]), bt1886_to_linear(c[2])],
-            TransferMode::Pq2084 => to_bt709([pq_to_linear(c[0]), pq_to_linear(c[1]), pq_to_linear(c[2])]),
-            TransferMode::Hlg => to_bt709([hlg_to_linear(c[0]), hlg_to_linear(c[1]), hlg_to_linear(c[2])]),
+            TransferMode::Srgb => [
+                srgb_to_linear(c[0]),
+                srgb_to_linear(c[1]),
+                srgb_to_linear(c[2]),
+            ],
+            TransferMode::Rec709Scene => [
+                rec709_to_linear(c[0]),
+                rec709_to_linear(c[1]),
+                rec709_to_linear(c[2]),
+            ],
+            TransferMode::Bt1886Display => [
+                bt1886_to_linear(c[0]),
+                bt1886_to_linear(c[1]),
+                bt1886_to_linear(c[2]),
+            ],
+            TransferMode::Pq2084 => {
+                to_bt709([pq_to_linear(c[0]), pq_to_linear(c[1]), pq_to_linear(c[2])])
+            }
+            TransferMode::Hlg => to_bt709([
+                hlg_to_linear(c[0]),
+                hlg_to_linear(c[1]),
+                hlg_to_linear(c[2]),
+            ]),
             TransferMode::Linear => c,
         }
     }
     pub(super) fn encode_tr(c: [f32; 3], mode: TransferMode) -> [f32; 3] {
         match mode {
-            TransferMode::Srgb => [linear_to_srgb(c[0]), linear_to_srgb(c[1]), linear_to_srgb(c[2])],
-            TransferMode::Rec709Scene => [linear_to_rec709(c[0]), linear_to_rec709(c[1]), linear_to_rec709(c[2])],
-            TransferMode::Bt1886Display => [linear_to_bt1886(c[0]), linear_to_bt1886(c[1]), linear_to_bt1886(c[2])],
-            TransferMode::Pq2084 => { let c = to_bt2020(c); [linear_to_pq(c[0]), linear_to_pq(c[1]), linear_to_pq(c[2])] },
-            TransferMode::Hlg => { let c = to_bt2020(c); [linear_to_hlg(c[0]), linear_to_hlg(c[1]), linear_to_hlg(c[2])] },
-            TransferMode::Linear => [c[0].clamp(0.0, 1.0), c[1].clamp(0.0, 1.0), c[2].clamp(0.0, 1.0)],
+            TransferMode::Srgb => [
+                linear_to_srgb(c[0]),
+                linear_to_srgb(c[1]),
+                linear_to_srgb(c[2]),
+            ],
+            TransferMode::Rec709Scene => [
+                linear_to_rec709(c[0]),
+                linear_to_rec709(c[1]),
+                linear_to_rec709(c[2]),
+            ],
+            TransferMode::Bt1886Display => [
+                linear_to_bt1886(c[0]),
+                linear_to_bt1886(c[1]),
+                linear_to_bt1886(c[2]),
+            ],
+            TransferMode::Pq2084 => {
+                let c = to_bt2020(c);
+                [linear_to_pq(c[0]), linear_to_pq(c[1]), linear_to_pq(c[2])]
+            }
+            TransferMode::Hlg => {
+                let c = to_bt2020(c);
+                [
+                    linear_to_hlg(c[0]),
+                    linear_to_hlg(c[1]),
+                    linear_to_hlg(c[2]),
+                ]
+            }
+            TransferMode::Linear => [
+                c[0].clamp(0.0, 1.0),
+                c[1].clamp(0.0, 1.0),
+                c[2].clamp(0.0, 1.0),
+            ],
         }
     }
 
-    fn grade(mut rgb:[f32;3], layer:&MetalLayer<'_>)->[f32;3]{
-        let g=layer.grade;
-        if g!=ColorGradeParams::default(){
-            let wb=[1.0+0.28*g.temp+0.12*g.tint,1.0-0.16*g.tint,1.0-0.28*g.temp+0.12*g.tint];
-            let gain=[g.gain_r,g.gain_g,g.gain_b];
-            let lift=[g.lift_r,g.lift_g,g.lift_b];
-            let gamma=[g.gamma_r,g.gamma_g,g.gamma_b];
+    fn grade(mut rgb: [f32; 3], layer: &MetalLayer<'_>) -> [f32; 3] {
+        let g = layer.grade;
+        if g != ColorGradeParams::default() {
+            let wb = [
+                1.0 + 0.28 * g.temp + 0.12 * g.tint,
+                1.0 - 0.16 * g.tint,
+                1.0 - 0.28 * g.temp + 0.12 * g.tint,
+            ];
+            let gain = [g.gain_r, g.gain_g, g.gain_b];
+            let lift = [g.lift_r, g.lift_g, g.lift_b];
+            let gamma = [g.gamma_r, g.gamma_g, g.gamma_b];
             for c in 0..3 {
-                rgb[c]=(rgb[c]*wb[c].max(0.1)*gain[c]+lift[c]*0.22).max(0.0).powf(1.0/gamma[c].clamp(0.1,4.0));
-                if g.contrast!=1.0 {rgb[c]=0.18*(rgb[c].max(1e-5)/0.18).powf(g.contrast);}
-            }
-            let y=rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;
-            for v in &mut rgb {*v=(y+(*v-y)*g.saturation).max(0.0);}
-        }
-        if let Some(cube)=layer.lut_3d.filter(|c|c.size>=2 && layer.lut_intensity>0.0){
-            let n=cube.size as usize;
-            let coords=encode_tr(rgb,TransferMode::Rec709Scene).map(|v|(v*(n-1) as f32).clamp(0.0,(n-1) as f32));
-            let mut sample=[0.0;3];
-            for corner in 0..8 {
-                let mut weight=1.0;
-                let mut index=0;
-                for c in (0..3).rev(){
-                    let offset=(corner>>c)&1;
-                    let t=coords[c].fract();
-                    weight*=if offset==1 {t} else {1.0-t};
-                    index=index*n+(coords[c] as usize+offset).min(n-1);
+                rgb[c] = (rgb[c] * wb[c].max(0.1) * gain[c] + lift[c] * 0.22)
+                    .max(0.0)
+                    .powf(1.0 / gamma[c].clamp(0.1, 4.0));
+                if g.contrast != 1.0 {
+                    rgb[c] = 0.18 * (rgb[c].max(1e-5) / 0.18).powf(g.contrast);
                 }
-                for c in 0..3 {sample[c]+=weight*cube.rgba32f[index*4+c];}
             }
-            let lut=decode_tr(sample,TransferMode::Rec709Scene);
-            for c in 0..3 {rgb[c]+=(lut[c]-rgb[c])*layer.lut_intensity.clamp(0.0,1.0);}
+            let y = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+            for v in &mut rgb {
+                *v = (y + (*v - y) * g.saturation).max(0.0);
+            }
+        }
+        if let Some(cube) = layer
+            .lut_3d
+            .filter(|c| c.size >= 2 && layer.lut_intensity > 0.0)
+        {
+            let n = cube.size as usize;
+            let coords = encode_tr(rgb, TransferMode::Rec709Scene)
+                .map(|v| (v * (n - 1) as f32).clamp(0.0, (n - 1) as f32));
+            let mut sample = [0.0; 3];
+            for corner in 0..8 {
+                let mut weight = 1.0;
+                let mut index = 0;
+                for c in (0..3).rev() {
+                    let offset = (corner >> c) & 1;
+                    let t = coords[c].fract();
+                    weight *= if offset == 1 { t } else { 1.0 - t };
+                    index = index * n + (coords[c] as usize + offset).min(n - 1);
+                }
+                for c in 0..3 {
+                    sample[c] += weight * cube.rgba32f[index * 4 + c];
+                }
+            }
+            let lut = decode_tr(sample, TransferMode::Rec709Scene);
+            for c in 0..3 {
+                rgb[c] += (lut[c] - rgb[c]) * layer.lut_intensity.clamp(0.0, 1.0);
+            }
         }
         rgb
     }
@@ -841,14 +966,21 @@ mod cpu_fallback {
             }
         }
 
-        pub fn transfer_probe(&mut self, linear_samples: &[f32]) -> OvpResult<Vec<(u32, u32, u32)>> {
+        pub fn transfer_probe(
+            &mut self,
+            linear_samples: &[f32],
+        ) -> OvpResult<Vec<(u32, u32, u32)>> {
             Ok(linear_samples
                 .iter()
                 .map(|&x| {
                     (
                         (linear_to_srgb(x) * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u32,
-                        (linear_to_rec709(x) * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u32,
-                        (linear_to_bt1886(x) * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u32,
+                        (linear_to_rec709(x) * 255.0 + 0.5)
+                            .floor()
+                            .clamp(0.0, 255.0) as u32,
+                        (linear_to_bt1886(x) * 255.0 + 0.5)
+                            .floor()
+                            .clamp(0.0, 255.0) as u32,
                     )
                 })
                 .collect())
@@ -863,7 +995,15 @@ mod cpu_fallback {
             transfer_out: TransferMode,
             opaque_black_bg: bool,
         ) -> OvpResult<Vec<u8>> {
-            self.composite_encoded(width, height, layers, dissolve_weight, transfer_out, opaque_black_bg, false)
+            self.composite_encoded(
+                width,
+                height,
+                layers,
+                dissolve_weight,
+                transfer_out,
+                opaque_black_bg,
+                false,
+            )
         }
 
         pub fn composite_encoded(
@@ -889,51 +1029,88 @@ mod cpu_fallback {
                 let Some(px) = l.rgba_pixels else { return out };
                 let exp_mul = 2.0f32.powf(l.exposure_stops);
                 let mul = l.opacity.clamp(0.0, 1.0) * l.fade_gain.clamp(0.0, 1.0);
-                let sw=l.src_w as f32;
-                let sh=l.src_h as f32;
-                let footprint=1.0 / ((width as f32/sw).min(height as f32/sh)*l.scale.max(0.0001));
-                let taps=if footprint<=1.01 {1} else {(footprint.ceil() as i32).clamp(2,12)};
-                let (sin,cos)=l.rotation_deg.to_radians().sin_cos();
-                let wide=px.len()==l.src_w as usize*l.src_h as usize*8;
+                let sw = l.src_w as f32;
+                let sh = l.src_h as f32;
+                let footprint =
+                    1.0 / ((width as f32 / sw).min(height as f32 / sh) * l.scale.max(0.0001));
+                let taps = if footprint <= 1.01 {
+                    1
+                } else {
+                    (footprint.ceil() as i32).clamp(2, 12)
+                };
+                let (sin, cos) = l.rotation_deg.to_radians().sin_cos();
+                let wide = px.len() == l.src_w as usize * l.src_h as usize * 8;
                 for y in 0..height {
                     for x in 0..width {
-                        let dx=x as f32+0.5-(0.5+l.tx)*width as f32;
-                        let dy=y as f32+0.5-(0.5+l.ty)*height as f32;
-                        let cx=(dx*cos+dy*sin)*footprint+0.5*sw;
-                        let cy=(dy*cos-dx*sin)*footprint+0.5*sh;
-                        if cx<sw*l.crop_left || cx>=sw*(1.0-l.crop_right) ||
-                           cy<sh*l.crop_top || cy>=sh*(1.0-l.crop_bottom) {continue;}
-                        let mut sum=[0.0f32;4];
-                        for j in 0..taps {for k in 0..taps {
-                            let ox=((k as f32+0.5)/taps as f32-0.5)*footprint;
-                            let oy=((j as f32+0.5)/taps as f32-0.5)*footprint;
-                            // Each area tap represents one source texel on
-                            // minification. Magnification interpolates its four neighbors.
-                            let coordinate = |p: f32| if taps == 1 { p - 0.5 } else { p.floor() };
-                            let tx = coordinate(cx + ox*cos + oy*sin);
-                            let ty = coordinate(cy + oy*cos - ox*sin);
-                            let (ix,iy) = (tx.floor(),ty.floor());
-                            let (fx,fy) = (tx-ix,ty-iy);
-                            for (dx,dy,w) in [(0.,0.,(1.-fx)*(1.-fy)),(1.,0.,fx*(1.-fy)),
-                                              (0.,1.,(1.-fx)*fy),(1.,1.,fx*fy)] {
-                                if w == 0. { continue; }
-                                let sx=(ix+dx).clamp(0.0,sw-1.0) as usize;
-                                let sy=(iy+dy).clamp(0.0,sh-1.0) as usize;
-                                let so=(sy*l.src_w as usize+sx)*4;
-                                let channel=|c:usize| if wide {
-                                    let i=2*(so+c);
-                                    u16::from_le_bytes([px[i],px[i+1]]) as f32/65535.0
-                                } else {px[so+c] as f32/255.0};
-                                let a=channel(3)*w;
-                                let lin=decode_tr([channel(0),channel(1),channel(2)],l.transfer_in);
-                                for c in 0..3 {sum[c]+=lin[c]*a;}
-                                sum[3]+=a;
+                        let dx = x as f32 + 0.5 - (0.5 + l.tx) * width as f32;
+                        let dy = y as f32 + 0.5 - (0.5 + l.ty) * height as f32;
+                        let cx = (dx * cos + dy * sin) * footprint + 0.5 * sw;
+                        let cy = (dy * cos - dx * sin) * footprint + 0.5 * sh;
+                        if cx < sw * l.crop_left
+                            || cx >= sw * (1.0 - l.crop_right)
+                            || cy < sh * l.crop_top
+                            || cy >= sh * (1.0 - l.crop_bottom)
+                        {
+                            continue;
+                        }
+                        let mut sum = [0.0f32; 4];
+                        for j in 0..taps {
+                            for k in 0..taps {
+                                let ox = ((k as f32 + 0.5) / taps as f32 - 0.5) * footprint;
+                                let oy = ((j as f32 + 0.5) / taps as f32 - 0.5) * footprint;
+                                // Each area tap represents one source texel on
+                                // minification. Magnification interpolates its four neighbors.
+                                let coordinate =
+                                    |p: f32| if taps == 1 { p - 0.5 } else { p.floor() };
+                                let tx = coordinate(cx + ox * cos + oy * sin);
+                                let ty = coordinate(cy + oy * cos - ox * sin);
+                                let (ix, iy) = (tx.floor(), ty.floor());
+                                let (fx, fy) = (tx - ix, ty - iy);
+                                for (dx, dy, w) in [
+                                    (0., 0., (1. - fx) * (1. - fy)),
+                                    (1., 0., fx * (1. - fy)),
+                                    (0., 1., (1. - fx) * fy),
+                                    (1., 1., fx * fy),
+                                ] {
+                                    if w == 0. {
+                                        continue;
+                                    }
+                                    let sx = (ix + dx).clamp(0.0, sw - 1.0) as usize;
+                                    let sy = (iy + dy).clamp(0.0, sh - 1.0) as usize;
+                                    let so = (sy * l.src_w as usize + sx) * 4;
+                                    let channel = |c: usize| {
+                                        if wide {
+                                            let i = 2 * (so + c);
+                                            u16::from_le_bytes([px[i], px[i + 1]]) as f32 / 65535.0
+                                        } else {
+                                            px[so + c] as f32 / 255.0
+                                        }
+                                    };
+                                    let a = channel(3) * w;
+                                    let lin = decode_tr(
+                                        [channel(0), channel(1), channel(2)],
+                                        l.transfer_in,
+                                    );
+                                    for c in 0..3 {
+                                        sum[c] += lin[c] * a;
+                                    }
+                                    sum[3] += a;
+                                }
                             }
-                        }}
-                        if sum[3]<=0.0 {continue;}
-                        let a=sum[3]*mul/(taps*taps) as f32;
-                        let rgb=grade([sum[0]*exp_mul/sum[3],sum[1]*exp_mul/sum[3],sum[2]*exp_mul/sum[3]],l);
-                        out[(y*width+x) as usize]=[rgb[0]*a,rgb[1]*a,rgb[2]*a,a];
+                        }
+                        if sum[3] <= 0.0 {
+                            continue;
+                        }
+                        let a = sum[3] * mul / (taps * taps) as f32;
+                        let rgb = grade(
+                            [
+                                sum[0] * exp_mul / sum[3],
+                                sum[1] * exp_mul / sum[3],
+                                sum[2] * exp_mul / sum[3],
+                            ],
+                            l,
+                        );
+                        out[(y * width + x) as usize] = [rgb[0] * a, rgb[1] * a, rgb[2] * a, a];
                     }
                 }
                 out
@@ -967,7 +1144,10 @@ mod cpu_fallback {
                 let (straight, a) = if opaque_black_bg {
                     ([pm[0], pm[1], pm[2]], 1.0)
                 } else if pm[3] > 1e-6 {
-                    ([pm[0] / pm[3], pm[1] / pm[3], pm[2] / pm[3]], pm[3].clamp(0.0, 1.0))
+                    (
+                        [pm[0] / pm[3], pm[1] / pm[3], pm[2] / pm[3]],
+                        pm[3].clamp(0.0, 1.0),
+                    )
                 } else {
                     ([0.0, 0.0, 0.0], 0.0)
                 };
@@ -975,13 +1155,18 @@ mod cpu_fallback {
                 if wide {
                     for (c, value) in [enc[0], enc[1], enc[2], a].into_iter().enumerate() {
                         let at = i * 8 + c * 2;
-                        let word = (value.clamp(0.0,1.0)*65535.0).round() as u16;
-                        out[at..at+2].copy_from_slice(&word.to_le_bytes());
+                        let word = (value.clamp(0.0, 1.0) * 65535.0).round() as u16;
+                        out[at..at + 2].copy_from_slice(&word.to_le_bytes());
                     }
                     continue;
                 }
                 for c in 0..3 {
-                    out[4*i+c] = sdr::quantize(enc[c]*255.0, i%width as usize, i/width as usize, transfer_out);
+                    out[4 * i + c] = sdr::quantize(
+                        enc[c] * 255.0,
+                        i % width as usize,
+                        i / width as usize,
+                        transfer_out,
+                    );
                 }
                 out[i * 4 + 3] = (a * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8;
             }
@@ -1009,7 +1194,8 @@ mod cpu_fallback {
             dissolve_weight: Option<f32>,
             transfer_out: TransferMode,
         ) -> OvpResult<VideoScopes> {
-            let rgba = self.composite_to_rgba(width, height, layers, dissolve_weight, transfer_out, true)?;
+            let rgba =
+                self.composite_to_rgba(width, height, layers, dissolve_weight, transfer_out, true)?;
             let mut luma = vec![0u32; 128 * 64];
             let mut parade = vec![0u32; 3 * 64 * 64];
             let mut vecs = vec![0u32; 64 * 64];
@@ -1027,8 +1213,10 @@ mod cpu_fallback {
                     luma[wy * 128 + wx] += 1;
                     let px = ((x * 64) / width.max(1)).min(63) as usize;
                     parade[(r * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize * 64 + px] += 1;
-                    parade[4096 + (g * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize * 64 + px] += 1;
-                    parade[8192 + (b * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize * 64 + px] += 1;
+                    parade[4096 + (g * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize * 64 + px] +=
+                        1;
+                    parade[8192 + (b * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize * 64 + px] +=
+                        1;
                     let vx = ((cb + 0.5) * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize;
                     let vy = ((cr + 0.5) * 63.0 + 0.5).floor().clamp(0.0, 63.0) as usize;
                     vecs[vy * 64 + vx] += 1;
@@ -1037,7 +1225,15 @@ mod cpu_fallback {
             let norm = |src: &[u32]| -> Vec<u8> {
                 let peak = (*src.iter().max().unwrap_or(&1)).max(1) as f32;
                 let d = peak.ln_1p().max(1e-5);
-                src.iter().map(|&v| if v == 0 { 0 } else { (((v as f32).ln_1p() / d) * 255.0).clamp(18.0, 255.0) as u8 }).collect()
+                src.iter()
+                    .map(|&v| {
+                        if v == 0 {
+                            0
+                        } else {
+                            (((v as f32).ln_1p() / d) * 255.0).clamp(18.0, 255.0) as u8
+                        }
+                    })
+                    .collect()
             };
             Ok(VideoScopes {
                 wave_width: 128,
@@ -1053,12 +1249,12 @@ mod cpu_fallback {
     }
 }
 
-#[cfg(all(not(target_os = "macos"), not(feature="wgpu-gpu")))]
+#[cfg(all(not(target_os = "macos"), not(feature = "wgpu-gpu")))]
 pub use cpu_fallback::MetalCompositor;
 
-#[cfg(all(feature="wgpu-gpu", any(not(target_os="macos"),test)))]
+#[cfg(all(feature = "wgpu-gpu", any(not(target_os = "macos"), test)))]
 mod portable;
-#[cfg(all(feature="wgpu-gpu", not(target_os="macos")))]
+#[cfg(all(feature = "wgpu-gpu", not(target_os = "macos")))]
 pub use portable::MetalCompositor;
 
 #[cfg(test)]
@@ -1071,50 +1267,67 @@ mod tests {
     }
 
     #[test]
-    fn minification_and_delivery_dither_preserve_average(){
-        let mut fallback=cpu_fallback::MetalCompositor::new().unwrap();
-        let pixels:Vec<_>=(0..256).flat_map(|i|if i%2==0 {[0,0,0,255]}else{[255,255,255,255]}).collect();
-        let layer=MetalLayer::from_rgba(16,16,&pixels,TransferMode::Linear);
-        let frame=fallback.composite_to_rgba(4,4,&[layer.clone()],None,TransferMode::Srgb,true).unwrap();
-        let check=|bytes:&[u8]|{
-            let codes:Vec<_>=bytes.chunks_exact(4).map(|p|p[0]).collect();
+    fn minification_and_delivery_dither_preserve_average() {
+        let mut fallback = cpu_fallback::MetalCompositor::new().unwrap();
+        let pixels: Vec<_> = (0..256)
+            .flat_map(|i| {
+                if i % 2 == 0 {
+                    [0, 0, 0, 255]
+                } else {
+                    [255, 255, 255, 255]
+                }
+            })
+            .collect();
+        let layer = MetalLayer::from_rgba(16, 16, &pixels, TransferMode::Linear);
+        let frame = fallback
+            .composite_to_rgba(4, 4, &[layer.clone()], None, TransferMode::Srgb, true)
+            .unwrap();
+        let check = |bytes: &[u8]| {
+            let codes: Vec<_> = bytes.chunks_exact(4).map(|p| p[0]).collect();
             assert!(codes.contains(&187) && codes.contains(&188));
-            assert!(codes.iter().all(|&v|v==187||v==188));
+            assert!(codes.iter().all(|&v| v == 187 || v == 188));
         };
         check(&frame);
-        let mut gpu=MetalCompositor::new().unwrap();
-        check(&gpu.composite_to_rgba(4,4,&[layer],None,TransferMode::Srgb,true).unwrap());
+        let mut gpu = MetalCompositor::new().unwrap();
+        check(
+            &gpu.composite_to_rgba(4, 4, &[layer], None, TransferMode::Srgb, true)
+                .unwrap(),
+        );
     }
 
-    #[cfg(target_os="macos")]
+    #[cfg(target_os = "macos")]
     #[test]
-    fn repeated_effects_upload_once_and_preserve_alpha(){
-        let mut gpu=MetalCompositor::new().unwrap();
-        let pixels=[64,64,64,128].repeat(64);
-        let mut layer=MetalLayer::from_rgba(8,8,&pixels,TransferMode::Linear);
-        layer.exposure_stops=1.0;
+    fn repeated_effects_upload_once_and_preserve_alpha() {
+        let mut gpu = MetalCompositor::new().unwrap();
+        let pixels = [64, 64, 64, 128].repeat(64);
+        let mut layer = MetalLayer::from_rgba(8, 8, &pixels, TransferMode::Linear);
+        layer.exposure_stops = 1.0;
         for _ in 0..3 {
-            let mut pass=MetalLayer::from_rgba(0,0,&[],TransferMode::Linear);
-            pass.rgba_pixels=None;
-            pass.exposure_stops=-1.0;
+            let mut pass = MetalLayer::from_rgba(0, 0, &[], TransferMode::Linear);
+            pass.rgba_pixels = None;
+            pass.exposure_stops = -1.0;
             layer.passes.push(pass);
         }
-        let frame=gpu.composite_to_rgba(8,8,&[layer],None,TransferMode::Linear,false).unwrap();
-        assert_eq!(&frame[..4],&[16,16,16,128]);
-        assert_eq!(gpu.stats().cpu_upload_frames,1);
-        assert_eq!(gpu.stats().frames_rendered,1);
+        let frame = gpu
+            .composite_to_rgba(8, 8, &[layer], None, TransferMode::Linear, false)
+            .unwrap();
+        assert_eq!(&frame[..4], &[16, 16, 16, 128]);
+        assert_eq!(gpu.stats().cpu_upload_frames, 1);
+        assert_eq!(gpu.stats().frames_rendered, 1);
     }
 
     #[test]
     fn wide_readback_retains_sub_byte_precision() {
         let mut gpu = MetalCompositor::new().unwrap();
-        let pixels = [128u8,128,128,255].repeat(16*16);
-        let mut layer = MetalLayer::from_rgba(16,16,&pixels,TransferMode::Linear);
+        let pixels = [128u8, 128, 128, 255].repeat(16 * 16);
+        let mut layer = MetalLayer::from_rgba(16, 16, &pixels, TransferMode::Linear);
         layer.opacity = 0.731;
-        let wide = gpu.composite_encoded(16,16,&[layer],None,TransferMode::Linear,true,true).unwrap();
-        assert_eq!(wide.len(),16*16*8);
-        let code = u16::from_le_bytes([wide[0],wide[1]]);
-        assert_ne!(code % 257,0);
+        let wide = gpu
+            .composite_encoded(16, 16, &[layer], None, TransferMode::Linear, true, true)
+            .unwrap();
+        assert_eq!(wide.len(), 16 * 16 * 8);
+        let code = u16::from_le_bytes([wide[0], wide[1]]);
+        assert_ne!(code % 257, 0);
         assert!((code as i32 - (128.0_f32 * 257.0 * 0.731).round() as i32).abs() < 32);
     }
 
@@ -1134,7 +1347,10 @@ mod tests {
             (188, 180, 191),
             (255, 255, 255),
         ];
-        assert_eq!(got, expected, "Metal shader transfer math must match V4 oracle exactly");
+        assert_eq!(
+            got, expected,
+            "Metal shader transfer math must match V4 oracle exactly"
+        );
     }
 
     #[test]
@@ -1151,7 +1367,12 @@ mod tests {
             .iter()
             .map(|p| {
                 let a = p.as_array().unwrap();
-                [a[0].as_u64().unwrap() as u8, a[1].as_u64().unwrap() as u8, a[2].as_u64().unwrap() as u8, a[3].as_u64().unwrap() as u8]
+                [
+                    a[0].as_u64().unwrap() as u8,
+                    a[1].as_u64().unwrap() as u8,
+                    a[2].as_u64().unwrap() as u8,
+                    a[3].as_u64().unwrap() as u8,
+                ]
             })
             .collect();
         let input_b: Vec<[u8; 4]> = golden["inputB"]
@@ -1160,7 +1381,12 @@ mod tests {
             .iter()
             .map(|p| {
                 let a = p.as_array().unwrap();
-                [a[0].as_u64().unwrap() as u8, a[1].as_u64().unwrap() as u8, a[2].as_u64().unwrap() as u8, a[3].as_u64().unwrap() as u8]
+                [
+                    a[0].as_u64().unwrap() as u8,
+                    a[1].as_u64().unwrap() as u8,
+                    a[2].as_u64().unwrap() as u8,
+                    a[3].as_u64().unwrap() as u8,
+                ]
             })
             .collect();
 
@@ -1190,7 +1416,14 @@ mod tests {
             let layer_b = MetalLayer::from_rgba(w, h, &buf_b, TransferMode::Srgb);
 
             let out = gpu
-                .composite_to_rgba(w, h, &[layer_a, layer_b], Some(weight), TransferMode::Srgb, false)
+                .composite_to_rgba(
+                    w,
+                    h,
+                    &[layer_a, layer_b],
+                    Some(weight),
+                    TransferMode::Srgb,
+                    false,
+                )
                 .unwrap();
 
             let exp_patches = expected_frames[frame_idx].as_array().unwrap();
@@ -1219,20 +1452,35 @@ mod tests {
                 }
             }
         }
-        assert_eq!(bad_pixels, 0, "Metal GPU dissolve had {bad_pixels} bad pixels (max_err={max_err:?})");
-        assert!(max_err.iter().all(|&e| e <= 1), "max channel error exceeded 1: {max_err:?}");
+        assert_eq!(
+            bad_pixels, 0,
+            "Metal GPU dissolve had {bad_pixels} bad pixels (max_err={max_err:?})"
+        );
+        assert!(
+            max_err.iter().all(|&e| e <= 1),
+            "max channel error exceeded 1: {max_err:?}"
+        );
     }
 
     #[test]
     fn identity_lut_preserves_interior_values_on_every_backend() {
         let px = [64, 127, 191, 255].repeat(16 * 16);
         for size in [2, 33] {
-            let mut lut = CubeLut3D { size, title: "Identity".into(), rgba32f: Vec::new() };
+            let mut lut = CubeLut3D {
+                size,
+                title: "Identity".into(),
+                rgba32f: Vec::new(),
+            };
             for b in 0..size {
                 for g in 0..size {
                     for r in 0..size {
                         let scale = (size - 1) as f32;
-                        lut.rgba32f.extend([r as f32 / scale, g as f32 / scale, b as f32 / scale, 1.0]);
+                        lut.rgba32f.extend([
+                            r as f32 / scale,
+                            g as f32 / scale,
+                            b as f32 / scale,
+                            1.0,
+                        ]);
                     }
                 }
             }
@@ -1241,14 +1489,33 @@ mod tests {
             layer.lut_intensity = 1.0;
             let check = |output: Vec<u8>| {
                 assert_eq!(output.len(), px.len());
-                assert!(output.iter().zip(&px).all(|(a,b)| a.abs_diff(*b) <= 1), "{size}: {:?}", &output[..4]);
+                assert!(
+                    output.iter().zip(&px).all(|(a, b)| a.abs_diff(*b) <= 1),
+                    "{size}: {:?}",
+                    &output[..4]
+                );
             };
             let layers = &[layer];
-            check(cpu_fallback::MetalCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+            check(
+                cpu_fallback::MetalCompositor::new()
+                    .unwrap()
+                    .composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true)
+                    .unwrap(),
+            );
             #[cfg(target_os = "macos")]
-            check(MetalCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+            check(
+                MetalCompositor::new()
+                    .unwrap()
+                    .composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true)
+                    .unwrap(),
+            );
             #[cfg(feature = "wgpu-gpu")]
-            check(wgpu_backend::WgpuCompositor::new().unwrap().composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true).unwrap());
+            check(
+                wgpu_backend::WgpuCompositor::new()
+                    .unwrap()
+                    .composite_to_rgba(16, 16, layers, None, TransferMode::Rec709Scene, true)
+                    .unwrap(),
+            );
         }
     }
 
@@ -1271,9 +1538,13 @@ mod tests {
         // 1. Test 3-way color grade saturation = 0 turns pixels monochrome (R == G == B)
         let mut layer = MetalLayer::from_rgba(w, h, &px, TransferMode::Srgb);
         layer.grade.saturation = 0.0;
-        let mono = gpu.composite_to_rgba(w, h, &[layer], None, TransferMode::Srgb, true).unwrap();
+        let mono = gpu
+            .composite_to_rgba(w, h, &[layer], None, TransferMode::Srgb, true)
+            .unwrap();
         let mid = ((16 * w + 48) * 4) as usize;
-        assert!(mono[mid].abs_diff(mono[mid + 1]) <= 1 && mono[mid + 1].abs_diff(mono[mid + 2]) <= 1);
+        assert!(
+            mono[mid].abs_diff(mono[mid + 1]) <= 1 && mono[mid + 1].abs_diff(mono[mid + 2]) <= 1
+        );
 
         // 2. Test .cube 3D LUT parser & GPU lookup (2x2x2 invert-red LUT)
         let cube_text = "\
@@ -1296,19 +1567,36 @@ LUT_3D_SIZE 2
         let mut lut_layer = MetalLayer::from_rgba(w, h, &red_px, TransferMode::Srgb);
         lut_layer.lut_3d = Some(&lut);
         lut_layer.lut_intensity = 1.0;
-        let swapped = gpu.composite_to_rgba(w, h, &[lut_layer], None, TransferMode::Srgb, true).unwrap();
+        let swapped = gpu
+            .composite_to_rgba(w, h, &[lut_layer], None, TransferMode::Srgb, true)
+            .unwrap();
         // Pure red (1,0,0) in LUT maps to pure blue (0,0,1)!
-        assert!(swapped[2] > 240 && swapped[0] < 15, "expected red->blue 3D LUT swap, got {:?}", &swapped[0..4]);
+        assert!(
+            swapped[2] > 240 && swapped[0] < 15,
+            "expected red->blue 3D LUT swap, got {:?}",
+            &swapped[0..4]
+        );
 
         // 3. Test real-time Metal GPU video scopes
         let scope_layer = MetalLayer::from_rgba(w, h, &px, TransferMode::Srgb);
-        let scopes = gpu.compute_scopes(w, h, &[scope_layer], None, TransferMode::Rec709Scene).unwrap();
+        let scopes = gpu
+            .compute_scopes(w, h, &[scope_layer], None, TransferMode::Rec709Scene)
+            .unwrap();
         assert_eq!(scopes.luma_wave.len(), 128 * 64);
         assert_eq!(scopes.rgb_parade.len(), 3 * 64 * 64);
         assert_eq!(scopes.vectorscope.len(), 64 * 64);
-        assert!(scopes.luma_wave.iter().any(|&v| v > 100), "waveform should have active energy");
-        assert!(scopes.rgb_parade.iter().any(|&v| v > 100), "parade should have active energy");
-        assert!(scopes.vectorscope.iter().any(|&v| v > 100), "vectorscope should have active energy");
+        assert!(
+            scopes.luma_wave.iter().any(|&v| v > 100),
+            "waveform should have active energy"
+        );
+        assert!(
+            scopes.rgb_parade.iter().any(|&v| v > 100),
+            "parade should have active energy"
+        );
+        assert!(
+            scopes.vectorscope.iter().any(|&v| v > 100),
+            "vectorscope should have active energy"
+        );
     }
 
     #[cfg(feature = "wgpu-gpu")]
@@ -1325,7 +1613,10 @@ LUT_3D_SIZE 2
             (188, 180, 191),
             (255, 255, 255),
         ];
-        assert_eq!(got, expected, "wgpu WGSL transfer math must match V4 oracle 1:1");
+        assert_eq!(
+            got, expected,
+            "wgpu WGSL transfer math must match V4 oracle 1:1"
+        );
 
         let a = vec![128u8, 64, 32, 255].repeat(16 * 16);
         let b = vec![32u8, 128, 200, 255].repeat(16 * 16);
@@ -1393,7 +1684,10 @@ LUT_3D_SIZE 2
         let left_px = ((16 * w + 4) * 4) as usize;
         let right_px = ((16 * w + 24) * 4) as usize;
         assert_eq!(crop_out[left_px], 0, "cropped left half must be black");
-        assert_eq!(crop_out[right_px], 255, "uncropped right half must be white");
+        assert_eq!(
+            crop_out[right_px], 255,
+            "uncropped right half must be white"
+        );
 
         let mut scaled = MetalLayer::from_rgba(w, h, &white, TransferMode::Srgb);
         scaled.scale = 0.5;
@@ -1403,7 +1697,13 @@ LUT_3D_SIZE 2
             .unwrap();
         let corner = 0usize;
         let center = ((16 * w + 16) * 4) as usize;
-        assert_eq!(tf_out[corner], 0, "scaled/rotated corner should be transparent/black");
-        assert_eq!(tf_out[center], 255, "scaled/rotated center should remain white");
+        assert_eq!(
+            tf_out[corner], 0,
+            "scaled/rotated corner should be transparent/black"
+        );
+        assert_eq!(
+            tf_out[center], 255,
+            "scaled/rotated center should remain white"
+        );
     }
 }

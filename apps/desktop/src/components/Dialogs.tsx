@@ -91,6 +91,7 @@ export function ExportDialog(props: {
                 <span className="meta-label">Render Digest</span>
                 <span className="meta-val">{props.preflight.renderDigest.slice(0, 20)}…</span>
               </div>
+              {props.preflight.warnings.map(warning => <p role="status" key={warning}>{warning}</p>)}
             </div>
           ) : (
             <div className="card">Running strict media SHA-256 and placeholder preflight…</div>

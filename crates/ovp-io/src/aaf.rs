@@ -196,7 +196,9 @@ fn bridge(path: &Path, input: Option<&Value>) -> OvpResult<Vec<u8>> {
         {
             use std::os::fd::AsRawFd;
             // Protect this pipe alone when called from a Swift host.
-            extern "C" { fn fcntl(fd: i32, cmd: i32, ...) -> i32; }
+            extern "C" {
+                fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+            }
             const F_SETNOSIGPIPE: i32 = 73;
             if unsafe { fcntl(pipe.as_raw_fd(), F_SETNOSIGPIPE, 1i32) } < 0 {
                 let error = std::io::Error::last_os_error();

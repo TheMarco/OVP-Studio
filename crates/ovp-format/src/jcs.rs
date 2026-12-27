@@ -93,7 +93,10 @@ fn write_jcs(value: &Value, out: &mut String) -> OvpResult<()> {
             } else if let Some(f) = n.as_f64() {
                 write_jcs_f64(f, out)?;
             } else {
-                return Err(OvpError::new(ErrorCode::NumberRange, "unrepresentable JSON number"));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    "unrepresentable JSON number",
+                ));
             }
         }
         Value::Array(arr) => {
@@ -149,7 +152,10 @@ fn write_jcs_string(s: &str, out: &mut String) {
 /// Exact ECMAScript §6.1.6.1.20 / RFC 8785 §3.2.2.3 IEEE-754 f64 serialization.
 pub fn write_jcs_f64(v: f64, out: &mut String) -> OvpResult<()> {
     if !v.is_finite() {
-        return Err(OvpError::new(ErrorCode::NumberRange, "non-finite float in JCS"));
+        return Err(OvpError::new(
+            ErrorCode::NumberRange,
+            "non-finite float in JCS",
+        ));
     }
     if v == 0.0 {
         out.push('0');

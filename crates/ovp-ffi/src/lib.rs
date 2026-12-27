@@ -1,9 +1,7 @@
 //! C ABI shared library (`libovp_engine.dylib`) exposing the complete OVP v4 Rust + Metal + FFmpeg +
 //! CoreAudio + SQLite engine to the native macOS SwiftUI Studio app (`apps/macos`).
 
-use ovp_audio::{
-    write_wav_f32, AudioBuffer48k,
-};
+use ovp_audio::{write_wav_f32, AudioBuffer48k};
 #[cfg(test)]
 use ovp_domain::ProjectReducer;
 use ovp_format::{
@@ -12,20 +10,17 @@ use ovp_format::{
     Track, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
 };
 use ovp_io::{
-    export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio, import_fcpxml,
-    import_otio,
+    export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio, import_fcpxml, import_otio,
 };
 use ovp_media::{probe_media_asset, VideoDecoder};
 use ovp_plan::{
-    generate_prores_proxy, preflight_export, proxy_path_for, ExportPreset,
-    SceneRenderer,
+    generate_prores_proxy, preflight_export, proxy_path_for, ExportPreset, SceneRenderer,
 };
 use ovp_session::{Capability, Grant, SessionHost};
 use ovp_store::BranchMergeMode;
 use ovp_suite::{
     build_handoff_return_transaction, export_audacity_stem_handoff,
-    export_neuralchroma_plate_handoff, JobCurrency, JobEgress, JobIntent,
-    JobLedger,
+    export_neuralchroma_plate_handoff, JobCurrency, JobEgress, JobIntent, JobLedger,
 };
 use ovp_time::{frame_sample, Rational, WireRational, AUDIO_RATE};
 use serde::Serialize;
@@ -59,7 +54,9 @@ pub struct OvpEngine {
 
 struct ExportReset<'a>(&'a std::sync::atomic::AtomicI32);
 impl Drop for ExportReset<'_> {
-    fn drop(&mut self) { self.0.store(-1, std::sync::atomic::Ordering::SeqCst); }
+    fn drop(&mut self) {
+        self.0.store(-1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl OvpEngine {
@@ -85,7 +82,11 @@ impl OvpEngine {
     }
 
     fn with_ws<T>(&self, f: impl FnOnce(&ActiveWorkspace) -> OvpResult<T>) -> OvpResult<T> {
-        let ws = self.workspace.lock().unwrap().clone()
+        let ws = self
+            .workspace
+            .lock()
+            .unwrap()
+            .clone()
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "no project open"))?;
         f(&ws)
     }
@@ -97,14 +98,18 @@ impl OvpEngine {
         Ok(g.as_mut().unwrap())
     }
 
-    fn prepare_workspace(dir: PathBuf, initial: Option<&Project>) -> OvpResult<(ActiveWorkspace, Project)> {
+    fn prepare_workspace(
+        dir: PathBuf,
+        initial: Option<&Project>,
+    ) -> OvpResult<(ActiveWorkspace, Project)> {
         let db = ovp_session::journal_path(&dir)?;
         let pfile = dir.join("project.json");
-        let loaded_init = if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
-            Some(ovp_session::load_editor_project(&dir, false)?)
-        } else {
-            None
-        };
+        let loaded_init =
+            if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
+                Some(ovp_session::load_editor_project(&dir, false)?)
+            } else {
+                None
+            };
         let eff_init = initial.or(loaded_init.as_ref());
         ovp_plan::plugins::refresh()?;
         let mut session = SessionHost::open(&db, eff_init, Some(pfile))?;
@@ -113,7 +118,15 @@ impl OvpEngine {
         let human = host.local_reviewer();
         let snap = host.snapshot(&human, None, "main")?;
         let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
-        Ok((ActiveWorkspace { _agent_host: agent_host, dir, host, human }, snap))
+        Ok((
+            ActiveWorkspace {
+                _agent_host: agent_host,
+                dir,
+                host,
+                human,
+            },
+            snap,
+        ))
     }
 
     fn activate_workspace(&self, next: ActiveWorkspace) {
@@ -132,7 +145,6 @@ impl OvpEngine {
         self.activate_workspace(next);
         Ok(snap)
     }
-
 }
 
 fn cstr_opt(p: *const c_char) -> Option<String> {
@@ -143,12 +155,17 @@ fn cstr_opt(p: *const c_char) -> Option<String> {
 }
 
 fn cstr_or(p: *const c_char, fallback: &str) -> String {
-    cstr_opt(p).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.to_string())
+    cstr_opt(p)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
 }
 
 fn to_cstring(s: String) -> *mut c_char {
     CString::new(s)
-        .unwrap_or_else(|_| CString::new(r#"{"ok":false,"error":{"code":"IO_FAILURE","message":"nul byte"}}"#).unwrap())
+        .unwrap_or_else(|_| {
+            CString::new(r#"{"ok":false,"error":{"code":"IO_FAILURE","message":"nul byte"}}"#)
+                .unwrap()
+        })
         .into_raw()
 }
 
@@ -176,8 +193,16 @@ fn encode_base64(input: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -194,17 +219,35 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
     let hd_mov = demo_dir.join("media/demo_hd.mov");
     let ffmpeg_ok = ovp_media::media_tool("ffmpeg")
         .args([
-            "-y", "-v", "error",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24000/1001:duration=16",
-            "-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "nv12",
-            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=1280x720:rate=24000/1001:duration=16",
+            "-c:v",
+            "h264_videotoolbox",
+            "-b:v",
+            "8M",
+            "-pix_fmt",
+            "nv12",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-colorspace",
+            "bt709",
+            "-color_range",
+            "tv",
             hd_mov.to_str().unwrap(),
         ])
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
 
-    let (video_path, video_uri, seq_w, seq_h, s_in1, s_in2, s_in3) = if ffmpeg_ok && hd_mov.exists() {
+    let (video_path, video_uri, seq_w, seq_h, s_in1, s_in2, s_in3) = if ffmpeg_ok && hd_mov.exists()
+    {
         (
             hd_mov,
             "media/demo_hd.mov",
@@ -286,57 +329,193 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
                 height: seq_h,
                 track_order: vec!["v1".into(), "v2".into(), "a1".into(), "a2".into()],
                 tracks: BTreeMap::from([
-                    ("v1".into(), Track { name: "Picture A".into(), kind: TrackKind::Video, locked: false, enabled: true, mix: None, extensions: None }),
-                    ("v2".into(), Track { name: "Overlay B".into(), kind: TrackKind::Video, locked: false, enabled: true, mix: None, extensions: None }),
-                    ("a1".into(), Track { name: "Voice".into(), kind: TrackKind::Audio, locked: false, enabled: true, mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }), extensions: None }),
-                    ("a2".into(), Track { name: "Ambience".into(), kind: TrackKind::Audio, locked: false, enabled: true, mix: Some(TrackMix { gain_db: -6.0, pan: 0.0 }), extensions: None }),
+                    (
+                        "v1".into(),
+                        Track {
+                            name: "Picture A".into(),
+                            kind: TrackKind::Video,
+                            locked: false,
+                            enabled: true,
+                            mix: None,
+                            extensions: None,
+                        },
+                    ),
+                    (
+                        "v2".into(),
+                        Track {
+                            name: "Overlay B".into(),
+                            kind: TrackKind::Video,
+                            locked: false,
+                            enabled: true,
+                            mix: None,
+                            extensions: None,
+                        },
+                    ),
+                    (
+                        "a1".into(),
+                        Track {
+                            name: "Voice".into(),
+                            kind: TrackKind::Audio,
+                            locked: false,
+                            enabled: true,
+                            mix: Some(TrackMix {
+                                gain_db: 0.0,
+                                pan: 0.0,
+                            }),
+                            extensions: None,
+                        },
+                    ),
+                    (
+                        "a2".into(),
+                        Track {
+                            name: "Ambience".into(),
+                            kind: TrackKind::Audio,
+                            locked: false,
+                            enabled: true,
+                            mix: Some(TrackMix {
+                                gain_db: -6.0,
+                                pan: 0.0,
+                            }),
+                            extensions: None,
+                        },
+                    ),
                 ]),
                 clips: BTreeMap::from([
-                    ("c1".into(), Clip {
-                        name: "Opening Shot".into(), track_id: "v1".into(),
-                        source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
-                        start: 0, length: 144, source_in: s_in1, speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg1".into()), extensions: None, fades: None,
-                    }),
-                    ("c2".into(), Clip {
-                        name: "Mid Beat".into(), track_id: "v1".into(),
-                        source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
-                        start: 144, length: 96, source_in: s_in2, speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg2".into()), extensions: None, fades: None,
-                    }),
-                    ("c3".into(), Clip {
-                        name: "Closing Shot".into(), track_id: "v1".into(),
-                        source: ClipSource::Asset { asset_id: "a_src".into(), stream_id: "picture".into() },
-                        start: 240, length: 120, source_in: s_in3, speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg3".into()), extensions: None, fades: None,
-                    }),
-                    ("a_c1".into(), Clip {
-                        name: "Voice Take 1".into(), track_id: "a1".into(),
-                        source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
-                        start: 0, length: s144, source_in: WireRational::from_reduced(0, 1), speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg1".into()), extensions: None,
-                        fades: Some(ClipFades { head: Some(480), tail: Some(480) }),
-                    }),
-                    ("a_c2".into(), Clip {
-                        name: "Voice Take 2".into(), track_id: "a1".into(),
-                        source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
-                        start: s144, length: s240 - s144, source_in: WireRational::from_reduced(6, 1), speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg2".into()), extensions: None,
-                        fades: Some(ClipFades { head: Some(480), tail: Some(480) }),
-                    }),
-                    ("a_c3".into(), Clip {
-                        name: "Voice Closing".into(), track_id: "a1".into(),
-                        source: ClipSource::Asset { asset_id: "a_voice".into(), stream_id: "sound".into() },
-                        start: s240, length: s360 - s240, source_in: WireRational::from_reduced(10, 1), speed: WireRational::from_reduced(1, 1),
-                        enabled: true, effects: BTreeMap::new(), effect_order: vec![],
-                        link_group: Some("lg3".into()), extensions: None,
-                        fades: Some(ClipFades { head: Some(480), tail: Some(960) }),
-                    }),
+                    (
+                        "c1".into(),
+                        Clip {
+                            name: "Opening Shot".into(),
+                            track_id: "v1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
+                            start: 0,
+                            length: 144,
+                            source_in: s_in1,
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg1".into()),
+                            extensions: None,
+                            fades: None,
+                        },
+                    ),
+                    (
+                        "c2".into(),
+                        Clip {
+                            name: "Mid Beat".into(),
+                            track_id: "v1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
+                            start: 144,
+                            length: 96,
+                            source_in: s_in2,
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg2".into()),
+                            extensions: None,
+                            fades: None,
+                        },
+                    ),
+                    (
+                        "c3".into(),
+                        Clip {
+                            name: "Closing Shot".into(),
+                            track_id: "v1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_src".into(),
+                                stream_id: "picture".into(),
+                            },
+                            start: 240,
+                            length: 120,
+                            source_in: s_in3,
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg3".into()),
+                            extensions: None,
+                            fades: None,
+                        },
+                    ),
+                    (
+                        "a_c1".into(),
+                        Clip {
+                            name: "Voice Take 1".into(),
+                            track_id: "a1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
+                            start: 0,
+                            length: s144,
+                            source_in: WireRational::from_reduced(0, 1),
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg1".into()),
+                            extensions: None,
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(480),
+                            }),
+                        },
+                    ),
+                    (
+                        "a_c2".into(),
+                        Clip {
+                            name: "Voice Take 2".into(),
+                            track_id: "a1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
+                            start: s144,
+                            length: s240 - s144,
+                            source_in: WireRational::from_reduced(6, 1),
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg2".into()),
+                            extensions: None,
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(480),
+                            }),
+                        },
+                    ),
+                    (
+                        "a_c3".into(),
+                        Clip {
+                            name: "Voice Closing".into(),
+                            track_id: "a1".into(),
+                            source: ClipSource::Asset {
+                                asset_id: "a_voice".into(),
+                                stream_id: "sound".into(),
+                            },
+                            start: s240,
+                            length: s360 - s240,
+                            source_in: WireRational::from_reduced(10, 1),
+                            speed: WireRational::from_reduced(1, 1),
+                            enabled: true,
+                            effects: BTreeMap::new(),
+                            effect_order: vec![],
+                            link_group: Some("lg3".into()),
+                            extensions: None,
+                            fades: Some(ClipFades {
+                                head: Some(480),
+                                tail: Some(960),
+                            }),
+                        },
+                    ),
                 ]),
                 markers: BTreeMap::new(),
                 transitions: BTreeMap::new(),
@@ -355,7 +534,8 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
 
 #[no_mangle]
 pub extern "C" fn ovp_engine_create() -> *mut OvpEngine {
-    std::panic::catch_unwind(|| Box::into_raw(Box::new(OvpEngine::new()))).unwrap_or(std::ptr::null_mut())
+    std::panic::catch_unwind(|| Box::into_raw(Box::new(OvpEngine::new())))
+        .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]
@@ -368,7 +548,8 @@ pub unsafe extern "C" fn ovp_engine_destroy(eng: *mut OvpEngine) {
 #[no_mangle]
 pub unsafe extern "C" fn ovp_string_free(s: *mut c_char) {
     if !s.is_null() {
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(CString::from_raw(s))));
+        let _ =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(CString::from_raw(s))));
     }
 }
 
@@ -422,7 +603,9 @@ pub extern "C" fn ovp_inspector_registry_json() -> *mut c_char {
 #[no_mangle]
 pub unsafe extern "C" fn ovp_open_demo_json(eng: *mut OvpEngine, reset: bool) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let demo_dir = std::env::temp_dir().join("ovp-studio-demo-5");
@@ -461,9 +644,14 @@ pub unsafe extern "C" fn ovp_migrate_v3_json(dir: *const c_char) -> *mut c_char 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_open_project_json(eng: *mut OvpEngine, dir: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_open_project_json(
+    eng: *mut OvpEngine,
+    dir: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let d = PathBuf::from(cstr_or(dir, ""));
@@ -490,7 +678,9 @@ pub unsafe extern "C" fn ovp_create_project_json(
     height: i64,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let d = PathBuf::from(cstr_or(dir, ""));
@@ -504,7 +694,10 @@ pub unsafe extern "C" fn ovp_create_project_json(
                 name: cstr_or(name, "Untitled Cut"),
                 blend_space: BlendSpace::Linear,
                 audio_rate: AUDIO_RATE,
-                color: ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Rec709Bt1886 },
+                color: ColorConfig::Sdr {
+                    working: "linear-rec709".into(),
+                    view: SdrView::Rec709Bt1886,
+                },
                 main_sequence_id: "main".into(),
                 assets: BTreeMap::new(),
                 sequences: BTreeMap::from([(
@@ -516,10 +709,56 @@ pub unsafe extern "C" fn ovp_create_project_json(
                         height,
                         track_order: vec!["v1".into(), "v2".into(), "a1".into(), "a2".into()],
                         tracks: BTreeMap::from([
-                            ("v1".into(), Track { name: "Picture A".into(), kind: TrackKind::Video, locked: false, enabled: true, mix: None, extensions: None }),
-                            ("v2".into(), Track { name: "Overlay B".into(), kind: TrackKind::Video, locked: false, enabled: true, mix: None, extensions: None }),
-                            ("a1".into(), Track { name: "Voice".into(), kind: TrackKind::Audio, locked: false, enabled: true, mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }), extensions: None }),
-                            ("a2".into(), Track { name: "Ambience".into(), kind: TrackKind::Audio, locked: false, enabled: true, mix: Some(TrackMix { gain_db: -4.0, pan: 0.0 }), extensions: None }),
+                            (
+                                "v1".into(),
+                                Track {
+                                    name: "Picture A".into(),
+                                    kind: TrackKind::Video,
+                                    locked: false,
+                                    enabled: true,
+                                    mix: None,
+                                    extensions: None,
+                                },
+                            ),
+                            (
+                                "v2".into(),
+                                Track {
+                                    name: "Overlay B".into(),
+                                    kind: TrackKind::Video,
+                                    locked: false,
+                                    enabled: true,
+                                    mix: None,
+                                    extensions: None,
+                                },
+                            ),
+                            (
+                                "a1".into(),
+                                Track {
+                                    name: "Voice".into(),
+                                    kind: TrackKind::Audio,
+                                    locked: false,
+                                    enabled: true,
+                                    mix: Some(TrackMix {
+                                        gain_db: 0.0,
+                                        pan: 0.0,
+                                    }),
+                                    extensions: None,
+                                },
+                            ),
+                            (
+                                "a2".into(),
+                                Track {
+                                    name: "Ambience".into(),
+                                    kind: TrackKind::Audio,
+                                    locked: false,
+                                    enabled: true,
+                                    mix: Some(TrackMix {
+                                        gain_db: -4.0,
+                                        pan: 0.0,
+                                    }),
+                                    extensions: None,
+                                },
+                            ),
                         ]),
                         clips: BTreeMap::new(),
                         markers: BTreeMap::new(),
@@ -541,9 +780,14 @@ pub unsafe extern "C" fn ovp_create_project_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_snapshot_json(eng: *mut OvpEngine, branch: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_snapshot_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
         wrap_result(eng.with_ws(|ws| ws.host.snapshot(&ws.human, None, &br)))
@@ -555,7 +799,10 @@ pub unsafe extern "C" fn ovp_snapshot_json(eng: *mut OvpEngine, branch: *const c
 /// requires the client to fetch a full snapshot.
 #[no_mangle]
 pub unsafe extern "C" fn ovp_clip_updates_json(
-    eng: *mut OvpEngine, branch: *const c_char, previous_revision: i64, revision: i64,
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    previous_revision: i64,
+    revision: i64,
 ) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
@@ -566,83 +813,135 @@ pub unsafe extern "C" fn ovp_clip_updates_json(
             let Some(rc) = ws.host.history_list(&ws.human, &br, None, 1)?.pop() else {
                 return Ok(Value::Null);
             };
-            if rc.revision != revision || rc.previous_revision != previous_revision
-                || rc.paths.is_empty() || rc.path_count != Some(rc.paths.len())
-                || rc.branch_id.as_deref().unwrap_or("main") != br {
+            if rc.revision != revision
+                || rc.previous_revision != previous_revision
+                || rc.paths.is_empty()
+                || rc.path_count != Some(rc.paths.len())
+                || rc.branch_id.as_deref().unwrap_or("main") != br
+            {
                 return Ok(Value::Null);
             }
             let project = ws.host.snapshot(&ws.human, None, &br)?;
-            if project.revision != revision { return Ok(Value::Null); }
+            if project.revision != revision {
+                return Ok(Value::Null);
+            }
             let sid = &project.main_sequence_id;
             let prefix = format!("/sequences/{sid}/clips/");
             let clips = &project.sequences[sid].clips;
             let mut changes = BTreeMap::new();
             for path in &rc.paths {
-                let Some(id) = path.strip_prefix(&prefix).and_then(|s| s.split('/').next())
-                    .filter(|id| ovp_format::is_valid_id(id)) else {
+                let Some(id) = path
+                    .strip_prefix(&prefix)
+                    .and_then(|s| s.split('/').next())
+                    .filter(|id| ovp_format::is_valid_id(id))
+                else {
                     return Ok(Value::Null);
                 };
                 changes.insert(id, clips.get(id));
             }
-            Ok(json!({"projectId":project.project_id, "sequenceId":sid, "revision":revision,
-                      "transactionId":rc.transaction_id, "changes":changes}))
+            Ok(
+                json!({"projectId":project.project_id, "sequenceId":sid, "revision":revision,
+                      "transactionId":rc.transaction_id, "changes":changes}),
+            )
         }))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_clip_source_time_json(eng:*mut OvpEngine,branch:*const c_char,clip:*const c_char,revision:i64,local_frame:i64)->*mut c_char{
-    guard_json(||{
-        if eng.is_null(){return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")));}
-        let id=cstr_or(clip,"");
-        wrap_result((*eng).with_ws(|ws|{
-            let project=ws.host.preview_head(&ws.human,&cstr_or(branch,"main"))?;
-            if project.revision!=revision{return Err(OvpError::new(ErrorCode::RevisionConflict,"refresh the selected clip"));}
-            let seq=&project.sequences[&project.main_sequence_id];
-            let clip=seq.clips.get(&id).ok_or_else(||OvpError::new(ErrorCode::NotFound,"missing clip"))?;
-            if !(0..clip.length).contains(&local_frame) {return Err(OvpError::new(ErrorCode::InvalidInput,"Move the playhead inside this clip"));}
-            Ok(ovp_domain::clip_handle(seq,clip,local_frame)?.to_wire_nonneg()?)
+pub unsafe extern "C" fn ovp_clip_source_time_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    clip: *const c_char,
+    revision: i64,
+    local_frame: i64,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let id = cstr_or(clip, "");
+        wrap_result((*eng).with_ws(|ws| {
+            let project = ws.host.preview_head(&ws.human, &cstr_or(branch, "main"))?;
+            if project.revision != revision {
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "refresh the selected clip",
+                ));
+            }
+            let seq = &project.sequences[&project.main_sequence_id];
+            let clip = seq
+                .clips
+                .get(&id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "missing clip"))?;
+            if !(0..clip.length).contains(&local_frame) {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Move the playhead inside this clip",
+                ));
+            }
+            Ok(ovp_domain::clip_handle(seq, clip, local_frame)?.to_wire_nonneg()?)
         }))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_collect_project_json(eng:*mut OvpEngine,out:*const c_char,history:bool)->*mut c_char{
-    guard_json(||{
-        if eng.is_null(){return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")));}
-        let out=PathBuf::from(cstr_or(out,""));
-        wrap_result((*eng).with_ws(|ws|{
-            ws.host.export_package(&ws.human,&ws.dir,&out,history,ovp_plan::ocio::collect)?;
+pub unsafe extern "C" fn ovp_collect_project_json(
+    eng: *mut OvpEngine,
+    out: *const c_char,
+    history: bool,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let out = PathBuf::from(cstr_or(out, ""));
+        wrap_result((*eng).with_ws(|ws| {
+            ws.host
+                .export_package(&ws.human, &ws.dir, &out, history, ovp_plan::ocio::collect)?;
             Ok(true)
         }))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_has_history_json(dir:*const c_char)->*mut c_char{
-    guard_json(||{
-        let dir=PathBuf::from(cstr_or(dir,""));
-        wrap_result(ovp_session::journal_path(&dir).map(|db|dir.join("history.json").is_file() && !db.exists()))
+pub unsafe extern "C" fn ovp_has_history_json(dir: *const c_char) -> *mut c_char {
+    guard_json(|| {
+        let dir = PathBuf::from(cstr_or(dir, ""));
+        wrap_result(
+            ovp_session::journal_path(&dir)
+                .map(|db| dir.join("history.json").is_file() && !db.exists()),
+        )
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_import_history_json(dir:*const c_char)->*mut c_char{
-    guard_json(||wrap_result(ovp_session::package::import_history(&PathBuf::from(cstr_or(dir,""))).map(|_|true)))
+pub unsafe extern "C" fn ovp_import_history_json(dir: *const c_char) -> *mut c_char {
+    guard_json(|| {
+        wrap_result(
+            ovp_session::package::import_history(&PathBuf::from(cstr_or(dir, ""))).map(|_| true),
+        )
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_save_project_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         wrap_result((*eng).with_ws(|ws| ws.host.flush_portable(ws.dir.join("project.json"))))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_inspect_json(eng: *mut OvpEngine, branch: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_inspect_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
         wrap_result(eng.with_ws(|ws| ws.host.editor_inspect(&ws.human, &br)))
@@ -650,12 +949,21 @@ pub unsafe extern "C" fn ovp_inspect_json(eng: *mut OvpEngine, branch: *const c_
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_history_list_json(eng: *mut OvpEngine, branch: *const c_char, limit: i32) -> *mut c_char {
+pub unsafe extern "C" fn ovp_history_list_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    limit: i32,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
-        wrap_result(eng.with_ws(|ws| ws.host.history_list(&ws.human, &br, None, limit.clamp(1, 200) as usize)))
+        wrap_result(eng.with_ws(|ws| {
+            ws.host
+                .history_list(&ws.human, &br, None, limit.clamp(1, 200) as usize)
+        }))
     })
 }
 
@@ -667,16 +975,28 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
     bins: i32,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let aid = cstr_or(asset_id, "");
         let sid = cstr_or(stream_id, "");
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
-            let asset = proj.assets.get(&aid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
+            let asset = proj
+                .assets
+                .get(&aid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
             let (idx, duration) = match asset.streams.get(&sid) {
-                Some(Stream::Audio { index, duration, .. }) => (*index as i32, *duration),
-                _ => return Err(OvpError::new(ErrorCode::StreamType, "expected audio stream")),
+                Some(Stream::Audio {
+                    index, duration, ..
+                }) => (*index as i32, *duration),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::StreamType,
+                        "expected audio stream",
+                    ))
+                }
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
             ovp_media::waveform_file(&path, idx, duration, bins.clamp(16, 1024) as usize)
@@ -686,14 +1006,21 @@ pub unsafe extern "C" fn ovp_waveform_tiles_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_studio_request_json(eng:*mut OvpEngine, body:*const c_char, branch:*const c_char)->*mut c_char {
+pub unsafe extern "C" fn ovp_studio_request_json(
+    eng: *mut OvpEngine,
+    body: *const c_char,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null(){return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")))}
-        let br=cstr_or(branch,"main");
-        let res=(||{
-            let args:serde_json::Value=parse_dto(&cstr_or(body,""))?;
-            let (p,dir)=(&*eng).with_ws(|ws| Ok((ws.host.snapshot(&ws.human,None,&br)?,ws.dir.clone())))?;
-            ovp_plan::studio::request(&p,&dir,&br,&args)
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let br = cstr_or(branch, "main");
+        let res = (|| {
+            let args: serde_json::Value = parse_dto(&cstr_or(body, ""))?;
+            let (p, dir) = (&*eng)
+                .with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            ovp_plan::studio::request(&p, &dir, &br, &args)
         })();
         wrap_result(res)
     })
@@ -707,9 +1034,21 @@ pub unsafe extern "C" fn ovp_font_fingerprint(family: *const c_char) -> *mut c_c
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_audio_summary_json(
-    eng: *mut OvpEngine, seq_id: *const c_char, start_frame: i64, end_frame: i64, branch: *const c_char,
+    eng: *mut OvpEngine,
+    seq_id: *const c_char,
+    start_frame: i64,
+    end_frame: i64,
+    branch: *const c_char,
 ) -> *mut c_char {
-    ovp_audio_summary_controlled_json(eng, seq_id, start_frame, end_frame, branch, None, std::ptr::null_mut())
+    ovp_audio_summary_controlled_json(
+        eng,
+        seq_id,
+        start_frame,
+        end_frame,
+        branch,
+        None,
+        std::ptr::null_mut(),
+    )
 }
 
 #[no_mangle]
@@ -723,25 +1062,43 @@ pub unsafe extern "C" fn ovp_audio_summary_controlled_json(
     context: *mut std::ffi::c_void,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
         let res = (|| {
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
             // Audio analysis must not hold the video renderer during a full mix.
-            let seq = proj.sequences.get(&sid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
+            let seq = proj
+                .sequences
+                .get(&sid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
             let fps = Rational::from_wire_positive(seq.fps)?;
-            ovp_media::analyze_sequence_controlled(&proj, &sid, frame_sample(start_frame, fps)?, frame_sample(end_frame, fps)?, &dir, || keep_running.is_none_or(|f| f(context)))
+            ovp_media::analyze_sequence_controlled(
+                &proj,
+                &sid,
+                frame_sample(start_frame, fps)?,
+                frame_sample(end_frame, fps)?,
+                &dir,
+                || keep_running.is_none_or(|f| f(context)),
+            )
         })();
         wrap_result(res)
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_commit_tx_json(eng: *mut OvpEngine, tx_json: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_commit_tx_json(
+    eng: *mut OvpEngine,
+    tx_json: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let raw = cstr_or(tx_json, "");
         let res = (|| {
@@ -762,14 +1119,19 @@ pub unsafe extern "C" fn ovp_compile_edit_json(
     intent_json: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
         let tid = cstr_or(tx_id, "tx_compiled");
         let raw = cstr_or(intent_json, "");
         let res = (|| {
             let intent: EditorialIntent = parse_dto(&raw)?;
-            eng.with_ws(|ws| ws.host.compile_edit(&ws.human, &br, base_rev, &tid, &intent))
+            eng.with_ws(|ws| {
+                ws.host
+                    .compile_edit(&ws.human, &br, base_rev, &tid, &intent)
+            })
         })();
         wrap_result(res)
     })
@@ -777,10 +1139,15 @@ pub unsafe extern "C" fn ovp_compile_edit_json(
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_append_asset_json(
-    eng: *mut OvpEngine, branch: *const c_char, revision: i64, asset_id: *const c_char,
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    revision: i64,
+    asset_id: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let br = cstr_or(branch, "main");
         let aid = cstr_or(asset_id, "");
         wrap_result((&*eng).with_ws(|ws| ws.host.append_asset(&ws.human, &br, revision, &aid)))
@@ -789,23 +1156,37 @@ pub unsafe extern "C" fn ovp_append_asset_json(
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_history_step_json(
-    eng: *mut OvpEngine, redo: bool, expected_rev: i64,
+    eng: *mut OvpEngine,
+    redo: bool,
+    expected_rev: i64,
 ) -> *mut c_char {
     ovp_history_step_on_branch_json(eng, c"main".as_ptr(), redo, expected_rev)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_history_step_on_branch_json(
-    eng: *mut OvpEngine, branch: *const c_char, redo: bool, expected_rev: i64,
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    redo: bool,
+    expected_rev: i64,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
-        wrap_result((&*eng).with_ws(|ws| ws.host.step_history(&ws.human, &cstr_or(branch, ""), redo, expected_rev)))
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        wrap_result((&*eng).with_ws(|ws| {
+            ws.host
+                .step_history(&ws.human, &cstr_or(branch, ""), redo, expected_rev)
+        }))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_restore_revision_json(eng: *mut OvpEngine, target_rev: i64, expected_rev: i64) -> *mut c_char {
+pub unsafe extern "C" fn ovp_restore_revision_json(
+    eng: *mut OvpEngine,
+    target_rev: i64,
+    expected_rev: i64,
+) -> *mut c_char {
     ovp_restore_revision_on_branch_json(eng, c"main".as_ptr(), target_rev, expected_rev)
 }
 
@@ -817,9 +1198,14 @@ pub unsafe extern "C" fn ovp_restore_revision_on_branch_json(
     expected_rev: i64,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        wrap_result(eng.with_ws(|ws| ws.host.restore_revision(&ws.human, &cstr_or(branch, ""), target_rev, expected_rev)))
+        wrap_result(eng.with_ws(|ws| {
+            ws.host
+                .restore_revision(&ws.human, &cstr_or(branch, ""), target_rev, expected_rev)
+        }))
     })
 }
 
@@ -830,7 +1216,9 @@ pub unsafe extern "C" fn ovp_branch_create_json(
     from_branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let bid = cstr_or(branch_id, "");
         let from = cstr_or(from_branch, "main");
@@ -845,7 +1233,9 @@ pub unsafe extern "C" fn ovp_branch_compare_json(
     target_branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let bid = cstr_or(branch_id, "");
         let tgt = cstr_or(target_branch, "main");
@@ -862,7 +1252,9 @@ pub unsafe extern "C" fn ovp_proposal_stage_json(
     tx_json: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let act = cstr_or(actor, "assistant");
         let pid = cstr_or(proposal_id, "");
@@ -882,9 +1274,14 @@ pub unsafe extern "C" fn ovp_proposal_stage_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_proposal_list_json(eng: *mut OvpEngine, branch: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_proposal_list_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
         wrap_result(eng.with_ws(|ws| ws.host.list_proposals(&ws.human, &br)))
@@ -898,7 +1295,9 @@ pub unsafe extern "C" fn ovp_proposal_tx_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let pid = cstr_or(proposal_id, "");
         let br = cstr_or(branch, "main");
@@ -907,9 +1306,14 @@ pub unsafe extern "C" fn ovp_proposal_tx_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_proposal_review_json(eng: *mut OvpEngine, proposal_id: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_proposal_review_json(
+    eng: *mut OvpEngine,
+    proposal_id: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let pid = cstr_or(proposal_id, "");
         wrap_result(eng.with_ws(|ws| ws.host.review_proposal(&ws.human, &pid)))
@@ -926,18 +1330,28 @@ pub unsafe extern "C" fn ovp_proposal_decide_json(
     reason: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let pid = cstr_or(proposal_id, "");
         let dig = cstr_or(review_digest, "");
         let dec = cstr_or(decision, "");
         let rsn = cstr_or(reason, "");
-        wrap_result(eng.with_ws(|ws| ws.host.decide_proposal(&ws.human, &pid, expected_rev, &dig, &dec, &rsn)))
+        wrap_result(eng.with_ws(|ws| {
+            ws.host
+                .decide_proposal(&ws.human, &pid, expected_rev, &dig, &dec, &rsn)
+        }))
     })
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_run_revert_json(eng: *mut OvpEngine, run_id: *const c_char, expected_rev: i64, apply: bool) -> *mut c_char {
+pub unsafe extern "C" fn ovp_run_revert_json(
+    eng: *mut OvpEngine,
+    run_id: *const c_char,
+    expected_rev: i64,
+    apply: bool,
+) -> *mut c_char {
     ovp_run_revert_on_branch_json(eng, c"main".as_ptr(), run_id, expected_rev, apply)
 }
 
@@ -950,10 +1364,21 @@ pub unsafe extern "C" fn ovp_run_revert_on_branch_json(
     apply: bool,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let rid = cstr_or(run_id, "");
-        wrap_result(eng.with_ws(|ws| ws.host.revert_run(&ws.human, &cstr_or(branch, ""), &rid, expected_rev, apply, None)))
+        wrap_result(eng.with_ws(|ws| {
+            ws.host.revert_run(
+                &ws.human,
+                &cstr_or(branch, ""),
+                &rid,
+                expected_rev,
+                apply,
+                None,
+            )
+        }))
     })
 }
 
@@ -963,11 +1388,15 @@ pub unsafe extern "C" fn ovp_run_revert_on_branch_json(
 #[no_mangle]
 pub unsafe extern "C" fn ovp_mcp_start_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        let Some(engine) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
         let workspace = engine.workspace.lock().unwrap();
         let mut slot = engine.bridge.lock().unwrap();
         wrap_result(ovp_mcp::studio::Bridge::start().map(|bridge| {
-            if let Some(ws) = workspace.as_ref() { bridge.select(&ws._agent_host); }
+            if let Some(ws) = workspace.as_ref() {
+                bridge.select(&ws._agent_host);
+            }
             *slot = Some(Arc::new(bridge));
             true
         }))
@@ -978,35 +1407,56 @@ pub unsafe extern "C" fn ovp_mcp_start_json(eng: *mut OvpEngine) -> *mut c_char 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_mcp_requests_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        let Some(engine) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
         let bridge = engine.bridge.lock().unwrap();
-        wrap_result(Ok(bridge.as_ref().map(|b| b.requests()).unwrap_or_default()))
+        wrap_result(Ok(bridge
+            .as_ref()
+            .map(|b| b.requests())
+            .unwrap_or_default()))
     })
 }
 
 #[cfg(target_os = "macos")]
 #[no_mangle]
-pub unsafe extern "C" fn ovp_mcp_decide_json(eng: *mut OvpEngine, request_id: *const c_char, allow: bool, minutes: i64) -> *mut c_char {
+pub unsafe extern "C" fn ovp_mcp_decide_json(
+    eng: *mut OvpEngine,
+    request_id: *const c_char,
+    allow: bool,
+    minutes: i64,
+) -> *mut c_char {
     guard_json(|| {
-        let Some(engine) = eng.as_ref() else { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); };
+        let Some(engine) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
         // A human-approved import can take minutes. Polling and project changes
         // must not wait on file I/O while holding the engine's bridge lock.
         let bridge = engine.bridge.lock().unwrap().clone();
-        wrap_result(bridge.as_ref().ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Studio connection unavailable"))
-            .and_then(|b| b.decide(&cstr_or(request_id, ""), allow, minutes)))
+        wrap_result(
+            bridge
+                .as_ref()
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Studio connection unavailable"))
+                .and_then(|b| b.decide(&cstr_or(request_id, ""), allow, minutes)),
+        )
     })
 }
 
 #[cfg(target_os = "macos")]
 #[no_mangle]
-pub unsafe extern "C" fn ovp_mcp_configure_json(client: *const c_char, install: bool) -> *mut c_char {
+pub unsafe extern "C" fn ovp_mcp_configure_json(
+    client: *const c_char,
+    install: bool,
+) -> *mut c_char {
     guard_json(|| wrap_result(ovp_mcp::install::configure(&cstr_or(client, ""), install)))
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_pairing_list_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         wrap_result(eng.with_ws(|ws| ws.host.pairing_list()))
     })
@@ -1019,7 +1469,9 @@ pub unsafe extern "C" fn ovp_pairing_create_json(
     ttl_minutes: i64,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let act = cstr_or(actor, "assistant");
         wrap_result(eng.with_ws(|ws| {
@@ -1031,59 +1483,94 @@ pub unsafe extern "C" fn ovp_pairing_create_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_pairing_revoke_json(eng: *mut OvpEngine, token: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_pairing_revoke_json(
+    eng: *mut OvpEngine,
+    token: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let tok = cstr_or(token, "");
+        wrap_result(eng.with_ws(|ws| ws.host.unpair_id(&tok)))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_relink_clip_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    seq: *const c_char,
+    clip: *const c_char,
+    file: *const c_char,
+    revision: i64,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let br = cstr_or(branch, "main");
+        let sid = cstr_or(seq, "main");
+        let cid = cstr_or(clip, "");
+        let path = cstr_or(file, "");
+        wrap_result((&*eng).with_ws(|ws| {
+            let p = ws.host.snapshot(&ws.human, None, &br)?;
+            if p.revision != revision {
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "Refresh before relinking",
+                ));
+            }
+            let tx = ovp_io::relink_transaction(&p, &br, &sid, &cid, &ws.dir, Path::new(&path))?;
+            ws.host.commit_tx(&ws.human, &tx)
+        }))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_import_progress(eng: *mut OvpEngine) -> i32 {
+    eng.as_ref().map_or(-1, |e| {
+        e.import_progress.load(std::sync::atomic::Ordering::Relaxed)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_history_storage_json(
+    eng: *mut OvpEngine,
+    archive: bool,
+) -> *mut c_char {
+    guard_json(|| {
+        let Some(eng) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
+        wrap_result(eng.with_ws(|ws| ws.host.choose_storage(&ws.human, archive)))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_recover_folder_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    folder: *const c_char,
+    revision: i64,
+) -> *mut c_char {
+    guard_json(|| {
+        let Some(eng) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
+        let br = cstr_or(branch, "main");
+        let path = cstr_or(folder, "");
         wrap_result(eng.with_ws(|ws| {
-            ws.host.unpair_id(&tok)
-        }))
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ovp_relink_clip_json(eng:*mut OvpEngine,branch:*const c_char,
-    seq:*const c_char,clip:*const c_char,file:*const c_char,revision:i64)->*mut c_char {
-    guard_json(||{
-        if eng.is_null(){return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")));}
-        let br=cstr_or(branch,"main");
-        let sid=cstr_or(seq,"main");
-        let cid=cstr_or(clip,"");
-        let path=cstr_or(file,"");
-        wrap_result((&*eng).with_ws(|ws|{
-            let p=ws.host.snapshot(&ws.human,None,&br)?;
-            if p.revision!=revision {return Err(OvpError::new(ErrorCode::RevisionConflict,"Refresh before relinking"));}
-            let tx=ovp_io::relink_transaction(&p,&br,&sid,&cid,&ws.dir,Path::new(&path))?;
-            ws.host.commit_tx(&ws.human,&tx)
-        }))
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ovp_import_progress(eng:*mut OvpEngine)->i32 {
-    eng.as_ref().map_or(-1,|e|e.import_progress.load(std::sync::atomic::Ordering::Relaxed))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ovp_history_storage_json(eng:*mut OvpEngine,archive:bool)->*mut c_char{
-    guard_json(||{
-        let Some(eng)=eng.as_ref() else {return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")));};
-        wrap_result(eng.with_ws(|ws|ws.host.choose_storage(&ws.human,archive)))
-    })
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn ovp_recover_folder_json(eng:*mut OvpEngine,branch:*const c_char,folder:*const c_char,revision:i64)->*mut c_char{
-    guard_json(||{
-        let Some(eng)=eng.as_ref() else {return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput,"null engine")));};
-        let br=cstr_or(branch,"main");
-        let path=cstr_or(folder,"");
-        wrap_result(eng.with_ws(|ws|{
-            let head=ws.host.preview_head(&ws.human,&br)?;
-            if head.revision!=revision || path.is_empty(){return Err(OvpError::new(ErrorCode::RevisionConflict,"Refresh before relinking"));}
-            let tx=ovp_io::recover_folder(&head,&br,&ws.dir,Path::new(&path))?;
-            ws.host.commit_tx(&ws.human,&tx)
+            let head = ws.host.preview_head(&ws.human, &br)?;
+            if head.revision != revision || path.is_empty() {
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "Refresh before relinking",
+                ));
+            }
+            let tx = ovp_io::recover_folder(&head, &br, &ws.dir, Path::new(&path))?;
+            ws.host.commit_tx(&ws.human, &tx)
         }))
     })
 }
@@ -1096,22 +1583,32 @@ pub unsafe extern "C" fn ovp_media_import_json(
     copy_into_project: bool,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        eng.import_progress.store(-1,std::sync::atomic::Ordering::Relaxed);
+        eng.import_progress
+            .store(-1, std::sync::atomic::Ordering::Relaxed);
         let mp = cstr_or(media_path, "");
         let aid = cstr_or(asset_id, "");
         let res = eng.with_ws(|ws| {
             let src = PathBuf::from(&mp);
-            let (actual_path, uri) = ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
-            let probed = ovp_media::probe_media_asset_with_progress(&actual_path, &uri, None,|value|
-                eng.import_progress.store(value,std::sync::atomic::Ordering::Relaxed))?;
+            let (actual_path, uri) =
+                ovp_format::media_path::prepare_import(&ws.dir, &src, copy_into_project)?;
+            let probed =
+                ovp_media::probe_media_asset_with_progress(&actual_path, &uri, None, |value| {
+                    eng.import_progress
+                        .store(value, std::sync::atomic::Ordering::Relaxed)
+                })?;
             ovp_format::media_path::approve_import(&ws.dir, &actual_path, &probed.asset.sha256)?;
             for (_, (hash, idx_doc)) in &probed.vfr_indices {
                 fs::create_dir_all(ws.dir.join("timing"))
                     .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                fs::write(ws.dir.join("timing").join(format!("{hash}.json")), to_pretty_json(idx_doc)?)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                fs::write(
+                    ws.dir.join("timing").join(format!("{hash}.json")),
+                    to_pretty_json(idx_doc)?,
+                )
+                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
             }
             let head = ws.host.snapshot(&ws.human, None, "main")?;
             let tx = Transaction {
@@ -1140,7 +1637,9 @@ pub unsafe extern "C" fn ovp_export_preflight_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
@@ -1153,10 +1652,14 @@ pub unsafe extern "C" fn ovp_export_preflight_json(
 
 #[no_mangle]
 pub unsafe extern "C" fn ovp_export_progress(eng: *mut OvpEngine, cancel: bool) -> i32 {
-    let Some(engine) = eng.as_ref() else { return -1; };
+    let Some(engine) = eng.as_ref() else {
+        return -1;
+    };
     use std::sync::atomic::Ordering::SeqCst;
     if cancel {
-        let _ = engine.export_progress.fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(-2));
+        let _ = engine
+            .export_progress
+            .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(-2));
     }
     engine.export_progress.load(SeqCst)
 }
@@ -1170,9 +1673,13 @@ pub unsafe extern "C" fn ovp_render_export_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) { return wrap_result::<()>(Err(e)); }
+        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) {
+            return wrap_result::<()>(Err(e));
+        }
         let sid = cstr_or(seq_id, "main");
         let p_str = cstr_or(preset, "master-sdr");
         let out = cstr_or(out_path, "");
@@ -1184,18 +1691,33 @@ pub unsafe extern "C" fn ovp_render_export_json(
                 "master-hdr-pq10" => ExportPreset::MasterHdrPq10,
                 "master-hdr-hlg10" => ExportPreset::MasterHdrHlg10,
                 "master-sdr" => ExportPreset::MasterSdr,
-                _ => return Err(OvpError::new(ErrorCode::InvalidInput, "Unknown export preset")),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::InvalidInput,
+                        "Unknown export preset",
+                    ))
+                }
             };
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
             use std::sync::atomic::Ordering::SeqCst;
-            eng.export_progress.compare_exchange(-1, 0, SeqCst, SeqCst)
-                .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "An export is already running"))?;
+            eng.export_progress
+                .compare_exchange(-1, 0, SeqCst, SeqCst)
+                .map_err(|_| {
+                    OvpError::new(ErrorCode::InvalidInput, "An export is already running")
+                })?;
             let _reset = ExportReset(&eng.export_progress);
             SceneRenderer::new(true).and_then(|mut renderer| {
-                renderer.export_controlled(&proj, &sid, &dir, Path::new(&out), ep, |done,total| {
-                    let percent = if total == 0 { 0 } else { (100 * done / total) as i32 };
-                    eng.export_progress.fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
-                        .map(|_| ()).map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))
+                renderer.export_controlled(&proj, &sid, &dir, Path::new(&out), ep, |done, total| {
+                    let percent = if total == 0 {
+                        0
+                    } else {
+                        (100 * done / total) as i32
+                    };
+                    eng.export_progress
+                        .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
+                        .map(|_| ())
+                        .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))
                 })
             })
         })();
@@ -1204,12 +1726,24 @@ pub unsafe extern "C" fn ovp_render_export_json(
 }
 
 fn apply_live_override(proj: &mut Project, seq_id: &str, override_json: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(override_json) else { return; };
-    let Some(clip_id) = v.get("clipId").and_then(Value::as_str) else { return; };
-    let Some(effect_type) = v.get("effectType").and_then(Value::as_str) else { return; };
-    let Some(params_obj) = v.get("params").and_then(Value::as_object) else { return; };
-    let Some(seq) = proj.sequences.get_mut(seq_id) else { return; };
-    let Some(clip) = seq.clips.get_mut(clip_id) else { return; };
+    let Ok(v) = serde_json::from_str::<Value>(override_json) else {
+        return;
+    };
+    let Some(clip_id) = v.get("clipId").and_then(Value::as_str) else {
+        return;
+    };
+    let Some(effect_type) = v.get("effectType").and_then(Value::as_str) else {
+        return;
+    };
+    let Some(params_obj) = v.get("params").and_then(Value::as_object) else {
+        return;
+    };
+    let Some(seq) = proj.sequences.get_mut(seq_id) else {
+        return;
+    };
+    let Some(clip) = seq.clips.get_mut(clip_id) else {
+        return;
+    };
 
     let existing_id = v
         .get("effectId")
@@ -1219,7 +1753,12 @@ fn apply_live_override(proj: &mut Project, seq_id: &str, override_json: &str) {
         .or_else(|| {
             clip.effect_order
                 .iter()
-                .find(|eid| clip.effects.get(*eid).map(|fx| fx.effect_type == effect_type).unwrap_or(false))
+                .find(|eid| {
+                    clip.effects
+                        .get(*eid)
+                        .map(|fx| fx.effect_type == effect_type)
+                        .unwrap_or(false)
+                })
                 .cloned()
         });
 
@@ -1261,7 +1800,9 @@ pub unsafe extern "C" fn ovp_present_metal_frame_json(
     ca_metal_layer: *mut c_void,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         ovp_present_metal_frame_preview_json(
             eng,
             seq_id,
@@ -1287,7 +1828,9 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
     ca_metal_layer: *mut c_void,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
@@ -1297,8 +1840,10 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
         let res = (|| -> OvpResult<Value> {
             let (mut proj, dir, after_proj) = eng.with_ws(|ws| {
                 let snap = ws.host.preview_head(&ws.human, &br)?;
-                let after = cmp_pid.as_deref().map(|id|
-                    ws.host.preview_comparison(&ws.human, &br, id, &snap)).transpose()?;
+                let after = cmp_pid
+                    .as_deref()
+                    .map(|id| ws.host.preview_comparison(&ws.human, &br, id, &snap))
+                    .transpose()?;
                 Ok((snap, ws.dir.clone(), after))
             })?;
 
@@ -1311,7 +1856,15 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
 
             renderer.prepare_timeline(&proj);
             let warnings = if let Some(ref after) = after_proj {
-                renderer.present_compare_to_metal_layer(&proj, after, &sid, frame, wipe_fraction, &dir, ca_metal_layer)?
+                renderer.present_compare_to_metal_layer(
+                    &proj,
+                    after,
+                    &sid,
+                    frame,
+                    wipe_fraction,
+                    &dir,
+                    ca_metal_layer,
+                )?
             } else {
                 renderer.present_frame_to_metal_layer(&proj, &sid, frame, &dir, ca_metal_layer)?
             };
@@ -1340,20 +1893,30 @@ pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
     stream_id: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let aid = cstr_or(asset_id, "");
         let sid = cstr_or(stream_id, "");
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
-            let asset = proj.assets.get(&aid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
+            let asset = proj
+                .assets
+                .get(&aid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
             let idx = match asset.streams.get(&sid) {
                 Some(Stream::Video { index, .. }) => *index as i32,
-                _ => return Err(OvpError::new(ErrorCode::StreamType, "expected video stream")),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::StreamType,
+                        "expected video stream",
+                    ))
+                }
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
             let mut dec = VideoDecoder::open(&path, idx, false)?;
-            let (rgba, _) = dec.decode_rgba_at_pts(0)?;
+            let (rgba, _) = dec.decode_rgba_at_pts(dec.start_pts())?;
             let sw = dec.width();
             let sh = dec.height();
             // Downscale neatly to 160x90 thumbnail for crisp Media Pool cards
@@ -1374,8 +1937,11 @@ pub unsafe extern "C" fn ovp_render_thumbnail_base64_json(
                 let mut enc = png::Encoder::new(&mut png_bytes, tw, th);
                 enc.set_color(png::ColorType::Rgba);
                 enc.set_depth(png::BitDepth::Eight);
-                let mut w = enc.write_header().map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                w.write_image_data(&thumb).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                let mut w = enc
+                    .write_header()
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                w.write_image_data(&thumb)
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
             }
             Ok(json!({ "width": tw, "height": th, "pngBase64": encode_base64(&png_bytes) }))
         });
@@ -1391,19 +1957,32 @@ pub unsafe extern "C" fn ovp_render_filmstrip_json(
     count: i32,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let aid = cstr_or(asset_id, "");
         let sid = cstr_or(stream_id, "");
         let n = count.clamp(1, 16) as usize;
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
-            let asset = proj.assets.get(&aid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
+            let asset = proj
+                .assets
+                .get(&aid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &aid))?;
             let (idx, dur_sec) = match asset.streams.get(&sid) {
-                Some(Stream::Video { index, duration, .. }) => {
-                    (*index as i32, (duration.n as f64) / (duration.d.max(1) as f64))
+                Some(Stream::Video {
+                    index, duration, ..
+                }) => (
+                    *index as i32,
+                    (duration.n as f64) / (duration.d.max(1) as f64),
+                ),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::StreamType,
+                        "expected video stream",
+                    ))
                 }
-                _ => return Err(OvpError::new(ErrorCode::StreamType, "expected video stream")),
             };
             let path = ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?;
             let mut dec = VideoDecoder::open(&path, idx, false)?;
@@ -1433,8 +2012,11 @@ pub unsafe extern "C" fn ovp_render_filmstrip_json(
                     let mut enc = png::Encoder::new(&mut png_bytes, tw, th);
                     enc.set_color(png::ColorType::Rgba);
                     enc.set_depth(png::BitDepth::Eight);
-                    let mut w = enc.write_header().map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                    w.write_image_data(&thumb).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                    let mut w = enc
+                        .write_header()
+                        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                    w.write_image_data(&thumb)
+                        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
                 }
                 frames_out.push(encode_base64(&png_bytes));
             }
@@ -1453,24 +2035,37 @@ pub unsafe extern "C" fn ovp_transport_set_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
         let res = (|| -> OvpResult<Value> {
             if !playing {
                 eng.audio_clock.lock().unwrap().take();
-                return Ok(json!({"playing":false,"frame":frame,"positionSamples":0,"hardwareActive":false}));
+                return Ok(
+                    json!({"playing":false,"frame":frame,"positionSamples":0,"hardwareActive":false}),
+                );
             }
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            let seq = proj.sequences.get(&sid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let seq = proj
+                .sequences
+                .get(&sid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
             let fps = Rational::from_wire_positive(seq.fps)?;
             let start_sample = frame_sample(frame, fps)?;
 
             let mut clk_g = eng.audio_clock.lock().unwrap();
             *clk_g = None;
             if playing {
-                *clk_g = Some(ovp_media::SequencePlayback::start(proj, sid, start_sample, dir)?);
+                *clk_g = Some(ovp_media::SequencePlayback::start(
+                    proj,
+                    sid,
+                    start_sample,
+                    dir,
+                )?);
             }
             if let Some(ref clk) = *clk_g {
                 return Ok(json!({
@@ -1480,7 +2075,9 @@ pub unsafe extern "C" fn ovp_transport_set_json(
                     "hardwareActive": clk.hardware_active()
                 }));
             }
-            Ok(json!({ "playing": playing, "positionSamples": start_sample, "frame": frame, "hardwareActive": false }))
+            Ok(
+                json!({ "playing": playing, "positionSamples": start_sample, "frame": frame, "hardwareActive": false }),
+            )
         })();
         wrap_result(res)
     })
@@ -1493,7 +2090,9 @@ pub unsafe extern "C" fn ovp_transport_poll_json(
     _branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let clk_g = eng.audio_clock.lock().unwrap();
@@ -1501,13 +2100,18 @@ pub unsafe extern "C" fn ovp_transport_poll_json(
                 Some(ref c) => (c.is_playing(), c.position_samples(), c.underruns(), c.fps),
                 None => (false, 0, 0, WireRational { n: 1, d: 1 }),
             };
-            let frame = ((pos_samples as f64 * (fps_wire.n as f64)) / (AUDIO_RATE as f64 * (fps_wire.d as f64))).floor() as i64;
+            let frame = ((pos_samples as f64 * (fps_wire.n as f64))
+                / (AUDIO_RATE as f64 * (fps_wire.d as f64)))
+                .floor() as i64;
 
             // Compute live 30 ms stereo peak/RMS dBFS meters from active audio mix at pos_samples
-            let (mut peak_l, mut peak_r, mut rms_l, mut rms_r) = (-96.0f32, -96.0f32, -96.0f32, -96.0f32);
+            let (mut peak_l, mut peak_r, mut rms_l, mut rms_r) =
+                (-96.0f32, -96.0f32, -96.0f32, -96.0f32);
             let mut clipped = false;
             if playing {
-                if let Some((begin, buffer)) = clk_g.as_ref().and_then(|c| c.meter_buffer(pos_samples)) {
+                if let Some((begin, buffer)) =
+                    clk_g.as_ref().and_then(|c| c.meter_buffer(pos_samples))
+                {
                     let rel = (pos_samples - begin) as usize;
                     let win = 1440usize; // 30 ms @ 48 kHz
                     if rel < buffer.len() {
@@ -1517,8 +2121,12 @@ pub unsafe extern "C" fn ovp_transport_poll_json(
                         for i in rel..hi {
                             let l = buffer.left[i].abs();
                             let r = buffer.right[i].abs();
-                            if l > pl { pl = l; }
-                            if r > pr { pr = r; }
+                            if l > pl {
+                                pl = l;
+                            }
+                            if r > pr {
+                                pr = r;
+                            }
                             sl += (l as f64) * (l as f64);
                             sr += (r as f64) * (r as f64);
                         }
@@ -1548,9 +2156,14 @@ pub unsafe extern "C" fn ovp_transport_poll_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_poll_external_changes_json(eng: *mut OvpEngine, branch: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn ovp_poll_external_changes_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let br = cstr_or(branch, "main");
         let res = eng.with_ws(|ws| {
@@ -1561,8 +2174,14 @@ pub unsafe extern "C" fn ovp_poll_external_changes_json(eng: *mut OvpEngine, bra
                 .filter(|p| p.status == ovp_format::ProposalStatus::Pending)
                 .map(|p| p.proposal_id.clone())
                 .collect();
-            let accepted_count = props.iter().filter(|p| p.status == ovp_format::ProposalStatus::Accepted).count();
-            let rejected_count = props.iter().filter(|p| p.status == ovp_format::ProposalStatus::Rejected).count();
+            let accepted_count = props
+                .iter()
+                .filter(|p| p.status == ovp_format::ProposalStatus::Accepted)
+                .count();
+            let rejected_count = props
+                .iter()
+                .filter(|p| p.status == ovp_format::ProposalStatus::Rejected)
+                .count();
             Ok(json!({
                 "revision": insp.revision,
                 "external": ws.host.external_review(&ws.human)?,
@@ -1578,11 +2197,24 @@ pub unsafe extern "C" fn ovp_poll_external_changes_json(eng: *mut OvpEngine, bra
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_resolve_external_json(eng: *mut OvpEngine, action: *const c_char, digest: *const c_char, revision: i64) -> *mut c_char {
+pub unsafe extern "C" fn ovp_resolve_external_json(
+    eng: *mut OvpEngine,
+    action: *const c_char,
+    digest: *const c_char,
+    revision: i64,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
-        wrap_result((&*eng).with_ws(|ws| ws.host.resolve_external(&ws.human,
-            &cstr_or(digest, ""), revision, &cstr_or(action, ""))))
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        wrap_result((&*eng).with_ws(|ws| {
+            ws.host.resolve_external(
+                &ws.human,
+                &cstr_or(digest, ""),
+                revision,
+                &cstr_or(action, ""),
+            )
+        }))
     })
 }
 
@@ -1596,19 +2228,27 @@ pub unsafe extern "C" fn ovp_bounce_audio_wav_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) { return wrap_result::<()>(Err(e)); }
+        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) {
+            return wrap_result::<()>(Err(e));
+        }
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
         let out = cstr_or(out_wav_path, "");
         let res = (|| -> OvpResult<Value> {
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            let seq = proj.sequences.get(&sid).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let seq = proj
+                .sequences
+                .get(&sid)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &sid))?;
             let fps = Rational::from_wire_positive(seq.fps)?;
             let s0 = frame_sample(start_frame.max(0), fps)?;
             let s1 = frame_sample(end_frame.max(start_frame + 1), fps)?;
-            let peak = ovp_media::bounce_sequence(&proj, &sid, s0, s1, &dir,Path::new(&out))?;
+            let peak = ovp_media::bounce_sequence(&proj, &sid, s0, s1, &dir, Path::new(&out))?;
             Ok(json!({
                 "wavPath": out,
                 "startSample": s0,
@@ -1630,13 +2270,16 @@ pub unsafe extern "C" fn ovp_compute_scopes_json(
     live_override_json: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let sid = cstr_or(seq_id, "main");
         let br = cstr_or(branch, "main");
         let live_ovr = cstr_opt(live_override_json).filter(|s| !s.is_empty());
         let res = (|| -> OvpResult<Value> {
-            let (mut proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (mut proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
             if let Some(ref ovr) = live_ovr {
                 apply_live_override(&mut proj, &sid, ovr);
             }
@@ -1659,9 +2302,14 @@ pub unsafe extern "C" fn ovp_compute_scopes_json(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn ovp_set_proxy_mode_json(eng: *mut OvpEngine, enabled: bool) -> *mut c_char {
+pub unsafe extern "C" fn ovp_set_proxy_mode_json(
+    eng: *mut OvpEngine,
+    enabled: bool,
+) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = (|| -> OvpResult<Value> {
             let mut r_g = eng.renderer_guard();
@@ -1679,7 +2327,9 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
     asset_id: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let aid = cstr_or(asset_id, "");
         let res = (|| -> OvpResult<Value> {
@@ -1689,7 +2339,11 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
                     .assets
                     .get(&aid)
                     .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {aid}")))?;
-                Ok((ws.dir.clone(), ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?, asset.sha256.clone()))
+                Ok((
+                    ws.dir.clone(),
+                    ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?,
+                    asset.sha256.clone(),
+                ))
             })?;
             let info = generate_prores_proxy(&dir, &asset_path, &sha)?;
             Ok(serde_json::to_value(info).unwrap())
@@ -1701,13 +2355,18 @@ pub unsafe extern "C" fn ovp_generate_proxy_json(
 #[no_mangle]
 pub unsafe extern "C" fn ovp_proxy_status_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
             let mut map = BTreeMap::new();
             for (aid, asset) in &proj.assets {
-                let has_video = asset.streams.values().any(|s| matches!(s, Stream::Video { .. }));
+                let has_video = asset
+                    .streams
+                    .values()
+                    .any(|s| matches!(s, Stream::Video { .. }));
                 if has_video {
                     map.insert(aid.clone(), proxy_path_for(&ws.dir, &asset.sha256).exists());
                 }
@@ -1734,14 +2393,17 @@ pub unsafe extern "C" fn ovp_branch_stage_merge_json(
     run_id: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let bid = cstr_or(branch_id, "");
         let tgt = cstr_or(target_branch, "main");
         let pid = cstr_or(proposal_id, "p_branch_merge");
         let rid = cstr_or(run_id, "run_branch_merge");
         wrap_result(eng.with_ws(|ws| {
-            ws.host.branch_stage_merge(&ws.human, &bid, &tgt, BranchMergeMode::Squash, &pid, &rid)
+            ws.host
+                .branch_stage_merge(&ws.human, &bid, &tgt, BranchMergeMode::Squash, &pid, &rid)
         }))
     })
 }
@@ -1753,7 +2415,9 @@ pub unsafe extern "C" fn ovp_branch_set_status_json(
     status: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let bid = cstr_or(branch_id, "");
         let st = cstr_or(status, "merged");
@@ -1770,15 +2434,20 @@ pub unsafe extern "C" fn ovp_handoff_export_audacity_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) { return wrap_result::<()>(Err(e)); }
+        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) {
+            return wrap_result::<()>(Err(e));
+        }
         let sid = cstr_or(seq_id, "main");
         let cid = cstr_or(clip_id, "");
         let rid = cstr_or(request_id, "aud_req_1");
         let br = cstr_or(branch, "main");
         let res = (|| {
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
             let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             export_audacity_stem_handoff(&proj, &dir, renderer, &br, &sid, &cid, &rid, 24000, 24000)
@@ -1797,15 +2466,20 @@ pub unsafe extern "C" fn ovp_handoff_export_neuralchroma_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) { return wrap_result::<()>(Err(e)); }
+        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) {
+            return wrap_result::<()>(Err(e));
+        }
         let sid = cstr_or(seq_id, "main");
         let cid = cstr_or(clip_id, "");
         let rid = cstr_or(request_id, "nc_req_1");
         let br = cstr_or(branch, "main");
         let res = (|| {
-            let (proj, dir) = eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
+            let (proj, dir) =
+                eng.with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
             let mut r_g = eng.renderer_guard();
             let renderer = OvpEngine::ensure_renderer(&mut r_g)?;
             export_neuralchroma_plate_handoff(&proj, &dir, renderer, &br, &sid, &cid, frame, &rid)
@@ -1822,18 +2496,23 @@ pub unsafe extern "C" fn ovp_handoff_import_return_json(
     proposal_id: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let mp = cstr_or(manifest_path, "");
         let rp = cstr_or(returned_media_path, "");
         let pid = cstr_or(proposal_id, "p_handoff_ret");
         let res = eng.with_ws(|ws| {
             let proj = ws.host.snapshot(&ws.human, None, "main")?;
-            let plan = build_handoff_return_transaction(&proj, &ws.dir, Path::new(&mp), Path::new(&rp))?;
+            let plan =
+                build_handoff_return_transaction(&proj, &ws.dir, Path::new(&mp), Path::new(&rp))?;
             let agent = Grant::agent_default("suite-handoff", &proj.project_id, 60);
             let tok = ws.host.register_grant(agent);
             let g = ws.host.resolve_grant(&tok)?;
-            let prop = ws.host.stage_proposal(&g, &pid, &format!("run_{pid}"), &plan.transaction)?;
+            let prop =
+                ws.host
+                    .stage_proposal(&g, &pid, &format!("run_{pid}"), &plan.transaction)?;
             Ok(json!({
                 "proposal": prop,
                 "newAssetId": plan.new_asset_id,
@@ -1847,7 +2526,9 @@ pub unsafe extern "C" fn ovp_handoff_import_return_json(
 #[no_mangle]
 pub unsafe extern "C" fn ovp_jobs_list_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = eng.with_ws(|ws| {
             let ledger = JobLedger::open(&ws.dir, 5_000_000)?;
@@ -1867,7 +2548,9 @@ pub unsafe extern "C" fn ovp_jobs_set_policy_json(
     allow_remote_egress: bool,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = eng.with_ws(|ws| {
             let mut ledger = JobLedger::open(&ws.dir, budget_cap_micros)?;
@@ -1890,7 +2573,9 @@ pub unsafe extern "C" fn ovp_jobs_submit_local_json(
     max_cost_micros: i64,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let prov = cstr_or(provider_id, "ovp_local");
         let act = cstr_or(action, "audio.analyze");
@@ -1955,24 +2640,40 @@ pub unsafe extern "C" fn ovp_ocio_load_json(
     view: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let path_s = cstr_or(ocio_path, "");
         let disp_s = cstr_or(display, "");
         let view_s = cstr_or(view, "");
         let res = (|| -> OvpResult<Value> {
-            let color = eng.with_ws(|ws| Ok(ws.host.snapshot(&ws.human,None,"main")?.color))?;
-            let (working,display,view,expected) = match &color {
-                ColorConfig::Ocio { working,display,view,.. } =>
-                    (working.as_str(),display.as_str(),view.as_str(),Some(&color)),
-                ColorConfig::Sdr { .. } => ("",disp_s.as_str(),view_s.as_str(),None),
+            let color = eng.with_ws(|ws| Ok(ws.host.snapshot(&ws.human, None, "main")?.color))?;
+            let (working, display, view, expected) = match &color {
+                ColorConfig::Ocio {
+                    working,
+                    display,
+                    view,
+                    ..
+                } => (
+                    working.as_str(),
+                    display.as_str(),
+                    view.as_str(),
+                    Some(&color),
+                ),
+                ColorConfig::Sdr { .. } => ("", disp_s.as_str(), view_s.as_str(), None),
             };
             let processor = ovp_plan::ocio::DisplayProcessor::install(
-                Path::new(&path_s),working,display,view,expected)?;
-            let mut info=processor.info();
-            info["active"]=json!(expected.is_some());
+                Path::new(&path_s),
+                working,
+                display,
+                view,
+                expected,
+            )?;
+            let mut info = processor.info();
+            info["active"] = json!(expected.is_some());
             if expected.is_some() {
-                let mut renderer=eng.renderer_guard();
+                let mut renderer = eng.renderer_guard();
                 OvpEngine::ensure_renderer(&mut renderer)?.set_display_processor(processor);
             }
             Ok(info)
@@ -1984,7 +2685,9 @@ pub unsafe extern "C" fn ovp_ocio_load_json(
 #[no_mangle]
 pub unsafe extern "C" fn ovp_plugins_scan_json(eng: *mut OvpEngine) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let res = eng.with_ws(|_| {
             let list = ovp_plan::plugins::refresh()?;
@@ -2003,9 +2706,13 @@ pub unsafe extern "C" fn ovp_interchange_export_json(
     branch: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
-        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) { return wrap_result::<()>(Err(e)); }
+        if let Err(e) = eng.with_ws(|ws| ws.host.flush_pending()) {
+            return wrap_result::<()>(Err(e));
+        }
         let sid = cstr_or(seq_id, "main");
         let fmt = cstr_or(format, "otio");
         let out = cstr_or(out_path, "");
@@ -2035,7 +2742,9 @@ pub unsafe extern "C" fn ovp_interchange_import_json(
     out_project_dir: *const c_char,
 ) -> *mut c_char {
     guard_json(|| {
-        if eng.is_null() { return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine"))); }
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
         let eng = &*eng;
         let fmt = cstr_or(format, "otio");
         let inp = cstr_or(in_path, "");
@@ -2044,11 +2753,17 @@ pub unsafe extern "C" fn ovp_interchange_import_json(
             let (proj, report) = if fmt == "aaf" {
                 ovp_io::import_aaf(Path::new(&inp))?
             } else {
-                let raw = fs::read_to_string(&inp).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                let raw = fs::read_to_string(&inp)
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
                 match fmt.as_str() {
                     "fcpxml" => import_fcpxml(&raw)?,
                     "otio" => import_otio(&raw, None)?,
-                    _ => return Err(OvpError::new(ErrorCode::InvalidInput, "unsupported interchange format")),
+                    _ => {
+                        return Err(OvpError::new(
+                            ErrorCode::InvalidInput,
+                            "unsupported interchange format",
+                        ))
+                    }
                 }
             };
             ovp_domain::validate::validate_snapshot(&proj)?;
@@ -2082,8 +2797,8 @@ mod tests {
     #[test]
     fn panics_become_freeable_error_envelopes() {
         let response = unsafe { take(guard_json(|| panic!("test only"))) };
-        assert_eq!(response["ok"],false);
-        assert_eq!(response["error"]["code"],"WORKER_CRASH");
+        assert_eq!(response["ok"], false);
+        assert_eq!(response["error"]["code"], "WORKER_CRASH");
     }
 
     #[test]
@@ -2096,13 +2811,23 @@ mod tests {
         let destination = CString::new(folder.to_str().unwrap()).unwrap();
         unsafe {
             let engine = ovp_engine_create();
-            let import = || take(ovp_interchange_import_json(engine, c"fcpxml".as_ptr(), input.as_ptr(), destination.as_ptr()));
+            let import = || {
+                take(ovp_interchange_import_json(
+                    engine,
+                    c"fcpxml".as_ptr(),
+                    input.as_ptr(),
+                    destination.as_ptr(),
+                ))
+            };
             let result = import();
-            assert_eq!(result["ok"],true,"{result}");
+            assert_eq!(result["ok"], true, "{result}");
             let bytes = fs::read(folder.join("project.json")).unwrap();
             assert_eq!(import()["ok"], false);
             assert_eq!(fs::read(folder.join("project.json")).unwrap(), bytes);
-            assert_eq!(take(ovp_snapshot_json(engine, c"main".as_ptr()))["data"], result["data"]["project"]);
+            assert_eq!(
+                take(ovp_snapshot_json(engine, c"main".as_ptr()))["data"],
+                result["data"]["project"]
+            );
             ovp_engine_destroy(engine);
             let next = ovp_engine_create();
             let opened = take(ovp_open_project_json(next, destination.as_ptr()));
@@ -2123,20 +2848,31 @@ mod tests {
 
             let demo = take(ovp_open_demo_json(eng, true));
             assert_eq!(demo["ok"], true, "demo open failed: {demo}");
-            let run=||take(ovp_jobs_submit_local_json(eng,c"ovp_local".as_ptr(),c"audio.bs1770_audit".as_ptr(),0));
-            let first=run();
-            assert_eq!(first["ok"],true,"{first}");
-            let path=first["data"]["record"]["outputUri"].as_str().unwrap();
-            let metrics:Value=serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            let run = || {
+                take(ovp_jobs_submit_local_json(
+                    eng,
+                    c"ovp_local".as_ptr(),
+                    c"audio.bs1770_audit".as_ptr(),
+                    0,
+                ))
+            };
+            let first = run();
+            assert_eq!(first["ok"], true, "{first}");
+            let path = first["data"]["record"]["outputUri"].as_str().unwrap();
+            let metrics: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
             assert!(metrics["analysis"]["integratedLufs"].is_number());
-            assert!(metrics["analysis"]["endSample"].as_i64().unwrap()>48000);
-            let replay=run();
-            assert_eq!(replay["data"]["idempotentHit"],true);
-            assert_eq!(replay["data"]["record"],first["data"]["record"]);
+            assert!(metrics["analysis"]["endSample"].as_i64().unwrap() > 48000);
+            let replay = run();
+            assert_eq!(replay["data"]["idempotentHit"], true);
+            assert_eq!(replay["data"]["record"], first["data"]["record"]);
 
             let aid = CString::new("a_src").unwrap();
             let sid = CString::new("picture").unwrap();
-            let tv = take(ovp_render_thumbnail_base64_json(eng, aid.as_ptr(), sid.as_ptr()));
+            let tv = take(ovp_render_thumbnail_base64_json(
+                eng,
+                aid.as_ptr(),
+                sid.as_ptr(),
+            ));
             assert_eq!(tv["ok"], true);
             assert!(tv["data"]["pngBase64"].as_str().unwrap().len() > 200);
 
@@ -2153,7 +2889,15 @@ mod tests {
             let main_c = CString::new("main").unwrap();
 
             let eng = ovp_engine_create();
-            let created = take(ovp_create_project_json(eng, dir_c.as_ptr(), name_c.as_ptr(), 24000, 1001, 640, 360));
+            let created = take(ovp_create_project_json(
+                eng,
+                dir_c.as_ptr(),
+                name_c.as_ptr(),
+                24000,
+                1001,
+                640,
+                360,
+            ));
             assert_eq!(created["ok"], true, "create project failed: {created}");
 
             // Import kit fixture video into this isolated workspace
@@ -2161,7 +2905,12 @@ mod tests {
                 .join("../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
             let mov_c = CString::new(kit_mov.to_str().unwrap()).unwrap();
             let aid_c = CString::new("a_num").unwrap();
-            let imp = take(ovp_media_import_json(eng, mov_c.as_ptr(), aid_c.as_ptr(), true));
+            let imp = take(ovp_media_import_json(
+                eng,
+                mov_c.as_ptr(),
+                aid_c.as_ptr(),
+                true,
+            ));
             assert_eq!(imp["ok"], true, "import failed: {imp}");
 
             // 1. Track #2: Issue grant -> verify OS keyring persistence
@@ -2172,15 +2921,25 @@ mod tests {
             let id = g_resp["data"]["pairingId"].as_str().unwrap();
             let challenge = g_resp["data"]["challenge"].as_str().unwrap();
             assert!((*eng).with_ws(|ws| ws.host.paired_agent(id)).is_err());
-            assert!((*eng).with_ws(|ws| ws.host.confirm_pairing(id, "wronganswer!")).is_err());
-            (*eng).with_ws(|ws| ws.host.confirm_pairing(id, challenge)).unwrap();
-            assert!((*eng).with_ws(|ws| ws.host.confirm_pairing(id, challenge)).is_err());
+            assert!((*eng)
+                .with_ws(|ws| ws.host.confirm_pairing(id, "wronganswer!"))
+                .is_err());
+            (*eng)
+                .with_ws(|ws| ws.host.confirm_pairing(id, challenge))
+                .unwrap();
+            assert!((*eng)
+                .with_ws(|ws| ws.host.confirm_pairing(id, challenge))
+                .is_err());
             let tok = (*eng).with_ws(|ws| ws.host.paired_agent(id)).unwrap().token;
             assert!(!tmp.path().join(".ovp-local/grants.json").exists());
-            let loaded_grant = (*eng).with_ws(|ws| ws.host.agent_for_request(&tok)).unwrap();
+            let loaded_grant = (*eng)
+                .with_ws(|ws| ws.host.agent_for_request(&tok))
+                .unwrap();
             assert!(!loaded_grant.revoked);
             let listed = (*eng).with_ws(|ws| ws.host.pairing_list()).unwrap();
-            assert!(listed.iter().any(|grant| grant["pairingId"] == id && grant.get("token").is_none() && grant.get("challenge").is_none()));
+            assert!(listed.iter().any(|grant| grant["pairingId"] == id
+                && grant.get("token").is_none()
+                && grant.get("challenge").is_none()));
 
             // Baseline WAL poll before external write
             let poll0 = take(ovp_poll_external_changes_json(eng, main_c.as_ptr()));
@@ -2207,7 +2966,9 @@ mod tests {
                 "operations": [{ "op": "project.rename", "name": "Renamed By External MCP" }]
             }))
             .unwrap();
-            ext_host.stage_proposal(&loaded_grant, "p_ext_wal_1", "run_ext_1", &ext_tx).unwrap();
+            ext_host
+                .stage_proposal(&loaded_grant, "p_ext_wal_1", "run_ext_1", &ext_tx)
+                .unwrap();
 
             // Immediately poll from the original OvpEngine -> MUST detect external WAL proposal!
             let poll1 = take(ovp_poll_external_changes_json(eng, main_c.as_ptr()));
@@ -2304,22 +3065,45 @@ mod tests {
             let tx_c = CString::new(tx_json).unwrap();
             let cm = take(ovp_commit_tx_json(eng, tx_c.as_ptr()));
             assert_eq!(cm["ok"], true, "commit Track #3 scene failed: {cm}");
-            let update = take(ovp_clip_updates_json(eng, main_c.as_ptr(), cur_rev,
-                cm["data"]["revision"].as_i64().unwrap()));
+            let update = take(ovp_clip_updates_json(
+                eng,
+                main_c.as_ptr(),
+                cur_rev,
+                cm["data"]["revision"].as_i64().unwrap(),
+            ));
             assert_eq!(update["ok"], true);
-            assert!(update["data"].is_null(), "style changes require the full snapshot");
+            assert!(
+                update["data"].is_null(),
+                "style changes require the full snapshot"
+            );
 
             // 4. Bounce 48 kHz WAV for transcription pipeline
             let wav_path = tmp.path().join("bounce.wav");
             let wav_c = CString::new(wav_path.to_str().unwrap()).unwrap();
-            let b_resp = take(ovp_bounce_audio_wav_json(eng, main_c.as_ptr(), 0, 24, wav_c.as_ptr(), main_c.as_ptr()));
+            let b_resp = take(ovp_bounce_audio_wav_json(
+                eng,
+                main_c.as_ptr(),
+                0,
+                24,
+                wav_c.as_ptr(),
+                main_c.as_ptr(),
+            ));
             assert_eq!(b_resp["ok"], true, "bounce wav failed: {b_resp}");
             let wav_bytes = fs::read(&wav_path).unwrap();
             assert!(wav_bytes.len() > 44 && &wav_bytes[0..4] == b"RIFF");
 
             // 5. Compute GPU Video Scopes (with live override!)
-            let live_ovr = CString::new(r#"{"clipId":"c_vid","effectType":"color.grade","params":{"saturation":1.5}}"#).unwrap();
-            let sc_resp = take(ovp_compute_scopes_json(eng, main_c.as_ptr(), 0, main_c.as_ptr(), live_ovr.as_ptr()));
+            let live_ovr = CString::new(
+                r#"{"clipId":"c_vid","effectType":"color.grade","params":{"saturation":1.5}}"#,
+            )
+            .unwrap();
+            let sc_resp = take(ovp_compute_scopes_json(
+                eng,
+                main_c.as_ptr(),
+                0,
+                main_c.as_ptr(),
+                live_ovr.as_ptr(),
+            ));
             assert_eq!(sc_resp["ok"], true, "compute scopes failed: {sc_resp}");
             assert_eq!(sc_resp["data"]["waveWidth"], 128);
             assert_eq!(sc_resp["data"]["waveHeight"], 64);
@@ -2341,7 +3125,8 @@ mod tests {
 
     #[test]
     fn ffi_edit_equivalence_matches_domain_reducer_digest_and_paths() {
-        let kit = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let kit =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
         let p0_raw = fs::read_to_string(kit.join("project.json")).unwrap();
         let trim_raw = fs::read_to_string(kit.join("trim.json")).unwrap();
 
@@ -2379,7 +3164,10 @@ mod tests {
                 .iter()
                 .map(|v| v.as_str().unwrap().to_string())
                 .collect();
-            assert_eq!(ffi_paths, domain_rc.paths, "FFI and DomainReducer paths must match identically");
+            assert_eq!(
+                ffi_paths, domain_rc.paths,
+                "FFI and DomainReducer paths must match identically"
+            );
             ovp_engine_destroy(eng);
         }
     }

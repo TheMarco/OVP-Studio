@@ -65,7 +65,7 @@ def studio_tools():
         out["properties"].update(revision=frame,transaction=data)
         return dict(name=name,description=description,inputSchema=args,outputSchema=out)
     return [
-        tool("motion_catalog","Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Use motion_compile, then proposal_stage.",{}),
+        tool("motion_catalog","Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Pass family to resolve report.font.fontHash. OVP Manrope travels with Studio. Use motion_compile, then proposal_stage.",dict(family=text)),
         tool("motion_compile","Compile a layer, title update, karaoke timing, effect, removal, audio link or markers. Returns a validated transaction for proposal_stage. Frames are local for keyframes and karaoke words. For a layer provide optional text and ordered effects. For a link use target effect ID, param, source and low/high.",
             dict(action=dict(enum=["layer","title","karaoke","effect","remove","link","markers"]),clipId=ID,effectId=ID,type=known,params=data,enabled=flag,
                  start=frame,end=frame,length=frame,effects=effects,name=text,text=text,family=text,size=number,color=text,

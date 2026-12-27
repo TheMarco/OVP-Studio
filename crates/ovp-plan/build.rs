@@ -6,11 +6,19 @@ fn main() {
     // emit the OpenColorIO link flags only after the archive that uses them.
     let mut config = pkg_config::Config::new();
     config.atleast_version("2.1");
-    let ocio = config.cargo_metadata(false).probe("OpenColorIO")
+    let ocio = config
+        .cargo_metadata(false)
+        .probe("OpenColorIO")
         .expect("Install OpenColorIO 2.1+ development headers and pkg-config");
-    cc::Build::new().cpp(true).std("c++17").includes(ocio.include_paths)
-        .file("native/ovp_ocio.cpp").compile("ovp_ocio");
-    config.cargo_metadata(true).probe("OpenColorIO")
+    cc::Build::new()
+        .cpp(true)
+        .std("c++17")
+        .includes(ocio.include_paths)
+        .file("native/ovp_ocio.cpp")
+        .compile("ovp_ocio");
+    config
+        .cargo_metadata(true)
+        .probe("OpenColorIO")
         .expect("Could not link the OpenColorIO development package");
     println!("cargo:rerun-if-changed=native/ovp_text_raster.m");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {

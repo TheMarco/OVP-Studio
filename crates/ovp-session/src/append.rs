@@ -147,10 +147,13 @@ pub(super) fn transaction(project: &Project, branch: &str, aid: &str) -> OvpResu
 #[test]
 fn append_uses_both_lane_ends_and_container_offsets() {
     use serde_json::json;
-    let mut doc: serde_json::Value = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json")).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
     let seq = &mut doc["sequences"]["main"];
     seq["tracks"]["a1"] = json!({"name":"Sound","kind":"audio","locked":false,"enabled":true,"mix":{"gainDb":0,"pan":0}});
-    seq["trackOrder"] = json!(["v1","a1"]);
+    seq["trackOrder"] = json!(["v1", "a1"]);
     let mut old = seq["clips"]["opening"].clone();
     old["trackId"] = json!("a1");
     old["source"]["streamId"] = json!("sound");
@@ -165,10 +168,15 @@ fn append_uses_both_lane_ends_and_container_offsets() {
     let mut reducer = ovp_domain::ProjectReducer::new(project, "main").unwrap();
     reducer.submit(&tx, "human", false, None).unwrap();
     let clips = &reducer.project.sequences["main"].clips;
-    let added = |lane: &str| clips.values().find(|c| c.link_group.is_some() && c.track_id == lane).unwrap();
-    let (v,a) = (added("v1"), added("a1"));
-    assert_eq!(v.link_group,a.link_group);
-    assert_eq!((v.start, v.length), (168,240));
-    assert_eq!((a.start,a.length), (v.start * 2002 + 24000,480000));
-    assert_eq!(a.source_in, WireRational { n:1,d:2 });
+    let added = |lane: &str| {
+        clips
+            .values()
+            .find(|c| c.link_group.is_some() && c.track_id == lane)
+            .unwrap()
+    };
+    let (v, a) = (added("v1"), added("a1"));
+    assert_eq!(v.link_group, a.link_group);
+    assert_eq!((v.start, v.length), (168, 240));
+    assert_eq!((a.start, a.length), (v.start * 2002 + 24000, 480000));
+    assert_eq!(a.source_in, WireRational { n: 1, d: 2 });
 }

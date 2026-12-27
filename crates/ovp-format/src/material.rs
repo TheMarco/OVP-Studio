@@ -38,8 +38,14 @@ pub fn verify_material(root: &Path, p: &Project) -> OvpResult<()> {
     verify_with_cache(root, p, &mut std::collections::HashMap::new())
 }
 
-pub fn verify_with_cache(root: &Path, p: &Project, hashes: &mut std::collections::HashMap<
-    (std::path::PathBuf, u64, std::time::SystemTime), String>) -> OvpResult<()> {
+pub fn verify_with_cache(
+    root: &Path,
+    p: &Project,
+    hashes: &mut std::collections::HashMap<
+        (std::path::PathBuf, u64, std::time::SystemTime),
+        String,
+    >,
+) -> OvpResult<()> {
     let root = root.canonicalize().map_err(io)?;
     for c in p.sequences.values().flat_map(|s| s.clips.values()) {
         for fx in c.effects.values().filter(|e| e.effect_type == "color.lut") {
@@ -61,13 +67,16 @@ pub fn verify_with_cache(root: &Path, p: &Project, hashes: &mut std::collections
                 .with_path(format!("/assets/{id}/uri")));
         }
         let path = media_path::resolve(&root, &a.uri, None)?;
-        if !path.starts_with(&root) { return Err(mismatch("media outside package")); }
+        if !path.starts_with(&root) {
+            return Err(mismatch("media outside package"));
+        }
         let meta = path.metadata().map_err(io)?;
         let key = (path.clone(), meta.len(), meta.modified().map_err(io)?);
         let digest = match hashes.entry(key) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) =>
-                e.insert(media_path::content_hash(&path, false, |_, _| {})?),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(media_path::content_hash(&path, false, |_, _| {})?)
+            }
         };
         if *digest != a.sha256 {
             return Err(mismatch(format!("offline or changed asset {}", a.name))

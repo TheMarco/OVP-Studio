@@ -51,6 +51,7 @@ struct OvpVideoDecoder {
     AVFrame *sw_frame;
     AVFrame *cached;     // most recently returned frame (pts <= last target)
     AVFrame *lookahead;  // next frame already read from decoder (pts > last target)
+    int started;
     int has_cached;
     int has_lookahead;
     int64_t cached_pts;
@@ -87,7 +88,10 @@ static AVCodecContext *make_decoder(OvpVideoDecoder *v, const AVCodec *codec, in
         // The presentation lookup can keep two decoded surfaces referenced.
         ctx->extra_hw_frames = 2;
     } else {
-        ctx->thread_count = 4;
+        // Single-slice AVC/HEVC needs frame parallelism. Keep the pool
+        // bounded even with many software decoders on a layered timeline.
+        ctx->thread_count = FFMAX(ctx->width, ctx->height) >= 1280 ? 2 : 1;
+        ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     }
     if (avcodec_open2(ctx, codec, NULL) < 0) goto fail;
     return ctx;
@@ -407,10 +411,27 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
         ? (int64_t)(2.0 * (double)v->info.time_base_den / (double)v->info.time_base_num)
         : 48000;
 
-    if (!v->has_cached || target_pts < v->cached_pts || (target_pts - v->cached_pts) > max_linear_ticks) {
-        if (av_seek_frame(v->fmt, v->stream_idx, target_pts, AVSEEK_FLAG_BACKWARD) < 0) {
-            av_seek_frame(v->fmt, v->stream_idx, 0, AVSEEK_FLAG_BACKWARD);
+    const int64_t origin = ovp_vdec_start_pts(v);
+    const int transport = !strcmp(v->fmt->iformat->name, "mpegts");
+    const int64_t distance = av_sat_sub64(target_pts, origin);
+    int from_start = distance <= max_linear_ticks;
+    int64_t preroll = transport ? max_linear_ticks : 0;
+    int retries = 0;
+    int reposition = !v->has_cached || target_pts < v->cached_pts ||
+                     av_sat_sub64(target_pts, v->cached_pts) > max_linear_ticks;
+restart:
+    if (reposition) {
+        if (v->started || !from_start) {
+            int64_t at = av_sat_sub64(target_pts, preroll);
+            if (!from_start && av_seek_frame(v->fmt, v->stream_idx, at, AVSEEK_FLAG_BACKWARD) < 0)
+                from_start = 1;
+            if (from_start) {
+                int rc = transport ? av_seek_frame(v->fmt, -1, 0, AVSEEK_FLAG_BYTE)
+                                   : av_seek_frame(v->fmt, v->stream_idx, origin, AVSEEK_FLAG_BACKWARD);
+                if (rc < 0) return rc;
+            }
         }
+        v->started = 1;
         avcodec_flush_buffers(v->dec);
         av_frame_unref(v->cached);
         av_frame_unref(v->lookahead);
@@ -461,7 +482,11 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
                 break;
             }
         } else {
-            if (have_best) {
+            if (!have_best && from_start) {
+                // Only a proven first picture may cover a pre-roll request.
+                av_frame_move_ref(best, v->frame);
+                have_best = 1;
+            } else if (have_best) {
                 // Keep this frame for the next sequential request!
                 av_frame_unref(v->lookahead);
                 av_frame_move_ref(v->lookahead, v->frame);
@@ -473,6 +498,15 @@ static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
 
     if (!have_best) {
         av_frame_free(&best);
+        if (!from_start) {
+            // TS seeks can land past the preceding keyframe. Try 4, 8,
+            // 16 and 32 seconds of preroll before a last-resort rewind.
+            // Each retry has to find a frame at or before the target.
+            reposition = 1;
+            preroll = av_sat_add64(preroll, preroll);
+            from_start = !transport || preroll >= distance || ++retries > 4;
+            goto restart;
+        }
         return -2;
     }
     av_frame_unref(v->cached);
@@ -726,7 +760,7 @@ typedef struct {
     SwrContext *swr;
     AudioInput input;
     int stream, need_anchor, eof, bad_packets;
-    int64_t skip, origin;
+    int64_t skip, origin, segment_end, position;
     float *left, *right;
     int capacity, offset, count;
 } AudioCursor;
@@ -804,19 +838,26 @@ int ovp_audio_cursor_open(const char *path, int stream_index, int64_t start_samp
     const char *codec_name = avcodec_get_name(dec->codec_id);
     int need_anchor = 0;
     const int64_t origin = audio->start_time == AV_NOPTS_VALUE ? 0 : audio->start_time;
+    // AAC perceptual noise substitution has decoder-local state. Use
+    // identical seek anchors for full decodes and arbitrary offline windows.
+    // Only indexed MOV/MP4 streams with an exact sample clock qualify.
+    const int64_t segment = 30 * 48000;
+    int indexed_aac = dec->codec_id == AV_CODEC_ID_AAC &&
+        !strncmp(fmt->iformat->name, "mov,", 4) && audio->time_base.num == 1 &&
+        audio->time_base.den == dec->sample_rate && fmt->pb && (fmt->pb->seekable & AVIO_SEEKABLE_NORMAL);
+    int64_t anchor = indexed_aac && !realtime ? start_sample - start_sample % segment : start_sample;
     if (start_sample > 0 && dec->sample_rate == 48000 &&
         audio->time_base.num == 1 && audio->time_base.den == 48000 &&
         strcmp(fmt->iformat->name, "wav") == 0 && strncmp(codec_name, "pcm_", 4) == 0 &&
         audio->duration > start_sample && av_seek_frame(fmt, idx, start_sample, AVSEEK_FLAG_BACKWARD) >= 0) {
         avcodec_flush_buffers(dec);
         skip = 0;
-    } else if (start_sample > 96000 && audio->time_base.num > 0 && audio->time_base.den > 0 &&
+    } else if (anchor > 96000 && audio->time_base.num > 0 && audio->time_base.den > 0 &&
+               (int64_t)audio->time_base.num * dec->sample_rate <= audio->time_base.den &&
                (dec->codec_id == AV_CODEC_ID_FLAC || dec->codec_id == AV_CODEC_ID_ALAC ||
-                // Lossy codecs may carry noise substitution or overlap state. Bound
-                // live scrub latency while keeping offline delivery bit-repeatable.
-                (realtime && (dec->codec_id == AV_CODEC_ID_AAC || dec->codec_id == AV_CODEC_ID_MP3 ||
-                              dec->codec_id == AV_CODEC_ID_OPUS)))) {
-        int64_t target = av_rescale_q(start_sample - 96000, (AVRational){1,48000}, audio->time_base);
+                dec->codec_id == AV_CODEC_ID_MP3 || dec->codec_id == AV_CODEC_ID_OPUS ||
+                indexed_aac || (realtime && dec->codec_id == AV_CODEC_ID_AAC))) {
+        int64_t target = av_rescale_q(anchor - 96000, (AVRational){1,48000}, audio->time_base);
         if (target > 0 && origin <= INT64_MAX - target &&
             av_seek_frame(fmt, idx, origin + target, AVSEEK_FLAG_BACKWARD) >= 0) {
             avcodec_flush_buffers(dec);
@@ -833,7 +874,8 @@ int ovp_audio_cursor_open(const char *path, int stream_index, int64_t start_samp
     }
     *cursor = (AudioCursor){
         .fmt=fmt, .dec=dec, .swr=swr, .input=input, .stream=idx,
-        .skip=skip, .need_anchor=need_anchor, .origin=origin,
+        .skip=skip, .need_anchor=need_anchor, .origin=origin, .position=start_sample,
+        .segment_end=indexed_aac && !realtime && anchor < INT64_MAX - segment ? anchor + segment : 0,
         .packet=av_packet_alloc(), .frame=av_frame_alloc()
     };
     if (!cursor->packet || !cursor->frame) {
@@ -886,6 +928,18 @@ static int audio_cursor_fill(AudioCursor *c) {
                 !strcmp(c->fmt->iformat->name, "ogg")) {
                 position = av_sat_add64(position, c->dec->initial_padding);
                 if (position > c->skip) return -9;
+            }
+            // Preserve the full-decode resampler phase. Start on an
+            // integral output sample and prime the missing fraction of an
+            // input cycle with silence. The preroll discards filter startup.
+            int rate = c->frame->sample_rate;
+            if (rate > 0 && rate != 48000) {
+                int64_t input = av_rescale_q(delta, c->fmt->streams[c->stream]->time_base,
+                                             (AVRational){1, rate});
+                if (input < 0) return -9;
+                int prefix = (int)(input % (rate / av_gcd(rate, 48000)));
+                if (prefix && swr_inject_silence(c->swr, prefix) < 0) return -9;
+                position = av_rescale(input - prefix, 48000, rate);
             }
             c->skip -= position;
         }
@@ -946,6 +1000,15 @@ int64_t ovp_audio_cursor_read(AudioCursor *c, float *left, float *right, int64_t
     if (!c || !left || !right || count < 0) return -1;
     int64_t written = 0;
     while (written < count) {
+        if (c->segment_end && c->position == c->segment_end) {
+            AudioCursor *next = NULL;
+            int rc = ovp_audio_cursor_open(c->fmt->url, c->stream, c->position, 0, &next, NULL);
+            if (rc < 0) return rc;
+            AudioCursor old = *c;
+            *c = *next;
+            *next = old;
+            ovp_audio_cursor_close(next);
+        }
         if (c->offset == c->count) {
             int rc = audio_cursor_fill(c);
             if (rc < 0) return rc;
@@ -953,6 +1016,10 @@ int64_t ovp_audio_cursor_read(AudioCursor *c, float *left, float *right, int64_t
         }
         int take = c->count - c->offset;
         if (take > count - written) take = (int)(count - written);
+        if (c->segment_end) {
+            if (take > c->segment_end - c->position) take = (int)(c->segment_end - c->position);
+            c->position += take;
+        }
         memcpy(left + written, c->left + c->offset, (size_t)take * sizeof(float));
         memcpy(right + written, c->right + c->offset, (size_t)take * sizeof(float));
         written += take;

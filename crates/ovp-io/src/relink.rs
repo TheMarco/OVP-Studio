@@ -187,51 +187,103 @@ pub fn relink_transaction(
 
 /// Only search the folder explicitly chosen by the editor. Never follow
 /// symlinks or accept a name or fast fingerprint as proof of identity.
-pub fn recover_folder(project:&Project, branch:&str, root:&Path, folder:&Path)->OvpResult<Transaction>{
-    let io=|e:std::io::Error|OvpError::new(ErrorCode::IoFailure,e.to_string());
-    let mut missing:Vec<_>=project.assets.iter().filter(|(_,asset)|
-        ovp_format::media_path::verified(root,&asset.uri,&asset.sha256).is_err()).collect();
-    let root_dir=folder.canonicalize().map_err(io)?;
+pub fn recover_folder(
+    project: &Project,
+    branch: &str,
+    root: &Path,
+    folder: &Path,
+) -> OvpResult<Transaction> {
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let mut missing: Vec<_> = project
+        .assets
+        .iter()
+        .filter(|(_, asset)| {
+            ovp_format::media_path::verified(root, &asset.uri, &asset.sha256).is_err()
+        })
+        .collect();
+    let root_dir = folder.canonicalize().map_err(io)?;
     // An unreadable search root is a hard failure; unreadable subdirectories
     // below it are skipped so one bad folder cannot block the recovery.
     fs::read_dir(&root_dir).map_err(io)?;
-    let mut dirs=vec![root_dir.clone()];
-    let mut operations=Vec::new();
-    while let Some(dir)=dirs.pop(){
-        if missing.is_empty(){break;}
-        let entries=match fs::read_dir(&dir){
-            Ok(entries)=>entries,
-            Err(e)=>{
-                if dir==root_dir{return Err(io(e));}
+    let mut dirs = vec![root_dir.clone()];
+    let mut operations = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        if missing.is_empty() {
+            break;
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) => {
+                if dir == root_dir {
+                    return Err(io(e));
+                }
                 continue;
             }
         };
         for entry in entries {
-            let Ok(entry)=entry else {continue;};
-            let Ok(kind)=entry.file_type() else {continue;};
-            let path=entry.path();
-            if kind.is_dir(){dirs.push(path);continue;}
-            if !kind.is_file(){continue;}
-            let Ok(fp)=ovp_media::fingerprint_ovp_fp1(&path) else {continue;};
-            if !missing.iter().any(|(_,a)|a.fingerprint.as_ref().is_none_or(|f|f==&fp)){continue;}
-            let Ok(hash)=ovp_media::sha256_file(&path) else {continue;};
-            if missing.iter().any(|(_,a)|a.sha256==hash){
-                let (target,uri)=ovp_format::media_path::prepare_import(root,&path,false)?;
-                ovp_format::media_path::approve_import(root,&target,&hash)?;
-                missing.retain(|(id,a)|{
-                    if a.sha256!=hash {return true;}
-                    operations.push(Operation::AssetRelink{asset_id:(*id).clone(),expected_hash:hash.clone(),uri:uri.clone()});
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            if kind.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            if !kind.is_file() {
+                continue;
+            }
+            let Ok(fp) = ovp_media::fingerprint_ovp_fp1(&path) else {
+                continue;
+            };
+            if !missing
+                .iter()
+                .any(|(_, a)| a.fingerprint.as_ref().is_none_or(|f| f == &fp))
+            {
+                continue;
+            }
+            let Ok(hash) = ovp_media::sha256_file(&path) else {
+                continue;
+            };
+            if missing.iter().any(|(_, a)| a.sha256 == hash) {
+                let (target, uri) = ovp_format::media_path::prepare_import(root, &path, false)?;
+                ovp_format::media_path::approve_import(root, &target, &hash)?;
+                missing.retain(|(id, a)| {
+                    if a.sha256 != hash {
+                        return true;
+                    }
+                    operations.push(Operation::AssetRelink {
+                        asset_id: (*id).clone(),
+                        expected_hash: hash.clone(),
+                        uri: uri.clone(),
+                    });
                     false
                 });
             }
-            if missing.is_empty(){break;}
+            if missing.is_empty() {
+                break;
+            }
         }
     }
-    if operations.is_empty(){return Err(OvpError::new(ErrorCode::MediaMissing,"No matching offline media found in this folder"));}
-    Ok(Transaction{
-        api_version:SCHEMA_VERSION.into(),project_id:project.project_id.clone(),branch_id:branch.into(),
-        base_revision:project.revision,transaction_id:format!("recover_{}",ovp_format::digest_serialize(&(project.revision,&operations))?),
-        description:format!("Recover {} offline assets",operations.len()),operations
+    if operations.is_empty() {
+        return Err(OvpError::new(
+            ErrorCode::MediaMissing,
+            "No matching offline media found in this folder",
+        ));
+    }
+    Ok(Transaction {
+        api_version: SCHEMA_VERSION.into(),
+        project_id: project.project_id.clone(),
+        branch_id: branch.into(),
+        base_revision: project.revision,
+        transaction_id: format!(
+            "recover_{}",
+            ovp_format::digest_serialize(&(project.revision, &operations))?
+        ),
+        description: format!("Recover {} offline assets", operations.len()),
+        operations,
     })
 }
 
@@ -240,19 +292,28 @@ mod tests {
     use super::*;
     #[test]
     fn folder_recovery_matches_renamed_media_by_content() {
-        let fixture=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
-        let tmp=tempfile::tempdir().unwrap();
-        let dir=tmp.path().join("replacement");
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("replacement");
         fs::create_dir_all(dir.join("camera")).unwrap();
-        let p:Project=ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap()).unwrap();
-        fs::write(dir.join("numbered.mov"),b"wrong namesake").unwrap();
-        assert!(recover_folder(&p,"main",tmp.path(),&dir).is_err());
-        fs::copy(fixture.join("media/numbered.mov"),dir.join("camera/renamed file.mov")).unwrap();
-        let tx=recover_folder(&p,"main",tmp.path(),&dir).unwrap();
-        assert!(matches!(&tx.operations[0],Operation::AssetRelink{uri,..} if uri=="replacement/camera/renamed%20file.mov"));
-        let mut reducer=ovp_domain::ProjectReducer::new(p.clone(),"main").unwrap();
-        reducer.submit(&tx,"human",false,None).unwrap();
-        assert_eq!(reducer.project.sequences,p.sequences);
+        let p: Project =
+            ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap())
+                .unwrap();
+        fs::write(dir.join("numbered.mov"), b"wrong namesake").unwrap();
+        assert!(recover_folder(&p, "main", tmp.path(), &dir).is_err());
+        fs::copy(
+            fixture.join("media/numbered.mov"),
+            dir.join("camera/renamed file.mov"),
+        )
+        .unwrap();
+        let tx = recover_folder(&p, "main", tmp.path(), &dir).unwrap();
+        assert!(
+            matches!(&tx.operations[0],Operation::AssetRelink{uri,..} if uri=="replacement/camera/renamed%20file.mov")
+        );
+        let mut reducer = ovp_domain::ProjectReducer::new(p.clone(), "main").unwrap();
+        reducer.submit(&tx, "human", false, None).unwrap();
+        assert_eq!(reducer.project.sequences, p.sequences);
     }
 
     #[test]
@@ -299,24 +360,37 @@ mod tests {
 
     #[test]
     fn folder_recovery_skips_bad_subdir_but_fails_bad_root() {
-        let fixture=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
-        let p:Project=ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap()).unwrap();
-        assert!(recover_folder(&p,"main",Path::new("/nonexistent-ovp-root-xyz"),&Path::new("/nonexistent-ovp-root-xyz")).is_err());
-        let tmp=tempfile::tempdir().unwrap();
-        fs::copy(fixture.join("media/numbered.mov"),tmp.path().join("good.mov")).unwrap();
-        let bad=tmp.path().join("bad");
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let p: Project =
+            ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap())
+                .unwrap();
+        assert!(recover_folder(
+            &p,
+            "main",
+            Path::new("/nonexistent-ovp-root-xyz"),
+            &Path::new("/nonexistent-ovp-root-xyz")
+        )
+        .is_err());
+        let tmp = tempfile::tempdir().unwrap();
+        fs::copy(
+            fixture.join("media/numbered.mov"),
+            tmp.path().join("good.mov"),
+        )
+        .unwrap();
+        let bad = tmp.path().join("bad");
         fs::create_dir_all(&bad).unwrap();
-        #[cfg(unix)]{
+        #[cfg(unix)]
+        {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&bad,fs::Permissions::from_mode(0o000)).unwrap();
-            if fs::read_dir(&bad).is_ok(){
-                fs::set_permissions(&bad,fs::Permissions::from_mode(0o755)).unwrap();
+            fs::set_permissions(&bad, fs::Permissions::from_mode(0o000)).unwrap();
+            if fs::read_dir(&bad).is_ok() {
+                fs::set_permissions(&bad, fs::Permissions::from_mode(0o755)).unwrap();
                 return;
             }
-            let tx=recover_folder(&p,"main",tmp.path(),tmp.path()).unwrap();
-            fs::set_permissions(&bad,fs::Permissions::from_mode(0o755)).unwrap();
+            let tx = recover_folder(&p, "main", tmp.path(), tmp.path()).unwrap();
+            fs::set_permissions(&bad, fs::Permissions::from_mode(0o755)).unwrap();
             assert!(!tx.operations.is_empty());
         }
     }
-
 }

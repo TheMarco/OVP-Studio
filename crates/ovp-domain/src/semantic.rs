@@ -30,9 +30,9 @@ use crate::validate::validate_project;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
     pub path: String,
-    #[serde(skip_serializing_if="Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub before: Option<Value>,
-    #[serde(skip_serializing_if="Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<Value>,
 }
 
@@ -116,7 +116,11 @@ fn coarsen(base: &Value, other: &Value, path: &str) -> String {
     for len in (1..toks.len()).rev() {
         let prefix = format!(
             "/{}",
-            toks[..len].iter().map(|t| escape_token(t)).collect::<Vec<_>>().join("/")
+            toks[..len]
+                .iter()
+                .map(|t| escape_token(t))
+                .collect::<Vec<_>>()
+                .join("/")
         );
         let v = value_at(base, &prefix).or_else(|| value_at(other, &prefix));
         if v.as_ref().is_some_and(|v| v.is_array() || is_rational(v)) {
@@ -165,24 +169,42 @@ fn apply(merged: &mut Value, path: &str, after: &Option<Value>) -> OvpResult<()>
 // and an insertion has no entry in the base.
 fn touches_new_lock(base: &Project, locking: &Project, editing: &Project, path: &str) -> bool {
     let parts: Vec<_> = path.split('/').collect();
-    let ["", "sequences", sid, rest @ ..] = parts.as_slice() else { return false };
-    let (Some(old), Some(new)) = (base.sequences.get(*sid), locking.sequences.get(*sid)) else { return false };
-    let locked = |id: &str| old.tracks.get(id).is_some_and(|t| !t.locked)
-        && new.tracks.get(id).is_some_and(|t| t.locked);
+    let ["", "sequences", sid, rest @ ..] = parts.as_slice() else {
+        return false;
+    };
+    let (Some(old), Some(new)) = (base.sequences.get(*sid), locking.sequences.get(*sid)) else {
+        return false;
+    };
+    let locked = |id: &str| {
+        old.tracks.get(id).is_some_and(|t| !t.locked)
+            && new.tracks.get(id).is_some_and(|t| t.locked)
+    };
     let edited = editing.sequences.get(*sid);
     match rest {
         ["tracks", _, "locked"] => false,
         ["tracks", id, ..] => locked(id),
-        ["extensions", "ovp.routing", ..] | ["extensions"] if base.schema_version == ovp_format::V5_SCHEMA_VERSION => {
-            let route = |s: &ovp_format::Sequence| s.extensions.as_ref().and_then(|e| e.get("ovp.routing")).cloned();
-            edited.is_some_and(|s| route(s) != route(old)) &&
-                old.tracks.iter().any(|(id, t)| t.kind == ovp_format::TrackKind::Audio && locked(id))
+        ["extensions", "ovp.routing", ..] | ["extensions"]
+            if base.schema_version == ovp_format::V5_SCHEMA_VERSION =>
+        {
+            let route = |s: &ovp_format::Sequence| {
+                s.extensions
+                    .as_ref()
+                    .and_then(|e| e.get("ovp.routing"))
+                    .cloned()
+            };
+            edited.is_some_and(|s| route(s) != route(old))
+                && old
+                    .tracks
+                    .iter()
+                    .any(|(id, t)| t.kind == ovp_format::TrackKind::Audio && locked(id))
         }
         _ => [Some(old), edited].into_iter().flatten().any(|s| {
             let clip_locked = |id: &str| s.clips.get(id).is_some_and(|c| locked(&c.track_id));
             match rest {
                 ["clips", id, ..] => clip_locked(id),
-                ["transitions", id, ..] => s.transitions.get(*id)
+                ["transitions", id, ..] => s
+                    .transitions
+                    .get(*id)
                     .is_some_and(|t| clip_locked(&t.left) || clip_locked(&t.right)),
                 [] => s.tracks.keys().any(|id| locked(id)),
                 _ => false,
@@ -241,7 +263,7 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
     // reported once at the ancestor path.
     // Check only component boundaries. Comparing every changed path with every
     // path on the other side becomes quadratic on independent bulk edits.
-    for (side, other) in [(&om,&tm),(&tm,&om)] {
+    for (side, other) in [(&om, &tm), (&tm, &om)] {
         for path in side.keys() {
             for (separator, _) in path.match_indices('/').skip(1) {
                 let ancestor = &path[..separator];
@@ -259,7 +281,10 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
     }
     for (locking, editing, locks, edits) in [(ours, theirs, &om, &tm), (theirs, ours, &tm, &om)] {
         for path in edits.keys() {
-            if !locks.contains_key(path) && touches_new_lock(base, locking, editing, path) && bad.insert(path.clone()) {
+            if !locks.contains_key(path)
+                && touches_new_lock(base, locking, editing, path)
+                && bad.insert(path.clone())
+            {
                 conflicts.push(Conflict {
                     path: path.clone(),
                     reason: "track locked on other branch".into(),
@@ -272,7 +297,10 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
     }
     conflicts.sort_by(|a, b| a.path.cmp(&b.path));
     if !conflicts.is_empty() {
-        return Ok(MergeResult { project: None, conflicts });
+        return Ok(MergeResult {
+            project: None,
+            conflicts,
+        });
     }
 
     let mut merged = base_v.clone();
@@ -288,19 +316,32 @@ pub fn merge(base: &Project, ours: &Project, theirs: &Project) -> OvpResult<Merg
 
     let mut project: Project = serde_json::from_value(merged)
         .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()))?;
-    project.revision = ours.revision.checked_add(1).ok_or_else(||OvpError::new(ErrorCode::NumberRange,"revision overflow"))?;
+    project.revision = ours
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "revision overflow"))?;
     if let Err(e) = crate::validate::validate_change(&project, ours) {
         let path = e.path.clone().unwrap_or_else(|| "/".into());
         conflicts.push(Conflict {
             path: path.clone(),
-            reason: format!("merged project invalid ({}): {}", e.code.as_str(), e.message),
+            reason: format!(
+                "merged project invalid ({}): {}",
+                e.code.as_str(),
+                e.message
+            ),
             base: value_at(&base_v, &path),
             ours: value_at(&ours_v, &path),
             theirs: value_at(&theirs_v, &path),
         });
-        return Ok(MergeResult { project: None, conflicts });
+        return Ok(MergeResult {
+            project: None,
+            conflicts,
+        });
     }
-    Ok(MergeResult { project: Some(project), conflicts: Vec::new() })
+    Ok(MergeResult {
+        project: Some(project),
+        conflicts: Vec::new(),
+    })
 }
 
 #[cfg(test)]
@@ -346,7 +387,13 @@ mod tests {
         other.sequences.get_mut("main").unwrap().fps.n = 30000;
         other.sequences.get_mut("main").unwrap().fps.d = 1001;
         // Keyframe edit surfaces once at the keys array path.
-        let clip = other.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap();
+        let clip = other
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
         clip.effects.insert(
             "light".into(),
             ovp_format::Effect {
@@ -394,11 +441,16 @@ mod tests {
             s
         });
         assert!(paths.contains(&"/sequences/main/fps"));
-        assert!(!paths.iter().any(|p| p.ends_with("/fps/n") || p.ends_with("/fps/d")));
+        assert!(!paths
+            .iter()
+            .any(|p| p.ends_with("/fps/n") || p.ends_with("/fps/d")));
         assert!(paths.contains(&"/sequences/main/clips/opening/effects/light/params/stops/keys"));
         assert!(!paths.iter().any(|p| p.contains("/keys/")));
         // Before/after carry whole atomic values.
-        let fps = changes.iter().find(|c| c.path == "/sequences/main/fps").unwrap();
+        let fps = changes
+            .iter()
+            .find(|c| c.path == "/sequences/main/fps")
+            .unwrap();
         assert!(fps.before.is_some() && fps.after.is_some());
     }
 
@@ -410,7 +462,14 @@ mod tests {
         ours.name = "Ours".into();
         let mut theirs = base.clone();
         theirs.revision = 5;
-        theirs.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().name = "Theirs".into();
+        theirs
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .name = "Theirs".into();
         let m = merge(&base, &ours, &theirs).unwrap();
         assert!(m.conflicts.is_empty());
         let p = m.project.unwrap();
@@ -448,27 +507,48 @@ mod tests {
             seq.track_order = vec!["v1".into(), "v2".into(), "v3".into()];
         }
         let mut o = base2.clone();
-        o.sequences.get_mut("main").unwrap().track_order = vec!["v2".into(), "v1".into(), "v3".into()];
+        o.sequences.get_mut("main").unwrap().track_order =
+            vec!["v2".into(), "v1".into(), "v3".into()];
         let mut t = base2.clone();
-        t.sequences.get_mut("main").unwrap().track_order = vec!["v3".into(), "v2".into(), "v1".into()];
+        t.sequences.get_mut("main").unwrap().track_order =
+            vec!["v3".into(), "v2".into(), "v1".into()];
         let m = merge(&base2, &o, &t).unwrap();
         assert!(m.project.is_none());
-        assert!(m.conflicts.iter().any(|c| c.path == "/sequences/main/trackOrder"));
+        assert!(m
+            .conflicts
+            .iter()
+            .any(|c| c.path == "/sequences/main/trackOrder"));
     }
 
     #[test]
     fn merge_new_lock_conflicts_with_lane_edits_in_either_direction() {
         let base = base_project();
         let mut locked = base.clone();
-        locked.sequences.get_mut("main").unwrap().tracks.get_mut("v1").unwrap().locked = true;
+        locked
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .tracks
+            .get_mut("v1")
+            .unwrap()
+            .locked = true;
         let mut edit = base.clone();
         edit.name = "Independent".into();
         assert!(merge(&base, &locked, &edit).unwrap().project.is_some());
-        edit.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().name = "Changed".into();
+        edit.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .name = "Changed".into();
         for (a, b) in [(&locked, &edit), (&edit, &locked)] {
             let result = merge(&base, a, b).unwrap();
             assert!(result.project.is_none());
-            assert_eq!(result.conflicts[0].path, "/sequences/main/clips/opening/name");
+            assert_eq!(
+                result.conflicts[0].path,
+                "/sequences/main/clips/opening/name"
+            );
             assert_eq!(result.conflicts[0].reason, "track locked on other branch");
         }
     }
@@ -477,9 +557,20 @@ mod tests {
     fn merge_delete_vs_edit_conflicts() {
         let base = base_project();
         let mut ours = base.clone();
-        ours.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().name = "Edited".into();
+        ours.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .name = "Edited".into();
         let mut theirs = base.clone();
-        theirs.sequences.get_mut("main").unwrap().clips.remove("opening");
+        theirs
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .remove("opening");
         let m = merge(&base, &ours, &theirs).unwrap();
         assert!(m.project.is_none());
         assert!(!m.conflicts.is_empty());
@@ -493,17 +584,34 @@ mod tests {
         second.name = "Second".into();
         second.start = 300;
         second.length = 100;
-        base.sequences.get_mut("main").unwrap().clips.insert("second".into(), second);
+        base.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .insert("second".into(), second);
         validate_project(&base).unwrap();
 
         // Each side alone stays valid: gap remains on both sides.
         let mut ours = base.clone();
         ours.revision = 1;
-        ours.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().length = 160;
+        ours.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .length = 160;
         validate_project(&ours).unwrap();
         let mut theirs = base.clone();
         theirs.revision = 1;
-        theirs.sequences.get_mut("main").unwrap().clips.get_mut("second").unwrap().start = 150;
+        theirs
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("second")
+            .unwrap()
+            .start = 150;
         validate_project(&theirs).unwrap();
 
         // Together they overlap ([0,160) vs [150,250)): no project, one

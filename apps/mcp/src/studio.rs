@@ -96,7 +96,9 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                     method @ ("resources/list" | "resources/templates/list" | "resources/read") => {
                         match guide_resource(method, &req["params"]) {
                             Ok(value) => result(value),
-                            Err((code,message)) => json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}),
+                            Err((code, message)) => {
+                                json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
+                            }
                         }
                     }
                     "tools/list" => result(public_tools()),

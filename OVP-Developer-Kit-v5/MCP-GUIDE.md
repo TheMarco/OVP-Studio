@@ -23,13 +23,15 @@ Supply `projectId` and `branchId` to all seven tools below. The main sequence is
 
 | Tool | How to use it |
 | --- | --- |
-| `motion_catalog` | Read `report.effects`, parameter types, defaults, ranges and shader tokens before choosing effects. |
+| `motion_catalog` | Read `report.effects`, parameter types, defaults, ranges and shader tokens before choosing effects. Pass an optional `family` for `report.font.fontHash` and `report.font.bundled`. The default is OVP Manrope. |
 | `motion_compile` | Choose `layer`, `title`, `karaoke`, `effect`, `remove`, `markers` or `link`. Use numeric curves with clip-local frame keys. Inspect returned IDs before editing an existing effect. |
 | `music_analyze` | Analyze the committed mix. Check beat times, tempo, sections and envelopes. Page with `featureOffset` and `featureCount`. Kick, snare and hat are estimates. |
 | `music_video_import` | Supply parsed `edl` and `song` objects on an empty sequence. Match already imported media by name or supply an `assets` map from source codes to asset IDs. Check every warning before staging. |
 | `vision_compile` | Choose `segment`, `depth`, `track`, `reframe` or `avoid`. Specify the target `clipId`. Review missing observations. Local analysis may require the optional vision installation. Saved maps and curves render without it. |
 | `visual_qc` | Scan [start, end) in windows up to 3,600 frames. Check suspected black frames, freezes, flashes, low contrast or short reading times against the creative intent. Inspect flagged frames. |
 | `audio_summary` | Measure loudness, silence and speech over a nonempty `[startFrame, endFrame)`: `startFrame` at or after 0, `endFrame` at most the sequence duration rounded up to frames, and at most `ceil(300 * fps)` frames (5 minutes) per request. |
+
+Use `OVP Manrope` for titles that should look the same on macOS, Windows and Linux. The `layer` and `title` actions pin the selected font automatically. For a raw `style.put`, copy the family and SHA-256 from `motion_catalog` on the rendering machine. An unavailable family returns an error when authoring. Existing titles with a mismatched pin preview and export with a warning and bundled Manrope. Restore the original font for a precise match.
 
 Example arguments for `motion_compile` create an editable title lasting 48 frames. Word ranges are clip-local and end-exclusive.
 

@@ -213,7 +213,12 @@ pub fn execute_process_effect_plugin(
 mod stream;
 pub(crate) use stream::WorkerPool;
 
-fn check_frame(plugin: &VerifiedPlugin, width:u32, height:u32, rgba_in:&[u8]) -> OvpResult<usize> {
+fn check_frame(
+    plugin: &VerifiedPlugin,
+    width: u32,
+    height: u32,
+    rgba_in: &[u8],
+) -> OvpResult<usize> {
     if plugin.manifest.kind != PluginKind::Effect
         || plugin.manifest.entry.runtime != PluginRuntime::Process
     {
@@ -253,8 +258,7 @@ fn check_frame(plugin: &VerifiedPlugin, width:u32, height:u32, rgba_in:&[u8]) ->
 
 fn spawn_worker(checked: &VerifiedPlugin) -> OvpResult<std::process::Child> {
     let mut cmd = restricted_command(&checked.component_path)?;
-    cmd
-        .current_dir("/")
+    cmd.current_dir("/")
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("PYTHONDONTWRITEBYTECODE", "1")
@@ -265,10 +269,17 @@ fn spawn_worker(checked: &VerifiedPlugin) -> OvpResult<std::process::Child> {
         .map_err(io)
 }
 
-fn legacy_frame(plugin: &VerifiedPlugin, width:u32, height:u32, rgba_in:&[u8], params:&BTreeMap<String,Value>, timeout_ms:u64) -> OvpResult<Vec<u8>> {
+fn legacy_frame(
+    plugin: &VerifiedPlugin,
+    width: u32,
+    height: u32,
+    rgba_in: &[u8],
+    params: &BTreeMap<String, Value>,
+    timeout_ms: u64,
+) -> OvpResult<Vec<u8>> {
     let expected = rgba_in.len();
     let mut child = spawn_worker(plugin)?;
-    let mut input = child.stdin.take().ok_or_else(denied)?;
+    let mut input = crate::worker_input(&mut child)?;
     let mut output = child
         .stdout
         .take()
@@ -426,14 +437,20 @@ pub fn refresh() -> OvpResult<Vec<Value>> {
     for item in fs::read_dir(dir).map_err(io)? {
         let id = match item {
             Ok(entry) => entry.file_name().to_string_lossy().to_string(),
-            Err(err) => { eprintln!("Skipping unreadable plug-in entry. {err}"); continue; }
+            Err(err) => {
+                eprintln!("Skipping unreadable plug-in entry. {err}");
+                continue;
+            }
         };
         if !ovp_format::is_valid_hash(&id) {
             continue;
         }
         let p = match installed(&id) {
             Ok(p) => p,
-            Err(err) => { eprintln!("Skipping plug-in {id}. {}", err.message); continue; }
+            Err(err) => {
+                eprintln!("Skipping plug-in {id}. {}", err.message);
+                continue;
+            }
         };
         let m = p.manifest;
         ovp_domain::validate::register_installed_effect(
@@ -469,18 +486,27 @@ pub fn install(dir: &Path, expected: &str) -> OvpResult<Value> {
     fs::create_dir_all(&root).map_err(io)?;
     let destination = root.join(expected);
     let installed = || -> OvpResult<Value> {
-        if destination.is_symlink() { return Err(denied()); }
+        if destination.is_symlink() {
+            return Err(denied());
+        }
         load_verified_plugin(&destination, Some(expected))?;
         Ok(serde_json::json!({"installed":p.manifest.id,"packageHash":expected}))
     };
-    if destination.exists() { return installed(); }
-    let stage = tempfile::Builder::new().prefix(".install-").tempdir_in(&root).map_err(io)?;
+    if destination.exists() {
+        return installed();
+    }
+    let stage = tempfile::Builder::new()
+        .prefix(".install-")
+        .tempdir_in(&root)
+        .map_err(io)?;
     let tmp = stage.path();
     fs::copy(dir.join("plugin.json"), tmp.join("plugin.json")).map_err(io)?;
     fs::copy(&p.component_path, tmp.join(&p.manifest.entry.component)).map_err(io)?;
     load_verified_plugin(&tmp, Some(expected))?;
     if let Err(e) = fs::rename(tmp, &destination) {
-        if !destination.exists() { return Err(io(e)); }
+        if !destination.exists() {
+            return Err(io(e));
+        }
     }
     installed()
 }
@@ -565,9 +591,12 @@ fn installed_effect_commits_and_processes_real_scene_pixels() {
     fs::write(src.join("plugin.json"), v2.to_string()).unwrap();
     let stream = load_verified_plugin(&src, None).unwrap();
     let mut pool = WorkerPool::default();
-    for value in [1,1,2] {
+    for value in [1, 1, 2] {
         let params = BTreeMap::from([("gain".to_string(), json!(value))]);
-        assert_eq!(pool.process(&stream,1,1,&pixels,&params,2500).unwrap(),pixels);
+        assert_eq!(
+            pool.process(&stream, 1, 1, &pixels, &params, 2500).unwrap(),
+            pixels
+        );
     }
     pool.check_lifecycle();
     let mut project = reducer.project.clone();

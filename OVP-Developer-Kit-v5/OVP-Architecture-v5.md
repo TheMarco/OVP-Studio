@@ -36,6 +36,8 @@ The collector must stage the complete package beside its destination, reject exi
 
 Studio records durable commits in a device-local SQLite journal. The portable JSON is a snapshot, so an interrupted write may leave a newer journal head. External edits require explicit reconciliation. Working copies and imported packages never confer access to the source machine.
 
+When upgrading a Windows project with an older path-based journal, Studio requires the published document to match before reconnecting its history. On a mismatch, keep a copy of the entire folder. Open the copy for separate history, or restore the matching `project.json` from backup in the original folder to recover the old history.
+
 ## 3. Incremental storage and validation
 
 Revision patches and checkpoints support incremental journal replay. A V5 portable save also writes canonical UTF-8 JSON chunks under `segments`. Store the project header with an empty sequence map. Store one header per sequence with an empty clip map. Bucket clip records by the first SHA-256 byte of their UTF-8 ID modulo 16. A non-empty bucket contains a map of complete clips. Store an empty bucket as null in the manifest. Name chunks with the lowercase SHA-256 of their canonical bytes and the suffix `.json`.
@@ -139,7 +141,16 @@ Apply the matrix after track pan and volume. Mono averages the two resulting cha
 
 Studio measures true peak at 48 kHz with the four-phase filter in ITU-R BS.1770-5 Annex 2. Analysis preserves filter history across blocks and drains the tail at the end. Device playback adapts the output sample rate and channel layout. The project clock always counts 48 kHz samples. The editor measures the full sequence. MCP `audio_summary` takes a nonempty half-open frame range within the sequence and limits each call to five minutes, rounded up to a frame.
 
+Indexed AAC in MP4 and MOV uses fixed 30-second decode intervals with two seconds of preroll for offline reads. Full bounces and random windows start the decoder at the same anchors, including noise synthesis state. Playback can seek directly with preroll. Unindexed streams or imprecise clocks may require sequential decoding. When a target precedes the first video sample, display that first picture. Otherwise use the last presentation timestamp at or before the target.
+
+In FCPXML, each primary storyline clip or gap owns its start and excludes its end. At a cut, connected video, audio and markers use the incoming element’s local clock. The last element hosts any trailing children.
+
 ## 7. Portable history and merge
+
+Studio reads and publishes project documents up to 64 MiB and optional history files up to 256 MiB. Large projects can use compact JSON. Collection fails before publishing if either limit would be exceeded. The local SQLite journal has a separate storage prompt at 2 GiB. Archiving preserves the newest checkpoint on each branch and all authoritative history.
+
+Suite handoffs record a local context digest covering the manifest, target clip, track and sequence format. Unrelated edits may advance the revision. A changed target requires a fresh handoff. Studio accepts the selected edited working file in place or a separate return with the original working file intact. It removes audio preroll and pads a short nonempty return with silence. Identical retries reuse the same staged file and transaction ID. Returning a revised stem or plate from the same request creates a separate take for review without overwriting earlier media. Once a return replaces the target clip, make a new handoff for further edits. Older handoffs without the digest still require the original revision and original payload.
+
 
 A proposal review binds to its main head, transaction, author, run and affected paths. Compute the preview result digest with revision `expectedRevision + 1`. Unrelated commits on private branches may consume global revision numbers while a review is open. The final receipt records the allocated global revision and the digest of the actual committed snapshot. The editor accepts history restore, undo, redo and selective run revert only on main.
 
@@ -178,7 +189,7 @@ The normative [motion descriptor](motion.json) lists effect IDs, controls, range
 5. A clip can have one each of blend, adjustment, animated type and trail. Blend and adjustment occupy video layers and use fades instead of pair transitions. Adjustment excludes blend and trails on the same clip. Trails resample the preceding effect stack at earlier local frames, with step and exponential decay, independent of playback history. Cut accents evaluate over the selected edge or both edges. A V5 picture dissolve can also begin exactly at the cut with `"before": 0` and positive `after`. Other transition kinds require both handles.
 6. The camera filter combines a centered zoom, deterministic shake, scan-band displacement, a radial wave, reflections and optional kaleidoscope sectors. Light and film controls include bloom, red halation, glints, grain, sharpen, glass diffusion, vignette, channel separation, scanlines, invert and flash. Backgrounds support a solid color, grid, plasma and tunnel. Seed and local presentation time determine the sample. GPU and software renderers implement the same operations. Floating-point rounding and installed fonts can affect pixels.
 
-Studio assumes a Rec.709 matrix for untagged YUV at every resolution. Explicit matrix tags take precedence. Text styles pin the selected font by SHA-256. Preview reports a changed font and export requires the pinned file or a newly saved style. Legacy placeholder hashes consisting entirely of zeroes or the letter a remain unpinned.
+Studio assumes a Rec.709 matrix for untagged YUV at every resolution. Explicit matrix tags take precedence. Text styles pin the selected font by SHA-256. A missing or changed pinned font uses the bundled OVP Manrope in both preview and export. Preview and export preflight report the substitution and leave the saved style unchanged. New styles require an available family. Studio defaults to OVP Manrope on each platform. Legacy placeholder hashes consisting entirely of zeroes or the letter a remain unpinned.
 
 ## 10. Graphics, type and shader programs
 

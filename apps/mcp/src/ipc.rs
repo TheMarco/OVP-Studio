@@ -131,7 +131,12 @@ impl DesktopHost {
         context[0] = 1;
         send(&mut s, &grant, &context, serde_json::to_vec(&response)?)
     }
-    pub(crate) fn dispatch(&self, id: &str, grant: &Grant, line: &str) -> io::Result<Option<Value>> {
+    pub(crate) fn dispatch(
+        &self,
+        id: &str,
+        grant: &Grant,
+        line: &str,
+    ) -> io::Result<Option<Value>> {
         self.session
             .agent_for_request(&grant.token)
             .map_err(|_| denied())?;

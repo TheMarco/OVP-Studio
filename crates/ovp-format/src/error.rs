@@ -123,7 +123,9 @@ impl ErrorCode {
     pub fn cli_exit_code(self) -> i32 {
         match self {
             Self::RevisionConflict | Self::StaleReview | Self::RevertConflict => 3,
-            Self::PermissionDenied | Self::Scope | Self::ApprovalRequired | Self::ClaimConflict => 4,
+            Self::PermissionDenied | Self::Scope | Self::ApprovalRequired | Self::ClaimConflict => {
+                4
+            }
             Self::MediaMissing
             | Self::HashMismatch
             | Self::MissingIndex

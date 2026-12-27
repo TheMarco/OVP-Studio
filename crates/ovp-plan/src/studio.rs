@@ -176,14 +176,25 @@ fn put(sid: &str, cid: &str, c: &Clip, id: &str, fx: Effect) -> Operation {
         index,
     }
 }
-fn title_style(a: &Value) -> TextStyle {
-    TextStyle {
-        family: a["family"].as_str().unwrap_or("OVP Manrope").into(),
-        font_hash: crate::titles::fingerprint(a["family"].as_str().unwrap_or("OVP Manrope")),
+fn pin_font(family: &str) -> OvpResult<String> {
+    let hash = crate::titles::fingerprint(family);
+    if hash.is_empty() {
+        return Err(err(format!(
+            "Font {family} is unavailable. Choose OVP Manrope or install the font."
+        )));
+    }
+    Ok(hash)
+}
+
+fn title_style(a: &Value) -> OvpResult<TextStyle> {
+    let family = a["family"].as_str().unwrap_or("OVP Manrope");
+    Ok(TextStyle {
+        family: family.into(),
+        font_hash: pin_font(family)?,
         size_px: a["size"].as_f64().unwrap_or(72.),
         rgba: a["color"].as_str().unwrap_or("#FFFFFFFF").into(),
         align: TextAlign::Center,
-    }
+    })
 }
 fn make_layer(
     p: &Project,
@@ -200,7 +211,7 @@ fn make_layer(
         let style_id = fresh(&p.styles, "type");
         ops.push(Operation::StylePut {
             style_id: style_id.clone(),
-            style: title_style(a),
+            style: title_style(a)?,
         });
         ClipSource::Text {
             text: text.into(),
@@ -317,7 +328,10 @@ fn inspect(
 pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Value> {
     let action = string(a, "action")?;
     if action == "catalog" {
-        return Ok(json!({"report":motion::catalog()}));
+        let family = a["family"].as_str().unwrap_or("OVP Manrope");
+        let mut report = json!(motion::catalog());
+        report["font"] = json!({"family":family, "fontHash":pin_font(family)?, "bundled":family == "OVP Manrope"});
+        return Ok(json!({"report":report}));
     }
     let sid = a["sequenceId"].as_str().unwrap_or(&p.main_sequence_id);
     let seq = p
@@ -393,7 +407,7 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
             let mut style = p.styles[style_id].clone();
             if let Some(family) = a["family"].as_str() {
                 style.family = family.into();
-                style.font_hash = crate::titles::fingerprint(family);
+                style.font_hash = pin_font(family)?;
             }
             if let Some(size) = a["size"].as_f64() {
                 style.size_px = size

@@ -21,11 +21,15 @@ fn endpoint() -> io::Result<PathBuf> {
     // Keep below Darwin's 104-byte sockaddr_un limit even with a long home path.
     let uid = unsafe { libc::geteuid() };
     #[cfg(target_os = "linux")]
-    let base = dirs::runtime_dir().or_else(dirs::cache_dir).ok_or_else(denied)?;
+    let base = dirs::runtime_dir()
+        .or_else(dirs::cache_dir)
+        .ok_or_else(denied)?;
     #[cfg(target_os = "macos")]
     let base = dirs::cache_dir().ok_or_else(denied)?;
     let dir = base.join("ovp-mcp");
-    if !dir.is_absolute() { return Err(denied()); }
+    if !dir.is_absolute() {
+        return Err(denied());
+    }
     fs::create_dir_all(&base)?;
     match fs::DirBuilder::new().mode(0o700).create(&dir) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),

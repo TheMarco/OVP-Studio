@@ -83,8 +83,10 @@ impl Rational {
         }
         let (n, d) = if d < 0 {
             (
-                n.checked_neg().ok_or_else(|| TimeError::NumberRange("negation overflow".into()))?,
-                d.checked_neg().ok_or_else(|| TimeError::NumberRange("negation overflow".into()))?,
+                n.checked_neg()
+                    .ok_or_else(|| TimeError::NumberRange("negation overflow".into()))?,
+                d.checked_neg()
+                    .ok_or_else(|| TimeError::NumberRange("negation overflow".into()))?,
             )
         } else {
             (n, d)
@@ -100,7 +102,10 @@ impl Rational {
     /// Strict wire constructor: requires `d > 0`, safe wire bounds, and `gcd(|n|, d) == 1`.
     pub fn from_wire(w: WireRational) -> Result<Self, TimeError> {
         if w.d <= 0 || w.d > MAX_SAFE_INT || w.n.unsigned_abs() > MAX_SAFE_INT as u64 {
-            return Err(TimeError::NumberRange(format!("rational {}/{} out of wire range", w.n, w.d)));
+            return Err(TimeError::NumberRange(format!(
+                "rational {}/{} out of wire range",
+                w.n, w.d
+            )));
         }
         if gcd_u128(w.n.unsigned_abs() as u128, w.d as u128) != 1 {
             return Err(TimeError::NonCanonicalRational(format!(
@@ -108,19 +113,28 @@ impl Rational {
                 w.n, w.d
             )));
         }
-        Ok(Self { n: w.n as i128, d: w.d as i128 })
+        Ok(Self {
+            n: w.n as i128,
+            d: w.d as i128,
+        })
     }
 
     pub fn from_wire_nonneg(w: WireRational) -> Result<Self, TimeError> {
         if w.n < 0 {
-            return Err(TimeError::NumberRange(format!("negative rational {}/{}", w.n, w.d)));
+            return Err(TimeError::NumberRange(format!(
+                "negative rational {}/{}",
+                w.n, w.d
+            )));
         }
         Self::from_wire(w)
     }
 
     pub fn from_wire_positive(w: WireRational) -> Result<Self, TimeError> {
         if w.n <= 0 {
-            return Err(TimeError::NumberRange(format!("non-positive rational {}/{}", w.n, w.d)));
+            return Err(TimeError::NumberRange(format!(
+                "non-positive rational {}/{}",
+                w.n, w.d
+            )));
         }
         Self::from_wire(w)
     }
@@ -133,7 +147,10 @@ impl Rational {
                 self.n, self.d
             )));
         }
-        Ok(WireRational { n: self.n as i64, d: self.d as i64 })
+        Ok(WireRational {
+            n: self.n as i64,
+            d: self.d as i64,
+        })
     }
 
     pub fn to_wire_signed(self) -> Result<WireRational, TimeError> {
@@ -143,7 +160,10 @@ impl Rational {
                 self.n, self.d
             )));
         }
-        Ok(WireRational { n: self.n as i64, d: self.d as i64 })
+        Ok(WireRational {
+            n: self.n as i64,
+            d: self.d as i64,
+        })
     }
 
     pub fn numer(self) -> i128 {
@@ -223,7 +243,12 @@ impl Rational {
     pub fn ceil_i64(self) -> Result<i64, TimeError> {
         let q = self.n.div_euclid(self.d);
         let r = self.n.rem_euclid(self.d);
-        let c = if r == 0 { q } else { q.checked_add(1).ok_or_else(|| TimeError::NumberRange("ceil overflow".into()))? };
+        let c = if r == 0 {
+            q
+        } else {
+            q.checked_add(1)
+                .ok_or_else(|| TimeError::NumberRange("ceil overflow".into()))?
+        };
         i64::try_from(c).map_err(|_| TimeError::NumberRange("ceil overflow".into()))
     }
 }
@@ -249,7 +274,9 @@ impl Ord for Rational {
                             (true, true) => Ordering::Equal,
                             (true, false) => Ordering::Less,
                             (false, true) => Ordering::Greater,
-                            (false, false) => Rational { n: other.d, d: r2 }.cmp(&Rational { n: self.d, d: r1 }),
+                            (false, false) => {
+                                Rational { n: other.d, d: r2 }.cmp(&Rational { n: self.d, d: r1 })
+                            }
                         }
                     }
                     ord => ord,
@@ -283,7 +310,9 @@ pub fn frame_sample(frame: i64, fps: Rational) -> Result<i64, TimeError> {
         .ok_or_else(|| TimeError::NumberRange("B(f) overflow".into()))?;
     let res = num.div_euclid(fps.numer());
     if res.abs() > MAX_SAFE_INT as i128 {
-        return Err(TimeError::NumberRange(format!("B({frame}) = {res} outside wire range")));
+        return Err(TimeError::NumberRange(format!(
+            "B({frame}) = {res} outside wire range"
+        )));
     }
     Ok(res as i64)
 }
@@ -329,17 +358,24 @@ impl PresentationIndex {
         source_seconds: Rational,
     ) -> Result<usize, TimeError> {
         if self.version != 1 {
-            return Err(TimeError::MissingIndex(format!("unsupported index version {}", self.version)));
+            return Err(TimeError::MissingIndex(format!(
+                "unsupported index version {}",
+                self.version
+            )));
         }
         if self.asset_hash != asset_hash || self.stream_id != stream_id {
-            return Err(TimeError::HashMismatch("index assetHash or streamId mismatch".into()));
+            return Err(TimeError::HashMismatch(
+                "index assetHash or streamId mismatch".into(),
+            ));
         }
         if self.pts.is_empty() {
             return Err(TimeError::MissingIndex("empty pts table".into()));
         }
         for pair in self.pts.windows(2) {
             if pair[0] >= pair[1] {
-                return Err(TimeError::MissingIndex("non-strictly-increasing pts".into()));
+                return Err(TimeError::MissingIndex(
+                    "non-strictly-increasing pts".into(),
+                ));
             }
         }
         if *self.pts.last().unwrap() >= self.end_exclusive {
@@ -350,7 +386,9 @@ impl PresentationIndex {
         let first = Rational::from_i64(self.pts[0]);
         let end = Rational::from_i64(self.end_exclusive);
         if tick < first || tick >= end {
-            return Err(TimeError::SourceOutOfRange("tick outside index coverage".into()));
+            return Err(TimeError::SourceOutOfRange(
+                "tick outside index coverage".into(),
+            ));
         }
         // Binary search for largest index where Rational(pts[i]) <= tick.
         let pos = self.pts.partition_point(|&p| Rational::from_i64(p) <= tick);
@@ -405,7 +443,10 @@ mod tests {
         let query = |ms: i128| {
             idx.lookup_verified(&"a".repeat(64), "pic", Rational::new(ms, 1000).unwrap())
         };
-        let got: Vec<usize> = [0, 41, 42, 90, 91, 150].iter().map(|&t| query(t).unwrap()).collect();
+        let got: Vec<usize> = [0, 41, 42, 90, 91, 150]
+            .iter()
+            .map(|&t| query(t).unwrap())
+            .collect();
         assert_eq!(got, vec![0, 0, 1, 1, 2, 3]);
         assert_eq!(query(151).unwrap_err().code(), "SOURCE_OUT_OF_RANGE");
     }
@@ -449,11 +490,18 @@ mod tests {
         }
 
         // Exact zero drift on 24/1 (172,800,000 samples) and 30000/1001 5-frame cadence across 60 min
-        assert_eq!(frame_sample(86_400, Rational::new(24, 1).unwrap()).unwrap(), 172_800_000);
+        assert_eq!(
+            frame_sample(86_400, Rational::new(24, 1).unwrap()).unwrap(),
+            172_800_000
+        );
         let fps_2997 = Rational::new(30000, 1001).unwrap();
         for block in (0..107_890i64).step_by(5000) {
-            let span5 = frame_sample(block + 5, fps_2997).unwrap() - frame_sample(block, fps_2997).unwrap();
-            assert_eq!(span5, 8008, "29.97 5-frame audio cadence drifted at frame {block}");
+            let span5 =
+                frame_sample(block + 5, fps_2997).unwrap() - frame_sample(block, fps_2997).unwrap();
+            assert_eq!(
+                span5, 8008,
+                "29.97 5-frame audio cadence drifted at frame {block}"
+            );
         }
 
         // Exact source_time with non-zero startOffset + speed

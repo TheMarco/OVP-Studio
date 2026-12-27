@@ -1323,13 +1323,18 @@ final class StudioStore {
         guard let proj = project else { return }
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let fontHash = Self.takeCString(ovp_font_fingerprint(style.family))
+        guard fontHash.count == 64 else {
+            errorMessage = "This font is unavailable. Select OVP Manrope or install the original font."
+            return
+        }
         commitOperations(description: "Update title \(clipId)", operations: [
             [
                 "op": "style.put",
                 "styleId": styleId,
                 "style": [
                     "family": style.family,
-                    "fontHash": Self.takeCString(ovp_font_fingerprint(style.family)),
+                    "fontHash": fontHash,
                     "sizePx": style.sizePx,
                     "rgba": style.rgba,
                     "align": style.align,
@@ -2284,8 +2289,9 @@ final class StudioStore {
 
     func stageBranchSquashMerge(_ branchId: String) {
         guard let eng = engine else { return }
-        let pid = "p_merge_\(branchId)_\(proposals.count + 1)"
-        let runId = "run_merge_\(branchId)"
+        let tag = UUID().uuidString
+        let pid = "p_merge_\(tag)"
+        let runId = "run_merge_\(tag)"
         let raw = callFfiRaw { ovp_branch_stage_merge_json(eng, branchId, "main", pid, runId) }
         switch decodeFfi(raw, as: BranchMergeStagedPayload.self) {
         case .success(let res):
@@ -2341,7 +2347,7 @@ final class StudioStore {
         p2.allowedContentTypes = [.audio, .wav, .png, .movie, .quickTimeMovie]
         guard p2.runModal() == .OK, let retUrl = p2.url else { return }
 
-        let pid = "p_handoff_ret_\(proposals.count + 1)"
+        let pid = "p_handoff_ret_\(UUID().uuidString)"
         let raw = callFfiRaw { ovp_handoff_import_return_json(eng, manifestUrl.path, retUrl.path, pid) }
         if raw.contains("\"ok\":true") {
             errorMessage = nil
@@ -2749,8 +2755,8 @@ final class StudioStore {
             }
         }
 
-        let pid = "p_script_\(proposals.count + 1)_\(Int.random(in: 10...99))"
-        let runId = "run_script_\(proposals.count + 1)"
+        let pid = "p_script_\(tag)"
+        let runId = "run_script_\(tag)"
         let txObj: [String: Any] = [
             "apiVersion": proj.schemaVersion,
             "projectId": proj.projectId,

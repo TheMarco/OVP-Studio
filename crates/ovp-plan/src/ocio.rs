@@ -325,25 +325,48 @@ colorspaces:
 
 /// Copy only files resolved by the installed processor. Re-open the staged
 /// config to ensure all LUT references still resolve inside the new bundle.
-pub fn collect(color:&ColorConfig, dir:&Path)->OvpResult<()> {
-    let ColorConfig::Ocio{working,display,view,..}=color else {return Ok(())};
-    let src=DisplayProcessor::load(color)?.manifest;
-    let root=src.config.parent().ok_or_else(||invalid("missing OCIO parent"))?;
-    let dest=dir.join("color").join(digest_serialize(color)?);
+pub fn collect(color: &ColorConfig, dir: &Path) -> OvpResult<()> {
+    let ColorConfig::Ocio {
+        working,
+        display,
+        view,
+        ..
+    } = color
+    else {
+        return Ok(());
+    };
+    let src = DisplayProcessor::load(color)?.manifest;
+    let root = src
+        .config
+        .parent()
+        .ok_or_else(|| invalid("missing OCIO parent"))?;
+    let dest = dir.join("color").join(digest_serialize(color)?);
     fs::create_dir_all(&dest).map_err(invalid)?;
-    let config=dest.join(src.config.file_name().ok_or_else(||invalid("bad OCIO filename"))?);
-    fs::copy(&src.config,&config).map_err(invalid)?;
-    let mut files=BTreeMap::new();
-    for (file,hash) in &src.files {
-        let rel=file.strip_prefix(root).map_err(|_|invalid("To collect this view, keep the LUTs inside the OCIO configuration folder"))?;
-        let to=dest.join(rel);
-        if let Some(parent)=to.parent(){fs::create_dir_all(parent).map_err(invalid)?;}
-        if to!=config {fs::copy(file,&to).map_err(invalid)?;}
-        files.insert(to.canonicalize().map_err(invalid)?,hash.clone());
+    let config = dest.join(
+        src.config
+            .file_name()
+            .ok_or_else(|| invalid("bad OCIO filename"))?,
+    );
+    fs::copy(&src.config, &config).map_err(invalid)?;
+    let mut files = BTreeMap::new();
+    for (file, hash) in &src.files {
+        let rel = file.strip_prefix(root).map_err(|_| {
+            invalid("To collect this view, keep the LUTs inside the OCIO configuration folder")
+        })?;
+        let to = dest.join(rel);
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(invalid)?;
+        }
+        if to != config {
+            fs::copy(file, &to).map_err(invalid)?;
+        }
+        files.insert(to.canonicalize().map_err(invalid)?, hash.clone());
     }
-    let collected=DisplayProcessor::open(&config,working,display,view)?;
-    if collected.color()!=color || collected.manifest.files!=files {
-        return Err(invalid("The OCIO bundle has absolute or nonportable dependencies"));
+    let collected = DisplayProcessor::open(&config, working, display, view)?;
+    if collected.color() != color || collected.manifest.files != files {
+        return Err(invalid(
+            "The OCIO bundle has absolute or nonportable dependencies",
+        ));
     }
     Ok(())
 }

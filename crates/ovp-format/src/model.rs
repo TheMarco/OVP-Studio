@@ -459,7 +459,10 @@ pub enum Operation {
     AssetRemove { asset_id: String },
 
     #[serde(rename = "sequence.add", rename_all = "camelCase")]
-    SequenceAdd { sequence_id: String, sequence: Sequence },
+    SequenceAdd {
+        sequence_id: String,
+        sequence: Sequence,
+    },
 
     #[serde(rename = "sequence.remove", rename_all = "camelCase")]
     SequenceRemove { sequence_id: String },
@@ -475,10 +478,18 @@ pub enum Operation {
     },
 
     #[serde(rename = "sequence.routing", rename_all = "camelCase")]
-    SequenceRouting { sequence_id: String, routing: BTreeMap<String, Value> },
+    SequenceRouting {
+        sequence_id: String,
+        routing: BTreeMap<String, Value>,
+    },
 
     #[serde(rename = "clip.playback", rename_all = "camelCase")]
-    ClipPlayback { sequence_id: String, clip_id: String, source_in: WireRational, speed: WireRational },
+    ClipPlayback {
+        sequence_id: String,
+        clip_id: String,
+        source_in: WireRational,
+        speed: WireRational,
+    },
 
     #[serde(rename = "sequence.time", rename_all = "camelCase")]
     SequenceTime {
@@ -678,10 +689,7 @@ pub enum Operation {
     },
 
     #[serde(rename = "style.put", rename_all = "camelCase")]
-    StylePut {
-        style_id: String,
-        style: TextStyle,
-    },
+    StylePut { style_id: String, style: TextStyle },
 
     #[serde(rename = "style.remove", rename_all = "camelCase")]
     StyleRemove { style_id: String },
@@ -859,7 +867,9 @@ pub fn is_valid_ext_key(s: &str) -> bool {
     let first = parts[0];
     if first.is_empty()
         || !first.starts_with(|c: char| c.is_ascii_lowercase())
-        || !first.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        || !first
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     {
         return false;
     }
@@ -873,11 +883,11 @@ pub fn is_valid_ext_key(s: &str) -> bool {
 }
 
 pub fn is_valid_rgba_hex(s: &str) -> bool {
-    s.len() == 9
-        && s.starts_with('#')
-        && s.as_bytes()[1..].iter().all(|b| b.is_ascii_hexdigit())
+    s.len() == 9 && s.starts_with('#') && s.as_bytes()[1..].iter().all(|b| b.is_ascii_hexdigit())
 }
 
-fn deserialize_link_group<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+fn deserialize_link_group<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(d)
 }

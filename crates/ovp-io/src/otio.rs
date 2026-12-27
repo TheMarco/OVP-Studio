@@ -102,8 +102,12 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                     })
                 }
                 ClipSource::Generator => {
-                    report.add_loss("approximated",format!("/sequences/{sequence_id}/clips/{cid}"),
-                        "clip.generator","OTIO carries a reference only. Render the motion layer for interchange.");
+                    report.add_loss(
+                        "approximated",
+                        format!("/sequences/{sequence_id}/clips/{cid}"),
+                        "clip.generator",
+                        "OTIO carries a reference only. Render the motion layer for interchange.",
+                    );
                     json!({"OTIO_SCHEMA":"MissingReference.1","name":clip.name,
                         "metadata":{"ovp":{"generator":true}}})
                 }
@@ -219,10 +223,9 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                 }
             }));
             report.preserved_clips += 1;
-            cursor = clip
-                .start
-                .checked_add(clip.length)
-                .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO timeline exceeds range"))?;
+            cursor = clip.start.checked_add(clip.length).ok_or_else(|| {
+                OvpError::new(ErrorCode::NumberRange, "OTIO timeline exceeds range")
+            })?;
 
             // Emit any transition whose `left == cid`. Video mix envelopes
             // keep their identity+weights in metadata for OVP reimport: they
@@ -454,14 +457,25 @@ pub fn import_otio(
                             .pointer("/source_range/duration/rate")
                             .and_then(Value::as_f64)
                             .unwrap_or(fps_rate);
-                        let scaled = (d_val / d_rate) * if is_audio { AUDIO_RATE as f64 } else { fps_rate };
-                        if d_rate <= 0. || !scaled.is_finite() || !(0.0..=9_007_199_254_740_991.0).contains(&scaled) {
-                            return Err(OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range"));
+                        let scaled = (d_val / d_rate)
+                            * if is_audio {
+                                AUDIO_RATE as f64
+                            } else {
+                                fps_rate
+                            };
+                        if d_rate <= 0.
+                            || !scaled.is_finite()
+                            || !(0.0..=9_007_199_254_740_991.0).contains(&scaled)
+                        {
+                            return Err(OvpError::new(
+                                ErrorCode::NumberRange,
+                                "OTIO gap exceeds range",
+                            ));
                         }
                         let units = scaled.round() as i64;
-                        cursor = cursor
-                            .checked_add(units.max(0))
-                            .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range"))?;
+                        cursor = cursor.checked_add(units.max(0)).ok_or_else(|| {
+                            OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range")
+                        })?;
                     } else if schema.starts_with("Transition") {
                         let before = item
                             .pointer("/in_offset/value")
@@ -769,9 +783,9 @@ pub fn import_otio(
                             }
                         }
 
-                        cursor = cursor
-                            .checked_add(len_units)
-                            .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "OTIO clip exceeds range"))?;
+                        cursor = cursor.checked_add(len_units).ok_or_else(|| {
+                            OvpError::new(ErrorCode::NumberRange, "OTIO clip exceeds range")
+                        })?;
                         last_clip_id = Some(cid);
                     }
                 }
@@ -1071,7 +1085,10 @@ mod tests {
         assert_eq!(proj.sequences["main"].clips["v1_c2"].name, "v1_c2");
         assert_eq!(proj.sequences["main"].markers["m_1"].label, "Marker");
         assert_eq!(
-            rep.losses.iter().filter(|l| l.feature == "transition.orphan").count(),
+            rep.losses
+                .iter()
+                .filter(|l| l.feature == "transition.orphan")
+                .count(),
             2
         );
     }

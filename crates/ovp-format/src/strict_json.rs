@@ -13,14 +13,23 @@ const MAX_DEPTH: usize = 128;
 
 pub fn parse_strict_json(input: &str) -> OvpResult<Value> {
     if input.starts_with('\u{feff}') {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, "UTF-8 BOM is forbidden"));
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            "UTF-8 BOM is forbidden",
+        ));
     }
-    let mut parser = Parser { bytes: input.as_bytes(), pos: 0 };
+    let mut parser = Parser {
+        bytes: input.as_bytes(),
+        pos: 0,
+    };
     parser.skip_ws();
     let val = parser.parse_value(0)?;
     parser.skip_ws();
     if parser.pos != parser.bytes.len() {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, "trailing characters after JSON value"));
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            "trailing characters after JSON value",
+        ));
     }
     Ok(val)
 }
@@ -53,7 +62,10 @@ impl<'a> Parser<'a> {
 
     fn parse_value(&mut self, depth: usize) -> OvpResult<Value> {
         if depth > MAX_DEPTH {
-            return Err(OvpError::new(ErrorCode::SchemaInvalid, "JSON nesting depth exceeded"));
+            return Err(OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "JSON nesting depth exceeded",
+            ));
         }
         self.skip_ws();
         match self.peek() {
@@ -74,7 +86,10 @@ impl<'a> Parser<'a> {
                     Err(OvpError::new(ErrorCode::SchemaInvalid, "unexpected token"))
                 }
             }
-            _ => Err(OvpError::new(ErrorCode::SchemaInvalid, "unexpected end of input or invalid token")),
+            _ => Err(OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "unexpected end of input or invalid token",
+            )),
         }
     }
 
@@ -99,15 +114,25 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_ws();
             if self.peek() != Some(b'"') {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected object key string"));
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    "expected object key string",
+                ));
             }
             let key = self.parse_string()?;
             if !seen.insert(key.clone()) {
-                return Err(OvpError::new(ErrorCode::DuplicateKey, format!("duplicate key '{key}'")).with_path(key));
+                return Err(OvpError::new(
+                    ErrorCode::DuplicateKey,
+                    format!("duplicate key '{key}'"),
+                )
+                .with_path(key));
             }
             self.skip_ws();
             if self.bump() != Some(b':') {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected ':' after key"));
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    "expected ':' after key",
+                ));
             }
             let val = self.parse_value(depth)?;
             map.insert(key, val);
@@ -115,7 +140,12 @@ impl<'a> Parser<'a> {
             match self.bump() {
                 Some(b',') => continue,
                 Some(b'}') => return Ok(Value::Object(map)),
-                _ => return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected ',' or '}' in object")),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::SchemaInvalid,
+                        "expected ',' or '}' in object",
+                    ))
+                }
             }
         }
     }
@@ -135,7 +165,12 @@ impl<'a> Parser<'a> {
             match self.bump() {
                 Some(b',') => continue,
                 Some(b']') => return Ok(Value::Array(arr)),
-                _ => return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected ',' or ']' in array")),
+                _ => {
+                    return Err(OvpError::new(
+                        ErrorCode::SchemaInvalid,
+                        "expected ',' or ']' in array",
+                    ))
+                }
             }
         }
     }
@@ -146,23 +181,35 @@ impl<'a> Parser<'a> {
         while let Some(b) = self.bump() {
             match b {
                 b'"' => {
-                    let slice = std::str::from_utf8(&self.bytes[start..self.pos])
-                        .map_err(|_| OvpError::new(ErrorCode::SchemaInvalid, "invalid UTF-8 string"))?;
-                    return serde_json::from_str::<String>(slice)
-                        .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("invalid string: {e}")));
+                    let slice =
+                        std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|_| {
+                            OvpError::new(ErrorCode::SchemaInvalid, "invalid UTF-8 string")
+                        })?;
+                    return serde_json::from_str::<String>(slice).map_err(|e| {
+                        OvpError::new(ErrorCode::SchemaInvalid, format!("invalid string: {e}"))
+                    });
                 }
                 b'\\' => {
                     if self.bump().is_none() {
-                        return Err(OvpError::new(ErrorCode::SchemaInvalid, "unterminated escape"));
+                        return Err(OvpError::new(
+                            ErrorCode::SchemaInvalid,
+                            "unterminated escape",
+                        ));
                     }
                 }
                 0x00..=0x1f => {
-                    return Err(OvpError::new(ErrorCode::SchemaInvalid, "unescaped control character in string"));
+                    return Err(OvpError::new(
+                        ErrorCode::SchemaInvalid,
+                        "unescaped control character in string",
+                    ));
                 }
                 _ => {}
             }
         }
-        Err(OvpError::new(ErrorCode::SchemaInvalid, "unterminated string"))
+        Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            "unterminated string",
+        ))
     }
 
     fn parse_number(&mut self) -> OvpResult<Value> {
@@ -170,7 +217,10 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(b'-') {
             self.pos += 1;
             if self.bytes[self.pos..].starts_with(b"Infinity") {
-                return Err(OvpError::new(ErrorCode::NumberRange, "non-finite constant -Infinity"));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    "non-finite constant -Infinity",
+                ));
             }
         }
         match self.peek() {
@@ -189,7 +239,10 @@ impl<'a> Parser<'a> {
             is_float = true;
             self.pos += 1;
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected digit after decimal point"));
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    "expected digit after decimal point",
+                ));
             }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
@@ -202,7 +255,10 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
             }
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "expected digit in exponent"));
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    "expected digit in exponent",
+                ));
             }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
@@ -213,24 +269,39 @@ impl<'a> Parser<'a> {
 
         if !is_float {
             if token.len() > 17 {
-                return Err(OvpError::new(ErrorCode::NumberRange, format!("integer out of safe range: {token}")));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    format!("integer out of safe range: {token}"),
+                ));
             }
-            let n: i64 = token
-                .parse()
-                .map_err(|_| OvpError::new(ErrorCode::NumberRange, format!("integer out of safe range: {token}")))?;
+            let n: i64 = token.parse().map_err(|_| {
+                OvpError::new(
+                    ErrorCode::NumberRange,
+                    format!("integer out of safe range: {token}"),
+                )
+            })?;
             if n.abs() > MAX_SAFE_INT {
-                return Err(OvpError::new(ErrorCode::NumberRange, format!("integer {n} exceeds safe range")));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    format!("integer {n} exceeds safe range"),
+                ));
             }
             Ok(Value::Number(Number::from(n)))
         } else {
-            let x: f64 = token
-                .parse()
-                .map_err(|_| OvpError::new(ErrorCode::NumberRange, format!("invalid float: {token}")))?;
+            let x: f64 = token.parse().map_err(|_| {
+                OvpError::new(ErrorCode::NumberRange, format!("invalid float: {token}"))
+            })?;
             if !x.is_finite() {
-                return Err(OvpError::new(ErrorCode::NumberRange, format!("non-finite number: {token}")));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    format!("non-finite number: {token}"),
+                ));
             }
             if x.fract() == 0.0 && x.abs() > MAX_SAFE_INT as f64 {
-                return Err(OvpError::new(ErrorCode::NumberRange, format!("integral float out of safe range: {token}")));
+                return Err(OvpError::new(
+                    ErrorCode::NumberRange,
+                    format!("integral float out of safe range: {token}"),
+                ));
             }
             let num = Number::from_f64(x)
                 .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "non-finite float"))?;

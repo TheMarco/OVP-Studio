@@ -2,15 +2,15 @@
 //! evaluator (preview frame, contact sheet, and checked atomic master export).
 
 use ovp_audio::AudioAnalysis;
-use ovp_domain::{
-    clip_end, eval_param, parse_param_value, sequence_duration, validate_project,
-};
+use ovp_domain::{clip_end, eval_param, parse_param_value, sequence_duration, validate_project};
 use ovp_format::{
     digest_json, BlendSpace, Clip, ClipSource, ColorConfig, ErrorCode, OvpError, OvpResult,
     Project, SdrView, Stream, TextAlign, TextStyle, TrackKind, TransitionKind,
 };
 use ovp_media::{sha256_file, DecodedVideoFrame, VideoDecoder};
-use ovp_metal::{ColorGradeParams, CubeLut3D, MetalCompositor, MetalLayer, TransferMode, VideoScopes};
+use ovp_metal::{
+    ColorGradeParams, CubeLut3D, MetalCompositor, MetalLayer, TransferMode, VideoScopes,
+};
 use ovp_time::{frame_sample, Rational};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,13 +22,61 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
 use std::process::Stdio;
-pub mod plugins;
-pub mod ocio;
-mod titles;
 mod graphics;
 mod motion;
-pub mod visual_qc;
+pub mod ocio;
+pub mod plugins;
 pub mod studio;
+mod titles;
+pub mod visual_qc;
+
+/// Swift hosts may retain the default SIGPIPE disposition. Protect the
+/// specific file descriptor before handing it to any writing thread.
+fn worker_input(child: &mut std::process::Child) -> OvpResult<std::process::ChildStdin> {
+    let pipe = child
+        .stdin
+        .take()
+        .ok_or_else(|| OvpError::new(ErrorCode::WorkerCrash, "Missing worker input"))?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        const F_SETNOSIGPIPE: i32 = 73;
+        if unsafe { fcntl(pipe.as_raw_fd(), F_SETNOSIGPIPE, 1i32) } < 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(OvpError::new(ErrorCode::WorkerCrash, error.to_string()));
+        }
+    }
+    Ok(pipe)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn closed_worker_pipe_is_safe_for_native_host() {
+    use std::{
+        io::Write,
+        os::fd::AsRawFd,
+        process::{Command, Stdio},
+    };
+    extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    let mut child = Command::new("/usr/bin/true")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pipe = worker_input(&mut child).unwrap();
+    assert_eq!(unsafe { fcntl(pipe.as_raw_fd(), 74) }, 1);
+    child.wait().unwrap();
+    assert_eq!(
+        pipe.write_all(b"input").unwrap_err().kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
+}
 
 #[cfg(target_os = "macos")]
 extern "C" {
@@ -60,19 +108,38 @@ fn parse_rgba_hex(hex: &str) -> (u8, u8, u8, u8) {
 }
 
 /// Rasterize native CoreText on Mac and shaped, antialiased outlines elsewhere.
-pub fn rasterize_text_rgba(width:u32, height:u32, text:&str, style:&TextStyle)->Vec<u8>{
+pub fn rasterize_text_rgba(width: u32, height: u32, text: &str, style: &TextStyle) -> Vec<u8> {
     #[cfg(target_os = "macos")]
-    {
+    if style.family != "OVP Manrope" {
         let mut out = vec![0; width as usize * height as usize * 4];
-        let (r,g,b,a)=parse_rgba_hex(&style.rgba);
-        let align = match style.align {TextAlign::Left=>0,TextAlign::Center=>1,TextAlign::Right=>2};
-        if let (Ok(t),Ok(family))=(CString::new(text),CString::new(style.family.as_str())) {
-            let rc=unsafe { ovp_rasterize_text_rgba(width,height,t.as_ptr(),family.as_ptr(),
-                style.size_px as f32,r,g,b,a,align,out.as_mut_ptr()) };
-            if rc==0 { return out; }
+        let (r, g, b, a) = parse_rgba_hex(&style.rgba);
+        let align = match style.align {
+            TextAlign::Left => 0,
+            TextAlign::Center => 1,
+            TextAlign::Right => 2,
+        };
+        if let (Ok(t), Ok(family)) = (CString::new(text), CString::new(style.family.as_str())) {
+            let rc = unsafe {
+                ovp_rasterize_text_rgba(
+                    width,
+                    height,
+                    t.as_ptr(),
+                    family.as_ptr(),
+                    style.size_px as f32,
+                    r,
+                    g,
+                    b,
+                    a,
+                    align,
+                    out.as_mut_ptr(),
+                )
+            };
+            if rc == 0 {
+                return out;
+            }
         }
     }
-    titles::draw(width,height,text,style,&titles::Motion::default())
+    titles::draw(width, height, text, style, &titles::Motion::default())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,7 +153,9 @@ pub struct ProxyInfo {
 }
 
 pub fn proxy_path_for(project_dir: &Path, asset_sha256: &str) -> PathBuf {
-    project_dir.join("cache/proxies").join(format!("{asset_sha256}.mov"))
+    project_dir
+        .join("cache/proxies")
+        .join(format!("{asset_sha256}.mov"))
 }
 
 /// Generate a VideoToolbox Apple ProRes 422 Proxy (`cache/proxies/<sha256>.mov`) atomically.
@@ -99,7 +168,8 @@ pub fn generate_prores_proxy(
     let t0 = std::time::Instant::now();
     let dst = proxy_path_for(project_dir, asset_sha256);
     if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
     }
     let tmp = dst.with_extension(format!("tmp.{}.mov", std::process::id()));
 
@@ -109,18 +179,32 @@ pub fn generate_prores_proxy(
         cmd.args(["-vf", "scale='min(960,iw)':-2"]);
         cmd.args(encoder_args);
         cmd.args(["-an", tmp.to_str().unwrap_or("")]);
-        let out = cmd
-            .output()
-            .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, format!("ffmpeg proxy launch: {e}")))?;
+        let out = cmd.output().map_err(|e| {
+            OvpError::new(ErrorCode::WorkerCrash, format!("ffmpeg proxy launch: {e}"))
+        })?;
         Ok(out.status.success())
     };
 
     let mut codec_used = "prores_videotoolbox (proxy)";
-    let hw_ok = run_encode(&["-c:v", "prores_videotoolbox", "-profile:v", "proxy", "-pix_fmt", "yuv422p10le"])
-        .unwrap_or(false);
+    let hw_ok = run_encode(&[
+        "-c:v",
+        "prores_videotoolbox",
+        "-profile:v",
+        "proxy",
+        "-pix_fmt",
+        "yuv422p10le",
+    ])
+    .unwrap_or(false);
     if !hw_ok {
         codec_used = "prores_ks (proxy)";
-        let sw_ok = run_encode(&["-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le"])?;
+        let sw_ok = run_encode(&[
+            "-c:v",
+            "prores_ks",
+            "-profile:v",
+            "0",
+            "-pix_fmt",
+            "yuv422p10le",
+        ])?;
         if !sw_ok {
             let _ = fs::remove_file(&tmp);
             return Err(OvpError::new(
@@ -187,10 +271,12 @@ pub struct PreflightResult {
 
 /// Compute a versioned render dependency digest excluding editorial-only metadata (names, markers).
 pub fn render_dependency_digest(project: &Project, sequence_id: &str) -> OvpResult<String> {
-    let seq = project
-        .sequences
-        .get(sequence_id)
-        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found")))?;
+    let seq = project.sequences.get(sequence_id).ok_or_else(|| {
+        OvpError::new(
+            ErrorCode::NotFound,
+            format!("sequence {sequence_id} not found"),
+        )
+    })?;
     let mut tracks_proj = BTreeMap::new();
     for tid in &seq.track_order {
         let tr = &seq.tracks[tid];
@@ -213,7 +299,10 @@ pub fn render_dependency_digest(project: &Project, sequence_id: &str) -> OvpResu
     }
     let mut asset_hashes = BTreeMap::new();
     for (aid, a) in &project.assets {
-        asset_hashes.insert(aid.clone(), serde_json::json!({ "sha256": a.sha256, "streams": a.streams }));
+        asset_hashes.insert(
+            aid.clone(),
+            serde_json::json!({ "sha256": a.sha256, "streams": a.streams }),
+        );
     }
     // A child edit changes a parent's pixels without modifying the parent's
     // sequence clip. Traverse each referenced sequence once, even in a DAG.
@@ -222,8 +311,13 @@ pub fn render_dependency_digest(project: &Project, sequence_id: &str) -> OvpResu
     while let Some(parent) = pending.pop() {
         for clip in parent.clips.values() {
             if let ClipSource::Sequence { sequence_id: id } = &clip.source {
-                if children.contains_key(id) { continue; }
-                let child = project.sequences.get(id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+                if children.contains_key(id) {
+                    continue;
+                }
+                let child = project
+                    .sequences
+                    .get(id)
+                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
                 let mut value = serde_json::json!(child);
                 value.as_object_mut().unwrap().remove("markers");
                 value.as_object_mut().unwrap().remove("name");
@@ -267,45 +361,69 @@ pub fn preflight_export(
             "only blendSpace='linear' is qualified for v0.1 export",
         ));
     }
-    let seq = project
-        .sequences
-        .get(sequence_id)
-        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found")))?;
+    let seq = project.sequences.get(sequence_id).ok_or_else(|| {
+        OvpError::new(
+            ErrorCode::NotFound,
+            format!("sequence {sequence_id} not found"),
+        )
+    })?;
 
     let mut verified_assets = Vec::new();
+    let mut font_warnings = std::collections::BTreeSet::new();
     let mut has_audio = false;
     let mut pending = vec![sequence_id];
     let mut checked = std::collections::BTreeSet::new();
     while let Some(id) = pending.pop() {
-        if !checked.insert(id) { continue; }
-        let seq = project.sequences.get(id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+        if !checked.insert(id) {
+            continue;
+        }
+        let seq = project
+            .sequences
+            .get(id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
         for (cid, clip) in &seq.clips {
-            if !clip.enabled || !seq.tracks[&clip.track_id].enabled { continue; }
+            if !clip.enabled || !seq.tracks[&clip.track_id].enabled {
+                continue;
+            }
             if let ClipSource::Text { style_id, .. } = &clip.source {
                 if let Some(style) = project.styles.get(style_id) {
                     if font_changed(style) {
-                        return Err(OvpError::new(ErrorCode::HashMismatch, format!("Font {} differs from this title's pinned font. Restore the font or update the style.", style.family)));
+                        font_warnings.insert(format!("Pinned font {} unavailable or changed. Using bundled OVP Manrope. Restore the original font for an exact match.", style.family));
                     }
                 }
             }
-            for fx in clip.effects.values().filter(|fx|fx.enabled) {
+            for fx in clip.effects.values().filter(|fx| fx.enabled) {
                 if let Some(hash) = &fx.package_hash {
                     if ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
                         plugins::installed(hash)?;
                     }
                 }
-                if matches!(fx.effect_type.as_str(),"motion.mask"|"motion.depth") {
-                    let aid=ovp_domain::motion::option(fx,"assetId");
-                    if !aid.is_empty() && !verified_assets.iter().any(|s|s==aid) {
-                        let a=&project.assets[aid];
-                        let path=ovp_format::media_path::resolve(project_dir,&a.uri,Some(&a.sha256))?;
-                        if sha256_file(&path)?!=a.sha256 {return Err(OvpError::new(ErrorCode::HashMismatch,format!("map {aid} SHA-256 mismatch")))}
+                if matches!(fx.effect_type.as_str(), "motion.mask" | "motion.depth") {
+                    let aid = ovp_domain::motion::option(fx, "assetId");
+                    if !aid.is_empty() && !verified_assets.iter().any(|s| s == aid) {
+                        let a = &project.assets[aid];
+                        let path =
+                            ovp_format::media_path::resolve(project_dir, &a.uri, Some(&a.sha256))?;
+                        if sha256_file(&path)? != a.sha256 {
+                            return Err(OvpError::new(
+                                ErrorCode::HashMismatch,
+                                format!("map {aid} SHA-256 mismatch"),
+                            ));
+                        }
                         verified_assets.push(aid.to_owned());
                     }
                 }
                 if fx.effect_type == "color.lut" {
-                    let file = fx.params.get("lutPath").and_then(|x|x.as_str()).unwrap_or("");
-                    CubeLut3D::parse_cube_file(&ovp_format::media_path::resolve(project_dir,file,None)?)?;
+                    let file = fx
+                        .params
+                        .get("lutPath")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("");
+                    CubeLut3D::parse_cube_file(&ovp_format::media_path::resolve(
+                        project_dir,
+                        file,
+                        None,
+                    )?)?;
                 }
             }
             if id == sequence_id && seq.tracks[&clip.track_id].kind == TrackKind::Audio {
@@ -322,7 +440,11 @@ pub fn preflight_export(
                 ClipSource::Asset { asset_id, .. } => {
                     if !verified_assets.contains(asset_id) {
                         let asset = &project.assets[asset_id];
-                        let path = ovp_format::media_path::resolve(project_dir, &asset.uri, Some(&asset.sha256))?;
+                        let path = ovp_format::media_path::resolve(
+                            project_dir,
+                            &asset.uri,
+                            Some(&asset.sha256),
+                        )?;
                         let disk_hash = sha256_file(&path)?;
                         if disk_hash != asset.sha256 {
                             return Err(OvpError::new(
@@ -334,7 +456,9 @@ pub fn preflight_export(
                         verified_assets.push(asset_id.clone());
                     }
                 }
-                ClipSource::Sequence {sequence_id: child, ..} => {
+                ClipSource::Sequence {
+                    sequence_id: child, ..
+                } => {
                     pending.push(child.as_str());
                 }
                 _ => {}
@@ -355,7 +479,7 @@ pub fn preflight_export(
         total_audio_samples,
         has_audio,
         verified_assets,
-        warnings: Vec::new(),
+        warnings: font_warnings.into_iter().collect(),
     })
 }
 
@@ -382,8 +506,9 @@ impl SceneItem {
     /// Black-transparent picture for disabled dissolve inputs.
     fn transparent(w: u32, h: u32) -> Self {
         Self {
-            #[cfg(target_os = "macos")] passes: Vec::new(),
-                    src: SceneSource::Pixels(vec![0u8; (w as usize) * (h as usize) * 4]),
+            #[cfg(target_os = "macos")]
+            passes: Vec::new(),
+            src: SceneSource::Pixels(vec![0u8; (w as usize) * (h as usize) * 4]),
             sw: w,
             sh: h,
             transfer_in: TransferMode::Linear,
@@ -411,8 +536,15 @@ impl SceneItem {
 /// One video track's ordered contribution: a single covering clip, or a dissolve
 /// pair evaluated in place on that track.
 enum Contribution {
-    Single { clip: Clip, item: SceneItem },
-    Dissolve { a: SceneItem, b: SceneItem, weight: f32 },
+    Single {
+        clip: Clip,
+        item: SceneItem,
+    },
+    Dissolve {
+        a: SceneItem,
+        b: SceneItem,
+        weight: f32,
+    },
 }
 
 /// Planned scene in track order (bottom to top) with caption items drawn last.
@@ -425,12 +557,20 @@ struct ScenePlan {
 
 fn build_layer(item: &SceneItem, passthrough: bool) -> MetalLayer<'_> {
     let mut layer = match &item.src {
-        SceneSource::Frame(DecodedVideoFrame::ZeroCopyCv { buffer, yuv_full_range, .. }) => unsafe {
+        SceneSource::Frame(DecodedVideoFrame::ZeroCopyCv {
+            buffer,
+            yuv_full_range,
+            ..
+        }) => unsafe {
             MetalLayer::from_cv_pixel_buffer(
                 item.sw,
                 item.sh,
                 buffer.as_ptr(),
-                if passthrough { TransferMode::Linear } else { item.transfer_in },
+                if passthrough {
+                    TransferMode::Linear
+                } else {
+                    item.transfer_in
+                },
                 *yuv_full_range,
             )
         },
@@ -438,10 +578,18 @@ fn build_layer(item: &SceneItem, passthrough: bool) -> MetalLayer<'_> {
             item.sw,
             item.sh,
             pixels,
-            if passthrough { TransferMode::Linear } else { item.transfer_in },
+            if passthrough {
+                TransferMode::Linear
+            } else {
+                item.transfer_in
+            },
         ),
-        SceneSource::Shared(pixels) => MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in),
-        SceneSource::Pixels(pixels) => MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in),
+        SceneSource::Shared(pixels) => {
+            MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in)
+        }
+        SceneSource::Pixels(pixels) => {
+            MetalLayer::from_rgba(item.sw, item.sh, pixels, item.transfer_in)
+        }
     };
     #[cfg(target_os = "macos")]
     if let Some(((first, lut), tail)) = item.passes.split_first() {
@@ -642,10 +790,13 @@ pub struct SceneRenderer {
 impl SceneRenderer {
     pub fn new(try_hardware: bool) -> OvpResult<Self> {
         Ok(Self {
-            nested_frames: BTreeMap::new(), nested_bytes: 0, nested_renders: 0,
+            nested_frames: BTreeMap::new(),
+            nested_bytes: 0,
+            nested_renders: 0,
             workers: Default::default(),
             motion: Default::default(),
-            indexed: Default::default(), lanes: Default::default(),
+            indexed: Default::default(),
+            lanes: Default::default(),
             gpu: MetalCompositor::new()?,
             timing: BTreeMap::new(),
             decoders: BTreeMap::new(),
@@ -663,17 +814,24 @@ impl SceneRenderer {
     /// Build a sorted lane index once per immutable preview snapshot.
     pub fn prepare_timeline(&mut self, project: &std::sync::Arc<Project>) {
         let current = std::sync::Arc::downgrade(project);
-        if self.indexed.ptr_eq(&current) { return; }
+        if self.indexed.ptr_eq(&current) {
+            return;
+        }
         self.indexed = current;
         self.lanes.clear();
         for (sid, seq) in &project.sequences {
             let lanes = self.lanes.entry(sid.clone()).or_default();
             for (id, clip) in &seq.clips {
                 if clip.enabled {
-                    lanes.entry(clip.track_id.clone()).or_default().push((clip.start, id.clone()));
+                    lanes
+                        .entry(clip.track_id.clone())
+                        .or_default()
+                        .push((clip.start, id.clone()));
                 }
             }
-            for clips in lanes.values_mut() { clips.sort_unstable(); }
+            for clips in lanes.values_mut() {
+                clips.sort_unstable();
+            }
         }
     }
 
@@ -693,8 +851,10 @@ impl SceneRenderer {
     }
 
     fn ensure_display(&mut self, project: &Project) -> OvpResult<()> {
-        if matches!(project.color, ColorConfig::Ocio { .. }) && self.active_ocio_lut(project).is_none()
-            && self.display_processor.as_ref().map(|p| p.color()) != Some(&project.color) {
+        if matches!(project.color, ColorConfig::Ocio { .. })
+            && self.active_ocio_lut(project).is_none()
+            && self.display_processor.as_ref().map(|p| p.color()) != Some(&project.color)
+        {
             self.set_display_processor(ocio::DisplayProcessor::load(&project.color)?);
         }
         Ok(())
@@ -726,7 +886,7 @@ impl SceneRenderer {
 
     fn load_lut_cached(&mut self, project_dir: &Path, lut_path: &str) -> Option<CubeLut3D> {
         let resolved = ovp_format::media_path::resolve(project_dir, lut_path, None).ok()?;
-        let digest = ovp_format::media_path::content_hash(&resolved, true, |_,_| {}).ok()?;
+        let digest = ovp_format::media_path::content_hash(&resolved, true, |_, _| {}).ok()?;
         if let Some(cached) = self.lut_cache.get(&digest) {
             return Some(cached.clone());
         }
@@ -748,9 +908,20 @@ impl SceneRenderer {
         }
         let rgba = rasterize_text_rgba(w, h, text, style);
         const MAX_TEXT: usize = 128 << 20;
-        if self.text_cache.len() >= 64 || self.text_cache.values().map(Vec::len).sum::<usize>()
-            .saturating_add(rgba.len()) > MAX_TEXT { self.text_cache.clear(); }
-        if rgba.len() <= MAX_TEXT { self.text_cache.insert(key, rgba.clone()); }
+        if self.text_cache.len() >= 64
+            || self
+                .text_cache
+                .values()
+                .map(Vec::len)
+                .sum::<usize>()
+                .saturating_add(rgba.len())
+                > MAX_TEXT
+        {
+            self.text_cache.clear();
+        }
+        if rgba.len() <= MAX_TEXT {
+            self.text_cache.insert(key, rgba.clone());
+        }
         rgba
     }
 
@@ -768,7 +939,10 @@ impl SceneRenderer {
     }
 
     pub fn decoder_telemetry(&self) -> Vec<ovp_media::DecoderTelemetry> {
-        self.decoders.values().map(VideoDecoder::telemetry).collect()
+        self.decoders
+            .values()
+            .map(VideoDecoder::telemetry)
+            .collect()
     }
 
     fn get_or_open_decoder(
@@ -789,21 +963,44 @@ impl SceneRenderer {
         // Still image streams carry no container index: decode them through the same
         // FFmpeg video decoder at stream 0 and honor their declared color profile.
         let (stream_index, transfer, is_still) = match st {
-            Stream::Video { index, color, .. } => (*index as i32, TransferMode::from_color_profile(color), false),
+            Stream::Video { index, color, .. } => (
+                *index as i32,
+                TransferMode::from_color_profile(color),
+                false,
+            ),
             Stream::Still { color, .. } => (0, TransferMode::from_color_profile(color), true),
-            _ => return Err(OvpError::new(ErrorCode::StreamType, "expected video stream")),
+            _ => {
+                return Err(OvpError::new(
+                    ErrorCode::StreamType,
+                    "expected video stream",
+                ))
+            }
         };
-        let key = (format!("{}:{}:{}", asset_id, asset.sha256, asset.uri), stream_id.to_string());
+        let key = (
+            format!("{}:{}:{}", asset_id, asset.sha256, asset.uri),
+            stream_id.to_string(),
+        );
         if !self.decoders.contains_key(&key) {
             let proxy_p = proxy_path_for(project_dir, &asset.sha256);
             let (open_path, open_idx) = if !is_still && self.use_proxies && proxy_p.exists() {
-                (ovp_format::media_path::resolve(project_dir, &format!("cache/proxies/{}.mov", asset.sha256), None)?, -1)
+                (
+                    ovp_format::media_path::resolve(
+                        project_dir,
+                        &format!("cache/proxies/{}.mov", asset.sha256),
+                        None,
+                    )?,
+                    -1,
+                )
             } else {
-                (ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?, stream_index)
+                (
+                    ovp_format::media_path::verified(project_dir, &asset.uri, &asset.sha256)?,
+                    stream_index,
+                )
             };
             // Each hardware decoder can pin an entire surface pool. Bound the
             // number of live decoders even on a long, many-cut edit.
-            if self.decoders.len() >= 32 {
+            let budget = std::thread::available_parallelism().map_or(12, |n| n.get().clamp(12, 24));
+            if self.decoders.len() >= budget {
                 if let Some(old) = self.decoder_order.pop_front() {
                     self.decoders.remove(&old);
                 }
@@ -820,8 +1017,14 @@ impl SceneRenderer {
 
     fn output_transfer(project: &Project) -> TransferMode {
         match &project.color {
-            ColorConfig::Sdr { view: SdrView::Srgb, .. } => TransferMode::Srgb,
-            ColorConfig::Sdr { view: SdrView::Rec709Bt1886, .. } => TransferMode::Rec709Scene,
+            ColorConfig::Sdr {
+                view: SdrView::Srgb,
+                ..
+            } => TransferMode::Srgb,
+            ColorConfig::Sdr {
+                view: SdrView::Rec709Bt1886,
+                ..
+            } => TransferMode::Rec709Scene,
             ColorConfig::Ocio { .. } => TransferMode::Srgb,
         }
     }
@@ -831,8 +1034,14 @@ impl SceneRenderer {
     /// transfer used for file output.
     fn display_transfer(project: &Project) -> TransferMode {
         match &project.color {
-            ColorConfig::Sdr { view: SdrView::Srgb, .. } => TransferMode::Srgb,
-            ColorConfig::Sdr { view: SdrView::Rec709Bt1886, .. } => TransferMode::Bt1886Display,
+            ColorConfig::Sdr {
+                view: SdrView::Srgb,
+                ..
+            } => TransferMode::Srgb,
+            ColorConfig::Sdr {
+                view: SdrView::Rec709Bt1886,
+                ..
+            } => TransferMode::Bt1886Display,
             ColorConfig::Ocio { .. } => TransferMode::Srgb,
         }
     }
@@ -840,47 +1049,114 @@ impl SceneRenderer {
     /// Keep the single-effect zero-copy path. For ordered stacks the output
     /// of each operation becomes the next operation's input, in linear light.
     #[allow(clippy::too_many_arguments)]
-    fn decode_item(&mut self, project: &Project, project_dir: &Path, clip: &Clip, frame_idx: i64,
-                   fps: Rational, w: u32, h: u32, depth: usize, visited: &mut Vec<String>,
-                   warnings: &mut Vec<String>) -> OvpResult<SceneItem> {
+    fn decode_item(
+        &mut self,
+        project: &Project,
+        project_dir: &Path,
+        clip: &Clip,
+        frame_idx: i64,
+        fps: Rational,
+        w: u32,
+        h: u32,
+        depth: usize,
+        visited: &mut Vec<String>,
+        warnings: &mut Vec<String>,
+    ) -> OvpResult<SceneItem> {
         let mut available = None;
-        for (id,fx) in &clip.effects {
+        for (id, fx) in &clip.effects {
             if fx.enabled && ovp_domain::validate::studio_package(&fx.effect_type).is_none() {
                 if let Some(hash) = &fx.package_hash {
                     if !plugins::root()?.join(hash).is_dir() {
-                        warnings.push(format!("Effect unavailable: {} on {}",fx.effect_type,clip.name));
-                        available.get_or_insert_with(||clip.clone()).effects.get_mut(id).unwrap().enabled=false;
+                        warnings.push(format!(
+                            "Effect unavailable: {} on {}",
+                            fx.effect_type, clip.name
+                        ));
+                        available
+                            .get_or_insert_with(|| clip.clone())
+                            .effects
+                            .get_mut(id)
+                            .unwrap()
+                            .enabled = false;
                     }
                 }
             }
         }
         let clip = available.as_ref().unwrap_or(clip);
         if ovp_domain::motion::uses(clip) {
-            return self.motion_item(project,project_dir,clip,frame_idx,fps,w,h,depth,visited,warnings,None);
+            return self.motion_item(
+                project,
+                project_dir,
+                clip,
+                frame_idx,
+                fps,
+                w,
+                h,
+                depth,
+                visited,
+                warnings,
+                None,
+            );
         }
-        let ops: Vec<_> = clip.effect_order.iter().filter(|id| {
-            let fx = &clip.effects[*id];
-            fx.enabled && fx.effect_type != "core.timewarp"
-        }).collect();
-        if ops.len() <= 1 && !ops.iter().any(|id| {
-            let fx = &clip.effects[*id];
-            fx.package_hash.is_some() && ovp_domain::validate::studio_package(&fx.effect_type).is_none()
-        }) {
-            return self.decode_source(project, project_dir, clip, frame_idx, fps, w, h, depth, visited, warnings);
+        let ops: Vec<_> = clip
+            .effect_order
+            .iter()
+            .filter(|id| {
+                let fx = &clip.effects[*id];
+                fx.enabled && fx.effect_type != "core.timewarp"
+            })
+            .collect();
+        if ops.len() <= 1
+            && !ops.iter().any(|id| {
+                let fx = &clip.effects[*id];
+                fx.package_hash.is_some()
+                    && ovp_domain::validate::studio_package(&fx.effect_type).is_none()
+            })
+        {
+            return self.decode_source(
+                project,
+                project_dir,
+                clip,
+                frame_idx,
+                fps,
+                w,
+                h,
+                depth,
+                visited,
+                warnings,
+            );
         }
         let mut step = clip.clone();
         step.effect_order.clear();
         step.fades = None;
-        let mut item = self.decode_source(project, project_dir, &step, frame_idx, fps, w, h, depth, visited, warnings)?;
-        for (index,id) in ops.iter().enumerate() {
+        let mut item = self.decode_source(
+            project,
+            project_dir,
+            &step,
+            frame_idx,
+            fps,
+            w,
+            h,
+            depth,
+            visited,
+            warnings,
+        )?;
+        for (index, id) in ops.iter().enumerate() {
             let fx = &clip.effects[*id];
             step.effect_order = vec![(*id).clone()];
             item.params = eval_clip_video_params(&step, frame_idx - clip.start);
-            item.lut = item.params.lut_path.as_deref().and_then(|p| self.load_lut_cached(project_dir, p));
+            item.lut = item
+                .params
+                .lut_path
+                .as_deref()
+                .and_then(|p| self.load_lut_cached(project_dir, p));
             if item.params.lut_path.is_some() && item.lut.is_none() {
-                return Err(OvpError::new(ErrorCode::EffectUnavailable, "missing or unapproved LUT"));
+                return Err(OvpError::new(
+                    ErrorCode::EffectUnavailable,
+                    "missing or unapproved LUT",
+                ));
             }
-            let external = fx.package_hash.is_some() && ovp_domain::validate::studio_package(&fx.effect_type).is_none();
+            let external = fx.package_hash.is_some()
+                && ovp_domain::validate::studio_package(&fx.effect_type).is_none();
             #[cfg(target_os = "macos")]
             if index + 1 < ops.len() && !external {
                 item.passes.push((item.params, item.lut));
@@ -892,27 +1168,54 @@ impl SceneRenderer {
             }
             if index + 1 < ops.len() || external {
                 let plugin = if external {
-                    let worker=plugins::installed(fx.package_hash.as_deref().unwrap())?;
-                    if worker.manifest.id!=fx.effect_type || worker.manifest.version!=fx.version {
-                        return Err(OvpError::new(ErrorCode::EffectUnavailable,"plugin identity mismatch"));
+                    let worker = plugins::installed(fx.package_hash.as_deref().unwrap())?;
+                    if worker.manifest.id != fx.effect_type || worker.manifest.version != fx.version
+                    {
+                        return Err(OvpError::new(
+                            ErrorCode::EffectUnavailable,
+                            "plugin identity mismatch",
+                        ));
                     }
                     Some(worker)
-                } else { None };
-                let wide=plugin.as_ref().is_none_or(|p|p.wide_frames());
-                let transfer=if wide { TransferMode::Linear } else { TransferMode::Srgb };
-                let mut pixels = self.gpu.composite_encoded(w,h,&[build_layer(&item,false)],None,transfer,false,wide)?;
-                if let Some(worker)=plugin {
-                    pixels=self.workers.process(&worker,w,h,&pixels,&fx.params,2500)?;
+                } else {
+                    None
+                };
+                let wide = plugin.as_ref().is_none_or(|p| p.wide_frames());
+                let transfer = if wide {
+                    TransferMode::Linear
+                } else {
+                    TransferMode::Srgb
+                };
+                let mut pixels = self.gpu.composite_encoded(
+                    w,
+                    h,
+                    &[build_layer(&item, false)],
+                    None,
+                    transfer,
+                    false,
+                    wide,
+                )?;
+                if let Some(worker) = plugin {
+                    pixels = self
+                        .workers
+                        .process(&worker, w, h, &pixels, &fx.params, 2500)?;
                 }
                 step.effect_order.clear();
-                item = SceneItem {#[cfg(target_os = "macos")] passes: Vec::new(),
-                    src: SceneSource::Pixels(pixels), sw:w, sh:h, transfer_in:transfer,
-                    params:eval_clip_video_params(&step,frame_idx-clip.start),lut:None};
+                item = SceneItem {
+                    #[cfg(target_os = "macos")]
+                    passes: Vec::new(),
+                    src: SceneSource::Pixels(pixels),
+                    sw: w,
+                    sh: h,
+                    transfer_in: transfer,
+                    params: eval_clip_video_params(&step, frame_idx - clip.start),
+                    lut: None,
+                };
             }
         }
         step.effect_order.clear();
         step.fades = clip.fades.clone();
-        item.params.fade = eval_clip_video_params(&step,frame_idx - clip.start).fade;
+        item.params.fade = eval_clip_video_params(&step, frame_idx - clip.start).fade;
         Ok(item)
     }
 
@@ -940,60 +1243,131 @@ impl SceneRenderer {
             .as_deref()
             .and_then(|lp| self.load_lut_cached(project_dir, lp));
         if params.lut_path.is_some() && lut.is_none() {
-            return Err(OvpError::new(ErrorCode::EffectUnavailable, "missing or unapproved LUT"));
+            return Err(OvpError::new(
+                ErrorCode::EffectUnavailable,
+                "missing or unapproved LUT",
+            ));
         }
         match &clip.source {
-            ClipSource::Asset { asset_id, stream_id } => {
-                let asset = project.assets.get(asset_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, asset_id))?;
-                let probe = asset.extensions.as_ref().and_then(|meta| meta.get("ovp.probe"));
-                if probe.and_then(|m| m.get("assumedColor")).and_then(|v| v.as_bool()) == Some(true) {
-                    warnings.push(format!("{} has incomplete color tags. Using its assumed SDR profile.", asset.name));
+            ClipSource::Asset {
+                asset_id,
+                stream_id,
+            } => {
+                let asset = project
+                    .assets
+                    .get(asset_id)
+                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, asset_id))?;
+                let probe = asset
+                    .extensions
+                    .as_ref()
+                    .and_then(|meta| meta.get("ovp.probe"));
+                if probe
+                    .and_then(|m| m.get("assumedColor"))
+                    .and_then(|v| v.as_bool())
+                    == Some(true)
+                {
+                    warnings.push(format!(
+                        "{} has incomplete color tags. Using its assumed SDR profile.",
+                        asset.name
+                    ));
                 }
                 let target_pts = match asset.streams.get(stream_id) {
                     Some(Stream::Still { .. }) => 0,
-                    Some(Stream::Video { cadence, start_offset, index_hash, time_base, .. }) => {
-                        let offset = start_offset.map(Rational::from_wire_nonneg).transpose()?.unwrap_or(Rational::ZERO);
+                    Some(Stream::Video {
+                        cadence,
+                        start_offset,
+                        index_hash,
+                        time_base,
+                        ..
+                    }) => {
+                        let offset = start_offset
+                            .map(Rational::from_wire_nonneg)
+                            .transpose()?
+                            .unwrap_or(Rational::ZERO);
                         let t = eval_clip_source_seconds(clip, local, fps)?.checked_sub(offset)?;
-                        if self.use_proxies && proxy_path_for(project_dir, &asset.sha256).is_file() {
-                            let decoder = self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?.0;
+                        if self.use_proxies && proxy_path_for(project_dir, &asset.sha256).is_file()
+                        {
+                            let decoder = self
+                                .get_or_open_decoder(project, project_dir, asset_id, stream_id)?
+                                .0;
                             let ticks = t.checked_div(decoder.time_base())?.floor_i64()?;
-                            decoder.start_pts().checked_add(ticks).ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Proxy timestamp overflow"))?
+                            decoder.start_pts().checked_add(ticks).ok_or_else(|| {
+                                OvpError::new(ErrorCode::NumberRange, "Proxy timestamp overflow")
+                            })?
                         } else if *cadence == ovp_format::Cadence::Vfr {
-                            let digest = index_hash.as_ref().ok_or_else(|| OvpError::new(ErrorCode::MissingIndex,"Missing VFR index"))?;
+                            let digest = index_hash.as_ref().ok_or_else(|| {
+                                OvpError::new(ErrorCode::MissingIndex, "Missing VFR index")
+                            })?;
                             let path = project_dir.join("timing").join(format!("{digest}.json"));
                             if !self.timing.contains_key(&path) {
                                 let index = ovp_media::read_vfr_sidecar(&path)?;
-                                ovp_media::check_vfr_sidecar(&index, &asset.sha256, stream_id, digest)?;
+                                ovp_media::check_vfr_sidecar(
+                                    &index,
+                                    &asset.sha256,
+                                    stream_id,
+                                    digest,
+                                )?;
                                 if index.time_base != *time_base {
-                                    return Err(OvpError::new(ErrorCode::MissingIndex,"VFR time base mismatch"));
+                                    return Err(OvpError::new(
+                                        ErrorCode::MissingIndex,
+                                        "VFR time base mismatch",
+                                    ));
                                 }
                                 self.timing.insert(path.clone(), index);
                             }
-                            ovp_media::vfr_frame_pts(&self.timing[&path], &asset.sha256, stream_id, t)?
+                            ovp_media::vfr_frame_pts(
+                                &self.timing[&path],
+                                &asset.sha256,
+                                stream_id,
+                                t,
+                            )?
                         } else {
-                            let tb = self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?.0.time_base();
-                            let origin = probe.and_then(|m| m.get(&format!("rawStart.{stream_id}")))
-                                .and_then(|v| v.as_str()).and_then(|v| v.parse::<i64>().ok());
+                            let tb = self
+                                .get_or_open_decoder(project, project_dir, asset_id, stream_id)?
+                                .0
+                                .time_base();
+                            let origin = probe
+                                .and_then(|m| m.get(&format!("rawStart.{stream_id}")))
+                                .and_then(|v| v.as_str())
+                                .and_then(|v| v.parse::<i64>().ok());
                             let first = match origin {
-                                Some(pts) => Rational::from_i64(pts).checked_mul(Rational::from_wire_positive(*time_base)?)?,
+                                Some(pts) => Rational::from_i64(pts)
+                                    .checked_mul(Rational::from_wire_positive(*time_base)?)?,
                                 None => offset,
                             };
                             t.checked_add(first)?.checked_div(tb)?.floor_i64()?
                         }
                     }
-                    _ => return Err(OvpError::new(ErrorCode::StreamType, "Expected video or still")),
+                    _ => {
+                        return Err(OvpError::new(
+                            ErrorCode::StreamType,
+                            "Expected video or still",
+                        ))
+                    }
                 };
-                let (dec, tr_in) = self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?;
+                let (dec, tr_in) =
+                    self.get_or_open_decoder(project, project_dir, asset_id, stream_id)?;
                 {
                     let decoded = dec.decode_hw_or_rgba_at_pts(target_pts)?;
-                    let backend = dec.telemetry().hardware_backend.unwrap_or_else(|| "software".into());
+                    let backend = dec
+                        .telemetry()
+                        .hardware_backend
+                        .unwrap_or_else(|| "software".into());
                     self.frame_decoders.insert(backend);
                     let (sw, sh) = match &decoded {
                         DecodedVideoFrame::ZeroCopyCv { width, height, .. } => (*width, *height),
                         DecodedVideoFrame::CpuRgba { width, height, .. } => (*width, *height),
                     };
-                    Ok(SceneItem { #[cfg(target_os = "macos")] passes: Vec::new(),
-                    src: SceneSource::Frame(decoded), sw, sh, transfer_in: tr_in, params, lut })
+                    Ok(SceneItem {
+                        #[cfg(target_os = "macos")]
+                        passes: Vec::new(),
+                        src: SceneSource::Frame(decoded),
+                        sw,
+                        sh,
+                        transfer_in: tr_in,
+                        params,
+                        lut,
+                    })
                 }
             }
             ClipSource::Generator => Ok(SceneItem::transparent(canvas_w, canvas_h)),
@@ -1006,14 +1380,26 @@ impl SceneRenderer {
                     align: TextAlign::Center,
                 };
                 let st = project.styles.get(style_id).unwrap_or(&default_style);
-                if font_changed(st) {
-                    warnings.push(format!("Preview uses a substitute for the pinned font {}", st.family));
-                }
+                let mut substitute;
+                let st = if font_changed(st) {
+                    warnings.push(format!(
+                        "Using bundled OVP Manrope for unavailable or changed font {}",
+                        st.family
+                    ));
+                    substitute = st.clone();
+                    substitute.family = "OVP Manrope".into();
+                    &substitute
+                } else {
+                    st
+                };
                 let rgba = if let Some(motion) = motion::title(clip, local) {
-                    titles::draw(canvas_w,canvas_h,text,st,&motion)
-                } else { self.rasterize_text_cached(canvas_w, canvas_h, text, st) };
+                    titles::draw(canvas_w, canvas_h, text, st, &motion)
+                } else {
+                    self.rasterize_text_cached(canvas_w, canvas_h, text, st)
+                };
                 Ok(SceneItem {
-                    #[cfg(target_os = "macos")] passes: Vec::new(),
+                    #[cfg(target_os = "macos")]
+                    passes: Vec::new(),
                     src: SceneSource::Pixels(rgba),
                     sw: canvas_w,
                     sh: canvas_h,
@@ -1029,10 +1415,9 @@ impl SceneRenderer {
                         format!("nested sequence depth or cycle at {sequence_id}"),
                     ));
                 }
-                let child = project
-                    .sequences
-                    .get(sequence_id)
-                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id}")))?;
+                let child = project.sequences.get(sequence_id).ok_or_else(|| {
+                    OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id}"))
+                })?;
                 let child_fps = Rational::from_wire_positive(child.fps)?;
                 let (cw, ch) = (child.width as u32, child.height as u32);
                 let child_time = eval_clip_source_seconds(clip, local, fps)?;
@@ -1042,16 +1427,33 @@ impl SceneRenderer {
                     pixels.clone()
                 } else {
                     if self.nested_renders >= 256 {
-                        return Err(OvpError::new(ErrorCode::UnsupportedFeature, "Too many nested renders for one frame. Flatten a nested sequence."));
+                        return Err(OvpError::new(
+                            ErrorCode::UnsupportedFeature,
+                            "Too many nested renders for one frame. Flatten a nested sequence.",
+                        ));
                     }
                     self.nested_renders += 1;
                     visited.push(sequence_id.clone());
-                    let child_plan = self.plan_scene(project, sequence_id, child_frame, project_dir, depth + 1, visited);
+                    let child_plan = self.plan_scene(
+                        project,
+                        sequence_id,
+                        child_frame,
+                        project_dir,
+                        depth + 1,
+                        visited,
+                    );
                     visited.pop();
                     let (plan, mut child_warnings) = child_plan?;
                     warnings.append(&mut child_warnings);
                     // Cache before the parent clip's effects and display transfer.
-                    let pixels = std::sync::Arc::new(self.composite_plan(project, &plan, TransferMode::Linear, false, true, false)?);
+                    let pixels = std::sync::Arc::new(self.composite_plan(
+                        project,
+                        &plan,
+                        TransferMode::Linear,
+                        false,
+                        true,
+                        false,
+                    )?);
                     if pixels.len() <= 128 * 1024 * 1024 - self.nested_bytes {
                         self.nested_bytes += pixels.len();
                         self.nested_frames.insert(key, pixels.clone());
@@ -1059,7 +1461,8 @@ impl SceneRenderer {
                     pixels
                 };
                 Ok(SceneItem {
-                    #[cfg(target_os = "macos")] passes: Vec::new(),
+                    #[cfg(target_os = "macos")]
+                    passes: Vec::new(),
                     src: SceneSource::Shared(rgba),
                     sw: cw,
                     sh: ch,
@@ -1071,7 +1474,8 @@ impl SceneRenderer {
             ClipSource::Placeholder { brief, .. } => {
                 warnings.push(format!("Placeholder slate rendered: {brief}"));
                 Ok(SceneItem {
-                    #[cfg(target_os = "macos")] passes: Vec::new(),
+                    #[cfg(target_os = "macos")]
+                    passes: Vec::new(),
                     src: SceneSource::Pixels(render_placeholder_slate(canvas_w, canvas_h)),
                     sw: canvas_w,
                     sh: canvas_h,
@@ -1108,31 +1512,54 @@ impl SceneRenderer {
             self.nested_renders = 0;
             self.frame_decoders.clear();
             if let Err(error) = self.ensure_display(project) {
-                warnings.push(format!("OCIO display transform unavailable. Showing an sRGB preview. {}",error.message));
+                warnings.push(format!(
+                    "OCIO display transform unavailable. Showing an sRGB preview. {}",
+                    error.message
+                ));
             }
         }
         let mut contributions = Vec::new();
         let mut captions = Vec::new();
 
-        let indexed = self.indexed.upgrade().is_some_and(|p| std::ptr::eq(p.as_ref(), project));
+        let indexed = self
+            .indexed
+            .upgrade()
+            .is_some_and(|p| std::ptr::eq(p.as_ref(), project));
         for tid in &seq.track_order {
             let tr = &seq.tracks[tid];
             if !tr.enabled {
                 continue;
             }
             let current = if indexed {
-                self.lanes.get(sequence_id).and_then(|lanes| lanes.get(tid)).and_then(|lane| {
-                    let ix = lane.partition_point(|(start,_)| *start <= frame_idx);
-                    ix.checked_sub(1).and_then(|n| seq.clips.get(&lane[n].1))
-                }).filter(|clip| frame_idx < clip.start + clip.length)
+                self.lanes
+                    .get(sequence_id)
+                    .and_then(|lanes| lanes.get(tid))
+                    .and_then(|lane| {
+                        let ix = lane.partition_point(|(start, _)| *start <= frame_idx);
+                        ix.checked_sub(1).and_then(|n| seq.clips.get(&lane[n].1))
+                    })
+                    .filter(|clip| frame_idx < clip.start + clip.length)
             } else {
-                seq.clips.values().find(|clip| &clip.track_id == tid && clip.enabled
-                    && frame_idx >= clip.start && frame_idx < clip.start + clip.length)
+                seq.clips.values().find(|clip| {
+                    &clip.track_id == tid
+                        && clip.enabled
+                        && frame_idx >= clip.start
+                        && frame_idx < clip.start + clip.length
+                })
             };
             if tr.kind == TrackKind::Caption {
                 if let Some(clip) = current {
                     captions.push(self.decode_item(
-                        project, project_dir, clip, frame_idx, fps, cw, ch, depth, visited, &mut warnings,
+                        project,
+                        project_dir,
+                        clip,
+                        frame_idx,
+                        fps,
+                        cw,
+                        ch,
+                        depth,
+                        visited,
+                        &mut warnings,
                     )?);
                 }
                 continue;
@@ -1145,7 +1572,9 @@ impl SceneRenderer {
                 if trn.kind == TransitionKind::EqualPower {
                     continue;
                 }
-                let (Some(left), Some(right)) = (seq.clips.get(&trn.left), seq.clips.get(&trn.right)) else {
+                let (Some(left), Some(right)) =
+                    (seq.clips.get(&trn.left), seq.clips.get(&trn.right))
+                else {
                     continue;
                 };
                 if left.track_id != *tid {
@@ -1155,9 +1584,11 @@ impl SceneRenderer {
                 let t0 = cut - trn.before;
                 let t1 = cut + trn.after;
                 if frame_idx >= t0 && frame_idx < t1 {
-                    let weight = ((frame_idx - t0) as f32 + 0.5) / ((trn.before + trn.after) as f32);
-                    let weight = trn.kind.video_weight(weight).ok_or_else(||
-                        OvpError::new(ErrorCode::InvalidTransition, "invalid video mix envelope"))?;
+                    let weight =
+                        ((frame_idx - t0) as f32 + 0.5) / ((trn.before + trn.after) as f32);
+                    let weight = trn.kind.video_weight(weight).ok_or_else(|| {
+                        OvpError::new(ErrorCode::InvalidTransition, "invalid video mix envelope")
+                    })?;
                     matched = Some((left.clone(), right.clone(), weight));
                     break;
                 }
@@ -1165,12 +1596,34 @@ impl SceneRenderer {
             if let Some((left, right, weight)) = matched {
                 // A disabled dissolve input contributes black-transparent picture.
                 let a = if left.enabled {
-                    self.decode_item(project, project_dir, &left, frame_idx, fps, cw, ch, depth, visited, &mut warnings)?
+                    self.decode_item(
+                        project,
+                        project_dir,
+                        &left,
+                        frame_idx,
+                        fps,
+                        cw,
+                        ch,
+                        depth,
+                        visited,
+                        &mut warnings,
+                    )?
                 } else {
                     SceneItem::transparent(cw, ch)
                 };
                 let b = if right.enabled {
-                    self.decode_item(project, project_dir, &right, frame_idx, fps, cw, ch, depth, visited, &mut warnings)?
+                    self.decode_item(
+                        project,
+                        project_dir,
+                        &right,
+                        frame_idx,
+                        fps,
+                        cw,
+                        ch,
+                        depth,
+                        visited,
+                        &mut warnings,
+                    )?
                 } else {
                     SceneItem::transparent(cw, ch)
                 };
@@ -1178,11 +1631,34 @@ impl SceneRenderer {
                 continue;
             }
             if let Some(clip) = current {
-                let item = self.motion_layer(project, project_dir, clip, frame_idx, fps, cw, ch, depth, visited, &mut warnings, &mut contributions)?;
-                contributions.push(Contribution::Single { clip: clip.clone(), item });
+                let item = self.motion_layer(
+                    project,
+                    project_dir,
+                    clip,
+                    frame_idx,
+                    fps,
+                    cw,
+                    ch,
+                    depth,
+                    visited,
+                    &mut warnings,
+                    &mut contributions,
+                )?;
+                contributions.push(Contribution::Single {
+                    clip: clip.clone(),
+                    item,
+                });
             }
         }
-        Ok((ScenePlan { contributions, captions, canvas_w: cw, canvas_h: ch }, warnings))
+        Ok((
+            ScenePlan {
+                contributions,
+                captions,
+                canvas_w: cw,
+                canvas_h: ch,
+            },
+            warnings,
+        ))
     }
 
     /// Composite a planned scene with one evaluated path: exact two-layer premultiplied
@@ -1199,7 +1675,9 @@ impl SceneRenderer {
         apply_view: bool,
     ) -> OvpResult<Vec<u8>> {
         let (cw, ch) = (plan.canvas_w, plan.canvas_h);
-        let single_ungraded = !wide && apply_view && plan.contributions.len() == 1
+        let single_ungraded = !wide
+            && apply_view
+            && plan.contributions.len() == 1
             && plan.captions.is_empty()
             && matches!(&plan.contributions[0], Contribution::Single { clip, .. }
                 if matches!(clip.source, ClipSource::Asset { .. })
@@ -1207,45 +1685,83 @@ impl SceneRenderer {
                     && clip.fades.is_none()
                     && matches!(out_transfer, TransferMode::Linear));
 
-        let ocio = if apply_view { self.active_ocio_lut(project).cloned() } else { None };
-        let native_view = self.display_processor.as_ref().filter(|p| apply_view && p.color()==&project.color);
+        let ocio = if apply_view {
+            self.active_ocio_lut(project).cloned()
+        } else {
+            None
+        };
+        let native_view = self
+            .display_processor
+            .as_ref()
+            .filter(|p| apply_view && p.color() == &project.color);
         let use_view = ocio.is_some() || native_view.is_some();
-        let transfer = if use_view { TransferMode::Linear } else { out_transfer };
+        let transfer = if use_view {
+            TransferMode::Linear
+        } else {
+            out_transfer
+        };
         let depth16 = wide || use_view;
         let mut layers = Vec::new();
         let mut mixed = Vec::new();
         let mut dissolve = None;
         let lone = plan.contributions.len() == 1 && plan.captions.is_empty();
         for c in &plan.contributions {
-            if let Contribution::Dissolve {a,b,weight} = c {
+            if let Contribution::Dissolve { a, b, weight } = c {
                 if !lone {
-                    mixed.push(self.gpu.composite_encoded(cw,ch,&[build_layer(a,false),build_layer(b,false)],
-                        Some(*weight),TransferMode::Linear,false,true)?);
+                    mixed.push(self.gpu.composite_encoded(
+                        cw,
+                        ch,
+                        &[build_layer(a, false), build_layer(b, false)],
+                        Some(*weight),
+                        TransferMode::Linear,
+                        false,
+                        true,
+                    )?);
                 }
             }
         }
         let mut buffers = mixed.iter();
         for c in &plan.contributions {
             match c {
-                Contribution::Single {item,..} => layers.push(build_layer(item,single_ungraded)),
-                Contribution::Dissolve {a,b,weight} if lone => {
-                    layers.push(build_layer(a,false));
-                    layers.push(build_layer(b,false));
+                Contribution::Single { item, .. } => {
+                    layers.push(build_layer(item, single_ungraded))
+                }
+                Contribution::Dissolve { a, b, weight } if lone => {
+                    layers.push(build_layer(a, false));
+                    layers.push(build_layer(b, false));
                     dissolve = Some(*weight);
                 }
-                Contribution::Dissolve {..} => layers.push(MetalLayer::from_rgba(cw,ch,buffers.next().unwrap(),TransferMode::Linear)),
+                Contribution::Dissolve { .. } => layers.push(MetalLayer::from_rgba(
+                    cw,
+                    ch,
+                    buffers.next().unwrap(),
+                    TransferMode::Linear,
+                )),
             }
         }
-        layers.extend(plan.captions.iter().map(|item|build_layer(item,false)));
-        let rgba = self.gpu.composite_encoded(cw,ch,&layers,dissolve,transfer,opaque_black_bg,depth16)?;
+        layers.extend(plan.captions.iter().map(|item| build_layer(item, false)));
+        let rgba = self.gpu.composite_encoded(
+            cw,
+            ch,
+            &layers,
+            dissolve,
+            transfer,
+            opaque_black_bg,
+            depth16,
+        )?;
         // The OCIO display processor includes its output transform. Do not re-encode it.
-        if let Some(view)=native_view { return view.apply(rgba,cw,ch,wide); }
+        if let Some(view) = native_view {
+            return view.apply(rgba, cw, ch, wide);
+        }
         if let Some(lut) = ocio {
-            let mut layer = MetalLayer::from_rgba(cw,ch,&rgba,TransferMode::Linear);
+            let mut layer = MetalLayer::from_rgba(cw, ch, &rgba, TransferMode::Linear);
             layer.lut_3d = Some(&lut);
             layer.lut_intensity = 1.0;
-            self.gpu.composite_encoded(cw,ch,&[layer],None,out_transfer,opaque_black_bg,wide)
-        } else { Ok(rgba) }
+            self.gpu
+                .composite_encoded(cw, ch, &[layer], None, out_transfer, opaque_black_bg, wide)
+        } else {
+            Ok(rgba)
+        }
     }
 
     /// Evaluate a single output frame `frame_idx` of `sequence_id` on the Metal GPU into RGBA8.
@@ -1262,22 +1778,44 @@ impl SceneRenderer {
     ) -> OvpResult<(Vec<u8>, Vec<String>)> {
         let out_transfer = transfer_override.unwrap_or_else(|| Self::display_transfer(project));
         let mut visited = vec![sequence_id.to_string()];
-        let (plan, warnings) = self.plan_scene(project, sequence_id, frame_idx, project_dir, 0, &mut visited)?;
-        let rgba = self.composite_plan(project, &plan, out_transfer, opaque_black_bg, false, true)?;
+        let (plan, warnings) = self.plan_scene(
+            project,
+            sequence_id,
+            frame_idx,
+            project_dir,
+            0,
+            &mut visited,
+        )?;
+        let rgba =
+            self.composite_plan(project, &plan, out_transfer, opaque_black_bg, false, true)?;
         Ok((rgba, warnings))
     }
 
     /// Composite at monitor resolution before readback. Keep timeline geometry,
     /// nested scenes, scopes, exported frames and full-resolution stills intact.
     pub fn render_monitor_rgba(
-        &mut self, project: &Project, sequence_id: &str, frame: i64, project_dir: &Path,
+        &mut self,
+        project: &Project,
+        sequence_id: &str,
+        frame: i64,
+        project_dir: &Path,
     ) -> OvpResult<(Vec<u8>, u32, u32, Vec<String>)> {
         let mut visited = vec![sequence_id.to_owned()];
-        let (mut plan, warnings) = self.plan_scene(project, sequence_id, frame, project_dir, 0, &mut visited)?;
-        let scale = (1280.0 / plan.canvas_w as f64).min(720.0 / plan.canvas_h as f64).min(1.0);
+        let (mut plan, warnings) =
+            self.plan_scene(project, sequence_id, frame, project_dir, 0, &mut visited)?;
+        let scale = (1280.0 / plan.canvas_w as f64)
+            .min(720.0 / plan.canvas_h as f64)
+            .min(1.0);
         plan.canvas_w = ((plan.canvas_w as f64 * scale).round() as u32).max(1);
         plan.canvas_h = ((plan.canvas_h as f64 * scale).round() as u32).max(1);
-        let rgba = self.composite_plan(project, &plan, Self::display_transfer(project), true, false, true)?;
+        let rgba = self.composite_plan(
+            project,
+            &plan,
+            Self::display_transfer(project),
+            true,
+            false,
+            true,
+        )?;
         Ok((rgba, plan.canvas_w, plan.canvas_h, warnings))
     }
 
@@ -1289,8 +1827,12 @@ impl SceneRenderer {
         project_dir: &Path,
         out_png: &Path,
     ) -> OvpResult<Vec<String>> {
-        let seq = project.sequences.get(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let (rgba, warnings) = self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
+        let seq = project
+            .sequences
+            .get(sequence_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+        let (rgba, warnings) =
+            self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
         write_png_rgba(out_png, seq.width as u32, seq.height as u32, &rgba)?;
         Ok(warnings)
     }
@@ -1309,7 +1851,8 @@ impl SceneRenderer {
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
         let w = seq.width as u32;
         let h = seq.height as u32;
-        let (rgba, warnings) = self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
+        let (rgba, warnings) =
+            self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
         let mut out = Vec::new();
         {
             let mut enc = png::Encoder::new(&mut out, w, h);
@@ -1350,27 +1893,43 @@ impl SceneRenderer {
         // Rec.709 scene-encoding transfer used for file output.
         let display = Self::display_transfer(project);
         let mut visited = vec![sequence_id.to_string()];
-        let (plan, warnings) = self.plan_scene(project, sequence_id, frame_idx, project_dir, 0, &mut visited)?;
+        let (plan, warnings) = self.plan_scene(
+            project,
+            sequence_id,
+            frame_idx,
+            project_dir,
+            0,
+            &mut visited,
+        )?;
         // Zero-copy direct presentation where possible: a lone stack or dissolve with
         // no captions and no OCIO view pass presents decoded layers as-is.
         let direct = plan.captions.is_empty()
             && plan.contributions.len() <= 1
-            && !matches!(project.color, ColorConfig::Ocio{..});
+            && !matches!(project.color, ColorConfig::Ocio { .. });
         if direct {
             match plan.contributions.as_slice() {
                 [] => {
-                    self.gpu.present_to_layer(w, h, &[], None, display, ca_metal_layer)?;
+                    self.gpu
+                        .present_to_layer(w, h, &[], None, display, ca_metal_layer)?;
                     return Ok(warnings);
                 }
                 [Contribution::Single { item, .. }] => {
                     let layer = build_layer(item, false);
-                    self.gpu.present_to_layer(w, h, &[layer], None, display, ca_metal_layer)?;
+                    self.gpu
+                        .present_to_layer(w, h, &[layer], None, display, ca_metal_layer)?;
                     return Ok(warnings);
                 }
                 [Contribution::Dissolve { a, b, weight }] => {
                     let la = build_layer(a, false);
                     let lb = build_layer(b, false);
-                    self.gpu.present_to_layer(w, h, &[la, lb], Some(*weight), display, ca_metal_layer)?;
+                    self.gpu.present_to_layer(
+                        w,
+                        h,
+                        &[la, lb],
+                        Some(*weight),
+                        display,
+                        ca_metal_layer,
+                    )?;
                     return Ok(warnings);
                 }
                 _ => {}
@@ -1379,7 +1938,8 @@ impl SceneRenderer {
         // Complex compositions share the single evaluated composite path, then present it.
         let rgba = self.composite_plan(project, &plan, display, true, true, true)?;
         let layer = MetalLayer::from_rgba(w, h, &rgba, display);
-        self.gpu.present_to_layer(w, h, &[layer], None, display, ca_metal_layer)?;
+        self.gpu
+            .present_to_layer(w, h, &[layer], None, display, ca_metal_layer)?;
         Ok(warnings)
     }
 
@@ -1401,7 +1961,8 @@ impl SceneRenderer {
         let out_transfer = Self::display_transfer(project);
         // Render encoded frame into RGBA via Metal (includes dissolve, grade, LUT, CoreText titles),
         // then run GPU scope histograms on the exact monitor signal!
-        let (rgba, _) = self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
+        let (rgba, _) =
+            self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
         let layer = MetalLayer::from_rgba(w, h, &rgba, out_transfer);
         self.gpu.compute_scopes(w, h, &[layer], None, out_transfer)
     }
@@ -1428,14 +1989,34 @@ impl SceneRenderer {
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
         let w = seq.width as u32;
         let h = seq.height as u32;
-        let (mut before_rgba, mut warnings) =
-            self.render_frame_rgba(before_project, sequence_id, frame_idx, project_dir, true, None)?;
-        let (after_rgba, w2) =
-            self.render_frame_rgba(after_project, sequence_id, frame_idx, project_dir, true, None)?;
+        let (mut before_rgba, mut warnings) = self.render_frame_rgba(
+            before_project,
+            sequence_id,
+            frame_idx,
+            project_dir,
+            true,
+            None,
+        )?;
+        let (after_rgba, w2) = self.render_frame_rgba(
+            after_project,
+            sequence_id,
+            frame_idx,
+            project_dir,
+            true,
+            None,
+        )?;
         warnings.extend(w2);
-        let after = after_project.sequences.get(sequence_id)
+        let after = after_project
+            .sequences
+            .get(sequence_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let after_rgba = fit_comparison(after_rgba, after.width as usize, after.height as usize, w as usize, h as usize)?;
+        let after_rgba = fit_comparison(
+            after_rgba,
+            after.width as usize,
+            after.height as usize,
+            w as usize,
+            h as usize,
+        )?;
         let split_x = ((wipe_fraction.clamp(0.0, 1.0) * (w as f32)).round() as u32).min(w);
         for y in 0..h {
             let row_start = (y * w * 4) as usize;
@@ -1444,7 +2025,8 @@ impl SceneRenderer {
             before_rgba[split_off..row_end].copy_from_slice(&after_rgba[split_off..row_end]);
         }
         let layer = MetalLayer::from_rgba(w, h, &before_rgba, TransferMode::Linear);
-        self.gpu.present_to_layer(w, h, &[layer], None, TransferMode::Linear, ca_metal_layer)?;
+        self.gpu
+            .present_to_layer(w, h, &[layer], None, TransferMode::Linear, ca_metal_layer)?;
         Ok(warnings)
     }
 
@@ -1470,9 +2052,15 @@ impl SceneRenderer {
         max_width: u32,
     ) -> OvpResult<Vec<String>> {
         if frames.is_empty() || frames.len() > 24 {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "contact sheet expects 1..24 frames"));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "contact sheet expects 1..24 frames",
+            ));
         }
-        let seq = project.sequences.get(sequence_id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+        let seq = project
+            .sequences
+            .get(sequence_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
         let (sw, sh) = (seq.width as u32, seq.height as u32);
         let fw = sw.min(max_width.max(1));
         let fh = ((sh as u64 * fw as u64 + sw as u64 / 2) / sw as u64).max(1) as u32;
@@ -1484,7 +2072,14 @@ impl SceneRenderer {
         let mut warnings = Vec::new();
 
         for (i, &f) in frames.iter().enumerate() {
-            let (rgba, w) = self.render_frame_rgba(project, sequence_id, f, project_dir, true, Some(TransferMode::Srgb))?;
+            let (rgba, w) = self.render_frame_rgba(
+                project,
+                sequence_id,
+                f,
+                project_dir,
+                true,
+                Some(TransferMode::Srgb),
+            )?;
             warnings.extend(w);
             let gx = (i as u32) % cols;
             let gy = (i as u32) / cols;
@@ -1522,13 +2117,27 @@ impl SceneRenderer {
     }
 
     pub fn export_controlled(
-        &mut self, project: &Project, sequence_id: &str, project_dir: &Path,
-        out_path: &Path, preset: ExportPreset, progress: impl FnMut(i64, i64) -> OvpResult<()>,
+        &mut self,
+        project: &Project,
+        sequence_id: &str,
+        project_dir: &Path,
+        out_path: &Path,
+        preset: ExportPreset,
+        progress: impl FnMut(i64, i64) -> OvpResult<()>,
     ) -> OvpResult<ExportReport> {
         let start = std::time::Instant::now();
         let previous = self.use_proxies;
         self.set_use_proxies(false);
-        let result = self.export_master_inner(project, sequence_id, project_dir, out_path, preset, false, start, progress);
+        let result = self.export_master_inner(
+            project,
+            sequence_id,
+            project_dir,
+            out_path,
+            preset,
+            false,
+            start,
+            progress,
+        );
         self.set_use_proxies(previous);
         result
     }
@@ -1550,7 +2159,16 @@ impl SceneRenderer {
         if prev_proxies {
             self.set_use_proxies(false);
         }
-        let res = self.export_master_inner(project, sequence_id, project_dir, out_path, preset, keep_alpha, t0, |_,_| Ok(()));
+        let res = self.export_master_inner(
+            project,
+            sequence_id,
+            project_dir,
+            out_path,
+            preset,
+            keep_alpha,
+            t0,
+            |_, _| Ok(()),
+        );
         if prev_proxies {
             self.set_use_proxies(true);
         }
@@ -1574,7 +2192,11 @@ impl SceneRenderer {
         let total = preflight.total_frames;
         progress(0, total)?;
         self.ensure_display(project)?;
-        if let Some(view)=self.display_processor.as_ref().filter(|p| p.color()==&project.color) {
+        if let Some(view) = self
+            .display_processor
+            .as_ref()
+            .filter(|p| p.color() == &project.color)
+        {
             view.verify()?;
         }
         let seq = &project.sequences[sequence_id];
@@ -1585,23 +2207,51 @@ impl SceneRenderer {
 
         if let Some(parent) = out_path.parent() {
             if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+                fs::create_dir_all(parent)
+                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
             }
         }
-        let ext = out_path.extension().and_then(|s| s.to_str()).unwrap_or("mov");
-        let parent = out_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let staging = tempfile::Builder::new().prefix(".ovp-export-").tempdir_in(parent)
+        let ext = out_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("mov");
+        let parent = out_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let staging = tempfile::Builder::new()
+            .prefix(".ovp-export-")
+            .tempdir_in(parent)
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         let tmp_out = staging.path().join(format!("master.{ext}"));
         let tmp_wav = staging.path().join("mix.wav");
 
         // Mix exact B(0)..B(total_frames) audio if sequence has enabled audio tracks
         if preflight.has_audio && preflight.total_audio_samples > 0 {
-            ovp_media::bounce_checked(project,sequence_id,0,preflight.total_audio_samples,project_dir,&tmp_wav,||progress(0, total))?;
+            ovp_media::bounce_checked(
+                project,
+                sequence_id,
+                0,
+                preflight.total_audio_samples,
+                project_dir,
+                &tmp_wav,
+                || progress(0, total),
+            )?;
         }
 
-        let wide = matches!(preset, ExportPreset::ProresMezzanine | ExportPreset::MasterHdrPq10 | ExportPreset::MasterHdrHlg10);
-        let pix_in = if wide { "rgba64le" } else if keep_alpha { "rgba" } else { "rgb24" };
+        let wide = matches!(
+            preset,
+            ExportPreset::ProresMezzanine
+                | ExportPreset::MasterHdrPq10
+                | ExportPreset::MasterHdrHlg10
+        );
+        let pix_in = if wide {
+            "rgba64le"
+        } else if keep_alpha {
+            "rgba"
+        } else {
+            "rgb24"
+        };
         let mut cmd = ovp_media::media_tool("ffmpeg");
         cmd.args([
             "-y",
@@ -1628,8 +2278,18 @@ impl SceneRenderer {
             cmd.arg("-an");
         }
 
-        let is_srgb_view = matches!(project.color, ColorConfig::Sdr { view: SdrView::Srgb, .. });
-        let trc_tag = if is_srgb_view { "iec61966-2-1" } else { "bt709" };
+        let is_srgb_view = matches!(
+            project.color,
+            ColorConfig::Sdr {
+                view: SdrView::Srgb,
+                ..
+            }
+        );
+        let trc_tag = if is_srgb_view {
+            "iec61966-2-1"
+        } else {
+            "bt709"
+        };
 
         match preset {
             ExportPreset::LosslessPngMov => {
@@ -1776,31 +2436,55 @@ impl SceneRenderer {
         // Encoder flags alone can leave primaries/transfer unspecified.
         if preset != ExportPreset::LosslessPngMov {
             let (matrix, pix, primaries, transfer, space) = match preset {
-                ExportPreset::MasterHdrPq10 => ("bt2020", "yuv420p10le", "bt2020", "smpte2084", "bt2020nc"),
-                ExportPreset::MasterHdrHlg10 => ("bt2020", "yuv420p10le", "bt2020", "arib-std-b67", "bt2020nc"),
-                ExportPreset::ProresMezzanine => ("bt709", "yuv422p10le", "bt709", "bt709", "bt709"),
+                ExportPreset::MasterHdrPq10 => {
+                    ("bt2020", "yuv420p10le", "bt2020", "smpte2084", "bt2020nc")
+                }
+                ExportPreset::MasterHdrHlg10 => (
+                    "bt2020",
+                    "yuv420p10le",
+                    "bt2020",
+                    "arib-std-b67",
+                    "bt2020nc",
+                ),
+                ExportPreset::ProresMezzanine => {
+                    ("bt709", "yuv422p10le", "bt709", "bt709", "bt709")
+                }
                 _ => ("bt709", "yuv420p", "bt709", "bt709", "bt709"),
             };
             let filter = format!("scale=out_color_matrix={matrix}:out_range=tv,format={pix},setparams=range=limited:color_primaries={primaries}:color_trc={transfer}:colorspace={space}");
-            cmd.args(["-vf", &filter, "-movflags", "+write_colr", "-movie_timescale", "48000"]);
+            cmd.args([
+                "-vf",
+                &filter,
+                "-movflags",
+                "+write_colr",
+                "-movie_timescale",
+                "48000",
+            ]);
         }
         cmd.arg(tmp_out.to_str().unwrap());
         // Do not let a full stderr pipe stop the encoder from consuming video.
         let diagnostics = staging.path().join("encoder.log");
-        let log = File::create(&diagnostics).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        let log = File::create(&diagnostics)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         cmd.stdin(Stdio::piped()).stderr(log);
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, format!("failed to launch ffmpeg: {e}")))?;
-        let mut stdin = child.stdin.take().unwrap();
+        let mut child = cmd.spawn().map_err(|e| {
+            OvpError::new(
+                ErrorCode::WorkerCrash,
+                format!("failed to launch ffmpeg: {e}"),
+            )
+        })?;
+        let mut stdin = worker_input(&mut child)?;
 
         // Decide encoded passthrough per frame, after resolving every layer.
         let tr_override = if preset == ExportPreset::MasterHdrPq10 {
             Some(TransferMode::Pq2084)
         } else if preset == ExportPreset::MasterHdrHlg10 {
             Some(TransferMode::Hlg)
-        } else if matches!(preset, ExportPreset::MasterSdr | ExportPreset::ProresMezzanine) {
+        } else if matches!(
+            preset,
+            ExportPreset::MasterSdr | ExportPreset::ProresMezzanine
+        ) {
             Some(TransferMode::Rec709Scene)
         } else if is_srgb_view {
             Some(TransferMode::Srgb)
@@ -1815,38 +2499,49 @@ impl SceneRenderer {
         };
 
         let render_result = (|| -> OvpResult<()> {
-        for f in 0..preflight.total_frames {
-            progress(f, total)?;
-            let mut visited = vec![sequence_id.to_owned()];
-            let (plan, warnings) = self.plan_scene(project,sequence_id,f,project_dir,0,&mut visited)?;
-            if let Some(reason) = warnings.into_iter().find(|s|s.starts_with("Effect unavailable")) {
-                return Err(OvpError::new(ErrorCode::EffectUnavailable,reason));
-            }
-            let encoding = tr_override.unwrap_or_else(|| Self::output_transfer(project));
-            let passthrough = preset == ExportPreset::LosslessPngMov && !keep_alpha
-                && plan.captions.is_empty() && matches!(project.color, ColorConfig::Sdr { .. })
-                && matches!(plan.contributions.as_slice(), [Contribution::Single { clip, item }]
+            for f in 0..preflight.total_frames {
+                progress(f, total)?;
+                let mut visited = vec![sequence_id.to_owned()];
+                let (plan, warnings) =
+                    self.plan_scene(project, sequence_id, f, project_dir, 0, &mut visited)?;
+                if let Some(reason) = warnings
+                    .into_iter()
+                    .find(|s| s.starts_with("Effect unavailable"))
+                {
+                    return Err(OvpError::new(ErrorCode::EffectUnavailable, reason));
+                }
+                let encoding = tr_override.unwrap_or_else(|| Self::output_transfer(project));
+                let passthrough = preset == ExportPreset::LosslessPngMov
+                    && !keep_alpha
+                    && plan.captions.is_empty()
+                    && matches!(project.color, ColorConfig::Sdr { .. })
+                    && matches!(plan.contributions.as_slice(), [Contribution::Single { clip, item }]
                     if matches!(clip.source, ClipSource::Asset { .. })
                     && clip.effects.is_empty() && clip.fades.is_none()
                     && item.sw == w && item.sh == h && item.transfer_in == encoding);
-            let transfer = if passthrough { TransferMode::Linear } else { encoding };
-            let rgba = self.composite_plan(project,&plan,transfer,!keep_alpha,wide,true)?;
-            if keep_alpha || wide {
-                stdin
-                    .write_all(&rgba)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("ffmpeg pipe write: {e}")))?;
-            } else {
-                for px in 0..(w as usize * h as usize) {
-                    rgb_scratch[px * 3] = rgba[px * 4];
-                    rgb_scratch[px * 3 + 1] = rgba[px * 4 + 1];
-                    rgb_scratch[px * 3 + 2] = rgba[px * 4 + 2];
+                let transfer = if passthrough {
+                    TransferMode::Linear
+                } else {
+                    encoding
+                };
+                let rgba =
+                    self.composite_plan(project, &plan, transfer, !keep_alpha, wide, true)?;
+                if keep_alpha || wide {
+                    stdin.write_all(&rgba).map_err(|e| {
+                        OvpError::new(ErrorCode::IoFailure, format!("ffmpeg pipe write: {e}"))
+                    })?;
+                } else {
+                    for px in 0..(w as usize * h as usize) {
+                        rgb_scratch[px * 3] = rgba[px * 4];
+                        rgb_scratch[px * 3 + 1] = rgba[px * 4 + 1];
+                        rgb_scratch[px * 3 + 2] = rgba[px * 4 + 2];
+                    }
+                    stdin.write_all(&rgb_scratch).map_err(|e| {
+                        OvpError::new(ErrorCode::IoFailure, format!("ffmpeg pipe write: {e}"))
+                    })?;
                 }
-                stdin
-                    .write_all(&rgb_scratch)
-                    .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("ffmpeg pipe write: {e}")))?;
             }
-        }
-        Ok(())
+            Ok(())
         })();
         drop(stdin);
         if let Err(err) = render_result {
@@ -1862,8 +2557,14 @@ impl SceneRenderer {
             let _ = fs::remove_file(&tmp_out);
             return Err(OvpError::new(
                 ErrorCode::WorkerCrash,
-                format!("ffmpeg mux failed: {}", fs::read_to_string(&diagnostics)
-                    .unwrap_or_default().chars().take(8192).collect::<String>()),
+                format!(
+                    "ffmpeg mux failed: {}",
+                    fs::read_to_string(&diagnostics)
+                        .unwrap_or_default()
+                        .chars()
+                        .take(8192)
+                        .collect::<String>()
+                ),
             ));
         }
 
@@ -1884,40 +2585,83 @@ impl SceneRenderer {
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         let pjson: serde_json::Value = serde_json::from_slice(&probe.stdout)
             .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-        let streams = pjson["streams"].as_array().ok_or_else(||
-            OvpError::new(ErrorCode::WorkerCrash, "no streams in encoded master"))?;
-        let stream = streams.iter().find(|s| s["codec_type"] == "video").ok_or_else(||
-            OvpError::new(ErrorCode::WorkerCrash, "no video in encoded master"))?;
-        let verified_frames = stream["nb_read_frames"].as_str().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
+        let streams = pjson["streams"]
+            .as_array()
+            .ok_or_else(|| OvpError::new(ErrorCode::WorkerCrash, "no streams in encoded master"))?;
+        let stream = streams
+            .iter()
+            .find(|s| s["codec_type"] == "video")
+            .ok_or_else(|| OvpError::new(ErrorCode::WorkerCrash, "no video in encoded master"))?;
+        let verified_frames = stream["nb_read_frames"]
+            .as_str()
+            .and_then(|n| n.parse::<i64>().ok())
+            .unwrap_or(0);
         if preflight.has_audio {
-            let audio = streams.iter().find(|s| s["codec_type"] == "audio").ok_or_else(||
-                OvpError::new(ErrorCode::WorkerCrash, "no audio in encoded master"))?;
-            let valid_audio = audio["sample_rate"] == "48000" && audio["time_base"] == "1/48000"
-                && audio["channels"] == 2 && audio["duration_ts"] == preflight.total_audio_samples
-                && audio["nb_read_frames"].as_str().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) > 0;
+            let audio = streams
+                .iter()
+                .find(|s| s["codec_type"] == "audio")
+                .ok_or_else(|| {
+                    OvpError::new(ErrorCode::WorkerCrash, "no audio in encoded master")
+                })?;
+            let valid_audio = audio["sample_rate"] == "48000"
+                && audio["time_base"] == "1/48000"
+                && audio["channels"] == 2
+                && audio["duration_ts"] == preflight.total_audio_samples
+                && audio["nb_read_frames"]
+                    .as_str()
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .unwrap_or(0)
+                    > 0;
             if !valid_audio {
-                return Err(OvpError::new(ErrorCode::WorkerCrash,
-                    format!("expected {} stereo samples at 48 kHz, found {audio}", preflight.total_audio_samples)));
+                return Err(OvpError::new(
+                    ErrorCode::WorkerCrash,
+                    format!(
+                        "expected {} stereo samples at 48 kHz, found {audio}",
+                        preflight.total_audio_samples
+                    ),
+                ));
             }
         }
         if !probe.stderr.is_empty() || streams.len() != 1 + usize::from(preflight.has_audio) {
-            return Err(OvpError::new(ErrorCode::WorkerCrash,
-                format!("master stream count or decode error: {}", String::from_utf8_lossy(&probe.stderr))));
+            return Err(OvpError::new(
+                ErrorCode::WorkerCrash,
+                format!(
+                    "master stream count or decode error: {}",
+                    String::from_utf8_lossy(&probe.stderr)
+                ),
+            ));
         }
         let valid_encoding = match preset {
-            ExportPreset::ProresMezzanine | ExportPreset::MasterSdr =>
-                stream["color_transfer"] == "bt709" && stream["color_primaries"] == "bt709" &&
-                stream["color_space"] == "bt709" && stream["pix_fmt"] ==
-                   if preset == ExportPreset::ProresMezzanine { "yuv422p10le" } else { "yuv420p" },
-            ExportPreset::MasterHdrPq10 | ExportPreset::MasterHdrHlg10 =>
-                stream["pix_fmt"] == "yuv420p10le" && stream["color_primaries"] == "bt2020"
-                && stream["color_space"] == "bt2020nc" && stream["color_transfer"] ==
-                   if preset == ExportPreset::MasterHdrPq10 { "smpte2084" } else { "arib-std-b67" },
+            ExportPreset::ProresMezzanine | ExportPreset::MasterSdr => {
+                stream["color_transfer"] == "bt709"
+                    && stream["color_primaries"] == "bt709"
+                    && stream["color_space"] == "bt709"
+                    && stream["pix_fmt"]
+                        == if preset == ExportPreset::ProresMezzanine {
+                            "yuv422p10le"
+                        } else {
+                            "yuv420p"
+                        }
+            }
+            ExportPreset::MasterHdrPq10 | ExportPreset::MasterHdrHlg10 => {
+                stream["pix_fmt"] == "yuv420p10le"
+                    && stream["color_primaries"] == "bt2020"
+                    && stream["color_space"] == "bt2020nc"
+                    && stream["color_transfer"]
+                        == if preset == ExportPreset::MasterHdrPq10 {
+                            "smpte2084"
+                        } else {
+                            "arib-std-b67"
+                        }
+            }
             _ => true,
         };
         if !probe.status.success() || !valid_encoding {
             let _ = fs::remove_file(&tmp_out);
-            return Err(OvpError::new(ErrorCode::WorkerCrash, format!("unexpected master pixel format or color tags: {stream}")));
+            return Err(OvpError::new(
+                ErrorCode::WorkerCrash,
+                format!("unexpected master pixel format or color tags: {stream}"),
+            ));
         }
         if verified_frames != preflight.total_frames {
             let _ = fs::remove_file(&tmp_out);
@@ -1932,18 +2676,35 @@ impl SceneRenderer {
 
         // Windows FlushFileBuffers requires a writable handle. Reopen the
         // verified staging file without creating or truncating it.
-        File::options().read(true).write(cfg!(windows)).open(&tmp_out)
+        File::options()
+            .read(true)
+            .write(cfg!(windows))
+            .open(&tmp_out)
             .and_then(|f| f.sync_all())
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("Could not sync the verified master: {e}")))?;
+            .map_err(|e| {
+                OvpError::new(
+                    ErrorCode::IoFailure,
+                    format!("Could not sync the verified master: {e}"),
+                )
+            })?;
         #[cfg(test)]
-        if std::env::var("OVP_TEST_PUBLICATION").as_deref() == Ok("before") { std::process::exit(76); }
+        if std::env::var("OVP_TEST_PUBLICATION").as_deref() == Ok("before") {
+            std::process::exit(76);
+        }
         progress(total, total)?;
-        fs::rename(&tmp_out, out_path).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        fs::rename(&tmp_out, out_path)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         #[cfg(test)]
-        if std::env::var("OVP_TEST_PUBLICATION").as_deref() == Ok("after") { std::process::exit(76); }
+        if std::env::var("OVP_TEST_PUBLICATION").as_deref() == Ok("after") {
+            std::process::exit(76);
+        }
         #[cfg(unix)]
-        File::open(parent).and_then(|f| f.sync_all())
-            .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("published master, directory sync failed: {e}")))?;
+        File::open(parent).and_then(|f| f.sync_all()).map_err(|e| {
+            OvpError::new(
+                ErrorCode::IoFailure,
+                format!("published master, directory sync failed: {e}"),
+            )
+        })?;
 
         Ok(ExportReport {
             output_path: out_path.display().to_string(),
@@ -1954,7 +2715,11 @@ impl SceneRenderer {
             width: w,
             height: h,
             frames: preflight.total_frames,
-            audio_samples: if preflight.has_audio { preflight.total_audio_samples } else { 0 },
+            audio_samples: if preflight.has_audio {
+                preflight.total_audio_samples
+            } else {
+                0
+            },
             gpu_device: self.gpu.stats().device_name,
             verified_decoded_frames: verified_frames,
             elapsed_ms: t0.elapsed().as_millis() as u64,
@@ -1963,10 +2728,20 @@ impl SceneRenderer {
 }
 
 fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> OvpResult<Vec<u8>> {
-    if sw == 0 || sh == 0 || w == 0 || h == 0 || sw.checked_mul(sh).and_then(|n| n.checked_mul(4)) != Some(pixels.len()) {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid comparison frame dimensions"));
+    if sw == 0
+        || sh == 0
+        || w == 0
+        || h == 0
+        || sw.checked_mul(sh).and_then(|n| n.checked_mul(4)) != Some(pixels.len())
+    {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Invalid comparison frame dimensions",
+        ));
     }
-    if (sw, sh) == (w, h) { return Ok(pixels); }
+    if (sw, sh) == (w, h) {
+        return Ok(pixels);
+    }
     // Center the proposed canvas in the original monitor without stretching it.
     let scale = (w as f64 / sw as f64).min(h as f64 / sh as f64);
     let dw = ((sw as f64 * scale).round() as usize).clamp(1, w);
@@ -1986,20 +2761,25 @@ fn fit_comparison(pixels: Vec<u8>, sw: usize, sh: usize, w: usize, h: usize) -> 
 
 #[test]
 fn compare_wipe_fits_smaller_and_larger_canvases() {
-    for (w,h) in [(1,1), (10,10)] {
-        let frame = fit_comparison([9,8,7,255].repeat(w*h), w, h, 4, 2).unwrap();
-        assert_eq!(frame, [0,0,0,255, 9,8,7,255, 9,8,7,255, 0,0,0,255].repeat(2));
+    for (w, h) in [(1, 1), (10, 10)] {
+        let frame = fit_comparison([9, 8, 7, 255].repeat(w * h), w, h, 4, 2).unwrap();
+        assert_eq!(
+            frame,
+            [0, 0, 0, 255, 9, 8, 7, 255, 9, 8, 7, 255, 0, 0, 0, 255].repeat(2)
+        );
     }
-    assert!(fit_comparison(vec![], 1,1,4,4).is_err());
+    assert!(fit_comparison(vec![], 1, 1, 4, 4).is_err());
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+            fs::create_dir_all(parent)
+                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         }
     }
-    let file = File::create(path).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+    let file =
+        File::create(path).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
     let mut enc = png::Encoder::new(file, width, height);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
@@ -2027,9 +2807,19 @@ mod tests {
     fn abrupt_export_exit_preserves_a_complete_master() {
         if let Some(path) = std::env::var_os("OVP_TEST_MASTER_PATH") {
             let dir = kit_root().join("fixture");
-            let project: Project = parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
+            let project: Project =
+                parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
             let mut renderer = SceneRenderer::new(true).unwrap();
-            renderer.export_master(&project, "main", &dir, Path::new(&path), ExportPreset::MasterSdr, false).unwrap();
+            renderer
+                .export_master(
+                    &project,
+                    "main",
+                    &dir,
+                    Path::new(&path),
+                    ExportPreset::MasterSdr,
+                    false,
+                )
+                .unwrap();
             panic!("expected to stop during master publication");
         }
         let tmp = TempDir::new().unwrap();
@@ -2037,17 +2827,32 @@ mod tests {
         fs::write(&path, b"old master").unwrap();
         for point in ["before", "after"] {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tests::abrupt_export_exit_preserves_a_complete_master"])
-                .env("OVP_TEST_MASTER_PATH", &path).env("OVP_TEST_PUBLICATION", point)
-                .status().unwrap();
+                .args([
+                    "--exact",
+                    "tests::abrupt_export_exit_preserves_a_complete_master",
+                ])
+                .env("OVP_TEST_MASTER_PATH", &path)
+                .env("OVP_TEST_PUBLICATION", point)
+                .status()
+                .unwrap();
             assert_eq!(status.code(), Some(76));
             if point == "before" {
                 assert_eq!(fs::read(&path).unwrap(), b"old master");
             }
         }
         let probe = ovp_media::media_tool("ffprobe")
-            .args(["-v","error","-count_frames","-show_entries","stream=nb_read_frames","-of","csv=p=0"])
-            .arg(path).output().unwrap();
+            .args([
+                "-v",
+                "error",
+                "-count_frames",
+                "-show_entries",
+                "stream=nb_read_frames",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(path)
+            .output()
+            .unwrap();
         assert!(probe.status.success());
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "144");
     }
@@ -2056,9 +2861,12 @@ mod tests {
     fn metal_pipeline_passes_independent_python_frame_and_golden_dissolve_oracles() {
         let kit = kit_root();
         let fixture_dir = kit.join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
-        let trim: Transaction = parse_dto(&fs::read_to_string(fixture_dir.join("trim.json")).unwrap()).unwrap();
-        let extend: Transaction = parse_dto(&fs::read_to_string(fixture_dir.join("extend.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let trim: Transaction =
+            parse_dto(&fs::read_to_string(fixture_dir.join("trim.json")).unwrap()).unwrap();
+        let extend: Transaction =
+            parse_dto(&fs::read_to_string(fixture_dir.join("extend.json")).unwrap()).unwrap();
 
         let mut reducer = ProjectReducer::new(p0.clone(), "main").unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
@@ -2113,10 +2921,18 @@ mod tests {
             ])
             .output()
             .unwrap();
-        assert!(emit.status.success(), "golden emit failed: {}", String::from_utf8_lossy(&emit.stderr));
+        assert!(
+            emit.status.success(),
+            "golden emit failed: {}",
+            String::from_utf8_lossy(&emit.stderr)
+        );
 
-        let mut pa = ovp_media::probe_media_asset(gdir.join("a.mov"), "a.mov", Some("A")).unwrap().asset;
-        let mut pb = ovp_media::probe_media_asset(gdir.join("b.mov"), "b.mov", Some("B")).unwrap().asset;
+        let mut pa = ovp_media::probe_media_asset(gdir.join("a.mov"), "a.mov", Some("A"))
+            .unwrap()
+            .asset;
+        let mut pb = ovp_media::probe_media_asset(gdir.join("b.mov"), "b.mov", Some("B"))
+            .unwrap()
+            .asset;
         for asset in [&mut pa, &mut pb] {
             if let Some(Stream::Video { color, .. }) = asset.streams.get_mut("picture") {
                 *color = "srgb/rgb/full".into();
@@ -2126,7 +2942,10 @@ mod tests {
         // A occupies [0, 4) with 4-frame tail handle, B occupies [4, 8) with 4-frame head handle,
         // dissolve spans [0, 8) (before=4, after=4) with +1 EV linear exposure on A!
         let mut proj = p0.clone();
-        proj.color = ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Srgb };
+        proj.color = ColorConfig::Sdr {
+            working: "linear-rec709".into(),
+            view: SdrView::Srgb,
+        };
         proj.assets = BTreeMap::from([("a".into(), pa), ("b".into(), pb)]);
         let seq = proj.sequences.get_mut("main").unwrap();
         seq.fps = ovp_time::WireRational::from_reduced(24, 1);
@@ -2138,7 +2957,10 @@ mod tests {
             Clip {
                 name: "A".into(),
                 track_id: "v1".into(),
-                source: ClipSource::Asset { asset_id: "a".into(), stream_id: "picture".into() },
+                source: ClipSource::Asset {
+                    asset_id: "a".into(),
+                    stream_id: "picture".into(),
+                },
                 start: 0,
                 length: 4,
                 source_in: ovp_time::WireRational::from_reduced(0, 1),
@@ -2165,7 +2987,10 @@ mod tests {
             Clip {
                 name: "B".into(),
                 track_id: "v1".into(),
-                source: ClipSource::Asset { asset_id: "b".into(), stream_id: "picture".into() },
+                source: ClipSource::Asset {
+                    asset_id: "b".into(),
+                    stream_id: "picture".into(),
+                },
                 start: 4,
                 length: 4,
                 source_in: ovp_time::WireRational::from_reduced(1, 6), // frame 4 of 8 -> 4 frames head handle!
@@ -2191,7 +3016,14 @@ mod tests {
 
         let metal_mov = tmp.path().join("metal-dissolve.mov");
         renderer
-            .export_master(&proj, "main", &gdir, &metal_mov, ExportPreset::LosslessPngMov, true)
+            .export_master(
+                &proj,
+                "main",
+                &gdir,
+                &metal_mov,
+                ExportPreset::LosslessPngMov,
+                true,
+            )
             .unwrap();
 
         let verify = Command::new("python3")
@@ -2211,8 +3043,17 @@ mod tests {
 
         // 3. Verify preflight blocks unresolved Placeholder clips with PLACEHOLDER_UNRESOLVED!
         let mut p_ph = p0.clone();
-        let c = p_ph.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap();
-        c.source = ClipSource::Placeholder { brief: "Shoot hero shot".into(), media_kind: PlaceholderKind::Video };
+        let c = p_ph
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
+        c.source = ClipSource::Placeholder {
+            brief: "Shoot hero shot".into(),
+            media_kind: PlaceholderKind::Video,
+        };
         c.source_in = ovp_time::WireRational::from_reduced(0, 1);
         let err = preflight_export(&p_ph, "main", &fixture_dir).unwrap_err();
         assert_eq!(err.code, ErrorCode::PlaceholderUnresolved);
@@ -2220,7 +3061,12 @@ mod tests {
 
     fn title_style() -> TextStyle {
         TextStyle {
-            family: if cfg!(target_os = "macos") { "HelveticaNeue-Bold" } else { "OVP Manrope" }.into(),
+            family: if cfg!(target_os = "macos") {
+                "HelveticaNeue-Bold"
+            } else {
+                "OVP Manrope"
+            }
+            .into(),
             font_hash: "a".repeat(64),
             size_px: 140.0,
             rgba: "#FFFFFFFF".into(),
@@ -2234,24 +3080,41 @@ mod tests {
         let check = |rgba: &[u8]| {
             assert_eq!(rgba.len(), 320 * 240 * 4);
             let (top, bottom) = rgba.split_at(320 * 120 * 4);
-            let bright = |half: &[u8]| half.chunks_exact(4).filter(|p| p[0] > 200 && p[3] > 200).count();
+            let bright = |half: &[u8]| {
+                half.chunks_exact(4)
+                    .filter(|p| p[0] > 200 && p[3] > 200)
+                    .count()
+            };
             let (top, bottom) = (bright(top), bright(bottom));
-            assert!(top > 200 && bottom > 0, "missing T crossbar or stem, top={top} bottom={bottom}");
-            assert!(top > bottom, "T crossbar must be in the upper half, top={top} bottom={bottom}");
+            assert!(
+                top > 200 && bottom > 0,
+                "missing T crossbar or stem, top={top} bottom={bottom}"
+            );
+            assert!(
+                top > bottom,
+                "T crossbar must be in the upper half, top={top} bottom={bottom}"
+            );
         };
         check(&rasterize_text_rgba(320, 240, "T", &style));
         // Exercise the portable outlines on Mac as well, even when CoreText succeeds.
         #[cfg(target_os = "macos")]
-        check(&titles::draw(320, 240, "T", &TextStyle {
-            family: "OVP Manrope".into(),
-            ..style
-        }, &titles::Motion::default()));
+        check(&titles::draw(
+            320,
+            240,
+            "T",
+            &TextStyle {
+                family: "OVP Manrope".into(),
+                ..style
+            },
+            &titles::Motion::default(),
+        ));
     }
 
     #[test]
     fn title_rendering_composites_over_video_and_updates_scopes() {
         let fixture_dir = kit_root().join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let mut proj = p0.clone();
         proj.styles.insert("st_title".into(), title_style());
         let seq = proj.sequences.get_mut("main").unwrap();
@@ -2288,14 +3151,35 @@ mod tests {
                 fades: None,
             },
         );
+        let style = proj.styles.get_mut("st_title").unwrap();
+        style.family = "Unavailable OVP test font".into();
+        style.font_hash = "b".repeat(64);
+        let preflight = preflight_export(&proj, "main", &fixture_dir).unwrap();
+        assert!(preflight.warnings.iter().any(|w| w.contains("OVP Manrope")));
+        let style = proj.styles.get_mut("st_title").unwrap();
+        style.family = "OVP Manrope".into();
+        style.font_hash = font_fingerprint(&style.family);
+        assert!(preflight_export(&proj, "main", &fixture_dir)
+            .unwrap()
+            .warnings
+            .is_empty());
         validate_project(&proj).unwrap();
 
         let mut renderer = SceneRenderer::new(true).unwrap();
-        let (base_frame, _) = renderer.render_frame_rgba(&p0, "main", 0, &fixture_dir, true, None).unwrap();
-        let (titled_frame, _) = renderer.render_frame_rgba(&proj, "main", 0, &fixture_dir, true, None).unwrap();
-        assert!(base_frame != titled_frame, "title on v2 must visibly modify the rendered frame");
+        let (base_frame, _) = renderer
+            .render_frame_rgba(&p0, "main", 0, &fixture_dir, true, None)
+            .unwrap();
+        let (titled_frame, _) = renderer
+            .render_frame_rgba(&proj, "main", 0, &fixture_dir, true, None)
+            .unwrap();
+        assert!(
+            base_frame != titled_frame,
+            "title on v2 must visibly modify the rendered frame"
+        );
 
-        let scopes = renderer.compute_frame_scopes(&proj, "main", 0, &fixture_dir).unwrap();
+        let scopes = renderer
+            .compute_frame_scopes(&proj, "main", 0, &fixture_dir)
+            .unwrap();
         assert!(scopes.luma_wave.iter().any(|&v| v > 100));
         assert!(scopes.rgb_parade.iter().any(|&v| v > 100));
         assert!(scopes.vectorscope.iter().any(|&v| v > 100));
@@ -2304,7 +3188,8 @@ mod tests {
     #[test]
     fn prores_proxy_preview_and_master_export_use_the_right_sources() {
         let fixture_dir = kit_root().join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let tmp = TempDir::new().unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
         let asset_src = fixture_dir.join("media/numbered.mov");
@@ -2312,77 +3197,158 @@ mod tests {
         let proxy_dir = tmp.path().join("proj");
         fs::create_dir_all(proxy_dir.join("media")).unwrap();
         fs::copy(&asset_src, proxy_dir.join("media/numbered.mov")).unwrap();
-        let pinfo = generate_prores_proxy(&proxy_dir, &proxy_dir.join("media/numbered.mov"), sha).unwrap();
+        let pinfo =
+            generate_prores_proxy(&proxy_dir, &proxy_dir.join("media/numbered.mov"), sha).unwrap();
         assert!(Path::new(&pinfo.proxy_path).exists());
         assert!(pinfo.size_bytes > 1024);
 
         renderer.set_use_proxies(true);
         assert!(renderer.use_proxies());
-        let (proxy_preview, _) = renderer.render_frame_rgba(&p0, "main", 0, &proxy_dir, true, None).unwrap();
-        assert_eq!(proxy_preview.len(), (p0.sequences["main"].width * p0.sequences["main"].height * 4) as usize);
+        let (proxy_preview, _) = renderer
+            .render_frame_rgba(&p0, "main", 0, &proxy_dir, true, None)
+            .unwrap();
+        assert_eq!(
+            proxy_preview.len(),
+            (p0.sequences["main"].width * p0.sequences["main"].height * 4) as usize
+        );
 
         // Checked master export MUST force original master and restore use_proxies=true afterward!
         let out_mov = tmp.path().join("master_from_proxy_mode.mov");
         let rep = renderer
-            .export_master(&p0, "main", &proxy_dir, &out_mov, ExportPreset::LosslessPngMov, false)
+            .export_master(
+                &p0,
+                "main",
+                &proxy_dir,
+                &out_mov,
+                ExportPreset::LosslessPngMov,
+                false,
+            )
             .unwrap();
         assert_eq!(rep.verified_decoded_frames, 144);
-        assert!(renderer.use_proxies(), "use_proxies flag must be restored after master export");
+        assert!(
+            renderer.use_proxies(),
+            "use_proxies flag must be restored after master export"
+        );
     }
 
     #[test]
     fn unknown_effect_is_preserved_but_not_silently_exported() {
-        let dir=kit_root().join("fixture");
-        let mut p:Project=parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
-        let clip=p.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap();
-        clip.effects.insert("missing".into(),ovp_format::Effect{
-            effect_type:"external.grain".into(), version:"2.0".into(), enabled:true,
-            package_hash:Some("c".repeat(64)),params:BTreeMap::new(),
-        });
+        let dir = kit_root().join("fixture");
+        let mut p: Project =
+            parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
+        let clip = p
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
+        clip.effects.insert(
+            "missing".into(),
+            ovp_format::Effect {
+                effect_type: "external.grain".into(),
+                version: "2.0".into(),
+                enabled: true,
+                package_hash: Some("c".repeat(64)),
+                params: BTreeMap::new(),
+            },
+        );
         clip.effect_order.push("missing".into());
-        let mut editor=ProjectReducer::new(p,"main").unwrap();
-        let tx:Transaction=parse_dto(&fs::read_to_string(dir.join("trim.json")).unwrap()).unwrap();
-        editor.submit(&tx,"human",false,None).unwrap();
-        assert_eq!(preflight_export(&editor.project,"main",&dir).unwrap_err().code,ErrorCode::EffectUnavailable);
-        let mut renderer=SceneRenderer::new(true).unwrap();
-        let (_,warnings)=renderer.render_frame_rgba(&editor.project,"main",0,&dir,true,None).unwrap();
-        assert!(warnings.iter().any(|w|w.contains("external.grain")));
+        let mut editor = ProjectReducer::new(p, "main").unwrap();
+        let tx: Transaction =
+            parse_dto(&fs::read_to_string(dir.join("trim.json")).unwrap()).unwrap();
+        editor.submit(&tx, "human", false, None).unwrap();
+        assert_eq!(
+            preflight_export(&editor.project, "main", &dir)
+                .unwrap_err()
+                .code,
+            ErrorCode::EffectUnavailable
+        );
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        let (_, warnings) = renderer
+            .render_frame_rgba(&editor.project, "main", 0, &dir, true, None)
+            .unwrap();
+        assert!(warnings.iter().any(|w| w.contains("external.grain")));
     }
 
     #[test]
     fn moving_before_cropping_changes_the_composited_pixels() {
         let dir = kit_root().join("fixture");
-        let mut project: Project = parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
+        let mut project: Project =
+            parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
-        let clip = project.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap();
-        for (id,typ,params) in [
-            ("crop","core.crop",serde_json::json!({"left":0.5,"right":0,"top":0,"bottom":0})),
-            ("move","core.transform",serde_json::json!({"x":0.25,"y":0,"scale":1,"rotation":0})),
+        let clip = project
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
+        for (id, typ, params) in [
+            (
+                "crop",
+                "core.crop",
+                serde_json::json!({"left":0.5,"right":0,"top":0,"bottom":0}),
+            ),
+            (
+                "move",
+                "core.transform",
+                serde_json::json!({"x":0.25,"y":0,"scale":1,"rotation":0}),
+            ),
         ] {
-            clip.effects.insert(id.into(), ovp_format::Effect {
-                effect_type:typ.into(), version:"1.0.0".into(),enabled:true,package_hash:None,
-                params:serde_json::from_value(params).unwrap(),
-            });
+            clip.effects.insert(
+                id.into(),
+                ovp_format::Effect {
+                    effect_type: typ.into(),
+                    version: "1.0.0".into(),
+                    enabled: true,
+                    package_hash: None,
+                    params: serde_json::from_value(params).unwrap(),
+                },
+            );
             clip.effect_order.push(id.into());
         }
         validate_project(&project).unwrap();
-        let (a,_) = renderer.render_frame_rgba(&project,"main",5,&dir,false,None).unwrap();
-        project.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().effect_order.reverse();
-        let (b,_) = renderer.render_frame_rgba(&project,"main",5,&dir,false,None).unwrap();
-        let solid = |v:&[u8]| v.chunks_exact(4).filter(|px|px[3]>127).count();
-        assert_ne!(solid(&a),solid(&b),"screen-space crop must see the previous pass");
+        let (a, _) = renderer
+            .render_frame_rgba(&project, "main", 5, &dir, false, None)
+            .unwrap();
+        project
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .effect_order
+            .reverse();
+        let (b, _) = renderer
+            .render_frame_rgba(&project, "main", 5, &dir, false, None)
+            .unwrap();
+        let solid = |v: &[u8]| v.chunks_exact(4).filter(|px| px[3] > 127).count();
+        assert_ne!(
+            solid(&a),
+            solid(&b),
+            "screen-space crop must see the previous pass"
+        );
     }
 
     #[test]
     fn timewarp_variable_speed_and_live_ocio_view_lut_release_gate() {
         let kit = kit_root();
         let fixture_dir = kit.join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
 
         // 1. Keyframed core.timewarp (0.5x at frame 0 -> 2.0x at frame 40) advances source non-linearly
         let mut p_tw = p0.clone();
-        let clip = p_tw.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap();
+        let clip = p_tw
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap();
         clip.effects.insert(
             "tw1".into(),
             ovp_format::Effect {
@@ -2402,16 +3368,43 @@ mod tests {
             },
         );
         clip.effect_order.push("tw1".into());
-        assert_eq!(validate_project(&p_tw).unwrap_err().code, ErrorCode::SchemaInvalid);
-        p_tw.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap()
-            .effects.get_mut("tw1").unwrap().package_hash = ovp_domain::validate::studio_package("core.timewarp");
-        assert_eq!(validate_project(&p_tw).unwrap_err().code, ErrorCode::SourceOutOfRange);
-        p_tw.sequences.get_mut("main").unwrap().clips.get_mut("opening").unwrap().length = 96;
+        assert_eq!(
+            validate_project(&p_tw).unwrap_err().code,
+            ErrorCode::SchemaInvalid
+        );
+        p_tw.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .effects
+            .get_mut("tw1")
+            .unwrap()
+            .package_hash = ovp_domain::validate::studio_package("core.timewarp");
+        assert_eq!(
+            validate_project(&p_tw).unwrap_err().code,
+            ErrorCode::SourceOutOfRange
+        );
+        p_tw.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("opening")
+            .unwrap()
+            .length = 96;
         validate_project(&p_tw).unwrap();
 
-        let (normal_f20, _) = renderer.render_frame_rgba(&p0, "main", 20, &fixture_dir, true, None).unwrap();
-        let (warped_f20, _) = renderer.render_frame_rgba(&p_tw, "main", 20, &fixture_dir, true, None).unwrap();
-        assert_ne!(normal_f20, warped_f20, "keyframed core.timewarp must sample a different source frame");
+        let (normal_f20, _) = renderer
+            .render_frame_rgba(&p0, "main", 20, &fixture_dir, true, None)
+            .unwrap();
+        let (warped_f20, _) = renderer
+            .render_frame_rgba(&p_tw, "main", 20, &fixture_dir, true, None)
+            .unwrap();
+        assert_ne!(
+            normal_f20, warped_f20,
+            "keyframed core.timewarp must sample a different source frame"
+        );
 
         // 2. Live OCIO view 3D LUT pass on ColorConfig::Ocio visibly transforms rendered frame
         let cube_swap = "\
@@ -2434,11 +3427,18 @@ LUT_3D_SIZE 2
             display: "sRGB - Display".into(),
             view: "ACES 1.0 - SDR Video".into(),
         };
-        let (without_lut, _) = renderer.render_frame_rgba(&p_ocio, "main", 5, &fixture_dir, true, None).unwrap();
+        let (without_lut, _) = renderer
+            .render_frame_rgba(&p_ocio, "main", 5, &fixture_dir, true, None)
+            .unwrap();
         renderer.set_ocio_view_lut("a".repeat(64), lut);
-        let (with_lut, _) = renderer.render_frame_rgba(&p_ocio, "main", 5, &fixture_dir, true, None).unwrap();
+        let (with_lut, _) = renderer
+            .render_frame_rgba(&p_ocio, "main", 5, &fixture_dir, true, None)
+            .unwrap();
         renderer.clear_ocio_view_lut();
-        assert_ne!(without_lut, with_lut, "live OCIO view 3D LUT must visibly transform OCIO-mode output");
+        assert_ne!(
+            without_lut, with_lut,
+            "live OCIO view 3D LUT must visibly transform OCIO-mode output"
+        );
     }
 
     fn v4_text_style(rgba: &str, size_px: f64) -> TextStyle {
@@ -2451,11 +3451,21 @@ LUT_3D_SIZE 2
         }
     }
 
-    fn v4_text_clip(name: &str, track_id: &str, text: &str, style_id: &str, start: i64, length: i64) -> Clip {
+    fn v4_text_clip(
+        name: &str,
+        track_id: &str,
+        text: &str,
+        style_id: &str,
+        start: i64,
+        length: i64,
+    ) -> Clip {
         Clip {
             name: name.into(),
             track_id: track_id.into(),
-            source: ClipSource::Text { text: text.into(), style_id: style_id.into() },
+            source: ClipSource::Text {
+                text: text.into(),
+                style_id: style_id.into(),
+            },
             start,
             length,
             source_in: ovp_time::WireRational::from_reduced(0, 1),
@@ -2475,11 +3485,17 @@ LUT_3D_SIZE 2
     fn overlay_track_survives_in_place_dissolve_and_disabled_inputs_stay_transparent() {
         let kit = kit_root();
         let fixture_dir = kit.join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let mut proj = p0;
-        proj.color = ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Srgb };
-        proj.styles.insert("st_a".into(), v4_text_style("#FF0000FF", 48.0));
-        proj.styles.insert("st_b".into(), v4_text_style("#0000FFFF", 48.0));
+        proj.color = ColorConfig::Sdr {
+            working: "linear-rec709".into(),
+            view: SdrView::Srgb,
+        };
+        proj.styles
+            .insert("st_a".into(), v4_text_style("#FF0000FF", 48.0));
+        proj.styles
+            .insert("st_b".into(), v4_text_style("#0000FFFF", 48.0));
         let style_over = v4_text_style("#FFFFFFFF", 48.0);
         proj.styles.insert("st_over".into(), style_over.clone());
         let seq = proj.sequences.get_mut("main").unwrap();
@@ -2499,9 +3515,18 @@ LUT_3D_SIZE 2
             },
         );
         seq.track_order.push("v2".into());
-        seq.clips.insert("clipA".into(), v4_text_clip("A", "v1", "BASE-A", "st_a", 0, 4));
-        seq.clips.insert("clipB".into(), v4_text_clip("B", "v1", "BASE-B", "st_b", 4, 4));
-        seq.clips.insert("over1".into(), v4_text_clip("Overlay", "v2", "OVERLAY", "st_over", 0, 12));
+        seq.clips.insert(
+            "clipA".into(),
+            v4_text_clip("A", "v1", "BASE-A", "st_a", 0, 4),
+        );
+        seq.clips.insert(
+            "clipB".into(),
+            v4_text_clip("B", "v1", "BASE-B", "st_b", 4, 4),
+        );
+        seq.clips.insert(
+            "over1".into(),
+            v4_text_clip("Overlay", "v2", "OVERLAY", "st_over", 0, 12),
+        );
         seq.transitions.insert(
             "d1".into(),
             ovp_format::Transition {
@@ -2516,13 +3541,24 @@ LUT_3D_SIZE 2
 
         let mut renderer = SceneRenderer::new(true).unwrap();
         // Mid-dissolve frame with the overlay track present.
-        let (mid_full, _) = renderer.render_frame_rgba(&proj, "main", 4, &fixture_dir, true, None).unwrap();
+        let (mid_full, _) = renderer
+            .render_frame_rgba(&proj, "main", 4, &fixture_dir, true, None)
+            .unwrap();
         // Same frame with the overlay clip removed: the dissolve must still blend A/B.
         let mut proj_noover = proj.clone();
-        proj_noover.sequences.get_mut("main").unwrap().clips.remove("over1");
-        let (mid_base, _) =
-            renderer.render_frame_rgba(&proj_noover, "main", 4, &fixture_dir, true, None).unwrap();
-        assert_ne!(mid_full, mid_base, "overlay track must remain visible during an in-place dissolve");
+        proj_noover
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .remove("over1");
+        let (mid_base, _) = renderer
+            .render_frame_rgba(&proj_noover, "main", 4, &fixture_dir, true, None)
+            .unwrap();
+        assert_ne!(
+            mid_full, mid_base,
+            "overlay track must remain visible during an in-place dissolve"
+        );
 
         // Every opaque overlay pixel must match the overlay slate exactly.
         let slate = rasterize_text_rgba(64, 36, "OVERLAY", &style_over);
@@ -2537,23 +3573,43 @@ LUT_3D_SIZE 2
                 );
             }
         }
-        assert!(opaque > 100, "overlay slate must cover a visible area (got {opaque})");
+        assert!(
+            opaque > 100,
+            "overlay slate must cover a visible area (got {opaque})"
+        );
 
         // After the dissolve the same overlay pixels must be byte-identical: the overlay
         // is preserved, not re-seated by the transition.
-        let (late, _) = renderer.render_frame_rgba(&proj, "main", 9, &fixture_dir, true, None).unwrap();
+        let (late, _) = renderer
+            .render_frame_rgba(&proj, "main", 9, &fixture_dir, true, None)
+            .unwrap();
         for (i, px) in slate.chunks_exact(4).enumerate() {
             if px[3] == 255 {
-                assert_eq!(&late[i * 4..i * 4 + 4], px, "overlay pixel {i} must persist past the dissolve");
+                assert_eq!(
+                    &late[i * 4..i * 4 + 4],
+                    px,
+                    "overlay pixel {i} must persist past the dissolve"
+                );
             }
         }
 
         // A disabled dissolve input contributes transparent black: disabling B changes the blend.
         let mut proj_disabled = proj_noover.clone();
-        proj_disabled.sequences.get_mut("main").unwrap().clips.get_mut("clipB").unwrap().enabled = false;
-        let (mid_disabled, _) =
-            renderer.render_frame_rgba(&proj_disabled, "main", 4, &fixture_dir, true, None).unwrap();
-        assert_ne!(mid_base, mid_disabled, "disabled dissolve input must render transparent, not as picture");
+        proj_disabled
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("clipB")
+            .unwrap()
+            .enabled = false;
+        let (mid_disabled, _) = renderer
+            .render_frame_rgba(&proj_disabled, "main", 4, &fixture_dir, true, None)
+            .unwrap();
+        assert_ne!(
+            mid_base, mid_disabled,
+            "disabled dissolve input must render transparent, not as picture"
+        );
     }
 
     /// Stills decode through the FFmpeg video decoder, nested sequences render at the mapped
@@ -2562,7 +3618,8 @@ LUT_3D_SIZE 2
     fn still_nested_and_caption_tracks_composite_in_order() {
         let kit = kit_root();
         let fixture_dir = kit.join("fixture");
-        let p0: Project = parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
+        let p0: Project =
+            parse_dto(&fs::read_to_string(fixture_dir.join("project.json")).unwrap()).unwrap();
         let tmp = TempDir::new().unwrap();
 
         // Solid red still decoded through the existing FFmpeg video decoder (stream has no index).
@@ -2585,7 +3642,10 @@ LUT_3D_SIZE 2
         let sha = sha256_file(&still_path).unwrap();
 
         let mut proj = p0;
-        proj.color = ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Srgb };
+        proj.color = ColorConfig::Sdr {
+            working: "linear-rec709".into(),
+            view: SdrView::Srgb,
+        };
         proj.assets.insert(
             "still1".into(),
             ovp_format::Asset {
@@ -2594,7 +3654,11 @@ LUT_3D_SIZE 2
                 sha256: sha,
                 streams: BTreeMap::from([(
                     "picture".into(),
-                    Stream::Still { width: 64, height: 36, color: "srgb/rgb/full".into() },
+                    Stream::Still {
+                        width: 64,
+                        height: 36,
+                        color: "srgb/rgb/full".into(),
+                    },
                 )]),
                 provenance: ovp_format::Provenance {
                     origin: ovp_format::ProvenanceOrigin::Import,
@@ -2664,7 +3728,10 @@ LUT_3D_SIZE 2
             Clip {
                 name: "Still".into(),
                 track_id: "v1".into(),
-                source: ClipSource::Asset { asset_id: "still1".into(), stream_id: "picture".into() },
+                source: ClipSource::Asset {
+                    asset_id: "still1".into(),
+                    stream_id: "picture".into(),
+                },
                 start: 0,
                 length: 4,
                 source_in: ovp_time::WireRational::from_reduced(0, 1),
@@ -2682,7 +3749,9 @@ LUT_3D_SIZE 2
             Clip {
                 name: "Nested".into(),
                 track_id: "v1".into(),
-                source: ClipSource::Sequence { sequence_id: "kid".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "kid".into(),
+                },
                 start: 4,
                 length: 4,
                 source_in: ovp_time::WireRational::from_reduced(0, 1),
@@ -2695,33 +3764,83 @@ LUT_3D_SIZE 2
                 fades: None,
             },
         );
-        seq.clips.insert("cap1".into(), v4_text_clip("Cap", "cc1", "CAPTION", "st_cap", 0, 8));
+        seq.clips.insert(
+            "cap1".into(),
+            v4_text_clip("Cap", "cc1", "CAPTION", "st_cap", 0, 8),
+        );
         validate_project(&proj).unwrap();
 
         let project_dir = tmp.path();
         let mut renderer = SceneRenderer::new(true).unwrap();
 
         // Still frame: corner pixel outside the caption band stays exact sRGB red.
-        let (still_frame, _) = renderer.render_frame_rgba(&proj, "main", 1, project_dir, true, None).unwrap();
-        assert_eq!(&still_frame[0..4], &[255, 0, 0, 255], "still must decode to its source color");
+        let (still_frame, _) = renderer
+            .render_frame_rgba(&proj, "main", 1, project_dir, true, None)
+            .unwrap();
+        assert_eq!(
+            &still_frame[0..4],
+            &[255, 0, 0, 255],
+            "still must decode to its source color"
+        );
         let export = project_dir.join("caption.mov");
-        renderer.export_master(&proj, "main", project_dir, &export, ExportPreset::LosslessPngMov, false).unwrap();
+        renderer
+            .export_master(
+                &proj,
+                "main",
+                project_dir,
+                &export,
+                ExportPreset::LosslessPngMov,
+                false,
+            )
+            .unwrap();
         let decoded = ovp_media::media_tool("ffmpeg")
-            .args(["-v", "error", "-i"]).arg(&export)
-            .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap();
-        assert!(decoded.status.success(), "{}", String::from_utf8_lossy(&decoded.stderr));
+            .args(["-v", "error", "-i"])
+            .arg(&export)
+            .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+            .output()
+            .unwrap();
+        assert!(
+            decoded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&decoded.stderr)
+        );
         assert_eq!(decoded.stdout.len(), still_frame.len());
-        assert_eq!(&decoded.stdout[4..8], &still_frame[4..8], "layered lossless output must match the encoded preview");
-        assert!(decoded.stdout[4].abs_diff(128) <= 2, "midgray must stay encoded");
+        assert_eq!(
+            &decoded.stdout[4..8],
+            &still_frame[4..8],
+            "layered lossless output must match the encoded preview"
+        );
+        assert!(
+            decoded.stdout[4].abs_diff(128) <= 2,
+            "midgray must stay encoded"
+        );
         let mut proj_nocap = proj.clone();
-        proj_nocap.sequences.get_mut("main").unwrap().tracks.get_mut("cc1").unwrap().enabled = false;
-        let (still_nocap, _) =
-            renderer.render_frame_rgba(&proj_nocap, "main", 1, project_dir, true, None).unwrap();
-        assert_ne!(still_frame, still_nocap, "caption track must draw above the still picture");
+        proj_nocap
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .tracks
+            .get_mut("cc1")
+            .unwrap()
+            .enabled = false;
+        let (still_nocap, _) = renderer
+            .render_frame_rgba(&proj_nocap, "main", 1, project_dir, true, None)
+            .unwrap();
+        assert_ne!(
+            still_frame, still_nocap,
+            "caption track must draw above the still picture"
+        );
 
         // Nested picture: parent frame 5 maps to child frame 1 in linear working light.
         let (nested_frame, _) = renderer
-            .render_frame_rgba(&proj_nocap, "main", 5, project_dir, false, Some(TransferMode::Linear))
+            .render_frame_rgba(
+                &proj_nocap,
+                "main",
+                5,
+                project_dir,
+                false,
+                Some(TransferMode::Linear),
+            )
             .unwrap();
         let mut repeated = proj_nocap.clone();
         let seq = repeated.sequences.get_mut("main").unwrap();
@@ -2731,16 +3850,30 @@ LUT_3D_SIZE 2
         duplicate.track_id = "repeat".into();
         seq.clips.insert("second".into(), duplicate);
         preflight_export(&repeated, "main", project_dir).unwrap();
-        renderer.render_frame_rgba(&repeated, "main", 5, project_dir, false, None).unwrap();
+        renderer
+            .render_frame_rgba(&repeated, "main", 5, project_dir, false, None)
+            .unwrap();
         assert_eq!(renderer.nested_renders, 1);
         let (child_frame, _) = renderer
-            .render_frame_rgba(&proj, "kid", 1, project_dir, false, Some(TransferMode::Linear))
+            .render_frame_rgba(
+                &proj,
+                "kid",
+                1,
+                project_dir,
+                false,
+                Some(TransferMode::Linear),
+            )
             .unwrap();
-        assert_eq!(nested_frame, child_frame, "nested sequence must render at the mapped child frame");
+        assert_eq!(
+            nested_frame, child_frame,
+            "nested sequence must render at the mapped child frame"
+        );
 
         // Caption text is identical over the still and over the nested picture: it sits above both.
         let cap_slate = rasterize_text_rgba(64, 36, "CAPTION", &style_cap);
-        let (nested_cap, _) = renderer.render_frame_rgba(&proj, "main", 5, project_dir, true, None).unwrap();
+        let (nested_cap, _) = renderer
+            .render_frame_rgba(&proj, "main", 5, project_dir, true, None)
+            .unwrap();
         let mut opaque = 0usize;
         for (i, px) in cap_slate.chunks_exact(4).enumerate() {
             if px[3] == 255 {
@@ -2757,7 +3890,10 @@ LUT_3D_SIZE 2
                 );
             }
         }
-        assert!(opaque > 50, "caption slate must cover a visible area (got {opaque})");
+        assert!(
+            opaque > 50,
+            "caption slate must cover a visible area (got {opaque})"
+        );
     }
 }
 
@@ -2767,6 +3903,7 @@ pub fn font_fingerprint(family: &str) -> String {
 
 fn font_changed(style: &TextStyle) -> bool {
     // Older demo titles carried all-zero or all-a placeholders.
-    !style.font_hash.bytes().all(|c| c == b'0') && !style.font_hash.bytes().all(|c| c == b'a')
+    !style.font_hash.bytes().all(|c| c == b'0')
+        && !style.font_hash.bytes().all(|c| c == b'a')
         && titles::fingerprint(&style.family) != style.font_hash
 }

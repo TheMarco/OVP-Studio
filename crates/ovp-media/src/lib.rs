@@ -1,18 +1,15 @@
 //! FFmpeg software and hardware decoder bridge, SHA-256 & OVP-FP1 fast fingerprint,
 //! ffprobe ingest (per-stream duration/startOffset/sampleCount), and VFR index generator.
 
-
-mod playback;
 mod audio_cursor;
-pub use playback::SequencePlayback;
-use ovp_audio::{
-    mix_sequence_interval_windowed, AudioBuffer48k, MixReport, WindowedSource,
-};
+mod playback;
+use ovp_audio::{mix_sequence_interval_windowed, AudioBuffer48k, MixReport, WindowedSource};
 use ovp_format::{
     digest_serialize, Asset, Cadence, ClipSource, ErrorCode, OvpError, OvpResult, Project,
     Provenance, ProvenanceOrigin, Stream, TrackKind, TransitionKind,
 };
 use ovp_time::{PresentationIndex, Rational, WireRational};
+pub use playback::SequencePlayback;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -28,7 +25,9 @@ pub fn media_tool(name: &str) -> Command {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent().filter(|p| p.ends_with("Contents/MacOS")) {
             let bundled = dir.join(name);
-            if bundled.is_file() { return Command::new(bundled); }
+            if bundled.is_file() {
+                return Command::new(bundled);
+            }
         }
     }
     Command::new(name)
@@ -144,7 +143,11 @@ impl From<OvpDecoderInfoRaw> for DecoderTelemetry {
             hw_to_cpu_transfers: r.hw_to_cpu_transfers,
             last_decode_ms: r.last_decode_ms,
             hardware_backend: (r.hardware_backend[0] != 0).then(|| {
-                r.hardware_backend.iter().take_while(|&&b| b != 0).map(|&b| b as u8 as char).collect()
+                r.hardware_backend
+                    .iter()
+                    .take_while(|&&b| b != 0)
+                    .map(|&b| b as u8 as char)
+                    .collect()
             }),
             software_retries: r.software_retries,
         }
@@ -204,9 +207,17 @@ impl VideoDecoder {
         let cpath = CString::new(path.as_ref().to_string_lossy().as_bytes())
             .map_err(|_| OvpError::new(ErrorCode::InvalidInput, "path contains NUL"))?;
         let mut info = std::mem::MaybeUninit::<OvpDecoderInfoRaw>::zeroed();
-        let try_hardware = try_hardware &&
-            std::env::var_os("OVP_VIDEO_DECODE").as_deref() != Some(std::ffi::OsStr::new("software"));
-        let raw = unsafe { ovp_vdec_open(cpath.as_ptr(), stream_index, i32::from(try_hardware), info.as_mut_ptr()) };
+        let try_hardware = try_hardware
+            && std::env::var_os("OVP_VIDEO_DECODE").as_deref()
+                != Some(std::ffi::OsStr::new("software"));
+        let raw = unsafe {
+            ovp_vdec_open(
+                cpath.as_ptr(),
+                stream_index,
+                i32::from(try_hardware),
+                info.as_mut_ptr(),
+            )
+        };
         if raw.is_null() {
             return Err(OvpError::new(
                 ErrorCode::MediaMissing,
@@ -214,7 +225,10 @@ impl VideoDecoder {
             ));
         }
         let info = unsafe { info.assume_init() };
-        let tb = Rational::new(info.time_base_num as i128, info.time_base_den.max(1) as i128)?;
+        let tb = Rational::new(
+            info.time_base_num as i128,
+            info.time_base_den.max(1) as i128,
+        )?;
         Ok(Self {
             raw,
             width: info.width as u32,
@@ -239,7 +253,9 @@ impl VideoDecoder {
     }
 
     pub fn start_pts(&self) -> i64 {
-        extern "C" { fn ovp_vdec_start_pts(decoder: *mut OvpVideoDecoderRaw) -> i64; }
+        extern "C" {
+            fn ovp_vdec_start_pts(decoder: *mut OvpVideoDecoderRaw) -> i64;
+        }
         unsafe { ovp_vdec_start_pts(self.raw) }
     }
 
@@ -247,9 +263,16 @@ impl VideoDecoder {
         self.time_base
     }
 
-    pub fn decode_rgba_at_seconds(&mut self, source_seconds: Rational) -> OvpResult<(Vec<u8>, i64)> {
+    pub fn decode_rgba_at_seconds(
+        &mut self,
+        source_seconds: Rational,
+    ) -> OvpResult<(Vec<u8>, i64)> {
         let target_pts = source_seconds.checked_div(self.time_base)?.floor_i64()?;
-        self.decode_rgba_at_pts(target_pts)
+        let pts = self
+            .start_pts()
+            .checked_add(target_pts)
+            .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Video timestamp overflow"))?;
+        self.decode_rgba_at_pts(pts)
     }
 
     pub fn decode_rgba_at_pts(&mut self, target_pts: i64) -> OvpResult<(Vec<u8>, i64)> {
@@ -273,12 +296,7 @@ impl VideoDecoder {
         let mut cv_ptr: *mut c_void = std::ptr::null_mut();
         let mut actual_pts = 0i64;
         let rc = unsafe {
-            ovp_vdec_decode_hw_or_rgba_at_pts(
-                self.raw,
-                target_pts,
-                &mut cv_ptr,
-                &mut actual_pts,
-            )
+            ovp_vdec_decode_hw_or_rgba_at_pts(self.raw, target_pts, &mut cv_ptr, &mut actual_pts)
         };
         if !matches!((rc, cv_ptr.is_null()), (0, false) | (4 | 8, true)) {
             return Err(OvpError::new(
@@ -297,7 +315,10 @@ impl VideoDecoder {
         } else {
             let mut fallback = vec![0u8; self.width as usize * self.height as usize * rc as usize];
             if unsafe { ovp_vdec_copy_cached_rgba(self.raw, fallback.as_mut_ptr(), rc) } != 0 {
-                return Err(OvpError::new(ErrorCode::WorkerCrash,"CPU frame conversion failed"));
+                return Err(OvpError::new(
+                    ErrorCode::WorkerCrash,
+                    "CPU frame conversion failed",
+                ));
             }
             Ok(DecodedVideoFrame::CpuRgba {
                 pixels: fallback,
@@ -339,7 +360,10 @@ pub fn decode_audio_48k(path: impl AsRef<Path>, stream_index: i32) -> OvpResult<
     if rc != 0 {
         return Err(OvpError::new(
             ErrorCode::MediaMissing,
-            format!("failed to decode audio stream {stream_index} in {} (rc={rc})", path.as_ref().display()),
+            format!(
+                "failed to decode audio stream {stream_index} in {} (rc={rc})",
+                path.as_ref().display()
+            ),
         ));
     }
     let n = count.max(0) as usize;
@@ -361,7 +385,11 @@ pub fn decode_audio_48k(path: impl AsRef<Path>, stream_index: i32) -> OvpResult<
             ovp_free_audio_buf(ptr_r);
         }
     }
-    Ok(AudioBuffer48k { left, right, is_mono: was_mono != 0 })
+    Ok(AudioBuffer48k {
+        left,
+        right,
+        is_mono: was_mono != 0,
+    })
 }
 
 /// Decode a bounded window of an audio stream into exact 48 kHz planar `f32`
@@ -400,7 +428,10 @@ fn collect_audio_windows(
         return Ok(());
     }
     let seq = project.sequences.get(sequence_id).ok_or_else(|| {
-        OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found"))
+        OvpError::new(
+            ErrorCode::NotFound,
+            format!("sequence {sequence_id} not found"),
+        )
     })?;
     visiting.push(sequence_id.to_string());
     for track_id in &seq.track_order {
@@ -413,16 +444,31 @@ fn collect_audio_windows(
             .values()
             .filter(|t| {
                 t.kind == TransitionKind::EqualPower
-                    && seq.clips.get(&t.left).is_some_and(|c| &c.track_id == track_id)
+                    && seq
+                        .clips
+                        .get(&t.left)
+                        .is_some_and(|c| &c.track_id == track_id)
             })
             .collect();
-        for (clip_id, clip) in seq.clips.iter().filter(|(_, c)| &c.track_id == track_id && c.enabled) {
+        for (clip_id, clip) in seq
+            .clips
+            .iter()
+            .filter(|(_, c)| &c.track_id == track_id && c.enabled)
+        {
             let clip_lo = start_sample.max(clip.start);
             let clip_hi = end_sample.min(clip.start + clip.length);
             // Transition windows overlapping the interval also read this
             // clip (when it is the left or right side of the transition).
-            let mut lo = if clip_lo < clip_hi { clip_lo - clip.start } else { i64::MAX };
-            let mut hi = if clip_lo < clip_hi { clip_hi - clip.start } else { i64::MIN };
+            let mut lo = if clip_lo < clip_hi {
+                clip_lo - clip.start
+            } else {
+                i64::MAX
+            };
+            let mut hi = if clip_lo < clip_hi {
+                clip_hi - clip.start
+            } else {
+                i64::MIN
+            };
             for trn in &transitions {
                 if trn.left != *clip_id && trn.right != *clip_id {
                     continue;
@@ -442,7 +488,10 @@ fn collect_audio_windows(
                 continue;
             }
             match &clip.source {
-                ClipSource::Asset { asset_id, stream_id } => {
+                ClipSource::Asset {
+                    asset_id,
+                    stream_id,
+                } => {
                     let stream = project
                         .assets
                         .get(asset_id)
@@ -464,14 +513,23 @@ fn collect_audio_windows(
                         .to_f64();
                     let base = (origin - off_sec) * (ovp_time::AUDIO_RATE as f64);
                     // +2 samples covers the fractional lerp neighbour.
-                    let halo=if speed==1.0 {0} else {ovp_audio::halo_for_speed(speed)};
+                    let halo = if speed == 1.0 {
+                        0
+                    } else {
+                        ovp_audio::halo_for_speed(speed)
+                    };
                     let w_lo = ((base + (lo as f64) * speed).floor() as i64).saturating_sub(halo);
-                    let w_hi = ((base + ((hi - 1).max(lo) as f64) * speed).ceil() as i64).saturating_add(halo + 2);
+                    let w_hi = ((base + ((hi - 1).max(lo) as f64) * speed).ceil() as i64)
+                        .saturating_add(halo + 2);
                     if w_hi > 0 {
-                        out.entry((asset_id.clone(),stream_id.clone())).or_default().push((w_lo.max(0), w_hi));
+                        out.entry((asset_id.clone(), stream_id.clone()))
+                            .or_default()
+                            .push((w_lo.max(0), w_hi));
                     }
                 }
-                ClipSource::Sequence { sequence_id: nested } => {
+                ClipSource::Sequence {
+                    sequence_id: nested,
+                } => {
                     let origin = Rational::from_wire_nonneg(clip.source_in)
                         .unwrap_or(Rational::ZERO)
                         .to_f64();
@@ -479,11 +537,27 @@ fn collect_audio_windows(
                         .unwrap_or(Rational::ONE)
                         .to_f64();
                     let base = origin * (ovp_time::AUDIO_RATE as f64);
-                    let halo=if speed==1.0 {0} else {ovp_audio::halo_for_speed(speed)};
-                    let n_lo = ((base + lo as f64 * speed).floor() as i64).saturating_sub(halo).max(0);
-                    let n_hi = ((base + hi as f64 * speed).ceil() as i64).saturating_add(2+halo).max(0);
+                    let halo = if speed == 1.0 {
+                        0
+                    } else {
+                        ovp_audio::halo_for_speed(speed)
+                    };
+                    let n_lo = ((base + lo as f64 * speed).floor() as i64)
+                        .saturating_sub(halo)
+                        .max(0);
+                    let n_hi = ((base + hi as f64 * speed).ceil() as i64)
+                        .saturating_add(2 + halo)
+                        .max(0);
                     if n_lo < n_hi {
-                        collect_audio_windows(project, nested, n_lo, n_hi, out, visiting, depth + 1)?;
+                        collect_audio_windows(
+                            project,
+                            nested,
+                            n_lo,
+                            n_hi,
+                            out,
+                            visiting,
+                            depth + 1,
+                        )?;
                     }
                 }
                 _ => {}
@@ -495,26 +569,56 @@ fn collect_audio_windows(
 }
 
 /// Run the shared mixer in bounded windows for delivery and analysis.
-pub fn mix_chunks<'a>(project: &'a Project, sequence_id: &'a str, start: i64, end: i64, dir: &'a Path)
-    -> OvpResult<impl Iterator<Item=OvpResult<(AudioBuffer48k,MixReport)>> + 'a> {
+pub fn mix_chunks<'a>(
+    project: &'a Project,
+    sequence_id: &'a str,
+    start: i64,
+    end: i64,
+    dir: &'a Path,
+) -> OvpResult<impl Iterator<Item = OvpResult<(AudioBuffer48k, MixReport)>> + 'a> {
     if start < 0 || end < start || !project.sequences.contains_key(sequence_id) {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "invalid mix range or sequence"));
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "invalid mix range or sequence",
+        ));
     }
     const BLOCK: i64 = 48000 * 30;
     let mut windows = audio_cursor::Windows::default();
-    Ok((start..end).step_by(BLOCK as usize).map(move |pos|
-        mix_with_windows(project,sequence_id,pos,pos.saturating_add(BLOCK).min(end),dir,&mut windows)))
+    Ok((start..end).step_by(BLOCK as usize).map(move |pos| {
+        mix_with_windows(
+            project,
+            sequence_id,
+            pos,
+            pos.saturating_add(BLOCK).min(end),
+            dir,
+            &mut windows,
+        )
+    }))
 }
 
-pub fn analyze_sequence(project:&Project,sequence_id:&str,start:i64,end:i64,dir:&Path)
-    -> OvpResult<ovp_audio::AudioAnalysis> {
+pub fn analyze_sequence(
+    project: &Project,
+    sequence_id: &str,
+    start: i64,
+    end: i64,
+    dir: &Path,
+) -> OvpResult<ovp_audio::AudioAnalysis> {
     analyze_sequence_controlled(project, sequence_id, start, end, dir, || true)
 }
 
-pub fn analyze_sequence_controlled(project: &Project, sequence_id: &str, start: i64, end: i64,
-    dir: &Path, keep_running: impl Fn() -> bool) -> OvpResult<ovp_audio::AudioAnalysis> {
+pub fn analyze_sequence_controlled(
+    project: &Project,
+    sequence_id: &str,
+    start: i64,
+    end: i64,
+    dir: &Path,
+    keep_running: impl Fn() -> bool,
+) -> OvpResult<ovp_audio::AudioAnalysis> {
     if start < 0 || end < start || !project.sequences.contains_key(sequence_id) {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "invalid analysis range or sequence"));
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "invalid analysis range or sequence",
+        ));
     }
     let mut meter = ovp_audio::AudioAnalyzer::new(start);
     let mut windows = audio_cursor::Windows::default();
@@ -523,34 +627,56 @@ pub fn analyze_sequence_controlled(project: &Project, sequence_id: &str, start: 
         if !keep_running() {
             return Err(OvpError::new(ErrorCode::Cancelled, "Analysis cancelled"));
         }
-        let (part, _) = mix_with_windows(project, sequence_id, pos,
-            pos.saturating_add(BLOCK).min(end), dir, &mut windows)?;
+        let (part, _) = mix_with_windows(
+            project,
+            sequence_id,
+            pos,
+            pos.saturating_add(BLOCK).min(end),
+            dir,
+            &mut windows,
+        )?;
         meter.push(&part);
     }
     Ok(meter.finish())
 }
 
 /// Publish only a complete bounce. The caller receives the peak over all windows.
-pub fn bounce_sequence(project:&Project,sequence_id:&str,start:i64,end:i64,dir:&Path,output:&Path)
-    -> OvpResult<f32> {
+pub fn bounce_sequence(
+    project: &Project,
+    sequence_id: &str,
+    start: i64,
+    end: i64,
+    dir: &Path,
+    output: &Path,
+) -> OvpResult<f32> {
     bounce_checked(project, sequence_id, start, end, dir, output, || Ok(()))
 }
 
-pub fn bounce_checked(project:&Project,sequence_id:&str,start:i64,end:i64,dir:&Path,output:&Path,
-    mut check: impl FnMut() -> OvpResult<()>) -> OvpResult<f32> {
-    let mut peak=0.0f32;
-    let chunks=mix_chunks(project,sequence_id,start,end,dir)?.map(|part|{
+pub fn bounce_checked(
+    project: &Project,
+    sequence_id: &str,
+    start: i64,
+    end: i64,
+    dir: &Path,
+    output: &Path,
+    mut check: impl FnMut() -> OvpResult<()>,
+) -> OvpResult<f32> {
+    let mut peak = 0.0f32;
+    let chunks = mix_chunks(project, sequence_id, start, end, dir)?.map(|part| {
         check()?;
-        let (samples,report)=part?;
-        peak=peak.max(report.peak_linear);
+        let (samples, report) = part?;
+        peak = peak.max(report.peak_linear);
         Ok(samples)
     });
-    let parent=output.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let io=|e:std::io::Error|OvpError::new(ErrorCode::IoFailure,e.to_string());
-    let staged=tempfile::NamedTempFile::new_in(parent).map_err(io)?;
-    ovp_audio::write_wav_chunks(staged.path(),(end-start) as usize,chunks)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+    ovp_audio::write_wav_chunks(staged.path(), (end - start) as usize, chunks)?;
     staged.as_file().sync_all().map_err(io)?;
-    staged.persist(output).map_err(|e|io(e.error))?;
+    staged.persist(output).map_err(|e| io(e.error))?;
     Ok(peak)
 }
 
@@ -564,19 +690,41 @@ pub fn mix_sequence_from_files(
     end_sample: i64,
     project_dir: &Path,
 ) -> OvpResult<(AudioBuffer48k, MixReport)> {
-    mix_with_windows(project, sequence_id, start_sample, end_sample, project_dir, &mut audio_cursor::Windows::default())
+    mix_with_windows(
+        project,
+        sequence_id,
+        start_sample,
+        end_sample,
+        project_dir,
+        &mut audio_cursor::Windows::default(),
+    )
 }
 
 fn mix_with_windows(
-    project: &Project, sequence_id: &str, start_sample: i64, end_sample: i64,
-    project_dir: &Path, cache: &mut audio_cursor::Windows,
+    project: &Project,
+    sequence_id: &str,
+    start_sample: i64,
+    end_sample: i64,
+    project_dir: &Path,
+    cache: &mut audio_cursor::Windows,
 ) -> OvpResult<(AudioBuffer48k, MixReport)> {
     if start_sample < 0 || end_sample < start_sample {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "invalid audio mix interval"));
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "invalid audio mix interval",
+        ));
     }
     let mut windows: BTreeMap<(String, String), Vec<(i64, i64)>> = BTreeMap::new();
     let mut visiting = Vec::new();
-    collect_audio_windows(project, sequence_id, start_sample, end_sample, &mut windows, &mut visiting, 0)?;
+    collect_audio_windows(
+        project,
+        sequence_id,
+        start_sample,
+        end_sample,
+        &mut windows,
+        &mut visiting,
+        0,
+    )?;
     let mut sources = BTreeMap::new();
     for ((asset_id, stream_id), spans) in &mut windows {
         let asset = match project.assets.get(asset_id) {
@@ -591,20 +739,23 @@ fn mix_with_windows(
         // Adjacent edits may reference opposite ends of a long take. Never
         // allocate the gap between non-contiguous source intervals.
         spans.sort_unstable();
-        let mut merged: Vec<(i64,i64)> = Vec::new();
-        for &(lo,hi) in spans.iter() {
+        let mut merged: Vec<(i64, i64)> = Vec::new();
+        for &(lo, hi) in spans.iter() {
             if let Some(last) = merged.last_mut().filter(|p| p.1 >= lo) {
                 last.1 = last.1.max(hi);
             } else {
-                merged.push((lo,hi));
+                merged.push((lo, hi));
             }
         }
         let mut decoded = Vec::with_capacity(merged.len());
-        for (lo,hi) in merged {
-            let buffer = cache.read(&path, index as i32, lo, hi-lo)?;
-            decoded.push(WindowedSource { buffer, base_sample:lo });
+        for (lo, hi) in merged {
+            let buffer = cache.read(&path, index as i32, lo, hi - lo)?;
+            decoded.push(WindowedSource {
+                buffer,
+                base_sample: lo,
+            });
         }
-        sources.insert((asset_id.clone(),stream_id.clone()),decoded);
+        sources.insert((asset_id.clone(), stream_id.clone()), decoded);
     }
     mix_sequence_interval_windowed(project, sequence_id, start_sample, end_sample, &sources)
 }
@@ -612,14 +763,21 @@ fn mix_with_windows(
 // ---- Media identity: full SHA-256 + exact OVP-FP1 fast candidate fingerprint ----
 
 pub fn sha256_file(path: impl AsRef<Path>) -> OvpResult<String> {
-    ovp_format::media_path::content_hash(path.as_ref(),false,|_,_|{})
+    ovp_format::media_path::content_hash(path.as_ref(), false, |_, _| {})
 }
 
 /// Exact V4 §4.8 #1 `OVP-FP1` fast candidate fingerprint (never authorizes relink without full SHA-256).
 pub fn fingerprint_ovp_fp1(path: impl AsRef<Path>) -> OvpResult<String> {
-    let mut f = File::open(path.as_ref())
-        .map_err(|e| OvpError::new(ErrorCode::MediaMissing, format!("{}: {e}", path.as_ref().display())))?;
-    let size = f.metadata().map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?.len();
+    let mut f = File::open(path.as_ref()).map_err(|e| {
+        OvpError::new(
+            ErrorCode::MediaMissing,
+            format!("{}: {e}", path.as_ref().display()),
+        )
+    })?;
+    let size = f
+        .metadata()
+        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?
+        .len();
     let win = size.min(1_048_576);
     let offsets = [0u64, (size - win) / 2, size - win];
 
@@ -628,8 +786,10 @@ pub fn fingerprint_ovp_fp1(path: impl AsRef<Path>) -> OvpResult<String> {
     hasher.update(size.to_be_bytes());
     let mut buf = vec![0u8; win as usize];
     for off in offsets {
-        f.seek(SeekFrom::Start(off)).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-        f.read_exact(&mut buf).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        f.seek(SeekFrom::Start(off))
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
+        f.read_exact(&mut buf)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         hasher.update(off.to_be_bytes());
         hasher.update(win.to_be_bytes());
         hasher.update(&buf);
@@ -641,8 +801,12 @@ fn parse_ffprobe_rat(s: &str) -> OvpResult<WireRational> {
     let (a, b) = s
         .split_once('/')
         .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, format!("invalid rational {s}")))?;
-    let n: i128 = a.parse().map_err(|_| OvpError::new(ErrorCode::InvalidInput, format!("bad num {s}")))?;
-    let d: i128 = b.parse().map_err(|_| OvpError::new(ErrorCode::InvalidInput, format!("bad den {s}")))?;
+    let n: i128 = a
+        .parse()
+        .map_err(|_| OvpError::new(ErrorCode::InvalidInput, format!("bad num {s}")))?;
+    let d: i128 = b
+        .parse()
+        .map_err(|_| OvpError::new(ErrorCode::InvalidInput, format!("bad den {s}")))?;
     Ok(Rational::new(n, d)?.to_wire_nonneg()?)
 }
 
@@ -654,13 +818,37 @@ pub struct ProbedAsset {
 
 /// ffprobe stream tags that force an explicit actionable refusal instead of a
 /// silently wrong decode. Transfer/matrix/primary IDs follow FFmpeg names.
-const HDR_TRANSFERS: &[&str] = &["smpte2084", "smpte2084_1", "arib-std-b67", "smpte428", "smpte428_1"];
+const HDR_TRANSFERS: &[&str] = &[
+    "smpte2084",
+    "smpte2084_1",
+    "arib-std-b67",
+    "smpte428",
+    "smpte428_1",
+];
 const STILL_FORMATS: &[&str] = &[
-    "png_pipe", "image2", "image2pipe", "mjpeg", "jpeg_pipe", "bmp_pipe", "tiff_pipe", "webp_pipe",
-    "gif_pipe", "dpx_pipe", "exr_pipe",
+    "png_pipe",
+    "image2",
+    "image2pipe",
+    "mjpeg",
+    "jpeg_pipe",
+    "bmp_pipe",
+    "tiff_pipe",
+    "webp_pipe",
+    "gif_pipe",
+    "dpx_pipe",
+    "exr_pipe",
 ];
 const STILL_CODECS: &[&str] = &[
-    "png", "mjpeg", "jpeg", "bmp", "tiff", "webp", "gif", "dpx", "exr", "photomjpeg",
+    "png",
+    "mjpeg",
+    "jpeg",
+    "bmp",
+    "tiff",
+    "webp",
+    "gif",
+    "dpx",
+    "exr",
+    "photomjpeg",
 ];
 
 /// Signed container-relative start of one stream in rational seconds, plus a
@@ -670,7 +858,10 @@ fn raw_stream_start_seconds(
     tb_rat: Rational,
 ) -> OvpResult<(Rational, String)> {
     if let Some(pts) = st.get("start_pts").and_then(|v| v.as_i64()) {
-        return Ok((Rational::from_i64(pts).checked_mul(tb_rat)?, pts.to_string()));
+        return Ok((
+            Rational::from_i64(pts).checked_mul(tb_rat)?,
+            pts.to_string(),
+        ));
     }
     if let Some(s) = st
         .get("start_time")
@@ -692,7 +883,10 @@ fn offset_from_zero(raw: Rational, zero: Rational) -> OvpResult<Option<WireRatio
         return Ok(None);
     }
     if off.is_negative() {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, "start below container zero"));
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            "start below container zero",
+        ));
     }
     Ok(Some(off.to_wire_nonneg()?))
 }
@@ -714,7 +908,12 @@ fn pts_is_uniform(pts: &[i64], end_exclusive: i64) -> bool {
 /// become `Stream::Still` with no duration/startOffset rather than a timed
 /// video stream whose synthetic duration would break clip bounds (V4 §4.1).
 fn is_still_stream(st: &serde_json::Value, format_name: &str) -> bool {
-    if st.get("disposition").and_then(|d| d.get("attached_pic")).and_then(|v| v.as_i64()) == Some(1) {
+    if st
+        .get("disposition")
+        .and_then(|d| d.get("attached_pic"))
+        .and_then(|v| v.as_i64())
+        == Some(1)
+    {
         return true;
     }
     let codec = st.get("codec_name").and_then(|v| v.as_str()).unwrap_or("");
@@ -723,7 +922,10 @@ fn is_still_stream(st: &serde_json::Value, format_name: &str) -> bool {
         .and_then(|v| v.as_str())
         .or_else(|| st.get("nb_read_frames").and_then(|v| v.as_str()));
     let timeless = st.get("duration").is_none() && st.get("duration_ts").is_none();
-    if STILL_FORMATS.iter().any(|f| format_name.split(',').any(|g| g.trim() == *f)) {
+    if STILL_FORMATS
+        .iter()
+        .any(|f| format_name.split(',').any(|g| g.trim() == *f))
+    {
         return true;
     }
     if STILL_CODECS.contains(&codec) && (frames == Some("1") || (timeless && frames.is_none())) {
@@ -816,7 +1018,9 @@ fn display_dimensions(
             if num != den {
                 let r = (w as i128 * num as i128 + (den as i128) / 2) / den as i128;
                 if r <= 0 || r > 32768 {
-                    return Err(unsupported(format!("unsupported display width from SAR {sar}")));
+                    return Err(unsupported(format!(
+                        "unsupported display width from SAR {sar}"
+                    )));
                 }
                 dw = r as i64;
             }
@@ -825,7 +1029,11 @@ fn display_dimensions(
     if dw <= 0 || dw > 32768 || h <= 0 || h > 32768 {
         return Err(unsupported(format!("unsupported coded dimensions {w}x{h}")));
     }
-    Ok(if ccw == 90 || ccw == 270 { (h, dw) } else { (dw, h) })
+    Ok(if ccw == 90 || ccw == 270 {
+        (h, dw)
+    } else {
+        (dw, h)
+    })
 }
 
 /// Original NCLC triple when a common SDR BT.601/BT.2020 source converts to
@@ -876,37 +1084,45 @@ fn sdr_color_profile(st: &serde_json::Value, label: &str) -> OvpResult<String> {
     }
     if !matches!(
         trc.as_str(),
-        "" | "unspecified" | "bt709" | "iec61966-2-1" | "linear" | "gamma22"
-            | "smpte170m" | "bt2020-10" | "bt2020-12"
+        "" | "unspecified"
+            | "bt709"
+            | "iec61966-2-1"
+            | "linear"
+            | "gamma22"
+            | "smpte170m"
+            | "bt2020-10"
+            | "bt2020-12"
     ) {
         return Err(unsupported(format!("unsupported transfer {trc:?}")));
     }
     // Common SDR BT.601 and BT.2020 matrices convert in the decoder.
     if !matches!(
         space.as_str(),
-        "" | "unspecified" | "bt709" | "rgb" | "gbr"
-            | "smpte170m" | "bt470bg" | "bt2020nc"
+        "" | "unspecified" | "bt709" | "rgb" | "gbr" | "smpte170m" | "bt470bg" | "bt2020nc"
     ) {
         return Err(unsupported(format!("unsupported matrix {space:?}")));
     }
     if !matches!(
         prim.as_str(),
-        "" | "unspecified" | "bt709"
-            | "bt470bg" | "smpte170m" | "smpte240m" | "bt2020"
+        "" | "unspecified" | "bt709" | "bt470bg" | "smpte170m" | "smpte240m" | "bt2020"
     ) {
         return Err(unsupported(format!("unsupported primaries {prim:?}")));
     }
     if let Some(side) = st.get("side_data_list").and_then(|v| v.as_array()) {
         for entry in side {
-            let kind = entry.get("side_data_type").and_then(|v| v.as_str()).unwrap_or("");
+            let kind = entry
+                .get("side_data_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             if kind.contains("Mastering")
                 || kind.contains("Content Light")
                 || kind.contains("Dolby")
                 || kind.contains("DOVI")
             {
-                return Err(unsupported(format!("HDR side data {kind:?} is not decoded")));
+                return Err(unsupported(format!(
+                    "HDR side data {kind:?} is not decoded"
+                )));
             }
-
         }
     }
     if trc == "iec61966-2-1" || (label.starts_with("still") && trc.is_empty()) {
@@ -927,8 +1143,10 @@ fn sdr_color_profile(st: &serde_json::Value, label: &str) -> OvpResult<String> {
 pub fn read_vfr_sidecar(path: impl AsRef<Path>) -> OvpResult<PresentationIndex> {
     let bytes = std::fs::read(path.as_ref())
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("vfr sidecar unreadable: {e}")))?;
-    ovp_format::parse_dto(std::str::from_utf8(&bytes)
-        .map_err(|_| OvpError::new(ErrorCode::SchemaInvalid, "VFR sidecar is not UTF-8"))?)
+    ovp_format::parse_dto(
+        std::str::from_utf8(&bytes)
+            .map_err(|_| OvpError::new(ErrorCode::SchemaInvalid, "VFR sidecar is not UTF-8"))?,
+    )
 }
 
 /// Check a decoded sidecar against the render contract (V4 §4.8¶5): canonical
@@ -956,7 +1174,10 @@ pub fn check_vfr_sidecar(
         ));
     }
     if index.pts.is_empty() {
-        return Err(OvpError::new(ErrorCode::MissingIndex, "vfr sidecar has empty pts table"));
+        return Err(OvpError::new(
+            ErrorCode::MissingIndex,
+            "vfr sidecar has empty pts table",
+        ));
     }
     Ok(())
 }
@@ -972,7 +1193,10 @@ pub fn vfr_frame_pts(
 ) -> OvpResult<i64> {
     let pos = index.lookup_verified(asset_hash, stream_id, source_seconds)?;
     index.pts.get(pos).copied().ok_or_else(|| {
-        OvpError::new(ErrorCode::SourceOutOfRange, "vfr lookup position outside pts table")
+        OvpError::new(
+            ErrorCode::SourceOutOfRange,
+            "vfr lookup position outside pts table",
+        )
     })
 }
 
@@ -984,17 +1208,23 @@ pub fn probe_media_asset(
     display_name: Option<&str>,
 ) -> OvpResult<ProbedAsset> {
     let path = path.as_ref();
-    probe_media_asset_with_progress(path,relative_uri,display_name,|_|{})
+    probe_media_asset_with_progress(path, relative_uri, display_name, |_| {})
 }
 
 /// Progress 0..79 hashes bytes, 80..99 probes metadata and presentation timing.
 pub fn probe_media_asset_with_progress(
-    path:&Path, relative_uri:&str, display_name:Option<&str>, mut progress:impl FnMut(i32),
-)->OvpResult<ProbedAsset>{
+    path: &Path,
+    relative_uri: &str,
+    display_name: Option<&str>,
+    mut progress: impl FnMut(i32),
+) -> OvpResult<ProbedAsset> {
     let mut last = -1;
-    let sha=ovp_format::media_path::content_hash(path,false,|n,total|{
-        let pct=(n as u128*79 / total.max(1) as u128) as i32;
-        if pct != last { progress(pct); last=pct; }
+    let sha = ovp_format::media_path::content_hash(path, false, |n, total| {
+        let pct = (n as u128 * 79 / total.max(1) as u128) as i32;
+        if pct != last {
+            progress(pct);
+            last = pct;
+        }
     })?;
     progress(80);
     let fp = fingerprint_ovp_fp1(path)?;
@@ -1007,7 +1237,8 @@ pub fn probe_media_asset_with_progress(
             "json",
             "-show_format",
             "-show_streams",
-            path.to_str().ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "non-utf8 path"))?,
+            path.to_str()
+                .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "non-utf8 path"))?,
         ])
         .output()
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("ffprobe failed: {e}")))?;
@@ -1023,7 +1254,10 @@ pub fn probe_media_asset_with_progress(
         .as_array()
         .ok_or_else(|| OvpError::new(ErrorCode::MediaMissing, "no streams in media"))?;
 
-    let format_name = meta["format"]["format_name"].as_str().unwrap_or("").to_string();
+    let format_name = meta["format"]["format_name"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
     let mut streams = BTreeMap::new();
     let mut vfr_indices = BTreeMap::new();
     let mut raw_origins: Vec<(String, String)> = Vec::new();
@@ -1045,9 +1279,14 @@ pub fn probe_media_asset_with_progress(
             raw_starts.push(None);
             continue;
         }
-        let tb = st["time_base"].as_str().and_then(|s| parse_ffprobe_rat(s).ok());
+        let tb = st["time_base"]
+            .as_str()
+            .and_then(|s| parse_ffprobe_rat(s).ok());
         let fallback_den = if ctype == "audio" {
-            st["sample_rate"].as_str().and_then(|s| s.parse::<i64>().ok()).unwrap_or(48000)
+            st["sample_rate"]
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(48000)
         } else {
             24000
         };
@@ -1070,10 +1309,12 @@ pub fn probe_media_asset_with_progress(
     let container_zero = container_zero.unwrap_or(Rational::ZERO);
 
     for (pos, st) in raw_streams.iter().enumerate() {
-        progress(84+(pos*14/raw_streams.len()) as i32);
+        progress(84 + (pos * 14 / raw_streams.len()) as i32);
         let ctype = st["codec_type"].as_str().unwrap_or("");
         let idx = st["index"].as_i64().unwrap_or(0);
-        let tb = st["time_base"].as_str().and_then(|s| parse_ffprobe_rat(s).ok());
+        let tb = st["time_base"]
+            .as_str()
+            .and_then(|s| parse_ffprobe_rat(s).ok());
         let dur_ts = st["duration_ts"].as_i64();
         // Normalized nonnegative offset from the container zero; None == 0.
         let start_offset = match &raw_starts[pos] {
@@ -1082,43 +1323,73 @@ pub fn probe_media_asset_with_progress(
         };
 
         if ctype == "video" {
-            if st["disposition"]["attached_pic"] == 1 { continue; }
+            if st["disposition"]["attached_pic"] == 1 {
+                continue;
+            }
             let w = st["width"].as_i64().unwrap_or(0);
             let h = st["height"].as_i64().unwrap_or(0);
             if w <= 0 || h <= 0 {
                 continue;
             }
             if is_still_stream(st, &format_name) {
-                let stream_id = if still_n == 0 { "still".into() } else { format!("still_{still_n}") };
+                let stream_id = if still_n == 0 {
+                    "still".into()
+                } else {
+                    format!("still_{still_n}")
+                };
                 still_n += 1;
                 let color = sdr_color_profile(st, &stream_id)?;
                 let rotation = display_rotation_ccw(st, &stream_id)?;
                 let (dw, dh) = display_dimensions(st, w, h, rotation, &stream_id)?;
                 if rotation != 0 || (dw, dh) != (w, h) || color_source_note(st).is_some() {
-                    display_notes.push((stream_id.clone(), format!("coded {w}x{h} rot{rotation} -> {dw}x{dh}")));
+                    display_notes.push((
+                        stream_id.clone(),
+                        format!("coded {w}x{h} rot{rotation} -> {dw}x{dh}"),
+                    ));
                 }
-                streams.insert(stream_id, Stream::Still { width: dw, height: dh, color });
+                streams.insert(
+                    stream_id,
+                    Stream::Still {
+                        width: dw,
+                        height: dh,
+                        color,
+                    },
+                );
                 continue;
             }
-            let stream_id = if vid_n == 0 { "picture".into() } else { format!("picture_{vid_n}") };
+            let stream_id = if vid_n == 0 {
+                "picture".into()
+            } else {
+                format!("picture_{vid_n}")
+            };
             vid_n += 1;
             raw_origins.push((
                 stream_id.clone(),
-                raw_starts[pos].as_ref().map(|(_, l)| l.clone()).unwrap_or_default(),
+                raw_starts[pos]
+                    .as_ref()
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_default(),
             ));
 
             let tb = tb.unwrap_or(WireRational::from_reduced(1, 24000));
             let tb_rat = Rational::from_wire_positive(tb)?;
-            let fps_str = st["avg_frame_rate"].as_str().filter(|s| *s != "0/0")
+            let fps_str = st["avg_frame_rate"]
+                .as_str()
+                .filter(|s| *s != "0/0")
                 .or_else(|| st["r_frame_rate"].as_str())
                 .unwrap_or("24/1");
             let nom_fps = parse_ffprobe_rat(fps_str)?;
             let duration = if let Some(dts) = dur_ts.filter(|&d| d > 0) {
-                Rational::from_i64(dts).checked_mul(tb_rat)?.to_wire_nonneg()?
+                Rational::from_i64(dts)
+                    .checked_mul(tb_rat)?
+                    .to_wire_nonneg()?
             } else if let Some(ds) = st["duration"].as_str().and_then(|s| s.parse::<f64>().ok()) {
                 Rational::new((ds * 1_000_000.0).round() as i128, 1_000_000)?.to_wire_nonneg()?
             } else {
-                return Err(OvpError::new(ErrorCode::MissingDuration, format!("video stream {idx} missing duration")));
+                return Err(OvpError::new(
+                    ErrorCode::MissingDuration,
+                    format!("video stream {idx} missing duration"),
+                ));
             };
 
             let color = sdr_color_profile(st, &stream_id)?;
@@ -1136,14 +1407,16 @@ pub fn probe_media_asset_with_progress(
             // Use one timestamp walk for all streams, irrespective of rate estimates.
             // Missing or ambiguous timestamps must not silently become CFR.
             let idx_doc = build_vfr_index(path, idx, &sha, &stream_id, tb, |percent| {
-                progress(84+((pos*100 + percent)*14/(raw_streams.len()*100)) as i32);
+                progress(84 + ((pos * 100 + percent) * 14 / (raw_streams.len() * 100)) as i32);
             })?;
             let cadence = cadence_from_intervals(&idx_doc.pts, idx_doc.end_exclusive);
-            let index_hash=if cadence==Cadence::Vfr {
-                let hash=digest_serialize(&idx_doc)?;
+            let index_hash = if cadence == Cadence::Vfr {
+                let hash = digest_serialize(&idx_doc)?;
                 vfr_indices.insert(stream_id.clone(), (hash.clone(), idx_doc));
                 Some(hash)
-            } else {None};
+            } else {
+                None
+            };
 
             streams.insert(
                 stream_id,
@@ -1162,31 +1435,51 @@ pub fn probe_media_asset_with_progress(
                 },
             );
         } else if ctype == "audio" {
-            let sr = st["sample_rate"].as_str().and_then(|s| s.parse::<i64>().ok()).unwrap_or(48000);
+            let sr = st["sample_rate"]
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(48000);
             let ch = st["channels"].as_i64().unwrap_or(2);
             let layout = st["channel_layout"]
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .unwrap_or(if ch == 1 { "mono" } else { "stereo" })
                 .to_string();
-            let stream_id = if aud_n == 0 { "sound".into() } else { format!("sound_{aud_n}") };
+            let stream_id = if aud_n == 0 {
+                "sound".into()
+            } else {
+                format!("sound_{aud_n}")
+            };
             aud_n += 1;
             raw_origins.push((
                 stream_id.clone(),
-                raw_starts[pos].as_ref().map(|(_, l)| l.clone()).unwrap_or_default(),
+                raw_starts[pos]
+                    .as_ref()
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_default(),
             ));
 
             let tb = tb.unwrap_or(WireRational::from_reduced(1, sr));
             let tb_rat = Rational::from_wire_positive(tb)?;
             let (duration, sample_count) = if let Some(dts) = dur_ts.filter(|&d| d > 0) {
                 let d_rat = Rational::from_i64(dts).checked_mul(tb_rat)?;
-                let sc = if tb.n == 1 && tb.d == sr { Some(dts) } else { None };
+                let sc = if tb.n == 1 && tb.d == sr {
+                    Some(dts)
+                } else {
+                    None
+                };
                 (d_rat.to_wire_nonneg()?, sc)
             } else if let Some(ds) = st["duration"].as_str().and_then(|s| s.parse::<f64>().ok()) {
                 let sc = (ds * sr as f64).round().max(1.0) as i64;
-                (Rational::new(sc as i128, sr as i128)?.to_wire_nonneg()?, Some(sc))
+                (
+                    Rational::new(sc as i128, sr as i128)?.to_wire_nonneg()?,
+                    Some(sc),
+                )
             } else {
-                return Err(OvpError::new(ErrorCode::MissingDuration, format!("audio stream {idx} missing duration")));
+                return Err(OvpError::new(
+                    ErrorCode::MissingDuration,
+                    format!("audio stream {idx} missing duration"),
+                ));
             };
 
             streams.insert(
@@ -1206,7 +1499,10 @@ pub fn probe_media_asset_with_progress(
     }
 
     if streams.is_empty() {
-        return Err(OvpError::new(ErrorCode::MediaMissing, "no video or audio streams found"));
+        return Err(OvpError::new(
+            ErrorCode::MediaMissing,
+            "no video or audio streams found",
+        ));
     }
 
     let name = display_name
@@ -1220,10 +1516,16 @@ pub fn probe_media_asset_with_progress(
     let mut probe_meta: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     probe_meta.insert("tool".into(), serde_json::Value::String("ffprobe".into()));
     for (sid, raw) in &raw_origins {
-        probe_meta.insert(format!("rawStart.{sid}"), serde_json::Value::String(raw.clone()));
+        probe_meta.insert(
+            format!("rawStart.{sid}"),
+            serde_json::Value::String(raw.clone()),
+        );
     }
     for (sid, note) in &display_notes {
-        probe_meta.insert(format!("display.{sid}"), serde_json::Value::String(note.clone()));
+        probe_meta.insert(
+            format!("display.{sid}"),
+            serde_json::Value::String(note.clone()),
+        );
     }
     for (pos, st) in raw_streams.iter().enumerate() {
         if st["codec_type"] == "video" {
@@ -1270,45 +1572,82 @@ fn build_vfr_index(
     mut progress: impl FnMut(usize),
 ) -> OvpResult<PresentationIndex> {
     use std::io::BufRead;
-    let io=|e:std::io::Error|OvpError::new(ErrorCode::IoFailure,e.to_string());
-    let total=path.metadata().map_err(io)?.len().max(1);
-    let mut child=media_tool("ffprobe").args([
-        "-v","error","-select_streams",&stream_idx.to_string(),"-show_entries",
-        "packet=pts,duration,pos","-of","compact=p=0:nk=0"
-    ]).arg(path).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(io)?;
-    let mut pts=Vec::new();
-    let mut last_dur=1i64;
-    let mut last_pts=i64::MIN;
-    let mut last_percent=0;
-    let result=(|| {
-        let reader=std::io::BufReader::new(child.stdout.take().unwrap());
-        for line in reader.lines(){
-            let line=line.map_err(io)?;
-            if line.is_empty(){continue;}
-            let number=|prefix:&str|line.split('|').find_map(|field|field.strip_prefix(prefix)?.parse::<i64>().ok());
-            let p=number("pts=").ok_or_else(||OvpError::new(ErrorCode::MissingIndex,"Missing packet timestamp"))?;
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let total = path.metadata().map_err(io)?.len().max(1);
+    let mut child = media_tool("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            &stream_idx.to_string(),
+            "-show_entries",
+            "packet=pts,duration,pos",
+            "-of",
+            "compact=p=0:nk=0",
+        ])
+        .arg(path)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(io)?;
+    let mut pts = Vec::new();
+    let mut last_dur = 1i64;
+    let mut last_pts = i64::MIN;
+    let mut last_percent = 0;
+    let result = (|| {
+        let reader = std::io::BufReader::new(child.stdout.take().unwrap());
+        for line in reader.lines() {
+            let line = line.map_err(io)?;
+            if line.is_empty() {
+                continue;
+            }
+            let number = |prefix: &str| {
+                line.split('|')
+                    .find_map(|field| field.strip_prefix(prefix)?.parse::<i64>().ok())
+            };
+            let p = number("pts=").ok_or_else(|| {
+                OvpError::new(ErrorCode::MissingIndex, "Missing packet timestamp")
+            })?;
             pts.push(p);
-            if p>last_pts {last_dur=number("duration=").unwrap_or(1).max(1);last_pts=p;}
-            if let Some(pos)=number("pos=") {
-                let pct=(pos.max(0) as u64).saturating_mul(100)/total;
-                if pct>last_percent {last_percent=pct;progress(pct.min(100) as usize);}
+            if p > last_pts {
+                last_dur = number("duration=").unwrap_or(1).max(1);
+                last_pts = p;
+            }
+            if let Some(pos) = number("pos=") {
+                let pct = (pos.max(0) as u64).saturating_mul(100) / total;
+                if pct > last_percent {
+                    last_percent = pct;
+                    progress(pct.min(100) as usize);
+                }
             }
         }
-        Ok::<_,OvpError>(())
+        Ok::<_, OvpError>(())
     })();
-    if result.is_err(){let _=child.kill();}
-    let status=child.wait().map_err(io)?;
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(io)?;
     result?;
-    if !status.success(){return Err(OvpError::new(ErrorCode::MissingIndex,"Presentation timestamp scan failed"));}
+    if !status.success() {
+        return Err(OvpError::new(
+            ErrorCode::MissingIndex,
+            "Presentation timestamp scan failed",
+        ));
+    }
     if pts.is_empty() {
         return Err(OvpError::new(ErrorCode::MissingIndex, "empty PTS list"));
     }
     pts.sort_unstable();
     if pts.windows(2).any(|p| p[0] == p[1]) {
-        return Err(OvpError::new(ErrorCode::MissingIndex, "Duplicate presentation timestamps"));
+        return Err(OvpError::new(
+            ErrorCode::MissingIndex,
+            "Duplicate presentation timestamps",
+        ));
     }
     let origin = pts[0];
-    let end_exclusive = last_pts.checked_add(last_dur).ok_or_else(|| OvpError::new(ErrorCode::MissingIndex,"VFR end overflow"))?;
+    let end_exclusive = last_pts
+        .checked_add(last_dur)
+        .ok_or_else(|| OvpError::new(ErrorCode::MissingIndex, "VFR end overflow"))?;
     Ok(PresentationIndex {
         version: 1,
         asset_hash: asset_hash.into(),
@@ -1339,10 +1678,25 @@ mod tests {
     fn audio_format_change_reconfigures_before_resampling() {
         let dir = tempfile::tempdir().unwrap();
         let mut bytes = Vec::new();
-        for channels in ["2","1"] {
-            let audio = media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",
-                "sine=sample_rate=48000:duration=1","-ac",channels,"-c:a","aac","-f","adts","-"])
-                .output().unwrap();
+        for channels in ["2", "1"] {
+            let audio = media_tool("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=sample_rate=48000:duration=1",
+                    "-ac",
+                    channels,
+                    "-c:a",
+                    "aac",
+                    "-f",
+                    "adts",
+                    "-",
+                ])
+                .output()
+                .unwrap();
             assert!(audio.status.success());
             bytes.extend(audio.stdout);
         }
@@ -1360,8 +1714,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let audio = media_tool("ffmpeg")
             .args([
-                "-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=2",
-                "-c:a", "aac", "-f", "adts", "-",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=sample_rate=48000:duration=2",
+                "-c:a",
+                "aac",
+                "-f",
+                "adts",
+                "-",
             ])
             .output()
             .unwrap();
@@ -1384,7 +1747,10 @@ mod tests {
             .args(["-f", "null", "-"])
             .output()
             .unwrap();
-        assert!(!strict.status.success(), "fixture must trigger a decoder error");
+        assert!(
+            !strict.status.success(),
+            "fixture must trigger a decoder error"
+        );
         let full = decode_audio_48k(&path, 0).unwrap();
         assert!(full.len() >= 93_000);
         assert!(full.left[90_000..].iter().any(|s| s.abs() > 0.01));
@@ -1393,47 +1759,174 @@ mod tests {
     }
 
     #[test]
+    fn indexed_aac_seek_matches_continuous_bounce_across_anchor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("long.m4a");
+        assert!(media_tool("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anoisesrc=sample_rate=44100:seed=82:duration=33",
+                "-c:a",
+                "aac"
+            ])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        let full = decode_audio_48k(&path, 0).unwrap();
+        assert!((full.len() as i64 - 33 * 48000).abs() < 2048);
+        for pos in [30 * 48000 - 150, 31 * 48000, full.len() - 225] {
+            let window = decode_audio_48k_window(&path, 0, pos as i64, 4096).unwrap();
+            assert_eq!(window.left, full.left[pos..(pos + 4096).min(full.len())]);
+        }
+    }
+
+    #[test]
+    fn indexed_aac_noise_joins_follow_uninterrupted_playback() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("pink.m4a");
+        let encoded = media_tool("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anoisesrc=sample_rate=48000:seed=82:amplitude=0.3:duration=61:color=pink",
+                "-c:a",
+                "aac",
+                "-aac_pns",
+                "1",
+                "-b:a",
+                "48k",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            encoded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&encoded.stderr)
+        );
+
+        // Playback starting at zero keeps one decoder alive. A full offline
+        // bounce also reopens at the anchors, so it cannot be its own control.
+        let continuous = audio_cursor::Windows::playback()
+            .read(&path, 0, 0, 61 * 48000)
+            .unwrap();
+        let bounce = decode_audio_48k(&path, 0).unwrap();
+        for at in [30 * 48000, 60 * 48000] {
+            let window = decode_audio_48k_window(&path, 0, at as i64, 2400).unwrap();
+            assert_eq!(window.left, bounce.left[at..at + 2400]);
+            // PNS may synthesize different noise. Check for an isolated
+            // step at the join and loss of signal alignment over the next 50 ms.
+            let reference = &continuous.left[at - 2400..at + 2400];
+            let peak_step = reference
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0_f32, f32::max);
+            let step = (bounce.left[at] - bounce.left[at - 1]).abs();
+            assert!(
+                step <= 1.5 * peak_step,
+                "join {at}: step {step}, reference peak {peak_step}"
+            );
+            let after = &reference[2400..];
+            let energy: f32 = after.iter().map(|s| s * s).sum();
+            let error: f32 = after
+                .iter()
+                .zip(&window.left)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum();
+            assert!(
+                error < 0.25 * energy,
+                "join {at}: error {error}, energy {energy}"
+            );
+        }
+    }
+
+    #[test]
     fn compressed_seek_and_resampled_tail_match_full_decode() {
-        let tmp=tempfile::tempdir().unwrap();
-        let encoders = media_tool("ffmpeg").args(["-hide_banner", "-encoders"]).output().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let encoders = media_tool("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .output()
+            .unwrap();
         let supported = String::from_utf8_lossy(&encoders.stdout);
-        for (file,codec,rate) in [("voice.m4a","aac",48000),("voice.flac","flac",48000),("lossless.m4a","alac",48000),("rate.wav","pcm_s16le",44100),("voice.mp3","libmp3lame",44100),("voice.opus","libopus",48000)] {
+        for (file, codec, rate) in [
+            ("voice.m4a", "aac", 48000),
+            ("voice.flac", "flac", 48000),
+            ("resampled.flac", "flac", 44100),
+            ("resampled.m4a", "alac", 44100),
+            ("lossless.m4a", "alac", 48000),
+            ("rate.wav", "pcm_s16le", 44100),
+            ("voice.mp3", "libmp3lame", 44100),
+            ("voice.opus", "libopus", 48000),
+        ] {
             if codec.starts_with("lib") && !supported.split_whitespace().any(|s| s == codec) {
                 eprintln!("Skipping optional {codec} fixture (encoder unavailable)");
                 continue;
             }
-            let path=tmp.path().join(file);
-            let source=format!("anoisesrc=sample_rate={rate}:seed=71:duration=8:amplitude=0.25");
-            assert!(media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",&source,"-c:a",codec]).arg(&path).status().unwrap().success());
-            let full=decode_audio_48k(&path,0).unwrap();
+            let path = tmp.path().join(file);
+            let source = format!("anoisesrc=sample_rate={rate}:seed=71:duration=8:amplitude=0.25");
+            assert!(media_tool("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", &source, "-c:a", codec])
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success());
+            let full = decode_audio_48k(&path, 0).unwrap();
             let mut cache = audio_cursor::Windows::default();
             let mut pos = 0;
             while pos < full.len() {
                 let start = pos.saturating_sub(300);
-                let window = cache.read(&path,0,start as i64,24300).unwrap();
-                let end = (start+24300).min(full.len());
-                assert_eq!(window.len(), end-start);
-                assert_eq!(window.left, full.left[start..end], "sequential {file} at {start}");
-                assert_eq!(window.right, full.right[start..end], "sequential {file} at {start}");
+                let window = cache.read(&path, 0, start as i64, 24300).unwrap();
+                let end = (start + 24300).min(full.len());
+                assert_eq!(window.len(), end - start);
+                assert_eq!(
+                    window.left,
+                    full.left[start..end],
+                    "sequential {file} at {start}"
+                );
+                assert_eq!(
+                    window.right,
+                    full.right[start..end],
+                    "sequential {file} at {start}"
+                );
                 pos += 24000;
             }
             assert_eq!(cache.opens, 1, "one decoder per sequential {file} mix");
             if matches!(codec, "aac" | "libmp3lame" | "libopus") {
                 let start = 259129;
-                let live = audio_cursor::Windows::playback().read(&path,0,start,4096).unwrap();
-                let reference = &full.left[start as usize..start as usize+4096];
+                let live = audio_cursor::Windows::playback()
+                    .read(&path, 0, start, 4096)
+                    .unwrap();
+                let reference = &full.left[start as usize..start as usize + 4096];
                 assert_eq!(live.len(), reference.len());
-                let corr = reference.iter().zip(&live.left).map(|(a,b)| a*b).sum::<f32>()
-                    / reference.iter().map(|a| a*a).sum::<f32>();
-                assert!(corr > 0.80, "live seek at {start} misaligned in {file}, correlation {corr}");
+                let corr = reference
+                    .iter()
+                    .zip(&live.left)
+                    .map(|(a, b)| a * b)
+                    .sum::<f32>()
+                    / reference.iter().map(|a| a * a).sum::<f32>();
+                assert!(
+                    corr > 0.80,
+                    "live seek at {start} misaligned in {file}, correlation {corr}"
+                );
             }
-            for start in [0,259129,full.len()-37] {
-                let win=decode_audio_48k_window(&path,0,start as i64,2047).unwrap();
-                let extent=(full.len()-start).min(2047);
-                assert_eq!(win.len(),extent,"{file} {start}");
-                let error=full.left[start..start+extent].iter().zip(&win.left)
-                    .map(|(a,b)|(a-b).abs()).fold(0f32,f32::max);
-                assert!(error<0.00001,"{file} {start}: {error}");
+            for start in [0, 259129, full.len() - 37] {
+                let win = decode_audio_48k_window(&path, 0, start as i64, 2047).unwrap();
+                let extent = (full.len() - start).min(2047);
+                assert_eq!(win.len(), extent, "{file} {start}");
+                let error = full.left[start..start + extent]
+                    .iter()
+                    .zip(&win.left)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0f32, f32::max);
+                assert!(error < 0.00001, "{file} {start}: {error}");
             }
         }
     }
@@ -1445,19 +1938,158 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let inside = root.join("media one.wav");
         let outside = tmp.path().join("two.wav");
-        std::fs::write(&inside,b"original").unwrap();
-        std::fs::write(&outside,b"original").unwrap();
+        std::fs::write(&inside, b"original").unwrap();
+        std::fs::write(&outside, b"original").unwrap();
         let hash = sha256_file(&inside).unwrap();
-        let read = |uri:&str| ovp_format::media_path::verified(&root,uri,&hash);
-        assert_eq!(read("media%20one.wav").unwrap(),inside.canonicalize().unwrap());
+        let read = |uri: &str| ovp_format::media_path::verified(&root, uri, &hash);
+        assert_eq!(
+            read("media%20one.wav").unwrap(),
+            inside.canonicalize().unwrap()
+        );
         assert!(read("%2e%2e/two.wav").is_err());
         assert!(read(outside.to_str().unwrap()).is_err());
-        #[cfg(unix)] {
+        #[cfg(unix)]
+        {
             std::os::unix::fs::symlink(&outside, root.join("link.wav")).unwrap();
             assert!(read("link.wav").is_err());
         }
-        std::fs::write(&inside,b"modified").unwrap();
-        assert_eq!(read("media%20one.wav").unwrap_err().code, ErrorCode::HashMismatch);
+        std::fs::write(&inside, b"modified").unwrap();
+        assert_eq!(
+            read("media%20one.wav").unwrap_err().code,
+            ErrorCode::HashMismatch
+        );
+    }
+
+    #[test]
+    fn video_nonzero_origin_and_transport_seek_match_sequential_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let encoders = media_tool("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .output()
+            .unwrap();
+        for (name, codec) in [
+            ("mpeg.ts", "mpeg2video"),
+            ("h264.ts", "libx264"),
+            ("offset.mkv", "ffv1"),
+        ] {
+            if codec == "libx264"
+                && !String::from_utf8_lossy(&encoders.stdout)
+                    .split_whitespace()
+                    .any(|v| v == codec)
+            {
+                continue;
+            }
+            let path = dir.path().join(name);
+            let output = media_tool("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=96x64:rate=25:duration=4",
+                    "-g",
+                    "20",
+                    "-c:v",
+                    codec,
+                    "-output_ts_offset",
+                    "2",
+                ])
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let mut linear = VideoDecoder::open(&path, 0, false).unwrap();
+            let first = linear.start_pts();
+            let delta = Rational::new(1, 25)
+                .unwrap()
+                .checked_div(linear.time_base())
+                .unwrap()
+                .floor_i64()
+                .unwrap();
+            assert!(first > 0 && delta > 1);
+            let mut frames = Vec::new();
+            for i in 0..100 {
+                let pts = first + i * delta;
+                let (pixels, actual) = linear.decode_rgba_at_pts(pts).unwrap();
+                assert_eq!(actual, pts, "{name} at frame {i}");
+                frames.push(pixels);
+            }
+            let mut seek = VideoDecoder::open(&path, 0, false).unwrap();
+            for i in [0, 85, 15, 1, 99, 40, 0] {
+                let pts = first + i * delta;
+                let (pixels, actual) = seek.decode_rgba_at_pts(pts + delta / 2).unwrap();
+                assert_eq!(actual, pts, "{name} at frame {i}");
+                assert!(
+                    pixels == frames[i as usize],
+                    "{name} wrong image at frame {i}"
+                );
+            }
+            let (poster, pts) = seek.decode_rgba_at_pts(0).unwrap();
+            assert!(pts == first && poster == frames[0], "{name} wrong poster");
+        }
+    }
+
+    #[test]
+    fn long_gop_transport_seek_matches_linear_without_decoding_from_zero() {
+        let encoders = media_tool("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .output()
+            .unwrap();
+        if !String::from_utf8_lossy(&encoders.stdout)
+            .split_whitespace()
+            .any(|v| v == "libx264")
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long-gop.ts");
+        let result = media_tool("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=96x64:rate=25:duration=40",
+                "-c:v",
+                "libx264",
+                "-g",
+                "250",
+                "-sc_threshold",
+                "0",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let mut linear = VideoDecoder::open(&path, 0, false).unwrap();
+        let mut seek = VideoDecoder::open(&path, 0, false).unwrap();
+        let first = linear.start_pts();
+        let step = Rational::new(1, 25)
+            .unwrap()
+            .checked_div(linear.time_base())
+            .unwrap()
+            .floor_i64()
+            .unwrap();
+        // The preceding keyframe is at 750, well beyond the first 2s retry.
+        for i in 0..935 {
+            linear.decode_rgba_at_pts(first + i * step).unwrap();
+        }
+        let target = first + 935 * step;
+        let (expected, _) = linear.decode_rgba_at_pts(target).unwrap();
+        let (actual, pts) = seek.decode_rgba_at_pts(target + step / 2).unwrap();
+        assert_eq!(pts, target);
+        assert!(actual == expected);
+        assert!(seek.telemetry().frames_decoded < 500);
     }
 
     #[test]
@@ -1465,11 +2097,34 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let decode = |space: &str| {
             let path = dir.path().join(format!("{space}.mkv"));
-            let result = media_tool("ffmpeg").args(["-v","error","-f","lavfi","-i",
-                "testsrc2=size=64x48:rate=24","-frames:v","1","-c:v","ffv1","-vf",&format!("setparams=colorspace={space}")])
-                .arg(&path).output().unwrap();
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            VideoDecoder::open(path, 0, false).unwrap().decode_rgba_at_pts(0).unwrap().0
+            let result = media_tool("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=64x48:rate=24",
+                    "-frames:v",
+                    "1",
+                    "-c:v",
+                    "ffv1",
+                    "-vf",
+                    &format!("setparams=colorspace={space}"),
+                ])
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            VideoDecoder::open(path, 0, false)
+                .unwrap()
+                .decode_rgba_at_pts(0)
+                .unwrap()
+                .0
         };
         let untagged = decode("unknown");
         assert!(untagged == decode("bt709"));
@@ -1482,23 +2137,28 @@ mod tests {
         let path = tmp.path().join("patch.ppm");
         let mut data = b"P6\n32 16\n65535\n".to_vec();
         for x in 0..512u16 {
-            for value in [0x1234 + (x % 2)*20,0x3333,0x7777] {
+            for value in [0x1234 + (x % 2) * 20, 0x3333, 0x7777] {
                 data.extend_from_slice(&value.to_be_bytes());
             }
         }
-        std::fs::write(&path,data).unwrap();
-        let mut decoder = VideoDecoder::open(path,0,false).unwrap();
-        let DecodedVideoFrame::CpuRgba {pixels,..} = decoder.decode_hw_or_rgba_at_pts(0).unwrap() else {panic!()};
-        assert_eq!(pixels.len(),32*16*8);
-        let r0 = u16::from_le_bytes([pixels[0],pixels[1]]);
-        let r1 = u16::from_le_bytes([pixels[8],pixels[9]]);
-        assert!(r1 > r0 && r1-r0 < 257, "{r0} {r1}");
+        std::fs::write(&path, data).unwrap();
+        let mut decoder = VideoDecoder::open(path, 0, false).unwrap();
+        let DecodedVideoFrame::CpuRgba { pixels, .. } =
+            decoder.decode_hw_or_rgba_at_pts(0).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(pixels.len(), 32 * 16 * 8);
+        let r0 = u16::from_le_bytes([pixels[0], pixels[1]]);
+        let r1 = u16::from_le_bytes([pixels[8], pixels[9]]);
+        assert!(r1 > r0 && r1 - r0 < 257, "{r0} {r1}");
     }
 
     #[test]
     fn probes_fixture_and_decodes_exact_source_frame_23() {
         let mov = numbered_mov();
-        let probed = probe_media_asset(&mov, "media/numbered.mov", Some("Numbered frames")).unwrap();
+        let probed =
+            probe_media_asset(&mov, "media/numbered.mov", Some("Numbered frames")).unwrap();
         assert_eq!(
             probed.asset.sha256,
             "1cf298cebc3f55de73df10af03c8dea1c16941c63aa375fb352670f8f53aa9f5"
@@ -1524,7 +2184,10 @@ mod tests {
         Clip {
             name: "c".into(),
             track_id: track.into(),
-            source: ClipSource::Asset { asset_id: asset.into(), stream_id: "sound".into() },
+            source: ClipSource::Asset {
+                asset_id: asset.into(),
+                stream_id: "sound".into(),
+            },
             start,
             length,
             source_in: if source_in_num == 0 {
@@ -1581,7 +2244,10 @@ mod tests {
             },
         );
         c1.effect_order.push("g1".into());
-        c1.fades = Some(ClipFades { head: Some(480), tail: None });
+        c1.fades = Some(ClipFades {
+            head: Some(480),
+            tail: None,
+        });
         let mk_seq = |clips: BTreeMap<String, Clip>| Sequence {
             name: "S".into(),
             fps: WireRational::from_reduced(24, 1),
@@ -1595,7 +2261,10 @@ mod tests {
                     kind: TrackKind::Audio,
                     locked: false,
                     enabled: true,
-                    mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                    mix: Some(TrackMix {
+                        gain_db: 0.0,
+                        pan: 0.0,
+                    }),
                     extensions: None,
                 },
             )]),
@@ -1610,7 +2279,9 @@ mod tests {
         main_clips.insert(
             "c3".into(),
             Clip {
-                source: ClipSource::Sequence { sequence_id: "sub".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "sub".into(),
+                },
                 start: 60_000,
                 length: 12_000,
                 ..file_clip("a1", "a", 0, 0, 0)
@@ -1668,12 +2339,18 @@ mod tests {
             name: "File mix".into(),
             blend_space: BlendSpace::Linear,
             audio_rate: 48_000,
-            color: ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Rec709Bt1886 },
+            color: ColorConfig::Sdr {
+                working: "linear-rec709".into(),
+                view: SdrView::Rec709Bt1886,
+            },
             main_sequence_id: "main".into(),
             assets: BTreeMap::from([
                 ("a".into(), mk_asset("a.wav", None)),
                 // B starts 0.05 s late in its container.
-                ("b".into(), mk_asset("b.wav", Some(WireRational::from_reduced(1, 20)))),
+                (
+                    "b".into(),
+                    mk_asset("b.wav", Some(WireRational::from_reduced(1, 20))),
+                ),
             ]),
             sequences: BTreeMap::from([("main".into(), main), ("sub".into(), mk_seq(sub_clips))]),
             styles: BTreeMap::new(),
@@ -1726,7 +2403,7 @@ mod tests {
         assert_eq!(offset_from_zero(neg, neg).unwrap(), None);
         let off = offset_from_zero(zero, neg).unwrap().unwrap();
         assert_eq!((off.n, off.d), (16, 375)); // 1024/24000 reduced
-        // At the zero itself there is no offset.
+                                               // At the zero itself there is no offset.
         assert_eq!(offset_from_zero(neg, neg).unwrap(), None);
     }
 
@@ -1747,23 +2424,42 @@ mod tests {
             "pix_fmt": "yuv420p", "color_range": "tv",
             "color_transfer": "bt709", "color_space": "bt709", "color_primaries": "bt709"
         });
-        assert_eq!(sdr_color_profile(&yuv, "picture").unwrap(), "bt709/yuv/limited");
+        assert_eq!(
+            sdr_color_profile(&yuv, "picture").unwrap(),
+            "bt709/yuv/limited"
+        );
         let full = serde_json::json!({
             "pix_fmt": "yuv420p", "color_range": "pc",
             "color_transfer": "bt709", "color_space": "bt709"
         });
-        assert_eq!(sdr_color_profile(&full, "picture").unwrap(), "bt709/rgb/full");
+        assert_eq!(
+            sdr_color_profile(&full, "picture").unwrap(),
+            "bt709/rgb/full"
+        );
         let rgb = serde_json::json!({"pix_fmt": "rgb24", "color_range": "pc"});
-        assert_eq!(sdr_color_profile(&rgb, "picture").unwrap(), "bt709/rgb/full");
+        assert_eq!(
+            sdr_color_profile(&rgb, "picture").unwrap(),
+            "bt709/rgb/full"
+        );
         let srgb = serde_json::json!({"pix_fmt": "rgba", "color_transfer": "iec61966-2-1"});
         assert_eq!(sdr_color_profile(&srgb, "still").unwrap(), "srgb/rgb/full");
 
         // Common SDR BT.601 / BT.2020 sources convert in the decoder.
         for (good, profile) in [
-            (serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "smpte170m", "color_space": "smpte170m", "color_primaries": "smpte170m"}), "bt709/yuv/limited"),
-            (serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "bt709", "color_space": "bt2020nc", "color_primaries": "bt2020"}), "bt709/yuv/limited"),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "smpte170m", "color_space": "smpte170m", "color_primaries": "smpte170m"}),
+                "bt709/yuv/limited",
+            ),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "bt709", "color_space": "bt2020nc", "color_primaries": "bt2020"}),
+                "bt709/yuv/limited",
+            ),
         ] {
-            assert_eq!(sdr_color_profile(&good, "picture").unwrap(), profile, "{good}");
+            assert_eq!(
+                sdr_color_profile(&good, "picture").unwrap(),
+                profile,
+                "{good}"
+            );
             assert!(color_source_note(&good).is_some(), "{good}");
         }
         assert!(color_source_note(&yuv).is_none());
@@ -1771,21 +2467,52 @@ mod tests {
         // Display rotation and SAR auto-apply instead of refusing.
         let rot = serde_json::json!({"pix_fmt": "yuv420p", "side_data_list": [{"side_data_type": "Display Matrix", "rotation": 90.0}]});
         assert_eq!(display_rotation_ccw(&rot, "picture").unwrap(), 90);
-        assert_eq!(display_dimensions(&rot, 64, 48, 90, "picture").unwrap(), (48, 64));
+        assert_eq!(
+            display_dimensions(&rot, 64, 48, 90, "picture").unwrap(),
+            (48, 64)
+        );
         let tag = serde_json::json!({"pix_fmt": "yuv420p", "tags": {"rotate": "270"}});
         assert_eq!(display_rotation_ccw(&tag, "picture").unwrap(), 90); // clockwise tag
         let sar = serde_json::json!({"pix_fmt": "yuv420p", "sample_aspect_ratio": "4:3"});
         assert_eq!(display_rotation_ccw(&sar, "picture").unwrap(), 0);
-        assert_eq!(display_dimensions(&sar, 64, 64, 0, "picture").unwrap(), (85, 64));
-        assert!(display_rotation_ccw(&serde_json::json!({"tags": {"rotate": "45"}}), "picture").is_err());
-        assert!(display_dimensions(&serde_json::json!({"sample_aspect_ratio": "0:0"}), 64, 64, 0, "picture").is_err());
+        assert_eq!(
+            display_dimensions(&sar, 64, 64, 0, "picture").unwrap(),
+            (85, 64)
+        );
+        assert!(
+            display_rotation_ccw(&serde_json::json!({"tags": {"rotate": "45"}}), "picture")
+                .is_err()
+        );
+        assert!(display_dimensions(
+            &serde_json::json!({"sample_aspect_ratio": "0:0"}),
+            64,
+            64,
+            0,
+            "picture"
+        )
+        .is_err());
 
         for (bad, code) in [
-            (serde_json::json!({"pix_fmt": "yuv420p10le", "color_transfer": "smpte2084", "color_space": "bt2020nc"}), "HDR transfer"),
-            (serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "arib-std-b67"}), "HDR transfer"),
-            (serde_json::json!({"pix_fmt": "yuv420p", "color_space": "xyz", "color_transfer": "bt709"}), "matrix"),
-            (serde_json::json!({"pix_fmt": "yuv420p", "color_primaries": "smpte428"}), "primaries"),
-            (serde_json::json!({"pix_fmt": "yuv420p", "side_data_list": [{"side_data_type": "Mastering display metadata"}]}), "HDR side data"),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p10le", "color_transfer": "smpte2084", "color_space": "bt2020nc"}),
+                "HDR transfer",
+            ),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "color_transfer": "arib-std-b67"}),
+                "HDR transfer",
+            ),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "color_space": "xyz", "color_transfer": "bt709"}),
+                "matrix",
+            ),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "color_primaries": "smpte428"}),
+                "primaries",
+            ),
+            (
+                serde_json::json!({"pix_fmt": "yuv420p", "side_data_list": [{"side_data_type": "Mastering display metadata"}]}),
+                "HDR side data",
+            ),
         ] {
             let err = sdr_color_profile(&bad, "picture").unwrap_err();
             assert_eq!(err.code, ErrorCode::UnsupportedFeature, "{bad}");
@@ -1809,15 +2536,32 @@ mod tests {
         };
         let digest = digest_serialize(&index).unwrap();
         check_vfr_sidecar(&index, &hash, "picture", &digest).unwrap();
-        assert_eq!(check_vfr_sidecar(&index, &hash, "picture", &"0".repeat(64)).unwrap_err().code, ErrorCode::HashMismatch);
-        assert_eq!(check_vfr_sidecar(&index, &"b".repeat(64), "picture", &digest).unwrap_err().code, ErrorCode::HashMismatch);
+        assert_eq!(
+            check_vfr_sidecar(&index, &hash, "picture", &"0".repeat(64))
+                .unwrap_err()
+                .code,
+            ErrorCode::HashMismatch
+        );
+        assert_eq!(
+            check_vfr_sidecar(&index, &"b".repeat(64), "picture", &digest)
+                .unwrap_err()
+                .code,
+            ErrorCode::HashMismatch
+        );
 
         let at = |ms: i128| {
             vfr_frame_pts(&index, &hash, "picture", Rational::new(ms, 1000).unwrap()).unwrap()
         };
-        assert_eq!([at(0), at(41), at(42), at(90), at(91), at(150)], [-50, -50, -8, -8, 41, 67]);
-        assert!(vfr_frame_pts(&index, &hash, "picture", Rational::new(151, 1000).unwrap()).is_err());
-        assert!(vfr_frame_pts(&index, &hash, "picture", Rational::new(-51, 1000).unwrap()).is_err());
+        assert_eq!(
+            [at(0), at(41), at(42), at(90), at(91), at(150)],
+            [-50, -50, -8, -8, 41, 67]
+        );
+        assert!(
+            vfr_frame_pts(&index, &hash, "picture", Rational::new(151, 1000).unwrap()).is_err()
+        );
+        assert!(
+            vfr_frame_pts(&index, &hash, "picture", Rational::new(-51, 1000).unwrap()).is_err()
+        );
 
         // Disk roundtrip through timing/<indexHash>.json.
         let dir = tempfile::tempdir().unwrap();
@@ -1833,7 +2577,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let still = dir.path().join("plate.png");
         assert!(media_tool("ffmpeg")
-            .args(["-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:d=1", "-frames:v", "1"])
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=64x48:d=1",
+                "-frames:v",
+                "1"
+            ])
             .arg(&still)
             .status()
             .unwrap()
@@ -1843,9 +2596,16 @@ mod tests {
         let (id, stream) = probed.asset.streams.iter().next().unwrap();
         assert_eq!(id, "still");
         match stream {
-            Stream::Still { width, height, color } => {
+            Stream::Still {
+                width,
+                height,
+                color,
+            } => {
                 assert_eq!((*width, *height), (64, 48));
-                assert!(color == "bt709/rgb/full" || color == "srgb/rgb/full", "{color}");
+                assert!(
+                    color == "bt709/rgb/full" || color == "srgb/rgb/full",
+                    "{color}"
+                );
             }
             other => panic!("expected still stream, got {other:?}"),
         }
@@ -1858,11 +2618,23 @@ mod tests {
         // Audio input delayed 0.5 s behind video via per-input -itsoffset.
         assert!(media_tool("ffmpeg")
             .args([
-                "-v", "error",
-                "-f", "lavfi", "-i", "testsrc=size=64x64:rate=24:duration=1",
-                "-itsoffset", "0.5",
-                "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-                "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-shortest",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=64x64:rate=24:duration=1",
+                "-itsoffset",
+                "0.5",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=1",
+                "-c:v",
+                "mpeg4",
+                "-c:a",
+                "pcm_s16le",
+                "-shortest",
             ])
             .arg(&out)
             .status()
@@ -1873,30 +2645,53 @@ mod tests {
         let sound = probed.asset.streams.get("sound").expect("sound stream");
         match (picture, sound) {
             (
-                Stream::Video { start_offset: vo, .. },
-                Stream::Audio { start_offset: ao, .. },
+                Stream::Video {
+                    start_offset: vo, ..
+                },
+                Stream::Audio {
+                    start_offset: ao, ..
+                },
             ) => {
                 assert_eq!(*vo, None, "earliest stream defines the zero");
-                assert_eq!(*ao, Some(WireRational::from_reduced(1, 2)), "0.5 s delay survives");
+                assert_eq!(
+                    *ao,
+                    Some(WireRational::from_reduced(1, 2)),
+                    "0.5 s delay survives"
+                );
             }
             _ => panic!("expected video+audio streams"),
         }
         // Signed raw origins are preserved separately in probe metadata.
-        let meta = probed.asset.extensions.as_ref().unwrap().get("ovp.probe").unwrap();
+        let meta = probed
+            .asset
+            .extensions
+            .as_ref()
+            .unwrap()
+            .get("ovp.probe")
+            .unwrap();
         assert!(meta.contains_key("rawStart.picture"));
         assert!(meta.contains_key("rawStart.sound"));
     }
 
     fn run_ffmpeg(args: &[&str]) {
         assert!(
-            media_tool("ffmpeg").args(["-v", "error"]).args(args).status().unwrap().success(),
+            media_tool("ffmpeg")
+                .args(["-v", "error"])
+                .args(args)
+                .status()
+                .unwrap()
+                .success(),
             "{args:?}"
         );
     }
 
     fn mean_abs_diff(a: &[u8], b: &[u8]) -> f64 {
         assert_eq!(a.len(), b.len());
-        a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).abs()).sum::<f64>() / a.len() as f64
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (*x as f64 - *y as f64).abs())
+            .sum::<f64>()
+            / a.len() as f64
     }
 
     #[test]
@@ -1905,25 +2700,57 @@ mod tests {
         let base = dir.path().join("base.mp4");
         let base_s = base.to_str().unwrap().to_string();
         run_ffmpeg(&[
-            "-f", "lavfi", "-i", "testsrc=size=64x48:rate=24:duration=1",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-chroma_sample_location", "center",
-            "-crf", "18", &base_s,
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x48:rate=24:duration=1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-chroma_sample_location",
+            "center",
+            "-crf",
+            "18",
+            &base_s,
         ]);
         // Stored 64x48 plus a 90° CCW display matrix, no re-encode.
         let rot = dir.path().join("rot.mp4");
         let rot_s = rot.to_str().unwrap().to_string();
-        run_ffmpeg(&["-display_rotation:v:0", "90", "-i", &base_s, "-c", "copy", &rot_s]);
+        run_ffmpeg(&[
+            "-display_rotation:v:0",
+            "90",
+            "-i",
+            &base_s,
+            "-c",
+            "copy",
+            &rot_s,
+        ]);
 
         let probed = probe_media_asset(&rot, "media/rot.mp4", None).unwrap();
         match probed.asset.streams.get("picture").expect("picture stream") {
-            Stream::Video { width, height, cadence, .. } => {
+            Stream::Video {
+                width,
+                height,
+                cadence,
+                ..
+            } => {
                 assert_eq!((*width, *height), (48, 64));
                 assert_eq!(*cadence, Cadence::Cfr);
             }
             other => panic!("expected video stream, got {other:?}"),
         }
-        let meta = probed.asset.extensions.as_ref().unwrap().get("ovp.probe").unwrap();
-        assert!(meta.contains_key("display.picture"), "orientation must be recorded");
+        let meta = probed
+            .asset
+            .extensions
+            .as_ref()
+            .unwrap()
+            .get("ovp.probe")
+            .unwrap();
+        assert!(
+            meta.contains_key("display.picture"),
+            "orientation must be recorded"
+        );
 
         // FFmpeg 6.1 autorotates the subsampled YUV planes before upsampling.
         // Compare the known 90° matrix against FFmpeg's independent transpose
@@ -1944,19 +2771,34 @@ mod tests {
         assert_eq!((sw.width(), sw.height()), (48, 64));
         let (rgba_sw, _) = sw.decode_rgba_at_pts(0).unwrap();
         assert_eq!(rgba_sw.len(), 48 * 64 * 4);
-        assert!(mean_abs_diff(&rgba_sw, &out.stdout) < 4.0, "software rotation must match ffmpeg transpose, MAE {}", mean_abs_diff(&rgba_sw,&out.stdout));
+        assert!(
+            mean_abs_diff(&rgba_sw, &out.stdout) < 4.0,
+            "software rotation must match ffmpeg transpose, MAE {}",
+            mean_abs_diff(&rgba_sw, &out.stdout)
+        );
 
         // Hardware decode of the same file converts through the CPU with the
         // same display raster (no zero-copy for oriented frames).
         let mut hw = VideoDecoder::open(&rot, 0, true).unwrap();
         match hw.decode_hw_or_rgba_at_pts(0).unwrap() {
-            DecodedVideoFrame::CpuRgba { pixels, width, height, .. } => {
+            DecodedVideoFrame::CpuRgba {
+                pixels,
+                width,
+                height,
+                ..
+            } => {
                 assert_eq!((width, height), (48, 64));
-                let bytes=if pixels.len()==2*out.stdout.len() {
-                    pixels.chunks_exact(2).map(|c|c[1]).collect()
-                } else {pixels};
-                assert_eq!(bytes.len(),out.stdout.len());
-                assert!(mean_abs_diff(&bytes, &out.stdout) < 4.0, "hw decode must match ffmpeg transpose, MAE {}",mean_abs_diff(&bytes,&out.stdout));
+                let bytes = if pixels.len() == 2 * out.stdout.len() {
+                    pixels.chunks_exact(2).map(|c| c[1]).collect()
+                } else {
+                    pixels
+                };
+                assert_eq!(bytes.len(), out.stdout.len());
+                assert!(
+                    mean_abs_diff(&bytes, &out.stdout) < 4.0,
+                    "hw decode must match ffmpeg transpose, MAE {}",
+                    mean_abs_diff(&bytes, &out.stdout)
+                );
             }
             DecodedVideoFrame::ZeroCopyCv { .. } => panic!("oriented frame must not zero-copy"),
         }
@@ -1968,16 +2810,36 @@ mod tests {
         let base = dir.path().join("base.mp4");
         let base_s = base.to_str().unwrap().to_string();
         run_ffmpeg(&[
-            "-f", "lavfi", "-i", "testsrc=size=640x360:rate=24:duration=1",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-crf", "18", &base_s,
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=640x360:rate=24:duration=1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-crf",
+            "18",
+            &base_s,
         ]);
         let mut dec = VideoDecoder::open(&base, 0, true).unwrap();
         assert_eq!((dec.width(), dec.height()), (640, 360));
         match dec.decode_hw_or_rgba_at_pts(0).unwrap() {
-            DecodedVideoFrame::ZeroCopyCv { width, height, .. } => assert_eq!((width, height), (640, 360)),
+            DecodedVideoFrame::ZeroCopyCv { width, height, .. } => {
+                assert_eq!((width, height), (640, 360))
+            }
             // Non-Apple platforms have no VideoToolbox: CPU raster matches.
             #[cfg(not(target_os = "macos"))]
-            DecodedVideoFrame::CpuRgba { pixels, width, height, .. } => {
+            DecodedVideoFrame::CpuRgba {
+                pixels,
+                width,
+                height,
+                ..
+            } => {
                 assert_eq!((width, height), (640, 360));
                 assert_eq!(pixels.len(), 640 * 360 * 4);
             }
@@ -1991,7 +2853,10 @@ mod tests {
             let (auto, pts) = dec.decode_rgba_at_seconds(target).unwrap();
             let (reference, sw_pts) = software.decode_rgba_at_seconds(target).unwrap();
             assert_eq!(pts, sw_pts, "different presentation time at frame {n}");
-            assert!(mean_abs_diff(&auto, &reference) < 4.0, "different pixels at frame {n}");
+            assert!(
+                mean_abs_diff(&auto, &reference) < 4.0,
+                "different pixels at frame {n}"
+            );
         }
         assert_eq!(software.telemetry().hw_frames, 0);
         if dec.telemetry().hw_frames > 0 {
@@ -2005,8 +2870,15 @@ mod tests {
         let sar = dir.path().join("sar.mp4");
         let sar_s = sar.to_str().unwrap().to_string();
         run_ffmpeg(&[
-            "-f", "lavfi", "-i", "testsrc=size=64x64:rate=24:duration=1",
-            "-vf", "setsar=4/3", "-c:v", "mpeg4", &sar_s,
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x64:rate=24:duration=1",
+            "-vf",
+            "setsar=4/3",
+            "-c:v",
+            "mpeg4",
+            &sar_s,
         ]);
         let probed = probe_media_asset(&sar, "media/sar.mp4", None).unwrap();
         match probed.asset.streams.get("picture").expect("picture stream") {
@@ -2018,12 +2890,28 @@ mod tests {
         let (rgba, _) = dec.decode_rgba_at_pts(0).unwrap();
         assert_eq!(rgba.len(), 85 * 64 * 4);
         let out = media_tool("ffmpeg")
-            .args(["-v", "error", "-i", &sar_s, "-vf", "scale=85:64:flags=bilinear", "-frames:v","1",
-                "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
+            .args([
+                "-v",
+                "error",
+                "-i",
+                &sar_s,
+                "-vf",
+                "scale=85:64:flags=bilinear",
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "pipe:1",
+            ])
             .output()
             .unwrap();
         assert!(out.status.success() && out.stdout.len() == 85 * 64 * 4);
-        assert!(mean_abs_diff(&rgba, &out.stdout) < 6.0, "SAR resampling must match bilinear scale");
+        assert!(
+            mean_abs_diff(&rgba, &out.stdout) < 6.0,
+            "SAR resampling must match bilinear scale"
+        );
     }
 
     #[test]
@@ -2036,13 +2924,30 @@ mod tests {
             let path = dir.path().join(name);
             let ps = path.to_str().unwrap().to_string();
             run_ffmpeg(&[
-                "-f", "lavfi", "-i", "color=c=red:size=64x64:rate=24:duration=1",
-                "-colorspace", space, "-color_primaries", prim, "-color_trc", trc,
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", &ps,
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:size=64x64:rate=24:duration=1",
+                "-colorspace",
+                space,
+                "-color_primaries",
+                prim,
+                "-color_trc",
+                trc,
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                &ps,
             ]);
             let probed = probe_media_asset(&path, &format!("media/{name}"), None).unwrap();
             match probed.asset.streams.get("picture").expect("picture stream") {
-                Stream::Video { color, width, height, .. } => {
+                Stream::Video {
+                    color,
+                    width,
+                    height,
+                    ..
+                } => {
                     assert_eq!(color, "bt709/yuv/limited", "{name}");
                     assert_eq!((*width, *height), (64, 64));
                 }
@@ -2059,36 +2964,69 @@ mod tests {
     #[test]
     fn vfr_detected_from_intervals_and_sidecar_roundtrips() {
         // Non-uniform spacing is VFR even when the container rates agree.
-        assert_eq!(cadence_from_intervals(&[0, 1001, 2002, 3003], 4004), Cadence::Cfr);
-        assert_eq!(cadence_from_intervals(&[0, 1001, 2002, 3500], 4501), Cadence::Vfr);
+        assert_eq!(
+            cadence_from_intervals(&[0, 1001, 2002, 3003], 4004),
+            Cadence::Cfr
+        );
+        assert_eq!(
+            cadence_from_intervals(&[0, 1001, 2002, 3500], 4501),
+            Cadence::Vfr
+        );
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vfr.mp4");
         let ps = path.to_str().unwrap().to_string();
         run_ffmpeg(&[
-            "-f", "lavfi", "-i", "testsrc=size=64x64:rate=30:duration=2",
-            "-vf", "select='not(eq(mod(n\\,13)\\,0)+eq(mod(n\\,29)\\,5))'",
-            "-fps_mode:v", "vfr", "-c:v", "mpeg4", &ps,
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x64:rate=30:duration=2",
+            "-vf",
+            "select='not(eq(mod(n\\,13)\\,0)+eq(mod(n\\,29)\\,5))'",
+            "-fps_mode:v",
+            "vfr",
+            "-c:v",
+            "mpeg4",
+            &ps,
         ]);
         let probed = probe_media_asset(&path, "media/vfr.mp4", None).unwrap();
-        let (hash, asset_hash) = match probed.asset.streams.get("picture").expect("picture stream") {
-            Stream::Video { cadence, index_hash, .. } => {
+        let (hash, asset_hash) = match probed.asset.streams.get("picture").expect("picture stream")
+        {
+            Stream::Video {
+                cadence,
+                index_hash,
+                ..
+            } => {
                 assert_eq!(*cadence, Cadence::Vfr);
-                (index_hash.clone().expect("vfr sidecar"), probed.asset.sha256.clone())
+                (
+                    index_hash.clone().expect("vfr sidecar"),
+                    probed.asset.sha256.clone(),
+                )
             }
             other => panic!("expected video stream, got {other:?}"),
         };
-        let (side_hash, index) = probed.vfr_indices.get("picture").expect("vfr index").clone();
+        let (side_hash, index) = probed
+            .vfr_indices
+            .get("picture")
+            .expect("vfr index")
+            .clone();
         assert_eq!(side_hash, hash);
         check_vfr_sidecar(&index, &asset_hash, "picture", &hash).unwrap();
         let t0 = Rational::ZERO;
-        assert_eq!(vfr_frame_pts(&index, &asset_hash, "picture", t0).unwrap(), index.pts[0]);
+        assert_eq!(
+            vfr_frame_pts(&index, &asset_hash, "picture", t0).unwrap(),
+            index.pts[0]
+        );
     }
 }
 
 /// Scan sequentially with a bounded decoder window and one accumulator per bin.
-pub fn waveform_file(path: &Path, idx: i32, duration: ovp_time::WireRational, bins: usize)
-    -> OvpResult<ovp_audio::WaveformTile> {
+pub fn waveform_file(
+    path: &Path,
+    idx: i32,
+    duration: ovp_time::WireRational,
+    bins: usize,
+) -> OvpResult<ovp_audio::WaveformTile> {
     let bins = bins.clamp(1, 4096);
     let samples = (Rational::from_wire_nonneg(duration)?.to_f64() * 48000.).ceil() as usize;
     let width = samples.div_ceil(bins).max(1);
@@ -2100,31 +3038,55 @@ pub fn waveform_file(path: &Path, idx: i32, duration: ovp_time::WireRational, bi
     loop {
         let buf = windows.read(path, idx, pos as i64, 48000)?;
         for (&l, &r) in buf.left.iter().zip(&buf.right) {
-            let b = (pos / width).min(bins-1);
+            let b = (pos / width).min(bins - 1);
             peaks[b] = peaks[b].max(l.abs()).max(r.abs()).min(1.);
             sums[b] += 0.5 * (f64::from(l).powi(2) + f64::from(r).powi(2));
             counts[b] += 1;
             pos += 1;
         }
-        if buf.len() < 48000 { break; }
+        if buf.len() < 48000 {
+            break;
+        }
     }
     let used = pos.div_ceil(width).min(bins);
     peaks.truncate(used);
-    let rms = sums.into_iter().zip(counts).take(used)
-        .map(|(sq, n)| (sq / n as f64).sqrt().min(1.) as f32).collect();
-    Ok(ovp_audio::WaveformTile { samples_per_bin: width, peaks, rms })
+    let rms = sums
+        .into_iter()
+        .zip(counts)
+        .take(used)
+        .map(|(sq, n)| (sq / n as f64).sqrt().min(1.) as f32)
+        .collect();
+    Ok(ovp_audio::WaveformTile {
+        samples_per_bin: width,
+        peaks,
+        rms,
+    })
 }
 
 /// Trim returned stems without allocating the complete handoff or source.
 pub fn trim_audio_to_wav(path: &Path, start: i64, len: i64, dest: &Path) -> OvpResult<()> {
-    let end = start.checked_add(len).filter(|_| start >= 0 && len > 0)
+    let end = start
+        .checked_add(len)
+        .filter(|_| start >= 0 && len > 0)
         .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Invalid stem range"))?;
     let mut windows = audio_cursor::Windows::default();
+    let mut exhausted = false;
     let chunks = (start..end).step_by(48000).map(|pos| {
-        let n = (end-pos).min(48000);
-        let buf = windows.read(path, 0, pos, n)?;
+        let n = (end - pos).min(48000);
+        if exhausted {
+            return Ok(AudioBuffer48k::silence(n as usize));
+        }
+        let mut buf = windows.read(path, 0, pos, n)?;
+        if buf.len() == 0 && pos == start {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "No audio remains after the handoff pre-roll",
+            ));
+        }
         if buf.len() != n as usize {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "Returned stem is too short"));
+            exhausted = true;
+            buf.left.resize(n as usize, 0.);
+            buf.right.resize(n as usize, 0.);
         }
         Ok(buf)
     });

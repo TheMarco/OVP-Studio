@@ -12,12 +12,17 @@ pub fn create_project_directory(dir: &Path) -> OvpResult<()> {
     match std::fs::create_dir(dir) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            if dir.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ovp"))
-                || !dir.is_dir() || dir.is_symlink()
+            if dir
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ovp"))
+                || !dir.is_dir()
+                || dir.is_symlink()
                 || std::fs::read_dir(dir).map_err(io)?.next().is_some()
             {
-                return Err(OvpError::new(ErrorCode::InvalidInput,
-                    "This location is already in use. Choose a new project name."));
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "This location is already in use. Choose a new project name.",
+                ));
             }
         }
         Err(e) => return Err(io(e)),
@@ -32,13 +37,20 @@ pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
     let raw = ovp_format::read_project_text(&path).map_err(io)?;
     let doc = ovp_format::parse_strict_json(&raw)?;
     if doc["schemaVersion"] != ovp_format::V3_SCHEMA_VERSION {
-        return serde_json::from_value(doc).map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()));
+        return serde_json::from_value(doc)
+            .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, e.to_string()));
     }
     if !migrate {
-        return Err(OvpError::new(ErrorCode::UnsupportedFeature, "This project uses an unsupported pre-release format."));
+        return Err(OvpError::new(
+            ErrorCode::UnsupportedFeature,
+            "This project uses an unsupported pre-release format.",
+        ));
     }
     if path.is_symlink() {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "Migrate the original project, not a linked project.json"));
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Migrate the original project, not a linked project.json",
+        ));
     }
     let (project, _) = ovp_format::migrate_v3_to_v4(&doc)?;
     ovp_domain::validate::validate_snapshot(&project)?;
@@ -48,20 +60,27 @@ pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
         file.as_file().sync_all().map_err(io)?;
         Ok(file)
     };
-    let replacement = stage(ovp_format::to_pretty_json(&project)?.as_bytes())?;
+    let replacement = stage(ovp_format::project_json(&project)?.as_bytes())?;
     let backup = dir.join("project.v3.json");
     if let Err(e) = stage(raw.as_bytes())?.persist_noclobber(&backup) {
-        if e.error.kind() != std::io::ErrorKind::AlreadyExists || backup.is_symlink()
-            || ovp_format::read_project_text(&backup).map_err(io)? != raw {
+        if e.error.kind() != std::io::ErrorKind::AlreadyExists
+            || backup.is_symlink()
+            || ovp_format::read_project_text(&backup).map_err(io)? != raw
+        {
             return Err(io(e.error));
         }
     }
     if ovp_format::read_project_text(&path).map_err(io)? != raw {
-        return Err(OvpError::new(ErrorCode::RevisionConflict, "Project changed during migration. The original was backed up."));
+        return Err(OvpError::new(
+            ErrorCode::RevisionConflict,
+            "Project changed during migration. The original was backed up.",
+        ));
     }
     replacement.persist(&path).map_err(|e| io(e.error))?;
     #[cfg(unix)]
-    std::fs::File::open(dir).and_then(|f| f.sync_all()).map_err(io)?;
+    std::fs::File::open(dir)
+        .and_then(|f| f.sync_all())
+        .map_err(io)?;
     Ok(project)
 }
 
@@ -69,17 +88,30 @@ pub fn load_editor_project(dir: &Path, migrate: bool) -> OvpResult<Project> {
 fn migration_needs_explicit_choice_and_keeps_exact_original() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("project.json");
-    let mut doc: serde_json::Value = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json")).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
     doc["schemaVersion"] = serde_json::json!(ovp_format::V3_SCHEMA_VERSION);
-    doc["assets"]["roll"]["duration"] = doc["assets"]["roll"]["streams"]["picture"].as_object_mut().unwrap().remove("duration").unwrap();
+    doc["assets"]["roll"]["duration"] = doc["assets"]["roll"]["streams"]["picture"]
+        .as_object_mut()
+        .unwrap()
+        .remove("duration")
+        .unwrap();
     let original = serde_json::to_vec(&doc).unwrap();
     std::fs::write(&path, &original).unwrap();
-    assert_eq!(load_editor_project(tmp.path(), false).unwrap_err().code, ErrorCode::UnsupportedFeature);
+    assert_eq!(
+        load_editor_project(tmp.path(), false).unwrap_err().code,
+        ErrorCode::UnsupportedFeature
+    );
     assert_eq!(std::fs::read(&path).unwrap(), original);
     std::fs::write(tmp.path().join("project.v3.json"), &original).unwrap();
     let migrated = load_editor_project(tmp.path(), true).unwrap();
     assert_eq!(migrated.schema_version, ovp_format::SCHEMA_VERSION);
-    assert_eq!(std::fs::read(tmp.path().join("project.v3.json")).unwrap(), original);
+    assert_eq!(
+        std::fs::read(tmp.path().join("project.v3.json")).unwrap(),
+        original
+    );
     assert_eq!(load_editor_project(tmp.path(), false).unwrap(), migrated);
 }
 
@@ -87,20 +119,45 @@ fn migration_needs_explicit_choice_and_keeps_exact_original() {
 fn windows_identity(root: &Path, birth: std::time::SystemTime) -> OvpResult<String> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     #[repr(C)]
-    struct FileIdInfo { volume: u64, id: [u8; 16] }
+    struct FileIdInfo {
+        volume: u64,
+        id: [u8; 16],
+    }
     #[link(name = "kernel32")]
     extern "system" {
-        fn GetFileInformationByHandleEx(file: *mut std::ffi::c_void, class: i32,
-            info: *mut FileIdInfo, size: u32) -> i32;
+        fn GetFileInformationByHandleEx(
+            file: *mut std::ffi::c_void,
+            class: i32,
+            info: *mut FileIdInfo,
+            size: u32,
+        ) -> i32;
     }
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(0x02000000)
-        .open(root).map_err(io)?;
-    let mut id = FileIdInfo { volume: 0, id: [0; 16] };
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(0x02000000)
+        .open(root)
+        .map_err(io)?;
+    let mut id = FileIdInfo {
+        volume: 0,
+        id: [0; 16],
+    };
     // FileIdInfo (18) identifies a directory across renames and drive letter changes.
-    let ok = unsafe { GetFileInformationByHandleEx(file.as_raw_handle(), 18, &mut id,
-        std::mem::size_of::<FileIdInfo>() as u32) };
-    if ok == 0 { return Err(io(std::io::Error::last_os_error())); }
-    Ok(format!("win:{}:{}:{birth:?}", id.volume, hex::encode(id.id)))
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            18,
+            &mut id,
+            std::mem::size_of::<FileIdInfo>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io(std::io::Error::last_os_error()));
+    }
+    Ok(format!(
+        "win:{}:{}:{birth:?}",
+        id.volume,
+        hex::encode(id.id)
+    ))
 }
 
 /// A new directory is an independent import, even if it has the same project ID.
@@ -119,7 +176,7 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
         .join("OVP Studio/lineages");
     let legacy = lineages.join(sha256_hex(&key));
     let mut local = legacy.clone();
-    #[cfg(any(unix,windows))]
+    #[cfg(any(unix, windows))]
     {
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
@@ -132,7 +189,9 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
             #[cfg(windows)]
             let identity = windows_identity(&root, birth)?;
             let bindings = lineages.join("directories");
-            if bindings.starts_with(&root) { return Err(io("Invalid local data location")); }
+            if bindings.starts_with(&root) {
+                return Err(io("Invalid local data location"));
+            }
             std::fs::create_dir_all(&bindings).map_err(io)?;
             let marker = bindings.join(sha256_hex(identity.as_bytes()));
             if !marker.exists() {
@@ -144,20 +203,47 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
                 let target = {
                     let old = format!("{}:{}:{birth:?}", meta.dev(), meta.ino());
                     let binding = bindings.join(sha256_hex(old.as_bytes()));
-                    if binding.exists() { std::fs::read_to_string(binding).map_err(io)? }
-                    else if legacy.join("journal.sqlite").exists() { sha256_hex(&key) }
-                    else { sha256_hex(identity.as_bytes()) }
+                    if binding.exists() {
+                        std::fs::read_to_string(binding).map_err(io)?
+                    } else if legacy.join("journal.sqlite").exists() {
+                        sha256_hex(&key)
+                    } else {
+                        sha256_hex(identity.as_bytes())
+                    }
                 };
                 #[cfg(windows)]
-                let target = sha256_hex(identity.as_bytes());
+                let target = {
+                    let db = legacy.join("journal.sqlite");
+                    let document = root.join("project.json");
+                    if db.is_file()
+                        && document.is_file()
+                        && birth <= db.metadata().map_err(io)?.created().map_err(io)?
+                        && WorkspaceStore::initialized(&db)?
+                    {
+                        let project: Project = ovp_format::parse_dto(
+                            &ovp_format::read_project_text(&document).map_err(io)?,
+                        )?;
+                        if !WorkspaceStore::matches_legacy_document(&db, &project)? {
+                            return Err(OvpError::new(ErrorCode::RevisionConflict,
+                                "This project differs from its older local history. Both are preserved. Copy the project folder first. Open the copy for separate history, or restore the last matching project.json in the original folder to reconnect its history."));
+                        }
+                        sha256_hex(&key)
+                    } else {
+                        sha256_hex(identity.as_bytes())
+                    }
+                };
                 staged.write_all(target.as_bytes()).map_err(io)?;
                 staged.as_file().sync_all().map_err(io)?;
                 if let Err(err) = staged.persist_noclobber(&marker) {
-                    if err.error.kind() != std::io::ErrorKind::AlreadyExists { return Err(io(err.error)); }
+                    if err.error.kind() != std::io::ErrorKind::AlreadyExists {
+                        return Err(io(err.error));
+                    }
                 }
             }
             let binding = std::fs::read_to_string(marker).map_err(io)?;
-            if !ovp_format::is_valid_hash(&binding) { return Err(io("Invalid project binding")); }
+            if !ovp_format::is_valid_hash(&binding) {
+                return Err(io("Invalid project binding"));
+            }
             local = lineages.join(binding);
         }
     }
@@ -175,7 +261,50 @@ pub fn journal_path(dir: &Path) -> OvpResult<PathBuf> {
     Ok(local.join("journal.sqlite"))
 }
 
-#[cfg(all(test, any(unix,windows)))]
+#[cfg(all(test, windows))]
+#[test]
+fn windows_adopts_matching_legacy_journal_before_rename() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("cut");
+    std::fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let hash = sha256_hex(root.as_os_str().as_encoded_bytes());
+    let legacy = dirs::data_local_dir()
+        .unwrap()
+        .join("OVP Studio/lineages")
+        .join(hash)
+        .join("journal.sqlite");
+    let project: Project = ovp_format::parse_dto(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
+    let store = WorkspaceStore::open(&legacy, Some(&project)).unwrap();
+    store
+        .materialize_portable_snapshot(root.join("project.json"))
+        .unwrap();
+    drop(store);
+    // A mismatch must leave both copies intact and must not bind the
+    // directory. Restoring its published document should recover the journal.
+    let document = root.join("project.json");
+    let published = std::fs::read(&document).unwrap();
+    let mut edited = project.clone();
+    edited.name.push_str(" external change");
+    let bytes = serde_json::to_vec(&edited).unwrap();
+    std::fs::write(&document, &bytes).unwrap();
+    assert_eq!(
+        journal_path(&root).unwrap_err().code,
+        ErrorCode::RevisionConflict
+    );
+    assert_eq!(std::fs::read(&document).unwrap(), bytes);
+    assert!(WorkspaceStore::matches_legacy_document(&legacy, &project).unwrap());
+    std::fs::write(&document, published).unwrap();
+    assert_eq!(journal_path(&root).unwrap(), legacy);
+    let after = temp.path().join("renamed");
+    std::fs::rename(&root, &after).unwrap();
+    assert_eq!(journal_path(&after).unwrap(), legacy);
+}
+
+#[cfg(all(test, any(unix, windows)))]
 #[test]
 fn renamed_project_keeps_lineage_but_a_copy_does_not() {
     let dir = tempfile::tempdir().unwrap();
@@ -195,7 +324,10 @@ fn desktop_pairings_only_read_the_matching_keychain_entry_once_on_reopen() {
     use std::sync::atomic::Ordering;
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("journal.sqlite");
-    let project = serde_json::from_str(include_str!("../../../OVP-Developer-Kit-v4/fixture/project.json")).unwrap();
+    let project = serde_json::from_str(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
     let host = SessionHost::open(&db, Some(&project), None).unwrap();
     host.store.lock().unwrap().protect_main().unwrap();
     let client = sha256_hex(b"test launcher");
@@ -214,7 +346,9 @@ fn desktop_pairings_only_read_the_matching_keychain_entry_once_on_reopen() {
     for _ in 0..5 {
         let list = host.pairing_list().unwrap();
         assert_eq!(list.len(), 3);
-        assert!(list.iter().all(|p| p.get("token").is_none() && p.get("challenge").is_none()));
+        assert!(list
+            .iter()
+            .all(|p| p.get("token").is_none() && p.get("challenge").is_none()));
         host.paired_client(&id, Some(&client)).unwrap();
     }
     assert_eq!(host.pairing_reads.load(Ordering::Relaxed), 0);
@@ -290,35 +424,61 @@ impl SessionHost {
         grant.check_agent(&self.project_id())?;
         let mut scope = grant.clone();
         scope.token.clear();
-        grant.token = format!("ovp_{}.{}", uuid::Uuid::new_v4().simple(), hex::encode(serde_json::to_vec(&scope).map_err(io)?));
+        grant.token = format!(
+            "ovp_{}.{}",
+            uuid::Uuid::new_v4().simple(),
+            hex::encode(serde_json::to_vec(&scope).map_err(io)?)
+        );
         let id = sha256_hex(grant.token.as_bytes());
         let entry = self.entry(&id)?;
         // Windows Credential Manager limits the blob size. Store compact UTF-8
         // so a full project grant fits even with Unicode launcher names.
         #[cfg(windows)]
-        entry.set_secret(&serde_json::to_vec(&grant).map_err(io)?).map_err(io)?;
+        entry
+            .set_secret(&serde_json::to_vec(&grant).map_err(io)?)
+            .map_err(io)?;
         #[cfg(not(windows))]
-        entry.set_password(&serde_json::to_string(&grant).map_err(io)?).map_err(io)?;
+        entry
+            .set_password(&serde_json::to_string(&grant).map_err(io)?)
+            .map_err(io)?;
         Ok((grant, id, entry))
     }
 
     /// Called only on a local reviewer's Allow action, never by the MCP dispatcher.
-    pub fn approve_desktop_client(&self, actor: &str, binding: &str, minutes: i64) -> OvpResult<String> {
-        if !ovp_format::is_valid_hash(binding) || !(5..=1440).contains(&minutes) || !self.editor_owned()? {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid Studio approval"));
+    pub fn approve_desktop_client(
+        &self,
+        actor: &str,
+        binding: &str,
+        minutes: i64,
+    ) -> OvpResult<String> {
+        if !ovp_format::is_valid_hash(binding)
+            || !(5..=1440).contains(&minutes)
+            || !self.editor_owned()?
+        {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "Invalid Studio approval",
+            ));
         }
         let mut grant = Grant::agent_default(actor, self.project_id(), minutes);
         grant.desktop_client = Some(binding.to_owned());
         let (grant, id, entry) = self.store_grant(grant)?;
         let label = Self::pairing_info(&grant, false);
-        let registered = self.store.lock().unwrap().register_pairing(&id, &label, None);
+        let registered = self
+            .store
+            .lock()
+            .unwrap()
+            .register_pairing(&id, &label, None);
         if let Err(e) = registered {
             let _ = entry.delete_credential();
             return Err(e);
         }
         // The editor just wrote this credential. Reading it right back can
         // cause a second Keychain dialog for the same approval.
-        self.desktop_grants.lock().unwrap().insert(id.clone(), grant);
+        self.desktop_grants
+            .lock()
+            .unwrap()
+            .insert(id.clone(), grant);
         Ok(id)
     }
 
@@ -326,9 +486,16 @@ impl SessionHost {
         let (grant, id, entry) = self.store_grant(grant)?;
         let challenge = uuid::Uuid::new_v4().simple().to_string()[..12].to_owned();
         let digest = sha256_hex(format!("{id}:{challenge}").as_bytes());
-        let until = grant.expires_at.timestamp().min(Utc::now().timestamp() + 300);
+        let until = grant
+            .expires_at
+            .timestamp()
+            .min(Utc::now().timestamp() + 300);
         let mut info = Self::pairing_info(&grant, true);
-        let registered = self.store.lock().unwrap().register_pairing(&id, &info, Some((&digest, until)));
+        let registered =
+            self.store
+                .lock()
+                .unwrap()
+                .register_pairing(&id, &info, Some((&digest, until)));
         if let Err(e) = registered {
             let _ = entry.delete_credential();
             return Err(e);
@@ -339,10 +506,16 @@ impl SessionHost {
 
     pub fn confirm_pairing(&self, id: &str, challenge: &str) -> OvpResult<()> {
         if !ovp_format::is_valid_hash(id) || challenge.trim().len() != 12 {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "Invalid pairing or challenge"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Invalid pairing or challenge",
+            ));
         }
         let digest = sha256_hex(format!("{id}:{}", challenge.trim()).as_bytes());
-        self.store.lock().unwrap().confirm_pairing(id, &digest, Utc::now().timestamp())
+        self.store
+            .lock()
+            .unwrap()
+            .confirm_pairing(id, &digest, Utc::now().timestamp())
     }
 
     /// Only the local adapter reads the OS vault. Revalidate scope and revocation
@@ -352,9 +525,20 @@ impl SessionHost {
     }
 
     pub fn paired_client(&self, id: &str, binding: Option<&str>) -> OvpResult<Grant> {
-        if !ovp_format::is_valid_hash(id) || !self.store.lock().unwrap().pairings()?.iter().any(|v| v == id) {
+        if !ovp_format::is_valid_hash(id)
+            || !self
+                .store
+                .lock()
+                .unwrap()
+                .pairings()?
+                .iter()
+                .any(|v| v == id)
+        {
             self.desktop_grants.lock().unwrap().remove(id);
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "Pairing is pending, unknown or revoked"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Pairing is pending, unknown or revoked",
+            ));
         }
         let grant = if let Some(client) = binding {
             // Serialize first use after reopen. Never hold the journal lock
@@ -370,7 +554,10 @@ impl SessionHost {
                 if !self.pairing_list()?.iter().any(|p| {
                     p["pairingId"] == id && p["pending"] == false && p["desktopClient"] == client
                 }) {
-                    return Err(OvpError::new(ErrorCode::PermissionDenied, "No active pairing for this client"));
+                    return Err(OvpError::new(
+                        ErrorCode::PermissionDenied,
+                        "No active pairing for this client",
+                    ));
                 }
                 let grant = self.read_pairing(id)?;
                 if grant.desktop_client.as_deref() == Some(client) {
@@ -382,7 +569,10 @@ impl SessionHost {
             self.read_pairing(id)?
         };
         if grant.desktop_client.as_deref() != binding {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "Different MCP client"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Different MCP client",
+            ));
         }
         grant.check_agent(&self.project_id())?;
         Ok(grant)
@@ -390,12 +580,17 @@ impl SessionHost {
 
     fn read_pairing(&self, id: &str) -> OvpResult<Grant> {
         #[cfg(test)]
-        self.pairing_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.pairing_reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         #[cfg(windows)]
         let raw = {
-            let entry=self.entry(id)?;
-            let bytes=entry.get_secret().map_err(io)?;
-            if bytes.contains(&0) {entry.get_password().map_err(io)?} else {String::from_utf8(bytes).map_err(io)?}
+            let entry = self.entry(id)?;
+            let bytes = entry.get_secret().map_err(io)?;
+            if bytes.contains(&0) {
+                entry.get_password().map_err(io)?
+            } else {
+                String::from_utf8(bytes).map_err(io)?
+            }
         };
         #[cfg(not(windows))]
         let raw = self.entry(id)?.get_password().map_err(io)?;
@@ -408,7 +603,10 @@ impl SessionHost {
         }
         // Recheck revocation after the potentially blocking vault lookup.
         if self.agent_for_request(&grant.token)? != grant {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "invalid pairing scope"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "invalid pairing scope",
+            ));
         }
         Ok(grant)
     }
@@ -417,14 +615,22 @@ impl SessionHost {
     /// The journal contains only public labels. Older IDs remain revocable,
     /// but are never matched to a launcher by probing the user's Keychain.
     pub fn pairing_list(&self) -> OvpResult<Vec<serde_json::Value>> {
-        let expired = self.store.lock().unwrap().expired_challenges(Utc::now().timestamp())?;
-        for id in expired { self.unpair_id(&id)?; }
+        let expired = self
+            .store
+            .lock()
+            .unwrap()
+            .expired_challenges(Utc::now().timestamp())?;
+        for id in expired {
+            self.unpair_id(&id)?;
+        }
         let rows = self.store.lock().unwrap().pairing_labels()?;
         let project = self.project_id();
         let mut grants = Vec::new();
         let mut older = Vec::new();
         for (id, pending, label) in rows {
-            if !ovp_format::is_valid_hash(&id) { continue; }
+            if !ovp_format::is_valid_hash(&id) {
+                continue;
+            }
             let Some(label) = label else {
                 older.push(serde_json::json!({
                     "pairingId": id, "pending": pending, "actor": format!("Earlier connection · {}", &id[..6]),
@@ -434,8 +640,11 @@ impl SessionHost {
                 continue;
             };
             let mut info: serde_json::Value = serde_json::from_str(&label).map_err(io)?;
-            if info["projectId"] != project || info["revoked"] != false { continue; }
-            let expires: DateTime<Utc> = serde_json::from_value(info["expiresAt"].clone()).map_err(io)?;
+            if info["projectId"] != project || info["revoked"] != false {
+                continue;
+            }
+            let expires: DateTime<Utc> =
+                serde_json::from_value(info["expiresAt"].clone()).map_err(io)?;
             if expires > Utc::now() {
                 info["pairingId"] = serde_json::json!(id);
                 info["pending"] = serde_json::json!(pending);
@@ -449,7 +658,9 @@ impl SessionHost {
     }
 
     pub fn unpair_id(&self, id: &str) -> OvpResult<bool> {
-        if !ovp_format::is_valid_hash(id) { return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid pairing ID")); }
+        if !ovp_format::is_valid_hash(id) {
+            return Err(OvpError::new(ErrorCode::InvalidInput, "Invalid pairing ID"));
+        }
         let removed = self.store.lock().unwrap().revoke_pairing(id)?;
         self.desktop_grants.lock().unwrap().remove(id);
         if removed {

@@ -90,18 +90,24 @@ impl SessionHost {
             }
             for c in p.sequences.values_mut().flat_map(|s| s.clips.values_mut()) {
                 for effect in c.effects.values_mut() {
-                    if effect.effect_type=="color.lut" {
-                        let uri=effect.params.get("lutPath").and_then(Value::as_str).ok_or_else(||mismatch("missing LUT path"))?;
-                        let file=media_path::resolve(source,uri,None)?;
-                        let hash=media_path::content_hash(&file,false,|_,_|{})?;
-                        let rel=format!("color/luts/{hash}.cube");
-                        let target=dir.join(&rel);
+                    if effect.effect_type == "color.lut" {
+                        let uri = effect
+                            .params
+                            .get("lutPath")
+                            .and_then(Value::as_str)
+                            .ok_or_else(|| mismatch("missing LUT path"))?;
+                        let file = media_path::resolve(source, uri, None)?;
+                        let hash = media_path::content_hash(&file, false, |_, _| {})?;
+                        let rel = format!("color/luts/{hash}.cube");
+                        let target = dir.join(&rel);
                         fs::create_dir_all(dir.join("color/luts")).map_err(io)?;
-                        if !target.exists(){
-                            copy_synced(&file,&target)?;
-                            if media_path::content_hash(&target,false,|_,_|{})?!=hash {return Err(mismatch("LUT changed during collection"));}
+                        if !target.exists() {
+                            copy_synced(&file, &target)?;
+                            if media_path::content_hash(&target, false, |_, _| {})? != hash {
+                                return Err(mismatch("LUT changed during collection"));
+                            }
                         }
-                        effect.params.insert("lutPath".into(),Value::String(rel));
+                        effect.params.insert("lutPath".into(), Value::String(rel));
                     }
                     if let Some(hash) = &effect.package_hash {
                         dependencies.insert(format!("effect:{}@{}", effect.effect_type, hash));
@@ -136,7 +142,10 @@ impl SessionHost {
                         if !target.exists() {
                             write(
                                 &target,
-                                ovp_format::material::timing(source, hash, &a.sha256, id, *time_base)?.as_bytes(),
+                                ovp_format::material::timing(
+                                    source, hash, &a.sha256, id, *time_base,
+                                )?
+                                .as_bytes(),
                             )?;
                         }
                     }
@@ -149,10 +158,13 @@ impl SessionHost {
         let p = collect(&original)?;
         if with_history {
             let archive = store.export_history(&mut collect)?;
-            write(
-                &dir.join("history.json"),
-                &serde_json::to_vec(&archive).map_err(io)?,
+            let bytes = serde_json::to_vec(&archive).map_err(io)?;
+            ovp_format::check_document_size(
+                "history.json",
+                bytes.len(),
+                ovp_format::HISTORY_LIMIT,
             )?;
+            write(&dir.join("history.json"), &bytes)?;
         }
         if store.snapshot(None, "main")? != original {
             return Err(OvpError::new(
@@ -160,7 +172,10 @@ impl SessionHost {
                 "project changed during collection",
             ));
         }
-        write(&dir.join("project.json"), to_pretty_json(&p)?.as_bytes())?;
+        write(
+            &dir.join("project.json"),
+            ovp_format::project_json(&p)?.as_bytes(),
+        )?;
         ovp_format::segments::save(dir, &p)?;
         let info = json!({"version":1,"schemaVersion":p.schema_version,"exportedRevision":p.revision,"mediaFiles":media.len(),
             "includesHistory":with_history,"runtimeDependencies":dependencies});
@@ -174,14 +189,24 @@ impl SessionHost {
         // Keep incomplete collections private. Publish with the directory mode
         // selected by the caller's umask, as for the other package directories.
         #[cfg(unix)]
-        fs::set_permissions(dir, fs::metadata(dir.join("media")).map_err(io)?.permissions()).map_err(io)?;
+        fs::set_permissions(
+            dir,
+            fs::metadata(dir.join("media")).map_err(io)?.permissions(),
+        )
+        .map_err(io)?;
         for subdir in ["color/luts", "color", "timing", "media"] {
             let path = dir.join(subdir);
-            if path.is_dir() { sync_dir(&path)?; }
+            if path.is_dir() {
+                sync_dir(&path)?;
+            }
         }
         sync_dir(dir)?;
         fs::rename(dir, out).map_err(io)?;
-        sync_dir(out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
+        sync_dir(
+            out.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new(".")),
+        )?;
         Ok(info)
     }
 }
@@ -198,8 +223,12 @@ pub fn import_history(dir: &Path) -> OvpResult<()> {
     let path = media_path::resolve(dir, "project.json", None)?;
     let project: Project = parse_dto(&ovp_format::read_project_text(&path).map_err(io)?)?;
     let archive_path = media_path::resolve(dir, "history.json", None)?;
-    let history: ovp_store::portable_history::PortableHistory =
-        parse_dto(&String::from_utf8(ovp_format::read_document(&archive_path, ovp_format::HISTORY_LIMIT).map_err(io)?).map_err(io)?)?;
+    let history: ovp_store::portable_history::PortableHistory = parse_dto(
+        &String::from_utf8(
+            ovp_format::read_document(&archive_path, ovp_format::HISTORY_LIMIT).map_err(io)?,
+        )
+        .map_err(io)?,
+    )?;
     let verified = std::cell::RefCell::new(std::collections::HashMap::new());
     history.restore(&db, &project, |p| {
         ovp_domain::validate::validate_snapshot(p)?;
@@ -270,8 +299,12 @@ mod tests {
         }
         let mut bad: Value = serde_json::from_str(&raw).unwrap();
         bad["branches"][0]["status"] = json!("unknown");
-        let malformed: ovp_store::portable_history::PortableHistory = serde_json::from_value(bad).unwrap();
-        assert_eq!(malformed.restore(&db, &p, |_| Ok(())).unwrap_err().code, ErrorCode::SchemaInvalid);
+        let malformed: ovp_store::portable_history::PortableHistory =
+            serde_json::from_value(bad).unwrap();
+        assert_eq!(
+            malformed.restore(&db, &p, |_| Ok(())).unwrap_err().code,
+            ErrorCode::SchemaInvalid
+        );
         assert!(!db.exists());
         let mut wrong = p.clone();
         wrong.name = "different".into();

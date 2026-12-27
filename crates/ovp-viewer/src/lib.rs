@@ -276,7 +276,15 @@ mod tests {
         });
         let latest = viewer.current_generation();
         assert!(viewer
-            .present_if_current(&mut gpu, latest, 1920, 1080, &layers, None, TransferMode::Bt1886Display)
+            .present_if_current(
+                &mut gpu,
+                latest,
+                1920,
+                1080,
+                &layers,
+                None,
+                TransferMode::Bt1886Display
+            )
             .unwrap());
 
         let t = viewer.telemetry();
@@ -296,17 +304,30 @@ mod tests {
             scale: 1.0,
             visible: true,
         };
-        let viewer = unsafe { NativeViewer::attach(std::ptr::null_mut(), HostMode::Detached, rect) };
+        let viewer =
+            unsafe { NativeViewer::attach(std::ptr::null_mut(), HostMode::Detached, rect) };
         assert!(viewer.metal_layer_ptr().is_null());
         let mut compositor = MetalCompositor::new().unwrap();
         let first = viewer.current_generation();
         let current = viewer.bump_generation();
-        viewer.set_rect(ViewerRect { width: 960.0, height: 540.0, ..rect });
+        viewer.set_rect(ViewerRect {
+            width: 960.0,
+            height: 540.0,
+            ..rect
+        });
 
         // Neither a stale ticket nor a missing Metal layer can claim a frame.
         for ticket in [first, current] {
             assert!(!viewer
-                .present_if_current(&mut compositor, ticket, 960, 540, &[], None, TransferMode::Srgb)
+                .present_if_current(
+                    &mut compositor,
+                    ticket,
+                    960,
+                    540,
+                    &[],
+                    None,
+                    TransferMode::Srgb
+                )
                 .unwrap());
         }
         assert_eq!(viewer.telemetry().presented_frames, 0);

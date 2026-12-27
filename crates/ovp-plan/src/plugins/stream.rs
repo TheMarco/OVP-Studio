@@ -84,7 +84,7 @@ fn crash() -> OvpError {
 impl Worker {
     fn start(plugin: &VerifiedPlugin, timeout: Duration) -> OvpResult<Self> {
         let mut child = spawn_worker(plugin)?;
-        let mut input = child.stdin.take().ok_or_else(crash)?;
+        let mut input = crate::worker_input(&mut child)?;
         let mut output = BufReader::new(child.stdout.take().ok_or_else(crash)?);
         let (tx, rx) = sync_channel::<Exchange>(1);
         // A worker can start emitting its result while consuming the input.
@@ -92,10 +92,14 @@ impl Worker {
         let (writes, requests) = sync_channel::<(Value, Vec<u8>, SyncSender<OvpResult<()>>)>(1);
         std::thread::spawn(move || {
             for (header, data, done) in requests {
-                let result = writeln!(input, "{header}").and_then(|_| input.write_all(&data))
-                    .and_then(|_| input.flush()).map_err(io);
+                let result = writeln!(input, "{header}")
+                    .and_then(|_| input.write_all(&data))
+                    .and_then(|_| input.flush())
+                    .map_err(io);
                 let failed = result.is_err();
-                if done.send(result).is_err() || failed { break; }
+                if done.send(result).is_err() || failed {
+                    break;
+                }
             }
         });
         std::thread::spawn(move || {
@@ -103,7 +107,9 @@ impl Worker {
                 let result = (|| {
                     let mut data = vec![0; input_frame.len()];
                     let (sent, done) = sync_channel(1);
-                    writes.send((header.clone(), input_frame, sent)).map_err(|_| crash())?;
+                    writes
+                        .send((header.clone(), input_frame, sent))
+                        .map_err(|_| crash())?;
                     let mut line = Vec::new();
                     output
                         .by_ref()

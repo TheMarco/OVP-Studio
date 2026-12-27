@@ -913,7 +913,7 @@
     },
     {
       "name": "motion_catalog",
-      "description": "Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Use motion_compile, then proposal_stage.",
+      "description": "Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Pass family to resolve report.font.fontHash. OVP Manrope travels with Studio. Use motion_compile, then proposal_stage.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -931,6 +931,9 @@
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
             "maxLength": 80
+          },
+          "family": {
+            "type": "string"
           }
         },
         "required": [

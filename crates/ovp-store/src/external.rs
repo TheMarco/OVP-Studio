@@ -198,7 +198,7 @@ mod tests {
         let store = WorkspaceStore::open(tmp.path().join("journal.sqlite"), Some(&p)).unwrap();
         store.materialize_portable_snapshot(&path).unwrap();
         let put = |p: &Project| {
-            fs::write(&path, to_pretty_json(p).unwrap()).unwrap();
+            fs::write(&path, ovp_format::to_pretty_json(p).unwrap()).unwrap();
             store.external_review(&path).unwrap()["digest"]
                 .as_str()
                 .unwrap()
@@ -456,7 +456,8 @@ mod qualification {
         let old = WorkspaceStore::open(&src, Some(&before)).unwrap();
         old.set_pairing("obsolete", true).unwrap();
         let label = serde_json::json!({"actor":"old_agent","challenge":"private","token":"secret"});
-        old.register_pairing("pending", &label, Some(("digest", i64::MAX))).unwrap();
+        old.register_pairing("pending", &label, Some(("digest", i64::MAX)))
+            .unwrap();
         let labels = old.pairing_labels().unwrap();
         assert_eq!(labels[1].2.as_deref(), Some(r#"{"actor":"old_agent"}"#));
         old.direct_commit(&rename(1, 0), "human").unwrap();

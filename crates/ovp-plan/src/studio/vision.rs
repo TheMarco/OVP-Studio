@@ -121,20 +121,33 @@ fn analyze(
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|_| err(INSTALL))?;
-    let mut pipe = child.stdin.take().unwrap();
+    let mut pipe = crate::worker_input(&mut child)?;
     let mut output = BufReader::new(child.stdout.take().unwrap());
-    let (stop, watchdog) = std::sync::mpsc::channel::<bool>();
+    // Renew the idle timer after each completed frame. A working analysis
+    // can take hours. A stuck read, write or shutdown must still terminate.
+    let (stop, watchdog) = std::sync::mpsc::channel::<Option<bool>>();
     let supervisor = std::thread::spawn(move || {
-        use std::time::Duration;
-        let deadline = std::time::Instant::now() + Duration::from_secs(300);
-        if !matches!(watchdog.recv_timeout(Duration::from_secs(300)), Ok(true)) {
-            let _ = child.kill();
-        }
+        use std::time::{Duration, Instant};
         loop {
-            if let Some(status) = child.try_wait()? { return Ok::<_, std::io::Error>(status); }
-            if std::time::Instant::now() >= deadline {
+            match watchdog.recv_timeout(Duration::from_secs(300)) {
+                Ok(None) => continue,
+                Ok(Some(true)) => break,
+                result => {
+                    let _ = child.kill();
+                    let timed_out =
+                        matches!(result, Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+                    return child.wait().map(|status| (status, timed_out));
+                }
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok((status, false));
+            }
+            if Instant::now() >= deadline {
                 let _ = child.kill();
-                return child.wait();
+                return child.wait().map(|s| (s, true));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -147,21 +160,30 @@ fn analyze(
             let (pixels, _, _, _) = r.render_monitor_rgba(&working, sid, c.start + frame, dir)?;
             pipe.write_all(&pixels).map_err(|_| err(INSTALL))?;
             let mut line = String::new();
-            bytes += std::io::Read::take(&mut output, 7_900_001).read_line(&mut line).map_err(|_| err(INSTALL))?;
+            bytes += std::io::Read::take(&mut output, 7_900_001)
+                .read_line(&mut line)
+                .map_err(|_| err(INSTALL))?;
             if bytes > 7_900_000 {
                 return Err(err(
                     "analysis exceeds map budget, increase the stride or split this clip",
                 ));
             }
             values.push(serde_json::from_str(&line).map_err(|_| err(INSTALL))?);
+            let _ = stop.send(None);
         }
         Ok(values)
     })();
     drop(pipe);
     drop(output);
-    let _ = stop.send(result.is_ok());
-    let status = supervisor.join().map_err(|_| err(INSTALL))?
+    let _ = stop.send(Some(result.is_ok()));
+    let (status, timed_out) = supervisor
+        .join()
+        .map_err(|_| err(INSTALL))?
         .map_err(|_| err("vision process unavailable"))?;
+    if timed_out {
+        return Err(OvpError::new(ErrorCode::WorkerCrash,
+            "Vision analysis timed out waiting for the worker. Try a shorter shot or a larger stride."));
+    }
     if result.is_ok() && !status.success() {
         return Err(err(INSTALL));
     }

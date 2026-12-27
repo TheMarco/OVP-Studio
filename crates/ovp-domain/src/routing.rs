@@ -46,7 +46,12 @@ struct Node {
 
 impl Node {
     fn identity_to_master() -> Self {
-        Self { output: MASTER.into(), gain: 1.0, mono: false, matrix: IDENTITY_MATRIX }
+        Self {
+            output: MASTER.into(),
+            gain: 1.0,
+            mono: false,
+            matrix: IDENTITY_MATRIX,
+        }
     }
 
     /// Node-local matrix: `gain * layout * explicit`.
@@ -63,7 +68,10 @@ impl Node {
         } else {
             (a, b, c, d)
         };
-        [[a * self.gain, b * self.gain], [c * self.gain, d * self.gain]]
+        [
+            [a * self.gain, b * self.gain],
+            [c * self.gain, d * self.gain],
+        ]
     }
 }
 
@@ -79,7 +87,12 @@ impl Graph {
         Self {
             buses: BTreeMap::new(),
             tracks: BTreeMap::new(),
-            master: Node { output: String::new(), gain: 1.0, mono: false, matrix: IDENTITY_MATRIX },
+            master: Node {
+                output: String::new(),
+                gain: 1.0,
+                mono: false,
+                matrix: IDENTITY_MATRIX,
+            },
         }
     }
 }
@@ -103,8 +116,11 @@ fn mat_mul(late: &StereoMatrix, early: &StereoMatrix) -> StereoMatrix {
 
 fn parse_gain(value: &Value, where_: &str) -> OvpResult<f32> {
     let Some(n) = value.as_f64() else {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("{where_} gainDb must be a number"))
-            .with_path(path(where_)));
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            format!("{where_} gainDb must be a number"),
+        )
+        .with_path(path(where_)));
     };
     if !n.is_finite() || n < MIN_GAIN_DB || n > MAX_GAIN_DB {
         return Err(OvpError::new(
@@ -130,15 +146,20 @@ fn parse_layout(value: &Value, where_: &str) -> OvpResult<bool> {
 
 fn parse_matrix(value: &Value, where_: &str) -> OvpResult<StereoMatrix> {
     let err_shape = |why: &str| {
-        OvpError::new(ErrorCode::SchemaInvalid, format!("{where_} matrix {why}")).with_path(path(where_))
+        OvpError::new(ErrorCode::SchemaInvalid, format!("{where_} matrix {why}"))
+            .with_path(path(where_))
     };
-    let Value::Array(rows) = value else { return Err(err_shape("must be a 2x2 array")) };
+    let Value::Array(rows) = value else {
+        return Err(err_shape("must be a 2x2 array"));
+    };
     if rows.len() != 2 {
         return Err(err_shape("must be a 2x2 array"));
     }
     let mut m = IDENTITY_MATRIX;
     for (i, row) in rows.iter().enumerate() {
-        let Value::Array(cols) = row else { return Err(err_shape("must be a 2x2 array")) };
+        let Value::Array(cols) = row else {
+            return Err(err_shape("must be a 2x2 array"));
+        };
         if cols.len() != 2 {
             return Err(err_shape("must be a 2x2 array"));
         }
@@ -149,7 +170,9 @@ fn parse_matrix(value: &Value, where_: &str) -> OvpResult<StereoMatrix> {
             if !n.is_finite() || n < MIN_COEF || n > MAX_COEF {
                 return Err(OvpError::new(
                     ErrorCode::NumberRange,
-                    format!("{where_} matrix coefficient {n} out of range [{MIN_COEF}, {MAX_COEF}]"),
+                    format!(
+                        "{where_} matrix coefficient {n} out of range [{MIN_COEF}, {MAX_COEF}]"
+                    ),
                 )
                 .with_path(path(where_)));
             }
@@ -162,11 +185,19 @@ fn parse_matrix(value: &Value, where_: &str) -> OvpResult<StereoMatrix> {
 /// Parse one routing node. `is_master` forbids `output`; otherwise it defaults to `master`.
 fn parse_node(value: &Value, where_: &str, is_master: bool) -> OvpResult<Node> {
     let Value::Object(map) = value else {
-        return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("{where_} must be an object"))
-            .with_path(path(where_)));
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            format!("{where_} must be an object"),
+        )
+        .with_path(path(where_)));
     };
     let mut node = if is_master {
-        Node { output: String::new(), gain: 1.0, mono: false, matrix: IDENTITY_MATRIX }
+        Node {
+            output: String::new(),
+            gain: 1.0,
+            mono: false,
+            matrix: IDENTITY_MATRIX,
+        }
     } else {
         Node::identity_to_master()
     };
@@ -196,8 +227,11 @@ fn parse_node(value: &Value, where_: &str, is_master: bool) -> OvpResult<Node> {
             "layout" => node.mono = parse_layout(field, &at)?,
             "matrix" => node.matrix = parse_matrix(field, &at)?,
             _ => {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, format!("unknown routing key {at}"))
-                    .with_path(path(&at)));
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    format!("unknown routing key {at}"),
+                )
+                .with_path(path(&at)));
             }
         }
     }
@@ -219,8 +253,10 @@ fn parse_graph(seq: &Sequence) -> OvpResult<Option<Graph>> {
     }
     if let Some(buses) = object.get("buses") {
         let Value::Object(map) = buses else {
-            return Err(OvpError::new(ErrorCode::SchemaInvalid, "routing buses must be an object")
-                .with_path(path("/buses")));
+            return Err(
+                OvpError::new(ErrorCode::SchemaInvalid, "routing buses must be an object")
+                    .with_path(path("/buses")),
+            );
         };
         if map.len() > MAX_BUSES {
             return Err(OvpError::new(
@@ -237,18 +273,27 @@ fn parse_graph(seq: &Sequence) -> OvpResult<Option<Graph>> {
                 )
                 .with_path(path("/buses")));
             }
-            graph.buses.insert(name.clone(), parse_node(node, &format!("/buses/{name}"), false)?);
+            graph.buses.insert(
+                name.clone(),
+                parse_node(node, &format!("/buses/{name}"), false)?,
+            );
         }
     }
     if let Some(tracks) = object.get("tracks") {
         let Value::Object(map) = tracks else {
-            return Err(OvpError::new(ErrorCode::SchemaInvalid, "routing tracks must be an object")
-                .with_path(path("/tracks")));
+            return Err(OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "routing tracks must be an object",
+            )
+            .with_path(path("/tracks")));
         };
         for (tid, node) in map {
             let track = seq.tracks.get(tid).ok_or_else(|| {
-                OvpError::new(ErrorCode::NotFound, format!("routing track {tid} not found"))
-                    .with_path(path(&format!("/tracks/{tid}")))
+                OvpError::new(
+                    ErrorCode::NotFound,
+                    format!("routing track {tid} not found"),
+                )
+                .with_path(path(&format!("/tracks/{tid}")))
             })?;
             if track.kind != TrackKind::Audio {
                 return Err(OvpError::new(
@@ -257,7 +302,10 @@ fn parse_graph(seq: &Sequence) -> OvpResult<Option<Graph>> {
                 )
                 .with_path(path(&format!("/tracks/{tid}"))));
             }
-            graph.tracks.insert(tid.clone(), parse_node(node, &format!("/tracks/{tid}"), false)?);
+            graph.tracks.insert(
+                tid.clone(),
+                parse_node(node, &format!("/tracks/{tid}"), false)?,
+            );
         }
     }
     if let Some(master) = object.get("master") {
@@ -292,7 +340,11 @@ fn parse_graph(seq: &Sequence) -> OvpResult<Option<Graph>> {
             }
             color.insert(current, 1);
             chain.push(current);
-            let next = graph.buses.get(current).map(|n| n.output.as_str()).unwrap_or(MASTER);
+            let next = graph
+                .buses
+                .get(current)
+                .map(|n| n.output.as_str())
+                .unwrap_or(MASTER);
             if next == MASTER || !graph.buses.contains_key(next) {
                 break;
             }
@@ -320,7 +372,11 @@ pub fn track_matrices(seq: &Sequence) -> OvpResult<BTreeMap<String, StereoMatrix
             continue;
         }
         let mut total = IDENTITY_MATRIX;
-        let mut node = graph.tracks.get(tid).cloned().unwrap_or_else(Node::identity_to_master);
+        let mut node = graph
+            .tracks
+            .get(tid)
+            .cloned()
+            .unwrap_or_else(Node::identity_to_master);
         loop {
             total = mat_mul(&node.local(), &total);
             if node.output == MASTER || !graph.buses.contains_key(&node.output) {
@@ -329,8 +385,11 @@ pub fn track_matrices(seq: &Sequence) -> OvpResult<BTreeMap<String, StereoMatrix
             node = graph.buses[&node.output].clone();
         }
         total = mat_mul(&graph.master.local(), &total);
-        if !total.iter().flatten().all(|n|n.is_finite()) {
-            return Err(OvpError::new(ErrorCode::NumberRange,"audio routing gain overflow"));
+        if !total.iter().flatten().all(|n| n.is_finite()) {
+            return Err(OvpError::new(
+                ErrorCode::NumberRange,
+                "audio routing gain overflow",
+            ));
         }
         out.insert(tid.clone(), total);
     }

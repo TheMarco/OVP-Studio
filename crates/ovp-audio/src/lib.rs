@@ -41,7 +41,11 @@ pub struct AudioBuffer48k {
 
 impl AudioBuffer48k {
     pub fn silence(samples: usize) -> Self {
-        Self { left: vec![0.0; samples], right: vec![0.0; samples], is_mono: false }
+        Self {
+            left: vec![0.0; samples],
+            right: vec![0.0; samples],
+            is_mono: false,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -71,8 +75,6 @@ pub fn track_pan_gains(is_mono: bool, pan: f64) -> (f32, f32) {
 pub fn db_to_linear(db: f64) -> f32 {
     10.0_f64.powf(db / 20.0) as f32
 }
-
-
 
 /// A decoded source window for the mixer: `buffer.left[0]` is the 48 kHz
 /// source sample `base_sample` (0 for fully-decoded buffers). Lets
@@ -137,9 +139,23 @@ fn direct_gain(gains: &[ParamValue], local_sample: i64) -> f32 {
 
 enum ClipSrc {
     Silent,
-    Asset { buf: usize, base: f64, step: f64, stretch: Option<stretch::StretchPlan> },
-    Nested { seq: usize, base: f64, step: f64 },
-    Rendered { window: WindowedSource, base:f64, step:f64, stretch:stretch::StretchPlan },
+    Asset {
+        buf: usize,
+        base: f64,
+        step: f64,
+        stretch: Option<stretch::StretchPlan>,
+    },
+    Nested {
+        seq: usize,
+        base: f64,
+        step: f64,
+    },
+    Rendered {
+        window: WindowedSource,
+        base: f64,
+        step: f64,
+        stretch: stretch::StretchPlan,
+    },
 }
 
 struct ClipPlan {
@@ -193,7 +209,9 @@ fn src_for_index<'b>(s: &'b Src, idx_f: f64) -> Option<(&'b AudioBuffer48k, i64)
     let (encoded, offset) = if s.segments.is_empty() {
         (s.buf, s.base)
     } else {
-        let i = s.segments.partition_point(|x| x.base_sample as f64 <= idx_f);
+        let i = s
+            .segments
+            .partition_point(|x| x.base_sample as f64 <= idx_f);
         let win = &s.segments[i.saturating_sub(1)];
         (&win.buffer, win.base_sample)
     };
@@ -251,8 +269,10 @@ fn stretched_asset_sample(
     let mut wsum = 0.0f32;
     // Fixed increasing grain order keeps float summation deterministic.
     for k in lo.div_euclid(stretch::SYN_HOP).max(0)..=hi.div_euclid(stretch::SYN_HOP) {
-        let c=k*stretch::SYN_HOP;
-        if c<lo {continue;}
+        let c = k * stretch::SYN_HOP;
+        if c < lo {
+            continue;
+        }
         let m = local - c;
         let w = stretch::hann(m);
         if w <= 0.0 {
@@ -306,13 +326,24 @@ fn clip_sample(
     let local = pos - clip.start;
     match &clip.src {
         ClipSrc::Silent => (0.0, 0.0, false),
-        ClipSrc::Asset { buf, base, step, stretch } => {
+        ClipSrc::Asset {
+            buf,
+            base,
+            step,
+            stretch,
+        } => {
             let s = &bufs[*buf];
             // Unity speed keeps the original linear interpolator bit-exact.
             let sample = if stretch::is_unity_speed(*step) {
                 sample_src_at(s, base + (local as f64) * step)
             } else {
-                Some(stretched_asset_sample(s, *base, *step, local, stretch.as_ref()))
+                Some(stretched_asset_sample(
+                    s,
+                    *base,
+                    *step,
+                    local,
+                    stretch.as_ref(),
+                ))
             };
             match sample {
                 None => (0.0, 0.0, s.buf.is_mono),
@@ -322,11 +353,20 @@ fn clip_sample(
                 }
             }
         }
-        ClipSrc::Rendered {window,base,step,stretch} => {
-            let src=Src{buf:&window.buffer,base:window.base_sample,segments:&[]};
-            let (l,r)=stretched_asset_sample(&src,*base,*step,local,Some(stretch));
-            let g=clip_gain_at(clip,local);
-            (l*g,r*g,false)
+        ClipSrc::Rendered {
+            window,
+            base,
+            step,
+            stretch,
+        } => {
+            let src = Src {
+                buf: &window.buffer,
+                base: window.base_sample,
+                segments: &[],
+            };
+            let (l, r) = stretched_asset_sample(&src, *base, *step, local, Some(stretch));
+            let g = clip_gain_at(clip, local);
+            (l * g, r * g, false)
         }
         ClipSrc::Nested { seq, base, step } => {
             if depth >= MAX_NEST_DEPTH {
@@ -364,7 +404,11 @@ fn track_sample(
             let right = &track.clips[trn.right];
             let (ll, lr, lm) = clip_sample(left, plans, bufs, pos, depth);
             let (rl, rr, rm) = clip_sample(right, plans, bufs, pos, depth);
-            let (pl, pr) = if lm && rm { track.pan_mono } else { track.pan_stereo };
+            let (pl, pr) = if lm && rm {
+                track.pan_mono
+            } else {
+                track.pan_stereo
+            };
             return (
                 (ll * gl + rl * gr) * track.gain * pl,
                 (lr * gl + rr * gr) * track.gain * pr,
@@ -375,7 +419,11 @@ fn track_sample(
     if let Some(clip) = track.clips.get(current) {
         if pos >= clip.start && pos < clip.end {
             let (sl, sr, is_mono) = clip_sample(clip, plans, bufs, pos, depth);
-            let (pl, pr) = if is_mono { track.pan_mono } else { track.pan_stereo };
+            let (pl, pr) = if is_mono {
+                track.pan_mono
+            } else {
+                track.pan_stereo
+            };
             return (sl * track.gain * pl, sr * track.gain * pr);
         }
     }
@@ -406,7 +454,9 @@ fn compile_seq<'a>(
     // V5 routing validates here too, so nested and top-level mixes share one gate.
     let routes = if project.schema_version == ovp_format::V5_SCHEMA_VERSION {
         routing::track_matrices(seq)?
-    } else {BTreeMap::new()};
+    } else {
+        BTreeMap::new()
+    };
     visiting.push(sequence_id.to_string());
     let mut tracks = Vec::new();
     for track_id in &seq.track_order {
@@ -414,12 +464,19 @@ fn compile_seq<'a>(
             Some(t) if t.kind == TrackKind::Audio && t.enabled => t,
             _ => continue,
         };
-        let mix = tr.mix.unwrap_or(ovp_format::TrackMix { gain_db: 0.0, pan: 0.0 });
+        let mix = tr.mix.unwrap_or(ovp_format::TrackMix {
+            gain_db: 0.0,
+            pan: 0.0,
+        });
         let gain = db_to_linear(mix.gain_db);
         let mut clips = Vec::new();
         let mut id_to_idx: HashMap<&str, usize> = HashMap::new();
-        let mut lane:Vec<_> = seq.clips.iter().filter(|(_, c)| &c.track_id == track_id).collect();
-        lane.sort_by_key(|(_, clip)|clip.start);
+        let mut lane: Vec<_> = seq
+            .clips
+            .iter()
+            .filter(|(_, c)| &c.track_id == track_id)
+            .collect();
+        lane.sort_by_key(|(_, clip)| clip.start);
         for (clip_id, clip) in lane {
             let start = clip.start;
             let mut plan = ClipPlan {
@@ -435,33 +492,59 @@ fn compile_seq<'a>(
             };
             if clip.enabled {
                 match &clip.source {
-                    ClipSource::Asset { asset_id, stream_id } => {
+                    ClipSource::Asset {
+                        asset_id,
+                        stream_id,
+                    } => {
                         if let Some(&bi) = lookup.get(&(asset_id.as_str(), stream_id.as_str())) {
-                            let origin =
-                                Rational::from_wire_nonneg(clip.source_in).unwrap_or(Rational::ZERO);
+                            let origin = Rational::from_wire_nonneg(clip.source_in)
+                                .unwrap_or(Rational::ZERO);
                             let speed =
                                 Rational::from_wire_positive(clip.speed).unwrap_or(Rational::ONE);
                             let off = stream_start_offset_sec(project, asset_id, stream_id);
                             // Container time minus stream start: decoded buffer
                             // sample 0 is container `startOffset`.
                             let base = (origin.to_f64() - off) * AUDIO_RATE as f64;
-                            plan.src = ClipSrc::Asset { buf: bi, base, step: speed.to_f64(), stretch: None };
+                            plan.src = ClipSrc::Asset {
+                                buf: bi,
+                                base,
+                                step: speed.to_f64(),
+                                stretch: None,
+                            };
                         }
                     }
-                    ClipSource::Sequence { sequence_id: nested } => {
+                    ClipSource::Sequence {
+                        sequence_id: nested,
+                    } => {
                         let origin =
                             Rational::from_wire_nonneg(clip.source_in).unwrap_or(Rational::ZERO);
                         let speed =
                             Rational::from_wire_positive(clip.speed).unwrap_or(Rational::ONE);
-                        let base=origin.to_f64()*AUDIO_RATE as f64;
-                        let rate=speed.to_f64();
-                        let halo=if rate==1.0 {0} else {halo_for_speed(rate)};
-                        let before=seq.transitions.values().filter(|t|t.right==*clip_id).map(|t|t.before).max().unwrap_or(0);
-                        let after=seq.transitions.values().filter(|t|t.left==*clip_id).map(|t|t.after).max().unwrap_or(0);
-                        let lo=(start_sample-start).max(-before);
-                        let hi=(end_sample-start).min(clip.length+after);
-                        let child_lo=((base+lo as f64*rate).floor() as i64).saturating_sub(halo).max(0);
-                        let child_hi=((base+hi as f64*rate).ceil() as i64).saturating_add(halo+2).max(child_lo);
+                        let base = origin.to_f64() * AUDIO_RATE as f64;
+                        let rate = speed.to_f64();
+                        let halo = if rate == 1.0 { 0 } else { halo_for_speed(rate) };
+                        let before = seq
+                            .transitions
+                            .values()
+                            .filter(|t| t.right == *clip_id)
+                            .map(|t| t.before)
+                            .max()
+                            .unwrap_or(0);
+                        let after = seq
+                            .transitions
+                            .values()
+                            .filter(|t| t.left == *clip_id)
+                            .map(|t| t.after)
+                            .max()
+                            .unwrap_or(0);
+                        let lo = (start_sample - start).max(-before);
+                        let hi = (end_sample - start).min(clip.length + after);
+                        let child_lo = ((base + lo as f64 * rate).floor() as i64)
+                            .saturating_sub(halo)
+                            .max(0);
+                        let child_hi = ((base + hi as f64 * rate).ceil() as i64)
+                            .saturating_add(halo + 2)
+                            .max(child_lo);
                         if let Some(si) = compile_seq(
                             project,
                             nested,
@@ -511,7 +594,10 @@ fn compile_seq<'a>(
         let mut transitions = Vec::new();
         for trn in seq.transitions.values().filter(|t| {
             t.kind == TransitionKind::EqualPower
-                && seq.clips.get(&t.left).is_some_and(|c| &c.track_id == track_id)
+                && seq
+                    .clips
+                    .get(&t.left)
+                    .is_some_and(|c| &c.track_id == track_id)
         }) {
             if let (Some(&li), Some(&ri)) = (
                 id_to_idx.get(trn.left.as_str()),
@@ -531,12 +617,15 @@ fn compile_seq<'a>(
                 }
             }
         }
-        transitions.sort_by_key(|tr|tr.t_start);
+        transitions.sort_by_key(|tr| tr.t_start);
         tracks.push(TrackPlan {
             gain,
             pan_mono: track_pan_gains(true, mix.pan),
             pan_stereo: track_pan_gains(false, mix.pan),
-            route: routes.get(track_id).copied().unwrap_or(routing::IDENTITY_MATRIX),
+            route: routes
+                .get(track_id)
+                .copied()
+                .unwrap_or(routing::IDENTITY_MATRIX),
             clips,
             transitions,
         });
@@ -555,11 +644,27 @@ pub fn check_audio_speed(project: &Project, sequence_id: &str) -> OvpResult<()> 
     let mut pending = vec![sequence_id.to_owned()];
     let mut visited = std::collections::HashSet::new();
     while let Some(id) = pending.pop() {
-        if !visited.insert(id.clone()) { continue; }
-        let seq = project.sequences.get(&id).ok_or_else(|| OvpError::new(ErrorCode::NotFound, &id))?;
+        if !visited.insert(id.clone()) {
+            continue;
+        }
+        let seq = project
+            .sequences
+            .get(&id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, &id))?;
         for (cid, clip) in &seq.clips {
-            if !clip.enabled || !seq.tracks.get(&clip.track_id).is_some_and(|t| t.kind == TrackKind::Audio && t.enabled) { continue; }
-            if clip.effects.values().any(|fx| fx.enabled && fx.effect_type == "core.timewarp") {
+            if !clip.enabled
+                || !seq
+                    .tracks
+                    .get(&clip.track_id)
+                    .is_some_and(|t| t.kind == TrackKind::Audio && t.enabled)
+            {
+                continue;
+            }
+            if clip
+                .effects
+                .values()
+                .any(|fx| fx.enabled && fx.effect_type == "core.timewarp")
+            {
                 return Err(OvpError::new(ErrorCode::UnsupportedFeature,
                     format!("Variable-rate audio timewarp is unavailable. Remove the timewarp effect or mute the sound track for '{}'.", clip.name))
                     .with_path(format!("/sequences/{id}/clips/{cid}/speed")));
@@ -567,9 +672,11 @@ pub fn check_audio_speed(project: &Project, sequence_id: &str) -> OvpResult<()> 
             let unity = clip.speed.n == clip.speed.d;
             if !unity {
                 let supported = match &clip.source {
-                    ClipSource::Asset { .. } | ClipSource::Sequence { .. } => Rational::from_wire_positive(clip.speed)
-                        .map(|r| stretch::supported_speed(r.to_f64()))
-                        .unwrap_or(false),
+                    ClipSource::Asset { .. } | ClipSource::Sequence { .. } => {
+                        Rational::from_wire_positive(clip.speed)
+                            .map(|r| stretch::supported_speed(r.to_f64()))
+                            .unwrap_or(false)
+                    }
                     _ => false,
                 };
                 if !supported {
@@ -578,7 +685,9 @@ pub fn check_audio_speed(project: &Project, sequence_id: &str) -> OvpResult<()> 
                         .with_path(format!("/sequences/{id}/clips/{cid}/speed")));
                 }
             }
-            if let ClipSource::Sequence { sequence_id } = &clip.source { pending.push(sequence_id.clone()); }
+            if let ClipSource::Sequence { sequence_id } = &clip.source {
+                pending.push(sequence_id.clone());
+            }
         }
     }
     Ok(())
@@ -594,7 +703,7 @@ fn plan_stretch(plans: &mut [SeqPlan], bufs: &[Src]) {
     for pi in 0..plans.len() {
         // Children are compiled first. Flatten only the required input window
         // so a retimed parent preserves the pitch of the complete child mix.
-        let (prior,remaining)=plans.split_at_mut(pi);
+        let (prior, remaining) = plans.split_at_mut(pi);
         for track in &mut remaining[0].tracks {
             let mut ranges: Vec<Option<(i64, i64)>> = vec![None; track.clips.len()];
             for (i, clip) in track.clips.iter().enumerate() {
@@ -615,41 +724,68 @@ fn plan_stretch(plans: &mut [SeqPlan], bufs: &[Src]) {
             }
             for (i, range) in ranges.into_iter().enumerate() {
                 let Some((lo, hi)) = range else { continue };
-                let source=&mut track.clips[i].src;
-                let (base,step)=match source {
-                    ClipSrc::Asset{base,step,..}|ClipSrc::Nested{base,step,..}=>(*base,*step),
-                    _=>continue,
-                };
-                if step==1.0 || !stretch::supported_speed(step){continue;}
-                let child=if let ClipSrc::Nested{seq,..}=source {
-                    let halo=halo_for_speed(step);
-                    let start=((base+lo as f64*step).floor() as i64-halo).max(0);
-                    let end=((base+hi as f64*step).ceil() as i64+halo+2).max(start);
-                    let mut buffer=AudioBuffer48k::silence((end-start) as usize);
-                    for (j,pos) in (start..end).enumerate() {
-                        (buffer.left[j],buffer.right[j])=seq_stereo(&prior[*seq],prior,bufs,pos,0);
+                let source = &mut track.clips[i].src;
+                let (base, step) = match source {
+                    ClipSrc::Asset { base, step, .. } | ClipSrc::Nested { base, step, .. } => {
+                        (*base, *step)
                     }
-                    Some(WindowedSource{buffer,base_sample:start})
-                } else {None};
-                let s=match (&child,&*source) {
-                    (Some(window),_)=>Src{buf:&window.buffer,base:window.base_sample,segments:&[]},
-                    (_,ClipSrc::Asset{buf,..})=>bufs[*buf],
-                    _=>continue
+                    _ => continue,
                 };
-                let Some((k0, k1)) = stretch::grain_range_for_locals(lo, hi) else { continue };
-                let k0=k0.div_euclid(stretch::RESET_HOPS)*stretch::RESET_HOPS;
+                if step == 1.0 || !stretch::supported_speed(step) {
+                    continue;
+                }
+                let child = if let ClipSrc::Nested { seq, .. } = source {
+                    let halo = halo_for_speed(step);
+                    let start = ((base + lo as f64 * step).floor() as i64 - halo).max(0);
+                    let end = ((base + hi as f64 * step).ceil() as i64 + halo + 2).max(start);
+                    let mut buffer = AudioBuffer48k::silence((end - start) as usize);
+                    for (j, pos) in (start..end).enumerate() {
+                        (buffer.left[j], buffer.right[j]) =
+                            seq_stereo(&prior[*seq], prior, bufs, pos, 0);
+                    }
+                    Some(WindowedSource {
+                        buffer,
+                        base_sample: start,
+                    })
+                } else {
+                    None
+                };
+                let s = match (&child, &*source) {
+                    (Some(window), _) => Src {
+                        buf: &window.buffer,
+                        base: window.base_sample,
+                        segments: &[],
+                    },
+                    (_, ClipSrc::Asset { buf, .. }) => bufs[*buf],
+                    _ => continue,
+                };
+                let Some((k0, k1)) = stretch::grain_range_for_locals(lo, hi) else {
+                    continue;
+                };
+                let k0 = k0.div_euclid(stretch::RESET_HOPS) * stretch::RESET_HOPS;
                 let mut snaps = Vec::with_capacity((k1 - k0 + 1) as usize);
                 for k in k0..=k1 {
-                    let nominal=stretch::nominal_center(base,step,k);
-                    let center=if k%stretch::RESET_HOPS==0 {nominal} else {
-                        stretch::align(nominal,snaps[snaps.len()-1],|p|fetch_nearest(&s,p as f64))
+                    let nominal = stretch::nominal_center(base, step, k);
+                    let center = if k % stretch::RESET_HOPS == 0 {
+                        nominal
+                    } else {
+                        stretch::align(nominal, snaps[snaps.len() - 1], |p| {
+                            fetch_nearest(&s, p as f64)
+                        })
                     };
                     snaps.push(center);
                 }
-                let aligned=stretch::StretchPlan{k0,snaps};
-                if let Some(window)=child{
-                    *source=ClipSrc::Rendered{window,base,step,stretch:aligned};
-                }else if let ClipSrc::Asset{stretch,..}=source{*stretch=Some(aligned);}
+                let aligned = stretch::StretchPlan { k0, snaps };
+                if let Some(window) = child {
+                    *source = ClipSrc::Rendered {
+                        window,
+                        base,
+                        step,
+                        stretch: aligned,
+                    };
+                } else if let ClipSrc::Asset { stretch, .. } = source {
+                    *stretch = Some(aligned);
+                }
             }
         }
     }
@@ -664,7 +800,10 @@ fn mix_inner(
     bufs: &[Src],
 ) -> OvpResult<(AudioBuffer48k, MixReport)> {
     if start_sample < 0 || end_sample < start_sample {
-        return Err(OvpError::new(ErrorCode::InvalidInput, "invalid audio mix interval"));
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "invalid audio mix interval",
+        ));
     }
     if !project.sequences.contains_key(sequence_id) {
         return Err(OvpError::new(
@@ -749,9 +888,20 @@ pub fn mix_sequence_interval(
     let mut bufs: Vec<Src> = Vec::new();
     for ((asset_id, stream_id), buf) in sources.iter() {
         lookup.insert((asset_id.as_str(), stream_id.as_str()), bufs.len());
-        bufs.push(Src { buf, base: 0, segments: &[] });
+        bufs.push(Src {
+            buf,
+            base: 0,
+            segments: &[],
+        });
     }
-    mix_inner(project, sequence_id, start_sample, end_sample, &lookup, &bufs)
+    mix_inner(
+        project,
+        sequence_id,
+        start_sample,
+        end_sample,
+        &lookup,
+        &bufs,
+    )
 }
 
 /// Mix like [`mix_sequence_interval`], but each source is a pre-decoded
@@ -767,11 +917,24 @@ pub fn mix_sequence_interval_windowed(
     let mut lookup: HashMap<(&str, &str), usize> = HashMap::new();
     let mut bufs: Vec<Src> = Vec::new();
     for ((asset_id, stream_id), windows) in sources.iter() {
-        let Some(win) = windows.first() else { continue; };
+        let Some(win) = windows.first() else {
+            continue;
+        };
         lookup.insert((asset_id.as_str(), stream_id.as_str()), bufs.len());
-        bufs.push(Src { buf: &win.buffer, base: win.base_sample, segments: windows });
+        bufs.push(Src {
+            buf: &win.buffer,
+            base: win.base_sample,
+            segments: windows,
+        });
     }
-    mix_inner(project, sequence_id, start_sample, end_sample, &lookup, &bufs)
+    mix_inner(
+        project,
+        sequence_id,
+        start_sample,
+        end_sample,
+        &lookup,
+        &bufs,
+    )
 }
 
 // ---- BS.1770-4 K-weighting + RMS silence analyzer (`audio_summary`) ----
@@ -811,7 +974,15 @@ struct Biquad {
 
 impl Biquad {
     fn new(b0: f64, b1: f64, b2: f64, a1: f64, a2: f64) -> Self {
-        Self { b0, b1, b2, a1, a2, z1: 0.0, z2: 0.0 }
+        Self {
+            b0,
+            b1,
+            b2,
+            a1,
+            a2,
+            z1: 0.0,
+            z2: 0.0,
+        }
     }
     fn process(&mut self, x: f64) -> f64 {
         let y = self.b0 * x + self.z1;
@@ -851,10 +1022,18 @@ const ANALYZER_MIN_SILENCE: i64 = 12_000;
 // ITU-R BS.1770-5 Annex 2, four 12-tap phases at 48 kHz, Q13.
 // The second half is the time reversal of the first two phases.
 const PEAK_PHASES: [[i16; 12]; 4] = [
-    [14,90,-161,272,-487,1125,7964,-838,390,-218,122,-68],
-    [-239,240,-424,730,-1364,3810,6388,-1641,832,-477,271,-155],
-    [-155,271,-477,832,-1641,6388,3810,-1364,730,-424,240,-239],
-    [-68,122,-218,390,-838,7964,1125,-487,272,-161,90,14],
+    [
+        14, 90, -161, 272, -487, 1125, 7964, -838, 390, -218, 122, -68,
+    ],
+    [
+        -239, 240, -424, 730, -1364, 3810, 6388, -1641, 832, -477, 271, -155,
+    ],
+    [
+        -155, 271, -477, 832, -1641, 6388, 3810, -1364, 730, -424, 240, -239,
+    ],
+    [
+        -68, 122, -218, 390, -838, 7964, 1125, -487, 272, -161, 90, 14,
+    ],
 ];
 
 impl AudioAnalyzer {
@@ -863,7 +1042,7 @@ impl AudioAnalyzer {
         self.hist[11] = (l, r);
         for phase in &PEAK_PHASES {
             let (mut a, mut b) = (0., 0.);
-            for (&tap, &(x,y)) in phase.iter().zip(&self.hist) {
+            for (&tap, &(x, y)) in phase.iter().zip(&self.hist) {
                 a += x * f64::from(tap);
                 b += y * f64::from(tap);
             }
@@ -906,9 +1085,21 @@ impl AudioAnalyzer {
         Self {
             start_sample,
             total: 0,
-            s1_l: Biquad::new(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585),
+            s1_l: Biquad::new(
+                1.53512485958697,
+                -2.69169618940638,
+                1.19839281085285,
+                -1.69065929318241,
+                0.73248077421585,
+            ),
             s2_l: Biquad::new(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621),
-            s1_r: Biquad::new(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585),
+            s1_r: Biquad::new(
+                1.53512485958697,
+                -2.69169618940638,
+                1.19839281085285,
+                -1.69065929318241,
+                0.73248077421585,
+            ),
             s2_r: Biquad::new(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621),
             true_peak: 0.0,
             hist: [(0.0, 0.0); 12],
@@ -942,7 +1133,7 @@ impl AudioAnalyzer {
                 self.next_block_start += ANALYZER_STEP;
             }
             self.true_peak = self.true_peak.max(l.abs()).max(r.abs());
-            self.observe_peak(l,r);
+            self.observe_peak(l, r);
             self.sil_sq += 0.5 * (l * l + r * r);
             self.sil_n += 1;
             if self.sil_n == ANALYZER_WIN {
@@ -956,21 +1147,31 @@ impl AudioAnalyzer {
 
     fn observe_window(&mut self, len: usize, window_start: usize) {
         let rms = (self.sil_sq / (len as f64)).sqrt();
-        let dbfs = if rms > 1e-12 { 20.0 * rms.log10() } else { -144.0 };
+        let dbfs = if rms > 1e-12 {
+            20.0 * rms.log10()
+        } else {
+            -144.0
+        };
         if !self.in_silence && dbfs < -45.0 {
             self.in_silence = true;
             self.sil_start = self.start_sample + window_start as i64;
         } else if self.in_silence && dbfs > -42.0 {
             let sil_end = self.start_sample + window_start as i64;
             if sil_end - self.sil_start >= ANALYZER_MIN_SILENCE {
-                self.silence.push(AudioSpan { start_sample: self.sil_start, end_sample: sil_end, confidence: None });
+                self.silence.push(AudioSpan {
+                    start_sample: self.sil_start,
+                    end_sample: sil_end,
+                    confidence: None,
+                });
             }
             self.in_silence = false;
         }
     }
 
     pub fn finish(mut self) -> AudioAnalysis {
-        for _ in 0..11 { self.observe_peak(0., 0.); }
+        for _ in 0..11 {
+            self.observe_peak(0., 0.);
+        }
         let end_sample = self.start_sample + self.total as i64;
         if self.total == 0 {
             return AudioAnalysis {
@@ -996,7 +1197,11 @@ impl AudioAnalyzer {
             self.observe_window(len, start);
         }
         if self.in_silence && end_sample - self.sil_start >= ANALYZER_MIN_SILENCE {
-            self.silence.push(AudioSpan { start_sample: self.sil_start, end_sample, confidence: None });
+            self.silence.push(AudioSpan {
+                start_sample: self.sil_start,
+                end_sample,
+                confidence: None,
+            });
         }
         let integrated_lufs = gated_integrated(self.block_powers);
         let true_peak_dbtp = if self.true_peak > 1e-12 {
@@ -1033,7 +1238,8 @@ pub fn write_wav_f32(path: impl AsRef<Path>, buf: &AudioBuffer48k) -> OvpResult<
 
 /// Stream a known number of stereo frames without retaining the complete mix.
 pub fn write_wav_chunks<B: std::borrow::Borrow<AudioBuffer48k>>(
-    path: impl AsRef<Path>, frames: usize,
+    path: impl AsRef<Path>,
+    frames: usize,
     chunks: impl IntoIterator<Item = OvpResult<B>>,
 ) -> OvpResult<()> {
     let f = File::create(path).map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
@@ -1044,25 +1250,35 @@ pub fn write_wav_chunks<B: std::borrow::Borrow<AudioBuffer48k>>(
     let block_align: u16 = num_channels * 4;
     let data_bytes = (frames as u64).saturating_mul(8);
     if data_bytes > (u32::MAX as u64 - 64) {
-        return Err(OvpError::new(ErrorCode::NumberRange, "WAV exceeds 4 GiB RIFF limit; use streaming muxer"));
+        return Err(OvpError::new(
+            ErrorCode::NumberRange,
+            "WAV exceeds 4 GiB RIFF limit; use streaming muxer",
+        ));
     }
     let data_size = data_bytes as u32;
     let riff_size = 36u32 + data_size;
 
     let mut write_err = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
     w.write_all(b"RIFF").map_err(&mut write_err)?;
-    w.write_all(&riff_size.to_le_bytes()).map_err(&mut write_err)?;
+    w.write_all(&riff_size.to_le_bytes())
+        .map_err(&mut write_err)?;
     w.write_all(b"WAVE").map_err(&mut write_err)?;
     w.write_all(b"fmt ").map_err(&mut write_err)?;
     w.write_all(&16u32.to_le_bytes()).map_err(&mut write_err)?;
     w.write_all(&3u16.to_le_bytes()).map_err(&mut write_err)?; // IEEE float = 3
-    w.write_all(&num_channels.to_le_bytes()).map_err(&mut write_err)?;
-    w.write_all(&(AUDIO_RATE as u32).to_le_bytes()).map_err(&mut write_err)?;
-    w.write_all(&byte_rate.to_le_bytes()).map_err(&mut write_err)?;
-    w.write_all(&block_align.to_le_bytes()).map_err(&mut write_err)?;
-    w.write_all(&bits_per_sample.to_le_bytes()).map_err(&mut write_err)?;
+    w.write_all(&num_channels.to_le_bytes())
+        .map_err(&mut write_err)?;
+    w.write_all(&(AUDIO_RATE as u32).to_le_bytes())
+        .map_err(&mut write_err)?;
+    w.write_all(&byte_rate.to_le_bytes())
+        .map_err(&mut write_err)?;
+    w.write_all(&block_align.to_le_bytes())
+        .map_err(&mut write_err)?;
+    w.write_all(&bits_per_sample.to_le_bytes())
+        .map_err(&mut write_err)?;
     w.write_all(b"data").map_err(&mut write_err)?;
-    w.write_all(&data_size.to_le_bytes()).map_err(&mut write_err)?;
+    w.write_all(&data_size.to_le_bytes())
+        .map_err(&mut write_err)?;
     let mut remaining = frames;
     for chunk in chunks {
         let chunk = chunk?;
@@ -1072,11 +1288,15 @@ pub fn write_wav_chunks<B: std::borrow::Borrow<AudioBuffer48k>>(
         }
         remaining -= buf.len();
         for i in 0..buf.len() {
-            w.write_all(&buf.left[i].to_le_bytes()).map_err(&mut write_err)?;
-            w.write_all(&buf.right[i].to_le_bytes()).map_err(&mut write_err)?;
+            w.write_all(&buf.left[i].to_le_bytes())
+                .map_err(&mut write_err)?;
+            w.write_all(&buf.right[i].to_le_bytes())
+                .map_err(&mut write_err)?;
         }
     }
-    if remaining != 0 { return Err(OvpError::new(ErrorCode::InvalidInput, "short WAV mix")); }
+    if remaining != 0 {
+        return Err(OvpError::new(ErrorCode::InvalidInput, "short WAV mix"));
+    }
     w.flush().map_err(&mut write_err)?;
     Ok(())
 }
@@ -1115,7 +1335,11 @@ pub fn build_waveform_tile(buf: &AudioBuffer48k, bins: usize) -> WaveformTile {
         peaks.push(pk.min(1.0));
         rms.push((sq / ((hi - lo) as f64)).sqrt().min(1.0) as f32);
     }
-    WaveformTile { samples_per_bin: spb, peaks, rms }
+    WaveformTile {
+        samples_per_bin: spb,
+        peaks,
+        rms,
+    }
 }
 
 /// Real-time lock-free CPAL audio output + master playback clock.
@@ -1132,41 +1356,59 @@ pub struct AudioPlaybackClock {
 // Phase is integer, so the project clock remains in exact 48 kHz units
 // independently of the output rate and device callback buffer length.
 fn build_output<T: cpal::SizedSample + cpal::FromSample<f32>>(
-    device: &cpal::Device, cfg: &cpal::StreamConfig,
-    mut queue: ringbuf::HeapCons<[f32; 2]>, played: Arc<AtomicI64>,
-    playing: Arc<AtomicBool>, underruns: Arc<AtomicU64>,
+    device: &cpal::Device,
+    cfg: &cpal::StreamConfig,
+    mut queue: ringbuf::HeapCons<[f32; 2]>,
+    played: Arc<AtomicI64>,
+    playing: Arc<AtomicBool>,
+    underruns: Arc<AtomicU64>,
 ) -> Result<cpal::Stream, cpal::BuildStreamError> {
     let channels = cfg.channels as usize;
     let rate = u64::from(cfg.sample_rate.0);
     let mut phase = 0u64;
     let mut current = None;
     let mut next = None;
-    device.build_output_stream(cfg, move |data: &mut [T], _| {
-        data.fill(T::from_sample(0.0));
-        if !playing.load(Ordering::Relaxed) { return; }
-        let mut consumed = 0;
-        for dest in data.chunks_exact_mut(channels) {
-            if current.is_none() { current = queue.try_pop(); }
-            let Some(pair) = current else {
-                underruns.fetch_add(1, Ordering::Relaxed);
-                continue;
-            };
-            if next.is_none() { next = queue.try_pop(); }
-            let other = next.unwrap_or(pair);
-            let t = phase as f32 / rate as f32;
-            let l = pair[0] + (other[0]-pair[0])*t;
-            let r = pair[1] + (other[1]-pair[1])*t;
-            dest[0] = T::from_sample(if channels == 1 { (l+r)*0.5 } else { l });
-            if channels > 1 { dest[1] = T::from_sample(r); }
-            phase += AUDIO_RATE as u64;
-            while phase >= rate {
-                phase -= rate;
-                if current.is_some() { consumed += 1; }
-                current = next.take().or_else(|| queue.try_pop());
+    device.build_output_stream(
+        cfg,
+        move |data: &mut [T], _| {
+            data.fill(T::from_sample(0.0));
+            if !playing.load(Ordering::Relaxed) {
+                return;
             }
-        }
-        played.fetch_add(consumed, Ordering::Relaxed);
-    }, |e| eprintln!("Audio device error: {e}"), None)
+            let mut consumed = 0;
+            for dest in data.chunks_exact_mut(channels) {
+                if current.is_none() {
+                    current = queue.try_pop();
+                }
+                let Some(pair) = current else {
+                    underruns.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                };
+                if next.is_none() {
+                    next = queue.try_pop();
+                }
+                let other = next.unwrap_or(pair);
+                let t = phase as f32 / rate as f32;
+                let l = pair[0] + (other[0] - pair[0]) * t;
+                let r = pair[1] + (other[1] - pair[1]) * t;
+                dest[0] = T::from_sample(if channels == 1 { (l + r) * 0.5 } else { l });
+                if channels > 1 {
+                    dest[1] = T::from_sample(r);
+                }
+                phase += AUDIO_RATE as u64;
+                while phase >= rate {
+                    phase -= rate;
+                    if current.is_some() {
+                        consumed += 1;
+                    }
+                    current = next.take().or_else(|| queue.try_pop());
+                }
+            }
+            played.fetch_add(consumed, Ordering::Relaxed);
+        },
+        |e| eprintln!("Audio device error: {e}"),
+        None,
+    )
 }
 
 impl AudioPlaybackClock {
@@ -1181,12 +1423,24 @@ impl AudioPlaybackClock {
         let device = host.default_output_device();
         let mut active_rate = AUDIO_RATE as u32;
         let stream = device.and_then(|dev| {
-            let supported = dev.default_output_config().map_err(|err| eprintln!("Audio device: {err}")).ok()?;
+            let supported = dev
+                .default_output_config()
+                .map_err(|err| eprintln!("Audio device: {err}"))
+                .ok()?;
             let cfg = supported.config();
-            if cfg.channels == 0 || cfg.sample_rate.0 == 0 { return None; }
+            if cfg.channels == 0 || cfg.sample_rate.0 == 0 {
+                return None;
+            }
             macro_rules! output {
                 ($sample:ty) => {
-                    build_output::<$sample>(&dev, &cfg, consumer, played.clone(), playing.clone(), underruns.clone())
+                    build_output::<$sample>(
+                        &dev,
+                        &cfg,
+                        consumer,
+                        played.clone(),
+                        playing.clone(),
+                        underruns.clone(),
+                    )
                 };
             }
             let stream = match supported.sample_format() {
@@ -1200,9 +1454,17 @@ impl AudioPlaybackClock {
                 cpal::SampleFormat::U16 => output!(u16),
                 cpal::SampleFormat::U32 => output!(u32),
                 cpal::SampleFormat::U64 => output!(u64),
-                other => { eprintln!("Unsupported audio format {other:?}"); return None; }
-            }.map_err(|e| eprintln!("Cannot open audio output: {e}")).ok()?;
-            stream.play().map_err(|e| eprintln!("Cannot start audio output: {e}")).ok()?;
+                other => {
+                    eprintln!("Unsupported audio format {other:?}");
+                    return None;
+                }
+            }
+            .map_err(|e| eprintln!("Cannot open audio output: {e}"))
+            .ok()?;
+            stream
+                .play()
+                .map_err(|e| eprintln!("Cannot start audio output: {e}"))
+                .ok()?;
             active_rate = cfg.sample_rate.0;
             Some(stream)
         });
@@ -1240,7 +1502,9 @@ impl AudioPlaybackClock {
     pub fn push_interleaved(&mut self, buf: &AudioBuffer48k) -> usize {
         let mut pushed = 0usize;
         for i in 0..buf.len() {
-            if self.producer.try_push([buf.left[i], buf.right[i]]).is_err() { break; }
+            if self.producer.try_push([buf.left[i], buf.right[i]]).is_err() {
+                break;
+            }
             pushed += 1;
         }
         pushed
@@ -1270,43 +1534,38 @@ enum AudioCmd {
 impl AudioClockController {
     pub fn spawn() -> OvpResult<Self> {
         let (tx, rx) = std::sync::mpsc::channel::<AudioCmd>();
-        let (init_tx, init_rx) = std::sync::mpsc::channel::<OvpResult<(
-            Arc<AtomicI64>,
-            Arc<AtomicU64>,
-            Arc<AtomicBool>,
-            u32,
-            bool,
-        )>>();
+        let (init_tx, init_rx) = std::sync::mpsc::channel::<
+            OvpResult<(Arc<AtomicI64>, Arc<AtomicU64>, Arc<AtomicBool>, u32, bool)>,
+        >();
         std::thread::Builder::new()
             .name("ovp-audio-clock".into())
-            .spawn(move || {
-                match AudioPlaybackClock::open_default_device() {
-                    Ok(mut clk) => {
-                        let _ = init_tx.send(Ok((
-                            clk.played_samples.clone(),
-                            clk.underruns.clone(),
-                            clk.playing.clone(),
-                            clk.sample_rate(),
-                            clk.has_hardware_stream(),
-                        )));
-                        while let Ok(cmd) = rx.recv() {
-                            match cmd {
-                                AudioCmd::Push(buf) => {
-                                    let _ = clk.push_interleaved(&buf);
-                                }
-                                AudioCmd::Stop => break,
+            .spawn(move || match AudioPlaybackClock::open_default_device() {
+                Ok(mut clk) => {
+                    let _ = init_tx.send(Ok((
+                        clk.played_samples.clone(),
+                        clk.underruns.clone(),
+                        clk.playing.clone(),
+                        clk.sample_rate(),
+                        clk.has_hardware_stream(),
+                    )));
+                    while let Ok(cmd) = rx.recv() {
+                        match cmd {
+                            AudioCmd::Push(buf) => {
+                                let _ = clk.push_interleaved(&buf);
                             }
+                            AudioCmd::Stop => break,
                         }
                     }
-                    Err(e) => {
-                        let _ = init_tx.send(Err(e));
-                    }
+                }
+                Err(e) => {
+                    let _ = init_tx.send(Err(e));
                 }
             })
             .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, e.to_string()))?;
-        let (played_samples, underruns, playing, sample_rate, hardware_active) = init_rx
-            .recv()
-            .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, e.to_string()))??;
+        let (played_samples, underruns, playing, sample_rate, hardware_active) =
+            init_rx
+                .recv()
+                .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, e.to_string()))??;
         Ok(Self {
             played_samples,
             underruns,
@@ -1369,7 +1628,8 @@ mod tests {
         let mut buf = AudioBuffer48k::silence(72_000);
         let amp = db_to_linear(-12.0);
         for i in 0..48_000 {
-            let s = amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
+            let s =
+                amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
             buf.left[i] = s;
             buf.right[i] = s;
         }
@@ -1397,7 +1657,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let wav = tmp.path().join("test.wav");
         write_wav_f32(&wav, &buf).unwrap();
-        assert_eq!(std::fs::metadata(&wav).unwrap().len(), 44 + (buf.len() as u64) * 8);
+        assert_eq!(
+            std::fs::metadata(&wav).unwrap().len(),
+            44 + (buf.len() as u64) * 8
+        );
 
         // Build mini project and mix with equalPower audio transition
         let p = Project {
@@ -1408,7 +1671,10 @@ mod tests {
             name: "Audio test".into(),
             blend_space: BlendSpace::Linear,
             audio_rate: 48_000,
-            color: ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Rec709Bt1886 },
+            color: ColorConfig::Sdr {
+                working: "linear-rec709".into(),
+                view: SdrView::Rec709Bt1886,
+            },
             main_sequence_id: "main".into(),
             assets: BTreeMap::from([(
                 "tone".into(),
@@ -1459,7 +1725,10 @@ mod tests {
                             kind: TrackKind::Audio,
                             locked: false,
                             enabled: true,
-                            mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                            mix: Some(TrackMix {
+                                gain_db: 0.0,
+                                pan: 0.0,
+                            }),
                             extensions: None,
                         },
                     )]),
@@ -1468,7 +1737,10 @@ mod tests {
                         Clip {
                             name: "C1".into(),
                             track_id: "a1".into(),
-                            source: ClipSource::Asset { asset_id: "tone".into(), stream_id: "s".into() },
+                            source: ClipSource::Asset {
+                                asset_id: "tone".into(),
+                                stream_id: "s".into(),
+                            },
                             start: 0,
                             length: 48_000,
                             source_in: WireRational::from_reduced(0, 1),
@@ -1478,7 +1750,10 @@ mod tests {
                             effect_order: vec![],
                             link_group: None,
                             extensions: None,
-                            fades: Some(ClipFades { head: Some(100), tail: Some(100) }),
+                            fades: Some(ClipFades {
+                                head: Some(100),
+                                tail: Some(100),
+                            }),
                         },
                     )]),
                     markers: BTreeMap::new(),
@@ -1494,7 +1769,10 @@ mod tests {
         let (mixed, rep) = mix_sequence_interval(&p, "main", 0, 48_000, &sources).unwrap();
         assert_eq!(mixed.len(), 48_000);
         assert_eq!(rep.clipped_samples, 0);
-        assert!(mixed.left[0].abs() < 0.01, "head fade must attenuate sample 0");
+        assert!(
+            mixed.left[0].abs() < 0.01,
+            "head fade must attenuate sample 0"
+        );
         assert!(rep.peak_linear > 0.24 && rep.peak_linear < 0.26);
     }
 
@@ -1511,7 +1789,10 @@ mod tests {
             name: "Audio test".into(),
             blend_space: BlendSpace::Linear,
             audio_rate: 48_000,
-            color: ColorConfig::Sdr { working: "linear-rec709".into(), view: SdrView::Rec709Bt1886 },
+            color: ColorConfig::Sdr {
+                working: "linear-rec709".into(),
+                view: SdrView::Rec709Bt1886,
+            },
             main_sequence_id: main.into(),
             assets: assets
                 .into_iter()
@@ -1572,11 +1853,21 @@ mod tests {
         WireRational::from_reduced(n / g, d / g)
     }
 
-    fn audio_clip(track: &str, asset: &str, stream: &str, start: i64, length: i64, source_in: i64) -> Clip {
+    fn audio_clip(
+        track: &str,
+        asset: &str,
+        stream: &str,
+        start: i64,
+        length: i64,
+        source_in: i64,
+    ) -> Clip {
         Clip {
             name: "c".into(),
             track_id: track.into(),
-            source: ClipSource::Asset { asset_id: asset.into(), stream_id: stream.into() },
+            source: ClipSource::Asset {
+                asset_id: asset.into(),
+                stream_id: stream.into(),
+            },
             start,
             length,
             source_in: reduced(source_in, 48_000),
@@ -1596,7 +1887,10 @@ mod tests {
             kind: TrackKind::Audio,
             locked: false,
             enabled: true,
-            mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+            mix: Some(TrackMix {
+                gain_db: 0.0,
+                pan: 0.0,
+            }),
             extensions: None,
         }
     }
@@ -1617,10 +1911,7 @@ mod tests {
             height: 180,
             track_order: vec!["a1".into()],
             tracks: BTreeMap::from([("a1".into(), audio_track())]),
-            clips: BTreeMap::from([(
-                "c1".into(),
-                audio_clip("a1", "tone", "s", 0, 48_000, 0),
-            )]),
+            clips: BTreeMap::from([("c1".into(), audio_clip("a1", "tone", "s", 0, 48_000, 0))]),
             markers: BTreeMap::new(),
             transitions: BTreeMap::new(),
             extensions: None,
@@ -1641,7 +1932,11 @@ mod tests {
         // From 0.5 s on, source sample `i - 24_000` is audible.
         for i in [24_000, 24_001, 36_000, 47_999] {
             let want = (i - 24_000) as f32 / 48_000.0;
-            assert!((mixed.left[i] - want).abs() < 1e-6, "sample {i}: got {}, want {want}", mixed.left[i]);
+            assert!(
+                (mixed.left[i] - want).abs() < 1e-6,
+                "sample {i}: got {}, want {want}",
+                mixed.left[i]
+            );
             assert!((mixed.right[i] - want).abs() < 1e-6, "sample {i}");
         }
     }
@@ -1726,8 +2021,13 @@ mod tests {
 
         // 8x is outside the qualified stretcher range: still rejected.
         let mut fast = p.clone();
-        fast.sequences.get_mut("main").unwrap().clips.get_mut("c1").unwrap().speed =
-            reduced(8, 1);
+        fast.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("c1")
+            .unwrap()
+            .speed = reduced(8, 1);
         let err = mix_sequence_interval(&fast, "main", 0, 1, &sources).unwrap_err();
         assert_eq!(err.code, ErrorCode::UnsupportedFeature);
         assert!(check_audio_speed(&fast, "main").is_err());
@@ -1747,7 +2047,9 @@ mod tests {
             Clip {
                 name: "n".into(),
                 track_id: "a1".into(),
-                source: ClipSource::Sequence { sequence_id: "sub".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "sub".into(),
+                },
                 start: 0,
                 length: 48_000,
                 source_in: WireRational::from_reduced(0, 1),
@@ -1760,15 +2062,22 @@ mod tests {
                 fades: None,
             },
         );
-        let (whole,_) = mix_sequence_interval(&nested,"main",0,20_000,&sources).unwrap();
-        let (section,_) = mix_sequence_interval(&nested,"main",10_000,20_000,&sources).unwrap();
-        assert_eq!(whole.left[10_000..],section.left);
-        let cycles=positive_crossings(&whole.left,2000,18000);
-        assert!((cycles as i64-333).abs()<=6);
+        let (whole, _) = mix_sequence_interval(&nested, "main", 0, 20_000, &sources).unwrap();
+        let (section, _) =
+            mix_sequence_interval(&nested, "main", 10_000, 20_000, &sources).unwrap();
+        assert_eq!(whole.left[10_000..], section.left);
+        let cycles = positive_crossings(&whole.left, 2000, 18000);
+        assert!((cycles as i64 - 333).abs() <= 6);
 
         // Enabled core.timewarp rate ramps are still rejected.
         let mut warp = p.clone();
-        let clip = warp.sequences.get_mut("main").unwrap().clips.get_mut("c1").unwrap();
+        let clip = warp
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("c1")
+            .unwrap();
         clip.speed = WireRational::from_reduced(1, 1);
         clip.effects.insert("tw".into(), timewarp_effect());
         clip.effect_order.push("tw".into());
@@ -1776,7 +2085,13 @@ mod tests {
         assert_eq!(err.code, ErrorCode::UnsupportedFeature);
 
         // A muted track skips the gate entirely, even at 8x.
-        fast.sequences.get_mut("main").unwrap().tracks.get_mut("a1").unwrap().enabled = false;
+        fast.sequences
+            .get_mut("main")
+            .unwrap()
+            .tracks
+            .get_mut("a1")
+            .unwrap()
+            .enabled = false;
         check_audio_speed(&fast, "main").unwrap();
     }
 
@@ -1797,7 +2112,11 @@ mod tests {
             );
             let sources = BTreeMap::from([(("tone".into(), "s".into()), buf.clone())]);
             let (mixed, _) = mix_sequence_interval(&p, "main", 0, len, &sources).unwrap();
-            assert_eq!(mixed.len(), len as usize, "output count must equal clip length");
+            assert_eq!(
+                mixed.len(),
+                len as usize,
+                "output count must equal clip length"
+            );
             // 1 kHz over the interior span: naive resampling would give 2x/0.5x the cycles.
             let (lo, hi) = (2048usize, len as usize - 2048);
             let got = positive_crossings(&mixed.left, lo, hi);
@@ -1877,10 +2196,16 @@ mod tests {
 
     /// Tight window mirror of the media halo formula: nominal linear span for
     /// `[lo, hi)` widened by the grain radius (scaled) plus snap halo.
-    fn tight_window(buf: &AudioBuffer48k, base: f64, speed: f64, lo: i64, hi: i64) -> WindowedSource {
-        let halo=halo_for_speed(speed);
-        let w_lo=((base+lo as f64*speed).floor() as i64-halo).max(0);
-        let w_hi=(base+(hi-1) as f64*speed).ceil() as i64+halo+2;
+    fn tight_window(
+        buf: &AudioBuffer48k,
+        base: f64,
+        speed: f64,
+        lo: i64,
+        hi: i64,
+    ) -> WindowedSource {
+        let halo = halo_for_speed(speed);
+        let w_lo = ((base + lo as f64 * speed).floor() as i64 - halo).max(0);
+        let w_hi = (base + (hi - 1) as f64 * speed).ceil() as i64 + halo + 2;
         let w_hi = w_hi.min(buf.len() as i64);
         WindowedSource {
             buffer: AudioBuffer48k {
@@ -1922,9 +2247,18 @@ mod tests {
         // Windowed tight-halo render of a sub-interval equals the direct slice.
         let win = tight_window(&ramp, 0.0, 2.0, 10_000, 30_000);
         let wsources = BTreeMap::from([(("tone".into(), "s".into()), vec![win])]);
-        let (part, _) = mix_sequence_interval_windowed(&p, "main", 10_000, 30_000, &wsources).unwrap();
-        assert_eq!(part.left, full.left[10_000..30_000].to_vec(), "windowed left");
-        assert_eq!(part.right, full.right[10_000..30_000].to_vec(), "windowed right");
+        let (part, _) =
+            mix_sequence_interval_windowed(&p, "main", 10_000, 30_000, &wsources).unwrap();
+        assert_eq!(
+            part.left,
+            full.left[10_000..30_000].to_vec(),
+            "windowed left"
+        );
+        assert_eq!(
+            part.right,
+            full.right[10_000..30_000].to_vec(),
+            "windowed right"
+        );
 
         // Nested: retimed asset inside a sub-sequence renders chunk-invariant
         // and matches the windowed path.
@@ -1938,7 +2272,9 @@ mod tests {
             Clip {
                 name: "n".into(),
                 track_id: "a1".into(),
-                source: ClipSource::Sequence { sequence_id: "sub".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "sub".into(),
+                },
                 start: 0,
                 length: 48_000,
                 source_in: WireRational::from_reduced(0, 1),
@@ -1962,11 +2298,20 @@ mod tests {
         let mut nleft = na.left.clone();
         nleft.extend_from_slice(&nb.left);
         assert_eq!(nleft, nfull.left, "nested chunked left must equal full mix");
-        let whole = WindowedSource { buffer: ramp.clone(), base_sample: 0 };
+        let whole = WindowedSource {
+            buffer: ramp.clone(),
+            base_sample: 0,
+        };
         let wsn = BTreeMap::from([(("tone".into(), "s".into()), vec![whole])]);
         let (nw, _) = mix_sequence_interval_windowed(&np, "main", 0, 48_000, &wsn).unwrap();
-        assert_eq!(nw.left, nfull.left, "nested windowed left must equal direct");
-        assert_eq!(nw.right, nfull.right, "nested windowed right must equal direct");
+        assert_eq!(
+            nw.left, nfull.left,
+            "nested windowed left must equal direct"
+        );
+        assert_eq!(
+            nw.right, nfull.right,
+            "nested windowed right must equal direct"
+        );
     }
 
     #[test]
@@ -1989,7 +2334,9 @@ mod tests {
             Clip {
                 name: "c3".into(),
                 track_id: "a1".into(),
-                source: ClipSource::Sequence { sequence_id: "sub".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "sub".into(),
+                },
                 start: 60_000,
                 length: 12_000,
                 source_in: WireRational::from_reduced(0, 1),
@@ -2030,10 +2377,7 @@ mod tests {
             height: 180,
             track_order: vec!["a1".into()],
             tracks: BTreeMap::from([("a1".into(), audio_track())]),
-            clips: BTreeMap::from([(
-                "n1".into(),
-                audio_clip("a1", "b", "s", 0, 12_000, 24_000),
-            )]),
+            clips: BTreeMap::from([("n1".into(), audio_clip("a1", "b", "s", 0, 12_000, 24_000))]),
             markers: BTreeMap::new(),
             transitions: BTreeMap::new(),
             extensions: None,
@@ -2049,12 +2393,26 @@ mod tests {
         ]);
         let (full, _) = mix_sequence_interval(&p, "main", 0, 72_000, &sources).unwrap();
         // Any sub-interval must equal the corresponding full-mix slice exactly.
-        for (s, e) in [(0, 72_000), (20_000, 40_000), (24_000, 36_000), (55_000, 72_000), (60_000, 72_000)] {
+        for (s, e) in [
+            (0, 72_000),
+            (20_000, 40_000),
+            (24_000, 36_000),
+            (55_000, 72_000),
+            (60_000, 72_000),
+        ] {
             let (part, rep) = mix_sequence_interval(&p, "main", s, e, &sources).unwrap();
             assert_eq!(rep.start_sample, s);
             assert_eq!(rep.end_sample, e);
-            assert_eq!(part.left, full.left[s as usize..e as usize].to_vec(), "left mismatch [{s},{e})");
-            assert_eq!(part.right, full.right[s as usize..e as usize].to_vec(), "right mismatch [{s},{e})");
+            assert_eq!(
+                part.left,
+                full.left[s as usize..e as usize].to_vec(),
+                "left mismatch [{s},{e})"
+            );
+            assert_eq!(
+                part.right,
+                full.right[s as usize..e as usize].to_vec(),
+                "right mismatch [{s},{e})"
+            );
         }
         // Crossfade window [24_000, 36_000): mid-blend mixes both ramps
         // (c1 local 30_000 from A, c2 local 0 from B) with ~cos(pi/4) each.
@@ -2065,7 +2423,10 @@ mod tests {
         let gl = (w * std::f64::consts::FRAC_PI_2).cos() as f32;
         let gr = (w * std::f64::consts::FRAC_PI_2).sin() as f32;
         let want = pure_a * gl + pure_b * gr;
-        assert!((mid - want).abs() < 1e-6, "crossfade mid: got {mid}, want {want}");
+        assert!(
+            (mid - want).abs() < 1e-6,
+            "crossfade mid: got {mid}, want {want}"
+        );
         // Nested region renders B[24_000..36_000).
         for i in [0, 1, 6_000, 11_999] {
             let want = 1.0 - (24_000 + i) as f32 / 48_000.0;
@@ -2112,7 +2473,12 @@ mod tests {
             (None, None) => {}
             (g, w) => panic!("dBTP presence mismatch: {g:?} vs {w:?}"),
         }
-        assert_eq!(got.silence.len(), want.silence.len(), "silence count {:?}", got.silence);
+        assert_eq!(
+            got.silence.len(),
+            want.silence.len(),
+            "silence count {:?}",
+            got.silence
+        );
         for (g, w) in got.silence.iter().zip(want.silence.iter()) {
             assert_eq!(g.start_sample, w.start_sample);
             assert_eq!(g.end_sample, w.end_sample);
@@ -2125,7 +2491,8 @@ mod tests {
         let mut buf = AudioBuffer48k::silence(n);
         let amp = db_to_linear(-12.0);
         for i in 0..n {
-            let s = amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
+            let s =
+                amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
             buf.left[i] = s;
             buf.right[i] = s;
         }
@@ -2135,7 +2502,12 @@ mod tests {
             buf.right[i] = 0.0;
         }
         // Adjacent full-scale transients: Catmull-Rom overshoot straddles chunk splits.
-        for (idx, val) in [(7_000, 1.0f32), (7_001, -1.0), (49_000, 0.9), (49_001, -0.9)] {
+        for (idx, val) in [
+            (7_000, 1.0f32),
+            (7_001, -1.0),
+            (49_000, 0.9),
+            (49_001, -0.9),
+        ] {
             buf.left[idx] = val;
             buf.right[idx] = val;
         }
@@ -2144,7 +2516,10 @@ mod tests {
         assert_eq!(expected.silence.len(), 1);
         assert_eq!(expected.silence[0].start_sample, start + 28_800);
         assert_eq!(expected.silence[0].end_sample, start + 43_200);
-        assert!(expected.true_peak_dbtp.unwrap() > -0.6, "transient must dominate peak");
+        assert!(
+            expected.true_peak_dbtp.unwrap() > -0.6,
+            "transient must dominate peak"
+        );
         let chunkings: Vec<Vec<usize>> = vec![
             vec![n],
             vec![7_001, n - 7_001],
@@ -2178,7 +2553,8 @@ mod tests {
         let mut short = AudioBuffer48k::silence(500);
         let amp = db_to_linear(-12.0);
         for i in 0..500 {
-            let s = amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
+            let s =
+                amp * (2.0 * std::f64::consts::PI * 1000.0 * (i as f64) / 48_000.0).sin() as f32;
             short.left[i] = s;
             short.right[i] = s;
         }
@@ -2196,7 +2572,11 @@ mod tests {
     }
 
     fn dc_buffer(left: f32, right: f32, n: usize) -> AudioBuffer48k {
-        AudioBuffer48k { left: vec![left; n], right: vec![right; n], is_mono: false }
+        AudioBuffer48k {
+            left: vec![left; n],
+            right: vec![right; n],
+            is_mono: false,
+        }
     }
 
     fn routing_extensions(inner: &str) -> Extensions {
@@ -2225,8 +2605,12 @@ mod tests {
             );
             seq.track_order.push("v1".into());
         }
-        let mut project = audio_project(vec![("tone", "s", None)], BTreeMap::from([("main".into(), seq)]), "main");
-        project.schema_version=ovp_format::V5_SCHEMA_VERSION.into();
+        let mut project = audio_project(
+            vec![("tone", "s", None)],
+            BTreeMap::from([("main".into(), seq)]),
+            "main",
+        );
+        project.schema_version = ovp_format::V5_SCHEMA_VERSION.into();
         project
     }
 
@@ -2243,8 +2627,7 @@ mod tests {
         }
         // Empty routing object is also the identity.
         let mut p2 = routing_project(Some("{}"), false);
-        let (m2, _) =
-            mix_sequence_interval(&p2, "main", 0, 64, &sources).unwrap();
+        let (m2, _) = mix_sequence_interval(&p2, "main", 0, 64, &sources).unwrap();
         assert_eq!(m2.left, mixed.left);
         assert_eq!(m2.right, mixed.right);
         p2.sequences.get_mut("main").unwrap().extensions = Some(routing_extensions(
@@ -2257,22 +2640,34 @@ mod tests {
     fn routing_bus_gain_and_chain_on_real_samples() {
         let sources = BTreeMap::from([(("tone".into(), "s".into()), dc_buffer(0.6, 0.3, 64))]);
         let one = routing_project(
-            Some(r#"{"buses": {"dialogue": {"output": "master", "gainDb": -3.0}},
-                         "tracks": {"a1": {"output": "dialogue"}}}"#),
+            Some(
+                r#"{"buses": {"dialogue": {"output": "master", "gainDb": -3.0}},
+                         "tracks": {"a1": {"output": "dialogue"}}}"#,
+            ),
             false,
         );
         ovp_domain::routing::validate(&one.sequences["main"]).unwrap();
         let (m1, _) = mix_sequence_interval(&one, "main", 0, 64, &sources).unwrap();
         let g = db_to_linear(-3.0);
         for i in 0..64 {
-            assert!((m1.left[i] - 0.6 * g).abs() < 1e-6, "bus gain L{i}: {}", m1.left[i]);
-            assert!((m1.right[i] - 0.3 * g).abs() < 1e-6, "bus gain R{i}: {}", m1.right[i]);
+            assert!(
+                (m1.left[i] - 0.6 * g).abs() < 1e-6,
+                "bus gain L{i}: {}",
+                m1.left[i]
+            );
+            assert!(
+                (m1.right[i] - 0.3 * g).abs() < 1e-6,
+                "bus gain R{i}: {}",
+                m1.right[i]
+            );
         }
         // A two-bus chain (-3 dB twice) reduces to the same -6 dB matrix.
         let two = routing_project(
-            Some(r#"{"buses": {"b1": {"output": "b2", "gainDb": -3.0},
+            Some(
+                r#"{"buses": {"b1": {"output": "b2", "gainDb": -3.0},
                                 "b2": {"output": "master", "gainDb": -3.0}},
-                         "tracks": {"a1": {"output": "b1"}}}"#),
+                         "tracks": {"a1": {"output": "b1"}}}"#,
+            ),
             false,
         );
         let (m2, _) = mix_sequence_interval(&two, "main", 0, 64, &sources).unwrap();
@@ -2283,8 +2678,10 @@ mod tests {
         }
         // Track-level gainDb composes with the bus gain after pan and track mix.
         let both = routing_project(
-            Some(r#"{"buses": {"dialogue": {"output": "master", "gainDb": -3.0}},
-                         "tracks": {"a1": {"output": "dialogue", "gainDb": -3.0}}}"#),
+            Some(
+                r#"{"buses": {"dialogue": {"output": "master", "gainDb": -3.0}},
+                         "tracks": {"a1": {"output": "dialogue", "gainDb": -3.0}}}"#,
+            ),
             false,
         );
         let (m3, _) = mix_sequence_interval(&both, "main", 0, 64, &sources).unwrap();
@@ -2298,16 +2695,26 @@ mod tests {
     fn routing_mono_downmix_folds_average() {
         let sources = BTreeMap::from([(("tone".into(), "s".into()), dc_buffer(0.8, 0.2, 64))]);
         let p = routing_project(
-            Some(r#"{"buses": {"dialogue": {"output": "master", "layout": "mono"}},
-                         "tracks": {"a1": {"output": "dialogue"}}}"#),
+            Some(
+                r#"{"buses": {"dialogue": {"output": "master", "layout": "mono"}},
+                         "tracks": {"a1": {"output": "dialogue"}}}"#,
+            ),
             false,
         );
         ovp_domain::routing::validate(&p.sequences["main"]).unwrap();
         let (mixed, _) = mix_sequence_interval(&p, "main", 0, 64, &sources).unwrap();
         let want = (0.8f32 + 0.2f32) * 0.5;
         for i in 0..64 {
-            assert!((mixed.left[i] - want).abs() < 1e-6, "mono L{i}: {}", mixed.left[i]);
-            assert!((mixed.right[i] - want).abs() < 1e-6, "mono R{i}: {}", mixed.right[i]);
+            assert!(
+                (mixed.left[i] - want).abs() < 1e-6,
+                "mono L{i}: {}",
+                mixed.left[i]
+            );
+            assert!(
+                (mixed.right[i] - want).abs() < 1e-6,
+                "mono R{i}: {}",
+                mixed.right[i]
+            );
         }
     }
 
@@ -2321,8 +2728,16 @@ mod tests {
         ovp_domain::routing::validate(&p.sequences["main"]).unwrap();
         let (mixed, _) = mix_sequence_interval(&p, "main", 0, 64, &sources).unwrap();
         for i in 0..64 {
-            assert!((mixed.left[i] - 0.2).abs() < 1e-6, "swap L{i}: {}", mixed.left[i]);
-            assert!((mixed.right[i] - 0.8).abs() < 1e-6, "swap R{i}: {}", mixed.right[i]);
+            assert!(
+                (mixed.left[i] - 0.2).abs() < 1e-6,
+                "swap L{i}: {}",
+                mixed.left[i]
+            );
+            assert!(
+                (mixed.right[i] - 0.8).abs() < 1e-6,
+                "swap R{i}: {}",
+                mixed.right[i]
+            );
         }
     }
 
@@ -2340,7 +2755,9 @@ mod tests {
             Clip {
                 name: "n".into(),
                 track_id: "a1".into(),
-                source: ClipSource::Sequence { sequence_id: "sub".into() },
+                source: ClipSource::Sequence {
+                    sequence_id: "sub".into(),
+                },
                 start: 0,
                 length: 64,
                 source_in: WireRational::from_reduced(0, 1),
@@ -2361,14 +2778,18 @@ mod tests {
         ovp_domain::routing::validate(&p.sequences["sub"]).unwrap();
         let sources = BTreeMap::from([(("tone".into(), "s".into()), dc_buffer(0.5, 0.5, 64))]);
         // A V4 extension is opaque. Only a V5 project may opt into this interpretation.
-        p.schema_version=ovp_format::SCHEMA_VERSION.into();
-        let (legacy,_) = mix_sequence_interval(&p,"main",0,64,&sources).unwrap();
-        assert_eq!(legacy.left[0],0.5);
-        p.schema_version=ovp_format::V5_SCHEMA_VERSION.into();
+        p.schema_version = ovp_format::SCHEMA_VERSION.into();
+        let (legacy, _) = mix_sequence_interval(&p, "main", 0, 64, &sources).unwrap();
+        assert_eq!(legacy.left[0], 0.5);
+        p.schema_version = ovp_format::V5_SCHEMA_VERSION.into();
         let (mixed, _) = mix_sequence_interval(&p, "main", 0, 64, &sources).unwrap();
         let want = 0.5 * db_to_linear(-6.0);
         for i in 0..64 {
-            assert!((mixed.left[i] - want).abs() < 1e-6, "nested L{i}: {}", mixed.left[i]);
+            assert!(
+                (mixed.left[i] - want).abs() < 1e-6,
+                "nested L{i}: {}",
+                mixed.left[i]
+            );
             assert!((mixed.right[i] - want).abs() < 1e-6);
         }
     }
@@ -2377,8 +2798,10 @@ mod tests {
     fn routing_bad_graph_rejected() {
         // Cycle on the only path.
         let cyclic = routing_project(
-            Some(r#"{"buses": {"a": {"output": "b"}, "b": {"output": "a"}},
-                         "tracks": {"a1": {"output": "a"}}}"#),
+            Some(
+                r#"{"buses": {"a": {"output": "b"}, "b": {"output": "a"}},
+                         "tracks": {"a1": {"output": "a"}}}"#,
+            ),
             false,
         );
         let err = ovp_domain::routing::validate(&cyclic.sequences["main"]).unwrap_err();
@@ -2389,30 +2812,52 @@ mod tests {
             false,
         );
         assert_eq!(
-            ovp_domain::routing::validate(&island.sequences["main"]).unwrap_err().code,
+            ovp_domain::routing::validate(&island.sequences["main"])
+                .unwrap_err()
+                .code,
             ErrorCode::CycleOrDepth
         );
         // The mixer refuses a cyclic graph instead of rendering it.
         let sources = BTreeMap::from([(("tone".into(), "s".into()), dc_buffer(0.5, 0.5, 64))]);
         assert_eq!(
-            mix_sequence_interval(&cyclic, "main", 0, 64, &sources).unwrap_err().code,
+            mix_sequence_interval(&cyclic, "main", 0, 64, &sources)
+                .unwrap_err()
+                .code,
             ErrorCode::CycleOrDepth
         );
         // Unknown keys, bad references, invalid values, non-audio tracks.
         for (inner, extra) in [
             (r#"{"bogus": {}}"#, false),
-            (r#"{"buses": {"a": {"output": "master", "nope": 1}}}"#, false),
+            (
+                r#"{"buses": {"a": {"output": "master", "nope": 1}}}"#,
+                false,
+            ),
             (r#"{"master": {"output": "master"}}"#, false),
             (r#"{"tracks": {"a1": {"output": "ghost"}}}"#, false),
             (r#"{"buses": {"a": {"output": "ghost"}}}"#, false),
             (r#"{"tracks": {"missing": {"output": "master"}}}"#, false),
-            (r#"{"buses": {"a": {"output": "master", "gainDb": 30}}}"#, false),
-            (r#"{"buses": {"a": {"output": "master", "gainDb": -100}}}"#, false),
+            (
+                r#"{"buses": {"a": {"output": "master", "gainDb": 30}}}"#,
+                false,
+            ),
+            (
+                r#"{"buses": {"a": {"output": "master", "gainDb": -100}}}"#,
+                false,
+            ),
             (r#"{"tracks": {"a1": {"matrix": [[5, 0], [0, 1]]}}}"#, false),
             (r#"{"tracks": {"a1": {"matrix": [[1, 0]]}}}"#, false),
-            (r#"{"tracks": {"a1": {"matrix": [["x", 0], [0, 1]]}}}"#, false),
-            (r#"{"buses": {"a": {"output": "master", "layout": "quad"}}}"#, false),
-            (r#"{"tracks": {"a1": {"output": "master", "gainDb": "loud"}}}"#, false),
+            (
+                r#"{"tracks": {"a1": {"matrix": [["x", 0], [0, 1]]}}}"#,
+                false,
+            ),
+            (
+                r#"{"buses": {"a": {"output": "master", "layout": "quad"}}}"#,
+                false,
+            ),
+            (
+                r#"{"tracks": {"a1": {"output": "master", "gainDb": "loud"}}}"#,
+                false,
+            ),
             (r#"{"tracks": {"v1": {"output": "master"}}}"#, true),
         ] {
             let p = routing_project(Some(inner), extra);
@@ -2430,7 +2875,9 @@ mod tests {
         buses.push('}');
         let many = routing_project(Some(&format!("{{\"buses\":{buses}}}")), false);
         assert_eq!(
-            ovp_domain::routing::validate(&many.sequences["main"]).unwrap_err().code,
+            ovp_domain::routing::validate(&many.sequences["main"])
+                .unwrap_err()
+                .code,
             ErrorCode::NumberRange
         );
         // Mistyped sections rejected.

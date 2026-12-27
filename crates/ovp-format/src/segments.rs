@@ -69,7 +69,7 @@ pub fn save(dir: &Path, project: &Project) -> OvpResult<SaveStats> {
     save_bound(
         dir,
         project,
-        &sha256_hex(crate::to_pretty_json(project)?.as_bytes()),
+        &sha256_hex(crate::project_json(project)?.as_bytes()),
     )
 }
 
@@ -162,13 +162,22 @@ fn segment_lock(seg: &Path, exclusive: bool) -> OvpResult<Option<File>> {
     if path.is_symlink() {
         return Err(invalid("linked segment lock"));
     }
-    let result = OpenOptions::new().read(true).write(exclusive).create(exclusive).open(path);
+    let result = OpenOptions::new()
+        .read(true)
+        .write(exclusive)
+        .create(exclusive)
+        .open(path);
     let file = match result {
         // Existing portable documents can be opened on read-only volumes.
         Err(e) if !exclusive && e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         result => result.map_err(io)?,
     };
-    if exclusive { file.lock() } else { file.lock_shared() }.map_err(io)?;
+    if exclusive {
+        file.lock()
+    } else {
+        file.lock_shared()
+    }
+    .map_err(io)?;
     Ok(Some(file))
 }
 
@@ -178,14 +187,23 @@ fn reclaim_unreferenced(seg: &Path, index: &Index) {
         live.insert(&seq.meta);
         live.extend(seq.clips.iter().flatten().map(String::as_str));
     }
-    let Ok(entries) = fs::read_dir(seg) else { return };
+    let Ok(entries) = fs::read_dir(seg) else {
+        return;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(hash) = name.to_str().and_then(|name| name.strip_suffix(".json")) else { continue };
-        if !crate::is_valid_hash(hash) || live.contains(hash)
-            || !entry.file_type().is_ok_and(|t| t.is_file()) { continue; }
+        let Some(hash) = name.to_str().and_then(|name| name.strip_suffix(".json")) else {
+            continue;
+        };
+        if !crate::is_valid_hash(hash)
+            || live.contains(hash)
+            || !entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            continue;
+        }
         // Leave foreign files, symlinks and damaged files for inspection.
-        if crate::media_path::content_hash(&entry.path(), false, |_, _| {}).is_ok_and(|h| h == hash) {
+        if crate::media_path::content_hash(&entry.path(), false, |_, _| {}).is_ok_and(|h| h == hash)
+        {
             let _ = fs::remove_file(entry.path());
         }
     }
@@ -207,9 +225,14 @@ fn load_full(dir: &Path, snapshot: Option<&str>) -> OvpResult<Project> {
     let index = read_index(&seg)?;
     if let Some(expected) = snapshot {
         let path = crate::media_path::resolve(dir, "project.json", None)?;
-        if index.snapshot != expected || crate::media_path::content_hash(&path, false, |_, _| {})? != expected {
-            return Err(OvpError::new(ErrorCode::RevisionConflict, "segment index does not match project.json")
-                .with_path("segments/index.json"));
+        if index.snapshot != expected
+            || crate::media_path::content_hash(&path, false, |_, _| {})? != expected
+        {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "segment index does not match project.json",
+            )
+            .with_path("segments/index.json"));
         }
     }
     let mut project_value = read_chunk(&seg, &index.meta)?;
@@ -406,7 +429,8 @@ fn write_atomic(seg: &Path, name: &str, bytes: &[u8]) -> OvpResult<()> {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(fs::Permissions::from_mode(0o666));
     }
-    let mut tmp = builder.tempfile_in(seg)
+    let mut tmp = builder
+        .tempfile_in(seg)
         .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("snapshot tmp file: {e}")))?;
     use std::io::Write as _;
     tmp.write_all(bytes)
@@ -481,8 +505,17 @@ mod tests {
         let seg = dir.path().join("segments");
         let mut next = project.clone();
         next.revision += 1;
-        next.sequences.get_mut("main").unwrap().clips.values_mut().next().unwrap().name = "New".into();
-        let stopped = publish_bound(dir.path(), &next, &"a".repeat(64), || Err(invalid("changed")));
+        next.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .values_mut()
+            .next()
+            .unwrap()
+            .name = "New".into();
+        let stopped = publish_bound(dir.path(), &next, &"a".repeat(64), || {
+            Err(invalid("changed"))
+        });
         assert!(stopped.is_err());
         assert_eq!(load(dir.path()).unwrap(), project);
         let unrelated = seg.join("notes.json");

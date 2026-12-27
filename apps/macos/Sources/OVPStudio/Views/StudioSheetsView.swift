@@ -35,6 +35,13 @@ struct ExportStudioSheetView: View {
                     Text("Frames: \(pf.totalFrames)  •  Audio: \(pf.totalAudioSamples) samples @ 48 kHz  •  Assets: \(pf.verifiedAssets.joined(separator: ", "))")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(StudioTheme.textSecondary)
+                    if !pf.warnings.isEmpty {
+                        ScrollView {
+                            Text(pf.warnings.joined(separator: "\n"))
+                                .font(.caption).foregroundStyle(.orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(maxHeight: 60)
+                    }
                     Text("Render Digest: \(pf.renderDigest.prefix(24))…")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(StudioTheme.textMuted)
@@ -446,7 +453,7 @@ struct AddTitleSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var text: String = "OVP STUDIO — LINEAR METAL"
-    @State private var family: String = "HelveticaNeue-Bold"
+    @State private var family: String = "OVP Manrope"
     @State private var sizePx: Double = 64
     @State private var rgbaHex: String = "#FFFFFFFF"
     @State private var align: String = "center"
@@ -485,6 +492,7 @@ struct AddTitleSheetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Font Family").font(.system(size: 10, weight: .semibold)).foregroundStyle(StudioTheme.textSecondary)
                     Picker("Font", selection: $family) {
+                        Text("OVP Manrope (portable)").tag("OVP Manrope")
                         Text("Helvetica Neue Bold").tag("HelveticaNeue-Bold")
                         Text("SF Pro Display Bold").tag("SFProDisplay-Bold")
                         Text("Avenir Next Heavy").tag("AvenirNext-Heavy")

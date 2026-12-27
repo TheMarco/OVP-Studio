@@ -37,13 +37,15 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
     let root = project.canonicalize().map_err(io)?;
     #[cfg(windows)]
     if matches!(source.components().next(), Some(Component::Prefix(p)) if !matches!(p.kind(),
-        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))) {
+        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+    {
         return Err(denied());
     }
     let mut path = source.canonicalize().map_err(io)?;
     #[cfg(windows)]
     if !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(),
-        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))) {
+        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+    {
         return Err(denied());
     }
     if !path.is_file() {
@@ -89,7 +91,10 @@ pub fn prepare_import(project: &Path, source: &Path, copy: bool) -> OvpResult<(P
         .to_str()
         .ok_or_else(|| OvpError::new(ErrorCode::InvalidInput, "Media filename must be UTF-8"))?;
     #[cfg(windows)]
-    let locator = locator.strip_prefix(r"\\?\").unwrap_or(locator).replace('\\', "/");
+    let locator = locator
+        .strip_prefix(r"\\?\")
+        .unwrap_or(locator)
+        .replace('\\', "/");
     const SAFE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
         .remove(b'/')
         .remove(b'-')
@@ -152,8 +157,15 @@ fn locator_path(uri: &str) -> OvpResult<PathBuf> {
         .map_err(|_| denied())?;
     #[cfg(windows)]
     let locator = match locator.strip_prefix("//?/") {
-        Some(drive) if drive.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-            && drive.as_bytes().get(1..3) == Some(b":/") => std::borrow::Cow::Owned(drive.to_string()),
+        Some(drive)
+            if drive
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
+                && drive.as_bytes().get(1..3) == Some(b":/") =>
+        {
+            std::borrow::Cow::Owned(drive.to_string())
+        }
         Some(_) => return Err(denied()),
         None => locator,
     };
@@ -163,7 +175,9 @@ fn locator_path(uri: &str) -> OvpResult<PathBuf> {
     #[cfg(windows)]
     if let Some(Component::Prefix(prefix)) = path.components().next() {
         use std::path::Prefix;
-        if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) || !path.is_absolute() {
+        if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+            || !path.is_absolute()
+        {
             return Err(denied());
         }
     }
@@ -177,8 +191,13 @@ fn locator_path(uri: &str) -> OvpResult<PathBuf> {
 pub fn require_relative(uri: &str) -> OvpResult<()> {
     let path = locator_path(uri)?;
     let text = path.to_string_lossy();
-    if text.is_empty() || path.has_root() || text.starts_with('\\') || text.as_bytes().get(1) == Some(&b':')
-        || text.contains("://") || text.split('\\').any(|s| s == "..") {
+    if text.is_empty()
+        || path.has_root()
+        || text.starts_with('\\')
+        || text.as_bytes().get(1) == Some(&b':')
+        || text.contains("://")
+        || text.split('\\').any(|s| s == "..")
+    {
         return Err(denied());
     }
     Ok(())
@@ -186,8 +205,17 @@ pub fn require_relative(uri: &str) -> OvpResult<()> {
 
 #[test]
 fn agent_locators_are_checked_after_decoding() {
-    for bad in ["%2FUsers%2Fa", "C%3A%5CUsers%5Ca", "%5C%5Chost%5Cfile", "%2e%2e/foo", "file%3A///Users/a"] {
-        assert_eq!(require_relative(bad).unwrap_err().code, ErrorCode::PermissionDenied);
+    for bad in [
+        "%2FUsers%2Fa",
+        "C%3A%5CUsers%5Ca",
+        "%5C%5Chost%5Cfile",
+        "%2e%2e/foo",
+        "file%3A///Users/a",
+    ] {
+        assert_eq!(
+            require_relative(bad).unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
     }
     require_relative("media/shot%20one.mov").unwrap();
 }
@@ -214,55 +242,145 @@ pub fn resolve(project: &Path, uri: &str, expected: Option<&str>) -> OvpResult<P
 // A cache entry is valid only for the same file generation. Platforms without
 // a reliable change time take the full hash path. Explicit identity checks
 // (import, relink and export) always read all bytes and seed this cache.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Stamp(u64, u128, u64, i64, i64, i64, i64);
+
 #[cfg(unix)]
-fn stamp(meta:&fs::Metadata)->(u64,u64,u64,i64,i64,i64,i64) {
+fn stamp(file: &fs::File) -> Option<Stamp> {
     use std::os::unix::fs::MetadataExt;
-    (meta.dev(),meta.ino(),meta.len(),meta.mtime(),meta.mtime_nsec(),meta.ctime(),meta.ctime_nsec())
+    let meta = file.metadata().ok()?;
+    Some(Stamp(
+        meta.dev(),
+        meta.ino().into(),
+        meta.len(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.ctime(),
+        meta.ctime_nsec(),
+    ))
 }
 
-pub fn content_hash(file:&Path, reuse:bool, mut progress:impl FnMut(u64,u64))->OvpResult<String>{
+#[cfg(windows)]
+fn stamp(file: &fs::File) -> Option<Stamp> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Id {
+        volume: u64,
+        id: [u8; 16],
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Basic {
+        created: i64,
+        accessed: i64,
+        written: i64,
+        changed: i64,
+        attributes: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandleEx(
+            handle: *mut c_void,
+            class: i32,
+            info: *mut c_void,
+            len: u32,
+        ) -> i32;
+    }
+    let mut id = Id::default();
+    let mut basic = Basic::default();
+    // FileIdInfo and FileBasicInfo are queried on the same open handle.
+    // Refuse reuse on filesystems without a reliable identity or change time.
+    unsafe {
+        if GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            18,
+            (&raw mut id).cast(),
+            std::mem::size_of::<Id>() as u32,
+        ) == 0
+            || GetFileInformationByHandleEx(
+                file.as_raw_handle(),
+                0,
+                (&raw mut basic).cast(),
+                std::mem::size_of::<Basic>() as u32,
+            ) == 0
+        {
+            return None;
+        }
+    }
+    if id.id == [0; 16] || basic.changed == 0 {
+        return None;
+    }
+    Some(Stamp(
+        id.volume,
+        u128::from_le_bytes(id.id),
+        file.metadata().ok()?.len(),
+        basic.created,
+        basic.written,
+        basic.changed,
+        0,
+    ))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn stamp(_: &fs::File) -> Option<Stamp> {
+    None
+}
+
+pub fn content_hash(
+    file: &Path,
+    reuse: bool,
+    mut progress: impl FnMut(u64, u64),
+) -> OvpResult<String> {
     use std::io::Read;
-    let mut stream=fs::File::open(file).map_err(io)?;
-    let meta=stream.metadata().map_err(io)?;
-    let total=meta.len();
-    #[cfg(unix)]
-    type HashCache=std::collections::BTreeMap<(u64,u64,u64,i64,i64,i64,i64),String>;
-    #[cfg(unix)]
-    static CACHE:std::sync::LazyLock<std::sync::Mutex<HashCache>>=std::sync::LazyLock::new(Default::default);
-    #[cfg(unix)]
-    if reuse {
-        if let Some(hit)=CACHE.lock().unwrap().get(&stamp(&meta)).cloned(){return Ok(hit);}
+    let mut stream = fs::File::open(file).map_err(io)?;
+    let total = stream.metadata().map_err(io)?.len();
+    type HashCache = std::collections::BTreeMap<Stamp, String>;
+    static CACHE: std::sync::LazyLock<std::sync::Mutex<HashCache>> =
+        std::sync::LazyLock::new(Default::default);
+    let initial = stamp(&stream);
+    if let Some(key) = initial.as_ref().filter(|_| reuse) {
+        if let Some(hit) = CACHE.lock().unwrap().get(key).cloned() {
+            return Ok(hit);
+        }
     }
-    #[cfg(not(unix))]
-    let _=reuse;
-    let mut hash=Sha256::new();
-    let mut buf=vec![0;1024*1024];
-    let mut read=0u64;
-    progress(read,total);
+    let mut hash = Sha256::new();
+    let mut buf = vec![0; 1024 * 1024];
+    let mut read = 0u64;
+    progress(read, total);
     loop {
-        let n=stream.read(&mut buf).map_err(io)?;
-        if n==0 {break;}
-        read+=n as u64;
+        let n = stream.read(&mut buf).map_err(io)?;
+        if n == 0 {
+            break;
+        }
+        read += n as u64;
         hash.update(&buf[..n]);
-        progress(read,total);
+        progress(read, total);
     }
-    let digest=hex::encode(hash.finalize());
-    let changed=|| OvpError::new(ErrorCode::HashMismatch,"Media changed while being read");
-    if read!=total {return Err(changed());}
-    #[cfg(unix)] {
-        if stamp(&meta)!=stamp(&fs::metadata(file).map_err(io)?) || stamp(&meta)!=stamp(&stream.metadata().map_err(io)?) {
+    let digest = hex::encode(hash.finalize());
+    let changed = || OvpError::new(ErrorCode::HashMismatch, "Media changed while being read");
+    if read != total {
+        return Err(changed());
+    }
+    if let Some(key) = initial {
+        if stamp(&stream).as_ref() != Some(&key)
+            || stamp(&fs::File::open(file).map_err(io)?).as_ref() != Some(&key)
+        {
             return Err(changed());
         }
-        let mut cache=CACHE.lock().unwrap();
-        if cache.len()>=512 {cache.pop_first();}
-        cache.insert(stamp(&meta),digest.clone());
+        let mut cache = CACHE.lock().unwrap();
+        if cache.len() >= 512 {
+            cache.pop_first();
+        }
+        cache.insert(key, digest.clone());
     }
     Ok(digest)
 }
 
 pub fn verified(project: &Path, uri: &str, expected: &str) -> OvpResult<PathBuf> {
     let file = resolve(project, uri, Some(expected))?;
-    if content_hash(&file,true,|_,_|{})? != expected {
+    if content_hash(&file, true, |_, _| {})? != expected {
         return Err(OvpError::new(
             ErrorCode::HashMismatch,
             "selected media has changed",
@@ -284,7 +402,29 @@ fn linked_local_media_roundtrips_with_a_grant() {
     assert!(!uri.starts_with("//"));
     approve_import(&project, &path, &hash).unwrap();
     assert_eq!(resolve(&project, &uri, Some(&hash)).unwrap(), path);
-    assert_eq!(resolve(&project, &format!("//%3F/{uri}"), Some(&hash)).unwrap(), path);
+    assert_eq!(
+        resolve(&project, &format!("//%3F/{uri}"), Some(&hash)).unwrap(),
+        path
+    );
     assert!(locator_path("//%3F/UNC/host/path").is_err());
     fs::remove_file(permission(&project.canonicalize().unwrap(), &path, &hash).unwrap()).unwrap();
+}
+
+#[test]
+fn cached_hash_observes_file_replacement() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("test.cube");
+    fs::write(&file, b"red").unwrap();
+    let first = content_hash(&file, true, |_, _| {}).unwrap();
+    let can_cache = stamp(&fs::File::open(&file).unwrap()).is_some();
+    let mut read = false;
+    assert_eq!(
+        first,
+        content_hash(&file, true, |_, _| read = true).unwrap()
+    );
+    assert_eq!(read, !can_cache);
+    let replacement = temp.path().join("other.cube");
+    fs::write(&replacement, b"new").unwrap();
+    fs::rename(replacement, &file).unwrap();
+    assert_ne!(first, content_hash(&file, true, |_, _| {}).unwrap());
 }

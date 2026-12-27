@@ -117,7 +117,8 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
     <div>Duration<input type="number" value={length} min={1} onChange={e=>setLength(+e.target.value)}/>frames</div>
     <div><input placeholder="Title or lyric" value={name} onChange={e=>setName(e.target.value)}/>
       <button disabled={!name} onClick={()=>layer(name,[{type:'motion.type'}],name)}>Add title</button></div>
-    <div>Font<input value={family} onChange={e=>setFamily(e.target.value)}/></div>
+    <div>Font<input value={family} onChange={e=>setFamily(e.target.value)}/>
+      <button title="Use the font included with Studio on every platform" onClick={()=>setFamily('OVP Manrope')}>Use portable font</button></div>
     <div>Size<input type="number" value={size} onChange={e=>setSize(+e.target.value)}/>
       Ink<input aria-label="Text RGBA" value={color} onChange={e=>setColor(e.target.value)}/></div>
     <div><select aria-label="Graphic" value={kind} onChange={e=>setKind(e.target.value)}>

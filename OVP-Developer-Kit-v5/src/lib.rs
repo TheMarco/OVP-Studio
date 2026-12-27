@@ -67,7 +67,7 @@ pub fn edit(p: &Project, tx: &Transaction) -> OvpResult<Project> {
 /// their mode: a present output is an error, never a permission change.
 pub fn write_new(path: &Path, p: &Project) -> OvpResult<()> {
     use std::io::Write;
-    let text = format::to_pretty_json(p)?;
+    let text = format::project_json(p)?;
     parse(&text)?;
     let dir = path
         .parent()
@@ -210,9 +210,17 @@ mod tests {
         let mut bad = q.clone();
         bad.required_features.clear();
         assert!(parse(&format::to_pretty_json(&bad).unwrap()).is_err());
-        let fx = q.sequences.get_mut("main").unwrap().clips.get_mut("pulse").unwrap()
-            .effects.get_mut("tone").unwrap();
-        fx.params.insert("program".into(),json!("rgb add"));
+        let fx = q
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("pulse")
+            .unwrap()
+            .effects
+            .get_mut("tone")
+            .unwrap();
+        fx.params.insert("program".into(), json!("rgb add"));
         assert!(parse(&format::to_pretty_json(&q).unwrap()).is_err());
     }
 

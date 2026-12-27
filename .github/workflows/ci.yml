@@ -14,6 +14,15 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  rust-advisories:
+    name: Rust dependency advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: cargo install --locked cargo-audit --version 0.23.0
+      - run: cargo audit
+
   macos-arm64:
     name: macOS Apple Silicon (Metal + wgpu + SwiftUI + Release Gates)
     runs-on: macos-15
@@ -48,12 +57,13 @@ jobs:
         run: |
           python3 scripts/check_versions.py
           rustup component add rustfmt clippy
-          rustfmt --edition 2021 --check crates/ovp-media/src/audio_cursor.rs crates/ovp-media/src/playback.rs
-          cargo clippy --locked --workspace --all-targets --no-deps -- -D clippy::correctness
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets --no-deps -- -D clippy::correctness -D clippy::suspicious
 
       - name: Run Rust workspace & portable wgpu GPU tests
         run: |
           cargo test --locked --workspace
+          cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo test --locked -p ovp-metal --features wgpu-gpu
           cargo test --release --locked -p ovp-store --lib qualification -- --include-ignored
           python3 scripts/generate_inventory.py --check
@@ -104,6 +114,7 @@ jobs:
       - name: Test core Rust crates, Suite/IO & portable wgpu compile check
         run: |
           cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           cargo check --locked -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
 
@@ -190,6 +201,7 @@ jobs:
         run: |
           set -e
           cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
           cargo test --release --locked -p ovp-mcp -p ovp-ffi --lib

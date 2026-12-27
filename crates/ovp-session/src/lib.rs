@@ -1,10 +1,10 @@
 //! OVP session controller, per-request grant authorization, OS-keyring/token pairing,
 //! bounded timeline projections with explicit units, and event dispatch.
 
-mod local;
 mod append;
-mod portable;
+mod local;
 pub mod package;
+mod portable;
 pub use local::{create_project_directory, journal_path, load_editor_project};
 
 use chrono::{DateTime, Duration, Utc};
@@ -81,7 +81,11 @@ impl Grant {
         }
     }
 
-    pub fn agent_default(actor: impl Into<String>, project_id: impl Into<String>, ttl_minutes: i64) -> Self {
+    pub fn agent_default(
+        actor: impl Into<String>,
+        project_id: impl Into<String>,
+        ttl_minutes: i64,
+    ) -> Self {
         Self {
             token: format!("ovp_{}", uuid::Uuid::new_v4().simple()),
             actor: actor.into(),
@@ -105,20 +109,37 @@ impl Grant {
         }
     }
 
-    pub fn check(&self, project_id: &str, branch_id: Option<&str>, cap: Capability) -> OvpResult<()> {
+    pub fn check(
+        &self,
+        project_id: &str,
+        branch_id: Option<&str>,
+        cap: Capability,
+    ) -> OvpResult<()> {
         if self.revoked || Utc::now() > self.expires_at {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "grant expired or revoked"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "grant expired or revoked",
+            ));
         }
         if self.project_id != project_id {
-            return Err(OvpError::new(ErrorCode::Scope, "grant scoped to a different project"));
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "grant scoped to a different project",
+            ));
         }
         if let Some(br) = branch_id {
             if !self.allowed_branches.iter().any(|b| b == "*" || b == br) {
-                return Err(OvpError::new(ErrorCode::Scope, format!("grant does not allow branch {br}")));
+                return Err(OvpError::new(
+                    ErrorCode::Scope,
+                    format!("grant does not allow branch {br}"),
+                ));
             }
         }
         if !self.capabilities.contains(&cap) {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, format!("missing capability {cap:?}")));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                format!("missing capability {cap:?}"),
+            ));
         }
         Ok(())
     }
@@ -128,11 +149,14 @@ impl Grant {
         let needed = match tool_name {
             "project_inspect" | "timeline_query" | "history_list" | "project_diff"
             | "schema_get" | "proposal_get" | "proposal_list" | "proposal_review"
-            | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze" => Capability::Read,
+            | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze" => {
+                Capability::Read
+            }
             "motion_compile" | "music_video_import" | "vision_compile" => {
                 return self.capabilities.contains(&Capability::Read)
                     && self.capabilities.contains(&Capability::Compile)
-                    && (tool_name!="vision_compile" || self.capabilities.contains(&Capability::PreviewRead));
+                    && (tool_name != "vision_compile"
+                        || self.capabilities.contains(&Capability::PreviewRead));
             }
             "edit_compile" | "project_validate" => Capability::Compile,
             "proposal_stage" => Capability::Stage,
@@ -255,7 +279,9 @@ impl SessionHost {
             // A divergent file never replaces the last good journal. Keep the
             // session readable for comparison. Main writes still require review.
             if let Err(e) = store.ensure_portable_current(path) {
-                if e.code != ErrorCode::RevisionConflict { return Err(e); }
+                if e.code != ErrorCode::RevisionConflict {
+                    return Err(e);
+                }
             }
         }
         let binding = ovp_format::sha256_hex(db_path.as_ref().as_os_str().as_encoded_bytes());
@@ -281,7 +307,9 @@ impl SessionHost {
                 store.protect_main()?;
                 let pending = store.portable_write_pending(path)?;
                 let writer = portable::PortableWriter::start(self.store.clone(), path.clone())?;
-                if pending { writer.schedule(); }
+                if pending {
+                    writer.schedule();
+                }
                 self.writer = Some(writer);
             }
         }
@@ -346,7 +374,12 @@ impl SessionHost {
             .unwrap()
             .get(token)
             .cloned()
-            .ok_or_else(|| OvpError::new(ErrorCode::PermissionDenied, "unknown or unpaired session token"))
+            .ok_or_else(|| {
+                OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "unknown or unpaired session token",
+                )
+            })
     }
 
     pub fn list_grants(&self) -> Vec<Grant> {
@@ -357,7 +390,15 @@ impl SessionHost {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         let snap = store.snapshot(None, branch_id)?;
-        let branches = store.branches()?.into_iter().filter(|b| b.status == "active" && (b.branch_id == "main" || grant.actor == "human" || b.author == grant.actor)).map(|b| b.branch_id).collect();
+        let branches = store
+            .branches()?
+            .into_iter()
+            .filter(|b| {
+                b.status == "active"
+                    && (b.branch_id == "main" || grant.actor == "human" || b.author == grant.actor)
+            })
+            .map(|b| b.branch_id)
+            .collect();
         let missing_features = ovp_domain::validate::missing_features(&snap);
         Ok(InspectResponse {
             project_id: snap.project_id,
@@ -377,8 +418,12 @@ impl SessionHost {
         let mut result = serde_json::json!(self.inspect(grant, branch)?);
         let (head, size, required) = {
             let store = self.store.lock().unwrap();
-            let size=store.journal_bytes()?;
-            (store.shared_head(branch)?, size, store.storage_required(size)?)
+            let size = store.journal_bytes()?;
+            (
+                store.shared_head(branch)?,
+                size,
+                store.storage_required(size)?,
+            )
         };
         let mut offline = Vec::new();
         if let Some(root) = self.project_file.as_ref().and_then(|p| p.parent()) {
@@ -394,14 +439,23 @@ impl SessionHost {
         if let Some(writer) = &self.writer {
             let (pending, error) = writer.pending();
             result["portablePending"] = serde_json::json!(pending);
-            if let Some(message) = error { result["warning"] = serde_json::json!(format!("Saved in local history. Project file pending. {message}")); }
+            if let Some(message) = error {
+                result["warning"] = serde_json::json!(format!(
+                    "Saved in local history. Project file pending. {message}"
+                ));
+            }
         }
         if !ovp_domain::validate::missing_features(&head).is_empty() {
-            result["warning"] = serde_json::json!(format!("Inspection only. Required features: {}", ovp_domain::validate::missing_features(&head).join(", ")));
+            result["warning"] = serde_json::json!(format!(
+                "Inspection only. Required features: {}",
+                ovp_domain::validate::missing_features(&head).join(", ")
+            ));
         } else if size >= (1_i64 << 30) {
             result["warning"] = serde_json::json!(if required {
                 "Choose how to store history before continuing."
-            } else { "History exceeds 1 GiB. Check available local storage." });
+            } else {
+                "History exceeds 1 GiB. Check available local storage."
+            });
         }
         Ok(result)
     }
@@ -411,18 +465,28 @@ impl SessionHost {
         grant.check(store.project_id(), Some(branch), Capability::Read)?;
         let project = store.shared_head(branch)?;
         if !ovp_domain::validate::missing_features(&project).is_empty() {
-            return Err(OvpError::new(ErrorCode::UnsupportedFeature, "Inspection only. Required features are unavailable."));
+            return Err(OvpError::new(
+                ErrorCode::UnsupportedFeature,
+                "Inspection only. Required features are unavailable.",
+            ));
         }
         Ok(project)
     }
 
     /// Proposal transactions are immutable. Recompile only when the head
     /// changes or another proposal is selected, never once per displayed frame.
-    pub fn preview_comparison(&self, grant: &Grant, branch: &str, pid: &str, base: &Arc<Project>) -> OvpResult<Arc<Project>> {
+    pub fn preview_comparison(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        pid: &str,
+        base: &Arc<Project>,
+    ) -> OvpResult<Arc<Project>> {
         grant.check(&base.project_id, Some(branch), Capability::Read)?;
         let mut cache = self.comparison.lock().unwrap();
         if let Some(hit) = cache.as_ref() {
-            if hit.branch == branch && hit.proposal == pid && hit.base.ptr_eq(&Arc::downgrade(base)) {
+            if hit.branch == branch && hit.proposal == pid && hit.base.ptr_eq(&Arc::downgrade(base))
+            {
                 return Ok(hit.result.clone());
             }
         }
@@ -433,7 +497,10 @@ impl SessionHost {
         sim.submit(&tx, &prop.author, false, None)?;
         let result = Arc::new(sim.project);
         *cache = Some(PreviewComparison {
-            base: Arc::downgrade(base), branch: branch.into(), proposal: pid.into(), result: result.clone(),
+            base: Arc::downgrade(base),
+            branch: branch.into(),
+            proposal: pid.into(),
+            result: result.clone(),
         });
         Ok(result)
     }
@@ -454,7 +521,16 @@ impl SessionHost {
         end_frame: i64,
         limit: Option<usize>,
     ) -> OvpResult<TimelineQueryResponse> {
-        self.timeline_page(grant, branch_id, revision, sequence_id, start_frame, end_frame, limit, 0)
+        self.timeline_page(
+            grant,
+            branch_id,
+            revision,
+            sequence_id,
+            start_frame,
+            end_frame,
+            limit,
+            0,
+        )
     }
 
     pub fn timeline_page(
@@ -469,15 +545,20 @@ impl SessionHost {
         offset: usize,
     ) -> OvpResult<TimelineQueryResponse> {
         if start_frame < 0 || end_frame <= start_frame {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "require 0 <= startFrame < endFrame"));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "require 0 <= startFrame < endFrame",
+            ));
         }
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         let snap = store.snapshot(Some(revision), branch_id)?;
-        let seq = snap
-            .sequences
-            .get(sequence_id)
-            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("sequence {sequence_id} not found")))?;
+        let seq = snap.sequences.get(sequence_id).ok_or_else(|| {
+            OvpError::new(
+                ErrorCode::NotFound,
+                format!("sequence {sequence_id} not found"),
+            )
+        })?;
         let fps = Rational::from_wire_positive(seq.fps)?;
         let audio_lo = frame_sample(start_frame, fps)?;
         let audio_hi = frame_sample(end_frame, fps)?;
@@ -485,7 +566,11 @@ impl SessionHost {
         let mut matched: Vec<(i64, String, Clip)> = Vec::new();
         for (cid, c) in &seq.clips {
             let is_audio = seq.tracks[&c.track_id].kind == TrackKind::Audio;
-            let (lo, hi) = if is_audio { (audio_lo, audio_hi) } else { (start_frame, end_frame) };
+            let (lo, hi) = if is_audio {
+                (audio_lo, audio_hi)
+            } else {
+                (start_frame, end_frame)
+            };
             let c_end = clip_end(c)?;
             if c.start < hi && c_end > lo {
                 matched.push((c.start, cid.clone(), c.clone()));
@@ -494,7 +579,10 @@ impl SessionHost {
         matched.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         let cap = limit.unwrap_or(100).clamp(1, 100);
         if offset > matched.len() {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "offset out of range"));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "offset out of range",
+            ));
         }
         matched.drain(..offset);
         let next_cursor = if matched.len() > cap {
@@ -515,7 +603,11 @@ impl SessionHost {
         for (tid, tr) in &seq.tracks {
             track_units.insert(
                 tid.clone(),
-                if tr.kind == TrackKind::Audio { "sample".into() } else { "frame".into() },
+                if tr.kind == TrackKind::Audio {
+                    "sample".into()
+                } else {
+                    "frame".into()
+                },
             );
         }
 
@@ -557,13 +649,17 @@ impl SessionHost {
     }
 
     fn verify_media(&self, tx: &Transaction) -> OvpResult<()> {
-        let Some(dir) = self.project_file.as_ref().and_then(|p| p.parent()) else { return Ok(()) };
+        let Some(dir) = self.project_file.as_ref().and_then(|p| p.parent()) else {
+            return Ok(());
+        };
         for op in &tx.operations {
             match op {
                 ovp_format::Operation::AssetAdd { asset, .. } => {
                     ovp_format::media_path::verified(dir, &asset.uri, &asset.sha256)?;
                 }
-                ovp_format::Operation::AssetRelink { uri, expected_hash, .. } => {
+                ovp_format::Operation::AssetRelink {
+                    uri, expected_hash, ..
+                } => {
                     ovp_format::media_path::verified(dir, uri, expected_hash)?;
                 }
                 _ => {}
@@ -573,10 +669,19 @@ impl SessionHost {
     }
 
     /// Both editors append through the same exact frame/sample calculation.
-    pub fn append_asset(&self, grant: &Grant, branch: &str, expected: i64, asset_id: &str) -> OvpResult<Receipt> {
+    pub fn append_asset(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        expected: i64,
+        asset_id: &str,
+    ) -> OvpResult<Receipt> {
         let head = self.snapshot(grant, None, branch)?;
         if head.revision != expected {
-            return Err(OvpError::new(ErrorCode::RevisionConflict, "Project changed before append"));
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "Project changed before append",
+            ));
         }
         let tx = append::transaction(&head, branch, asset_id)?;
         self.commit_tx(grant, &tx)
@@ -592,12 +697,18 @@ impl SessionHost {
     }
 
     pub fn commit_tx(&self, grant: &Grant, tx: &Transaction) -> OvpResult<Receipt> {
-        let cap = if tx.branch_id == "main" { Capability::CommitMain } else { Capability::BranchWrite };
+        let cap = if tx.branch_id == "main" {
+            Capability::CommitMain
+        } else {
+            Capability::BranchWrite
+        };
         grant.check(&tx.project_id, Some(&tx.branch_id), cap)?;
         self.verify_media(tx)?;
         let rc = {
             let store = self.store.lock().unwrap();
-            if let Some(pf) = &self.project_file { store.ensure_portable_current(pf)?; }
+            if let Some(pf) = &self.project_file {
+                store.ensure_portable_current(pf)?;
+            }
             let rc = if tx.branch_id == "main" {
                 store.direct_commit(tx, &grant.actor)?
             } else {
@@ -621,27 +732,62 @@ impl SessionHost {
         Ok(rc)
     }
 
-    pub fn restore_revision(&self, grant: &Grant, branch: &str, target_rev: i64, expected_rev: i64) -> OvpResult<Receipt> {
-        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Restore requires main")); }
+    pub fn restore_revision(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        target_rev: i64,
+        expected_rev: i64,
+    ) -> OvpResult<Receipt> {
+        if branch != "main" {
+            return Err(OvpError::new(ErrorCode::Scope, "Restore requires main"));
+        }
         self.restore(grant, Some(target_rev), false, expected_rev)
     }
 
-    pub fn choose_storage(&self, grant:&Grant, archive:bool) -> OvpResult<Option<String>> {
-        let store=self.store.lock().unwrap();
-        grant.check(store.project_id(),Some("main"),Capability::CommitMain)?;
+    pub fn choose_storage(&self, grant: &Grant, archive: bool) -> OvpResult<Option<String>> {
+        let store = self.store.lock().unwrap();
+        grant.check(store.project_id(), Some("main"), Capability::CommitMain)?;
+        if archive {
+            if let Some(path) = store.journal_path() {
+                drop(store);
+                // The independent WAL reader copies and verifies the snapshot
+                // without holding the editor's shared workspace mutex.
+                return WorkspaceStore::open(path, None)?.choose_storage(true);
+            }
+        }
         store.choose_storage(archive)
     }
 
-    pub fn step_history(&self, grant: &Grant, branch: &str, redo: bool, expected_rev: i64) -> OvpResult<Receipt> {
-        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Undo and redo require main")); }
+    pub fn step_history(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        redo: bool,
+        expected_rev: i64,
+    ) -> OvpResult<Receipt> {
+        if branch != "main" {
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "Undo and redo require main",
+            ));
+        }
         self.restore(grant, None, redo, expected_rev)
     }
 
-    fn restore(&self, grant: &Grant, target: Option<i64>, redo: bool, expected_rev: i64) -> OvpResult<Receipt> {
+    fn restore(
+        &self,
+        grant: &Grant,
+        target: Option<i64>,
+        redo: bool,
+        expected_rev: i64,
+    ) -> OvpResult<Receipt> {
         let rc = {
             let store = self.store.lock().unwrap();
             grant.check(store.project_id(), Some("main"), Capability::CommitMain)?;
-            if let Some(pf) = &self.project_file { store.ensure_portable_current(pf)?; }
+            if let Some(pf) = &self.project_file {
+                store.ensure_portable_current(pf)?;
+            }
             let rc = match target {
                 Some(rev) => store.restore_to_revision(rev, expected_rev, &grant.actor)?,
                 None => store.step_history(redo, expected_rev, &grant.actor)?,
@@ -660,7 +806,13 @@ impl SessionHost {
         Ok(rc)
     }
 
-    pub fn stage_proposal(&self, grant: &Grant, pid: &str, run_id: &str, tx: &Transaction) -> OvpResult<Proposal> {
+    pub fn stage_proposal(
+        &self,
+        grant: &Grant,
+        pid: &str,
+        run_id: &str,
+        tx: &Transaction,
+    ) -> OvpResult<Proposal> {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Stage)?;
         self.verify_media(tx)?;
         let prop = {
@@ -680,7 +832,12 @@ impl SessionHost {
         store.get_proposal(pid, branch_id)
     }
 
-    pub fn get_proposal_transaction(&self, grant: &Grant, branch_id: &str, pid: &str) -> OvpResult<Transaction> {
+    pub fn get_proposal_transaction(
+        &self,
+        grant: &Grant,
+        branch_id: &str,
+        pid: &str,
+    ) -> OvpResult<Transaction> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         store.get_proposal_transaction(pid, branch_id)
@@ -710,11 +867,20 @@ impl SessionHost {
         let prop = {
             let store = self.store.lock().unwrap();
             grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
-            if let Some(pf) = &self.project_file { store.ensure_portable_current(pf)?; }
+            if let Some(pf) = &self.project_file {
+                store.ensure_portable_current(pf)?;
+            }
             if decision == "accept" {
                 self.verify_media(&store.get_proposal_transaction(pid, "main")?)?;
             }
-            let prop = store.decide_proposal(pid, expected_rev, review_digest, decision, reason, &grant.actor)?;
+            let prop = store.decide_proposal(
+                pid,
+                expected_rev,
+                review_digest,
+                decision,
+                reason,
+                &grant.actor,
+            )?;
             if decision == "accept" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -732,7 +898,12 @@ impl SessionHost {
         }
         self.emit(SessionEvent::ProposalUpdated {
             proposal_id: prop.proposal_id.clone(),
-            status: if decision == "accept" { "accepted" } else { "rejected" }.into(),
+            status: if decision == "accept" {
+                "accepted"
+            } else {
+                "rejected"
+            }
+            .into(),
         });
         Ok(prop)
     }
@@ -746,11 +917,15 @@ impl SessionHost {
         apply: bool,
         tx_id: Option<&str>,
     ) -> OvpResult<Receipt> {
-        if branch != "main" { return Err(OvpError::new(ErrorCode::Scope, "Run revert requires main")); }
+        if branch != "main" {
+            return Err(OvpError::new(ErrorCode::Scope, "Run revert requires main"));
+        }
         let rc = {
             let store = self.store.lock().unwrap();
             grant.check(store.project_id(), Some("main"), Capability::Revert)?;
-            if let Some(pf) = &self.project_file { store.ensure_portable_current(pf)?; }
+            if let Some(pf) = &self.project_file {
+                store.ensure_portable_current(pf)?;
+            }
             let rc = store.revert_run(run_id, expected_rev, &grant.actor, apply, tx_id)?;
             if apply {
                 if let Some(ref pf) = self.project_file {
@@ -778,11 +953,20 @@ impl SessionHost {
         run_id: Option<&str>,
     ) -> OvpResult<ovp_format::BranchInfo> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(from_branch), Capability::BranchWrite)?;
+        grant.check(
+            store.project_id(),
+            Some(from_branch),
+            Capability::BranchWrite,
+        )?;
         store.branch_create(branch_id, from_branch, &grant.actor, run_id)
     }
 
-    pub fn branch_compare(&self, grant: &Grant, branch_id: &str, target_branch: &str) -> OvpResult<BranchCompare> {
+    pub fn branch_compare(
+        &self,
+        grant: &Grant,
+        branch_id: &str,
+        target_branch: &str,
+    ) -> OvpResult<BranchCompare> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         store.branch_compare(branch_id, target_branch)
@@ -809,7 +993,14 @@ impl SessionHost {
                     "missing stage or commit_main capability for branch merge",
                 ));
             }
-            store.branch_stage_merge(branch_id, target_branch, mode, proposal_id, &grant.actor, run_id)?
+            store.branch_stage_merge(
+                branch_id,
+                target_branch,
+                mode,
+                proposal_id,
+                &grant.actor,
+                run_id,
+            )?
         };
         self.emit(SessionEvent::ProposalUpdated {
             proposal_id: staged.proposal.proposal_id.clone(),
@@ -829,19 +1020,37 @@ impl SessionHost {
         store.branch_set_status(branch_id, status)
     }
 
-    pub fn history_list(&self, grant: &Grant, branch_id: &str, before_rev: Option<i64>, limit: usize) -> OvpResult<Vec<Receipt>> {
+    pub fn history_list(
+        &self,
+        grant: &Grant,
+        branch_id: &str,
+        before_rev: Option<i64>,
+        limit: usize,
+    ) -> OvpResult<Vec<Receipt>> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         store.history_list(branch_id, before_rev, limit)
     }
 
-    pub fn project_diff(&self, grant: &Grant, branch_id: &str, from_rev: i64, to_rev: i64) -> OvpResult<Vec<DiffEntry>> {
+    pub fn project_diff(
+        &self,
+        grant: &Grant,
+        branch_id: &str,
+        from_rev: i64,
+        to_rev: i64,
+    ) -> OvpResult<Vec<DiffEntry>> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
         store.project_diff(branch_id, from_rev, to_rev)
     }
 
-    pub fn put_note(&self, grant: &Grant, note_id: &str, text: &str, expected_rev: i64) -> OvpResult<NoteRecord> {
+    pub fn put_note(
+        &self,
+        grant: &Grant,
+        note_id: &str,
+        text: &str,
+        expected_rev: i64,
+    ) -> OvpResult<NoteRecord> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some("main"), Capability::NoteWrite)?;
         store.put_note(note_id, text, expected_rev, &grant.actor, None)
@@ -858,7 +1067,14 @@ impl SessionHost {
     ) -> OvpResult<ClaimRecord> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some("main"), Capability::ClaimWrite)?;
-        store.claim_range(sequence_id, revision, start_frame, end_frame, ttl_seconds, &grant.actor)
+        store.claim_range(
+            sequence_id,
+            revision,
+            start_frame,
+            end_frame,
+            ttl_seconds,
+            &grant.actor,
+        )
     }
 
     fn save_committed(&self, store: &WorkspaceStore, path: &Path) {
@@ -876,21 +1092,37 @@ impl SessionHost {
     pub fn external_review(&self, grant: &Grant) -> OvpResult<serde_json::Value> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
-        store.external_review(self.project_file().ok_or_else(|| OvpError::new(ErrorCode::NotFound,"no project file"))?)
+        store.external_review(
+            self.project_file()
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "no project file"))?,
+        )
     }
 
-    pub fn resolve_external(&self, grant: &Grant, digest: &str, revision: i64, action: &str) -> OvpResult<serde_json::Value> {
+    pub fn resolve_external(
+        &self,
+        grant: &Grant,
+        digest: &str,
+        revision: i64,
+        action: &str,
+    ) -> OvpResult<serde_json::Value> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
-        store.resolve_external(self.project_file().ok_or_else(|| OvpError::new(ErrorCode::NotFound,"no project file"))?,
-                               digest, revision, action)
+        store.resolve_external(
+            self.project_file()
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "no project file"))?,
+            digest,
+            revision,
+            action,
+        )
     }
 
     pub fn flush_portable(&self, path: impl AsRef<Path>) -> OvpResult<String> {
         let store = self.store.lock().unwrap();
         let digest = store.materialize_portable_snapshot(&path)?;
         if Some(path.as_ref()) == self.project_file() {
-            if let Some(writer) = &self.writer { writer.saved(); }
+            if let Some(writer) = &self.writer {
+                writer.saved();
+            }
         }
         Ok(digest)
     }
@@ -910,9 +1142,18 @@ mod tests {
     #[test]
     fn grant_enforcement_tool_filtering_and_revocation() {
         let tmp = TempDir::new().unwrap();
-        let proj: Project = parse_dto(&std::fs::read_to_string(kit_root().join("fixture/project.json")).unwrap()).unwrap();
-        let trim: Transaction = parse_dto(&std::fs::read_to_string(kit_root().join("fixture/trim.json")).unwrap()).unwrap();
-        let host = SessionHost::open(tmp.path().join("s.sqlite"), Some(&proj), Some(tmp.path().join("project.json"))).unwrap();
+        let proj: Project =
+            parse_dto(&std::fs::read_to_string(kit_root().join("fixture/project.json")).unwrap())
+                .unwrap();
+        let trim: Transaction =
+            parse_dto(&std::fs::read_to_string(kit_root().join("fixture/trim.json")).unwrap())
+                .unwrap();
+        let host = SessionHost::open(
+            tmp.path().join("s.sqlite"),
+            Some(&proj),
+            Some(tmp.path().join("project.json")),
+        )
+        .unwrap();
 
         let agent_tok = host.register_grant(Grant::agent_default("assistant", "film", 30));
         let agent = host.resolve_grant(&agent_tok).unwrap();
@@ -924,22 +1165,45 @@ mod tests {
         assert!(human.allows_tool("proposal_decide"));
 
         // Agent cannot direct-commit to main
-        assert_eq!(host.commit_tx(&agent, &trim).unwrap_err().code, ErrorCode::PermissionDenied);
+        assert_eq!(
+            host.commit_tx(&agent, &trim).unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
         // Agent can stage, human can decide
         host.stage_proposal(&agent, "p1", "r1", &trim).unwrap();
         let rv = host.review_proposal(&human, "p1").unwrap();
         // Agent cannot approve its own proposal
         assert_eq!(
-            host.decide_proposal(&agent, "p1", rv.expected_revision, &rv.review_digest, "accept", "self").unwrap_err().code,
+            host.decide_proposal(
+                &agent,
+                "p1",
+                rv.expected_revision,
+                &rv.review_digest,
+                "accept",
+                "self"
+            )
+            .unwrap_err()
+            .code,
             ErrorCode::PermissionDenied
         );
-        host.decide_proposal(&human, "p1", rv.expected_revision, &rv.review_digest, "accept", "Approved").unwrap();
+        host.decide_proposal(
+            &human,
+            "p1",
+            rv.expected_revision,
+            &rv.review_digest,
+            "accept",
+            "Approved",
+        )
+        .unwrap();
         // Portable project.json was materialized automatically!
         assert!(tmp.path().join("project.json").exists());
 
         // Revoking token immediately blocks agent reads
         assert!(host.revoke_token(&agent_tok));
         let revoked_grant = host.resolve_grant(&agent_tok).unwrap();
-        assert_eq!(host.inspect(&revoked_grant, "main").unwrap_err().code, ErrorCode::PermissionDenied);
+        assert_eq!(
+            host.inspect(&revoked_grant, "main").unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
     }
 }

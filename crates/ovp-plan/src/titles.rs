@@ -39,11 +39,12 @@ impl Default for Motion<'_> {
     }
 }
 
-fn with_font<T>(family: &str, weight: f32, draw: impl FnOnce(FontRef<'_>) -> T) -> T {
+const MANROPE: &[u8] = include_bytes!("../native/Manrope-Bold.ttf");
+
+fn resolve(family: &str, weight: f32) -> Option<(&'static fontdb::Database, fontdb::ID)> {
     static DB: OnceLock<fontdb::Database> = OnceLock::new();
-    let fallback = FontRef::from_index(include_bytes!("../native/Manrope-Bold.ttf"), 0).unwrap();
     if family == "OVP Manrope" {
-        return draw(fallback);
+        return None;
     }
     let db = DB.get_or_init(|| {
         let mut fonts = fontdb::Database::new();
@@ -61,8 +62,13 @@ fn with_font<T>(family: &str, weight: f32, draw: impl FnOnce(FontRef<'_>) -> T) 
                 ..Default::default()
             })
         });
+    Some((db, id?))
+}
+
+fn with_font<T>(family: &str, weight: f32, draw: impl FnOnce(FontRef<'_>) -> T) -> T {
+    let fallback = FontRef::from_index(MANROPE, 0).unwrap();
     let mut draw = Some(draw);
-    if let Some(id) = id {
+    if let Some((db, id)) = resolve(family, weight) {
         if let Some(result) = db.with_face_data(id, |bytes, index| {
             draw.take().unwrap()(FontRef::from_index(bytes, index as usize).unwrap_or(fallback))
         }) {
@@ -73,7 +79,20 @@ fn with_font<T>(family: &str, weight: f32, draw: impl FnOnce(FontRef<'_>) -> T) 
 }
 
 pub(crate) fn fingerprint(family: &str) -> String {
-    with_font(family, 700., |font| ovp_format::sha256_hex(font.data))
+    static BUNDLED: OnceLock<String> = OnceLock::new();
+    if family == "OVP Manrope" {
+        return BUNDLED
+            .get_or_init(|| ovp_format::sha256_hex(MANROPE))
+            .clone();
+    }
+    let Some((db, id)) = resolve(family, 700.) else {
+        return String::new();
+    };
+    if let Some(fontdb::Source::File(path)) = db.face(id).map(|f| &f.source) {
+        return ovp_format::media_path::content_hash(path, true, |_, _| {}).unwrap_or_default();
+    }
+    db.with_face_data(id, |data, _| ovp_format::sha256_hex(data))
+        .unwrap_or_default()
 }
 
 fn over(pixel: &mut [u8], rgb: [u8; 3], alpha: f32) {

@@ -12,24 +12,22 @@ fn crash_at(point: &str) {
 }
 use chrono::{Duration, Utc};
 use ovp_domain::{
-    json_equal, json_patches, read_pointer, write_pointer, PatchEntry,
-    ProjectReducer,
+    json_equal, json_patches, read_pointer, write_pointer, PatchEntry, ProjectReducer,
 };
 use ovp_format::{
     canonical_json, canonical_serialize, digest_json, digest_serialize, now_utc_iso, parse_dto,
-    parse_strict_json, sha256_hex, to_pretty_json, BranchInfo, ErrorCode, Operation, OvpError,
-    OvpResult,
-    Project, Proposal, ProposalStatus, Receipt, ReceiptStatus, ReviewResult, Transaction,
+    parse_strict_json, sha256_hex, BranchInfo, ErrorCode, Operation, OvpError, OvpResult, Project,
+    Proposal, ProposalStatus, Receipt, ReceiptStatus, ReviewResult, Transaction,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 
 const SCHEMA_SQL: &str = r#"
 PRAGMA foreign_keys=ON;
@@ -178,7 +176,10 @@ pub enum ExternalSyncState {
     InSync,
     NoFileOnDisk,
     MaterializationPending,
-    ExternalDivergence { disk_digest: String, expected_digest: String },
+    ExternalDivergence {
+        disk_digest: String,
+        expected_digest: String,
+    },
 }
 
 struct CommitRow {
@@ -210,17 +211,31 @@ fn io_err(e: std::io::Error) -> OvpError {
     OvpError::new(ErrorCode::IoFailure, format!("io error: {e}"))
 }
 
-fn compatible_rebase(base: &Value, head: &Value, tx: &Transaction, intervening: &[String]) -> OvpResult<()> {
+fn compatible_rebase(
+    base: &Value,
+    head: &Value,
+    tx: &Transaction,
+    intervening: &[String],
+) -> OvpResult<()> {
     if intervening.is_empty() {
         return Ok(());
     }
     let only_name = intervening.iter().all(|p| p == "/name");
-    let tx_renames = tx.operations.iter().any(|op| matches!(op, Operation::ProjectRename { .. }));
+    let tx_renames = tx
+        .operations
+        .iter()
+        .any(|op| matches!(op, Operation::ProjectRename { .. }));
     if only_name && !tx_renames {
         return Ok(());
     }
     if tx.operations.len() == 1 {
-        if let Operation::EffectPut { sequence_id, clip_id, effect, .. } = &tx.operations[0] {
+        if let Operation::EffectPut {
+            sequence_id,
+            clip_id,
+            effect,
+            ..
+        } = &tx.operations[0]
+        {
             if effect.effect_type == "color.exposure" {
                 let len_path = format!("/sequences/{sequence_id}/clips/{clip_id}/length");
                 let non_name: BTreeSet<&str> = intervening
@@ -229,8 +244,12 @@ fn compatible_rebase(base: &Value, head: &Value, tx: &Transaction, intervening: 
                     .filter(|&p| p != "/name")
                     .collect();
                 if non_name.len() == 1 && non_name.contains(len_path.as_str()) {
-                    let b_len = read_pointer(base, &len_path).first().and_then(Value::as_i64);
-                    let h_len = read_pointer(head, &len_path).first().and_then(Value::as_i64);
+                    let b_len = read_pointer(base, &len_path)
+                        .first()
+                        .and_then(Value::as_i64);
+                    let h_len = read_pointer(head, &len_path)
+                        .first()
+                        .and_then(Value::as_i64);
                     if let (Some(bl), Some(hl)) = (b_len, h_len) {
                         if hl > bl {
                             return Ok(());
@@ -240,7 +259,10 @@ fn compatible_rebase(base: &Value, head: &Value, tx: &Transaction, intervening: 
             }
         }
     }
-    Err(OvpError::new(ErrorCode::RevisionConflict, "intervening edits conflict with staged proposal"))
+    Err(OvpError::new(
+        ErrorCode::RevisionConflict,
+        "intervening edits conflict with staged proposal",
+    ))
 }
 
 fn is_order_path(path: &str) -> bool {
@@ -278,7 +300,13 @@ fn invert_order_array(current: &[Value], before: &[Value], after: &[Value]) -> O
     if !added.iter().all(|x| current.contains(x)) {
         return None;
     }
-    Some(current.iter().filter(|x| !added.contains(x)).cloned().collect())
+    Some(
+        current
+            .iter()
+            .filter(|x| !added.contains(x))
+            .cloned()
+            .collect(),
+    )
 }
 
 // One committed snapshot per connection. SQLite's data_version changes after
@@ -302,11 +330,53 @@ impl WorkspaceStore {
     /// Old versions could leave an empty database after a failed first open.
     /// Corrupt or unreadable journals must never be treated as a fresh project.
     pub fn initialized(path: &Path) -> OvpResult<bool> {
-        if !path.try_exists().map_err(io_err)? { return Ok(false); }
-        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db_err)?;
-        let schema: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='root')", [], |r| r.get(0)).map_err(db_err)?;
-        if !schema { return Ok(false); }
-        db.query_row("SELECT EXISTS(SELECT 1 FROM root WHERE id=1)", [], |r| r.get(0)).map_err(db_err)
+        if !path.try_exists().map_err(io_err)? {
+            return Ok(false);
+        }
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(db_err)?;
+        let schema: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='root')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if !schema {
+            return Ok(false);
+        }
+        db.query_row("SELECT EXISTS(SELECT 1 FROM root WHERE id=1)", [], |r| {
+            r.get(0)
+        })
+        .map_err(db_err)
+    }
+
+    /// A pre-file-ID Windows journal may only follow the exact document it
+    /// last published (or its initial snapshot if never saved). Read only:
+    /// an unrelated directory must not inherit local approvals by path.
+    pub fn matches_legacy_document(path: &Path, project: &Project) -> OvpResult<bool> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(db_err)?;
+        let last: Option<String> = conn
+            .query_row(
+                "SELECT value FROM meta WHERE key='last_materialized_digest'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let digest = digest_serialize(project)?;
+        if let Some(expected) = last {
+            return Ok(digest == expected);
+        }
+        let body: String = conn
+            .query_row("SELECT body FROM root WHERE id=1", [], |r| r.get(0))
+            .map_err(db_err)?;
+        Ok(digest == digest_serialize(&parse_dto::<Project>(&body)?)?)
+    }
+
+    pub fn journal_path(&self) -> Option<std::path::PathBuf> {
+        self.conn.path().filter(|s| !s.is_empty()).map(Into::into)
     }
 
     pub fn open(db_path: impl AsRef<Path>, initial: Option<&Project>) -> OvpResult<Self> {
@@ -322,7 +392,10 @@ impl WorkspaceStore {
                 ovp_domain::validate::validate_snapshot(&known)?;
             }
         } else if !db_path.as_ref().try_exists().map_err(io_err)? {
-            return Err(OvpError::new(ErrorCode::NotFound, "Open a project folder containing project.json"));
+            return Err(OvpError::new(
+                ErrorCode::NotFound,
+                "Open a project folder containing project.json",
+            ));
         }
         if let Some(parent) = db_path.as_ref().parent() {
             if !parent.as_os_str().is_empty() {
@@ -330,24 +403,46 @@ impl WorkspaceStore {
             }
         }
         let mut conn = Connection::open(db_path).map_err(db_err)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(db_err)?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(db_err)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(db_err)?;
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db_err)?;
         if !(0..=1).contains(&version) {
-            return Err(OvpError::new(ErrorCode::UnsupportedFeature, "This journal needs a newer version of OVP Studio"));
+            return Err(OvpError::new(
+                ErrorCode::UnsupportedFeature,
+                "This journal needs a newer version of OVP Studio",
+            ));
         }
         conn.execute_batch(SCHEMA_SQL).map_err(db_err)?;
-        if version == 0 { conn.pragma_update(None, "user_version", 1).map_err(db_err)?; }
+        if version == 0 {
+            conn.pragma_update(None, "user_version", 1)
+                .map_err(db_err)?;
+        }
 
         if let Some(proj) = initial {
             let body = canonical_serialize(proj)?;
-            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_err)?;
-            let inserted = tx.execute("INSERT OR IGNORE INTO root VALUES(1, ?1)", params![body]).map_err(db_err)?;
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_err)?;
+            let inserted = tx
+                .execute("INSERT OR IGNORE INTO root VALUES(1, ?1)", params![body])
+                .map_err(db_err)?;
             if inserted != 0 {
                 let occupied: bool = tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM branches) OR EXISTS(SELECT 1 FROM commits) OR EXISTS(SELECT 1 FROM pairing_ids) OR EXISTS(SELECT 1 FROM proposals)",
                     [], |r| r.get(0)).map_err(db_err)?;
-                if occupied { return Err(OvpError::new(ErrorCode::Scope, "Journal has history without a root. Restore its backup.")); }
-                tx.execute("INSERT INTO branches VALUES('main', ?1, ?1, NULL, 'system', NULL, 'active')", params![proj.revision]).map_err(db_err)?;
+                if occupied {
+                    return Err(OvpError::new(
+                        ErrorCode::Scope,
+                        "Journal has history without a root. Restore its backup.",
+                    ));
+                }
+                tx.execute(
+                    "INSERT INTO branches VALUES('main', ?1, ?1, NULL, 'system', NULL, 'active')",
+                    params![proj.revision],
+                )
+                .map_err(db_err)?;
             }
             tx.commit().map_err(db_err)?;
         }
@@ -361,39 +456,80 @@ impl WorkspaceStore {
         let stored_proj: Project = parse_dto(&root_str)?;
         if let Some(proj) = initial {
             if digest_serialize(proj)? != digest_serialize(&stored_proj)? {
-                return Err(OvpError::new(ErrorCode::Scope, "initial snapshot digest mismatch"));
+                return Err(OvpError::new(
+                    ErrorCode::Scope,
+                    "initial snapshot digest mismatch",
+                ));
             }
         }
         Ok(Self {
-            conn, initial: stored_proj, initial_shared: Default::default(),
+            conn,
+            initial: stored_proj,
+            initial_shared: Default::default(),
             head_cache: RefCell::new(None),
             pending_head: RefCell::new(None),
         })
     }
 
     pub fn protect_main(&self) -> OvpResult<()> {
-        self.conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('editor_review','1')", []).map_err(db_err)?;
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO meta(key,value) VALUES('editor_review','1')",
+                [],
+            )
+            .map_err(db_err)?;
         Ok(())
     }
 
     pub fn main_protected(&self) -> OvpResult<bool> {
-        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM meta WHERE key='editor_review')", [], |r| r.get(0)).map_err(db_err)
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM meta WHERE key='editor_review')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)
     }
 
     /// Display data only. The ID and the credential in the OS vault still
     /// have to match independently before a client can use a grant.
-    pub fn register_pairing(&self, id: &str, label: &serde_json::Value, challenge: Option<(&str, i64)>) -> OvpResult<()> {
+    pub fn register_pairing(
+        &self,
+        id: &str,
+        label: &serde_json::Value,
+        challenge: Option<(&str, i64)>,
+    ) -> OvpResult<()> {
         let mut public = serde_json::Map::new();
-        for key in ["actor", "desktopClient", "projectId", "allowedBranches", "capabilities", "expiresAt", "revoked"] {
+        for key in [
+            "actor",
+            "desktopClient",
+            "projectId",
+            "allowedBranches",
+            "capabilities",
+            "expiresAt",
+            "revoked",
+        ] {
             if let Some(value) = label.get(key) {
                 public.insert(key.to_owned(), value.clone());
             }
         }
         let body = serde_json::Value::Object(public).to_string();
         self.with_writer(|store| {
-            store.conn.execute("INSERT INTO pairing_labels VALUES(?1,?2)", params![id, body]).map_err(db_err)?;
+            store
+                .conn
+                .execute(
+                    "INSERT INTO pairing_labels VALUES(?1,?2)",
+                    params![id, body],
+                )
+                .map_err(db_err)?;
             if let Some((digest, expires)) = challenge {
-                store.conn.execute("INSERT INTO pairing_challenges VALUES(?1,?2,?3)", params![id, digest, expires]).map_err(db_err)?;
+                store
+                    .conn
+                    .execute(
+                        "INSERT INTO pairing_challenges VALUES(?1,?2,?3)",
+                        params![id, digest, expires],
+                    )
+                    .map_err(db_err)?;
             } else {
                 store.set_pairing(id, true)?;
             }
@@ -402,55 +538,90 @@ impl WorkspaceStore {
     }
 
     pub fn pairing_labels(&self) -> OvpResult<Vec<(String, bool, Option<String>)>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT p.id, p.pending, l.label FROM (
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT p.id, p.pending, l.label FROM (
                 SELECT id, 0 AS pending FROM pairing_ids
                 UNION ALL SELECT id, 1 FROM pairing_challenges WHERE expires > ?1
-             ) p LEFT JOIN pairing_labels l ON l.id = p.id ORDER BY p.pending, p.id"
-        ).map_err(db_err)?;
-        let rows = stmt.query_map([Utc::now().timestamp()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
-        rows.collect::<Result<_,_>>().map_err(db_err)
+             ) p LEFT JOIN pairing_labels l ON l.id = p.id ORDER BY p.pending, p.id",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([Utc::now().timestamp()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
     pub fn confirm_pairing(&self, id: &str, digest: &str, now: i64) -> OvpResult<()> {
         self.with_writer(|store| {
-            let n = store.conn.execute("DELETE FROM pairing_challenges WHERE id=?1 AND digest=?2 AND expires>?3",
-                                       params![id, digest, now]).map_err(db_err)?;
-            if n != 1 { return Err(OvpError::new(ErrorCode::PermissionDenied, "Incorrect, expired or already used challenge")); }
+            let n = store
+                .conn
+                .execute(
+                    "DELETE FROM pairing_challenges WHERE id=?1 AND digest=?2 AND expires>?3",
+                    params![id, digest, now],
+                )
+                .map_err(db_err)?;
+            if n != 1 {
+                return Err(OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "Incorrect, expired or already used challenge",
+                ));
+            }
             store.set_pairing(id, true)?;
             Ok(())
         })
     }
 
     pub fn expired_challenges(&self, now: i64) -> OvpResult<Vec<String>> {
-        let mut stmt = self.conn.prepare("SELECT id FROM pairing_challenges WHERE expires<=?1").map_err(db_err)?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM pairing_challenges WHERE expires<=?1")
+            .map_err(db_err)?;
         let rows = stmt.query_map([now], |r| r.get(0)).map_err(db_err)?;
-        rows.collect::<Result<_,_>>().map_err(db_err)
+        rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
     pub fn pending_pairings(&self) -> OvpResult<Vec<String>> {
-        let mut stmt = self.conn.prepare("SELECT id FROM pairing_challenges ORDER BY id").map_err(db_err)?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM pairing_challenges ORDER BY id")
+            .map_err(db_err)?;
         let rows = stmt.query_map([], |r| r.get(0)).map_err(db_err)?;
-        rows.collect::<Result<_,_>>().map_err(db_err)
+        rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
     pub fn revoke_pairing(&self, id: &str) -> OvpResult<bool> {
         self.with_writer(|store| {
-            store.conn.execute("DELETE FROM pairing_labels WHERE id=?1", [id]).map_err(db_err)?;
-            let pending = store.conn.execute("DELETE FROM pairing_challenges WHERE id=?1", params![id]).map_err(db_err)?;
+            store
+                .conn
+                .execute("DELETE FROM pairing_labels WHERE id=?1", [id])
+                .map_err(db_err)?;
+            let pending = store
+                .conn
+                .execute("DELETE FROM pairing_challenges WHERE id=?1", params![id])
+                .map_err(db_err)?;
             Ok(store.set_pairing(id, false)? || pending != 0)
         })
     }
 
     pub fn pairings(&self) -> OvpResult<Vec<String>> {
-        let mut stmt = self.conn.prepare("SELECT id FROM pairing_ids ORDER BY id").map_err(db_err)?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM pairing_ids ORDER BY id")
+            .map_err(db_err)?;
         let rows = stmt.query_map([], |r| r.get(0)).map_err(db_err)?;
-        rows.collect::<Result<_,_>>().map_err(db_err)
+        rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
     pub fn set_pairing(&self, id: &str, active: bool) -> OvpResult<bool> {
-        let sql = if active { "INSERT OR IGNORE INTO pairing_ids VALUES(?1)" }
-                  else { "DELETE FROM pairing_ids WHERE id=?1" };
+        let sql = if active {
+            "INSERT OR IGNORE INTO pairing_ids VALUES(?1)"
+        } else {
+            "DELETE FROM pairing_ids WHERE id=?1"
+        };
         Ok(self.conn.execute(sql, params![id]).map_err(db_err)? != 0)
     }
 
@@ -459,14 +630,18 @@ impl WorkspaceStore {
     }
 
     fn data_version(&self) -> OvpResult<i64> {
-        self.conn.query_row("PRAGMA data_version", [], |r| r.get(0)).map_err(db_err)
+        self.conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))
+            .map_err(db_err)
     }
 
     fn with_writer<T, F: FnOnce(&WorkspaceStore) -> OvpResult<T>>(&self, f: F) -> OvpResult<T> {
         // Roll back on a failed COMMIT or unwinding as well as on an edit error.
         let tx = rusqlite::Transaction::new_unchecked(
-            &self.conn, rusqlite::TransactionBehavior::Immediate,
-        ).map_err(db_err)?;
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )
+        .map_err(db_err)?;
         // Read this cookie while the immediate transaction excludes other writers.
         let version = self.data_version()?;
         let changes = self.conn.total_changes();
@@ -479,7 +654,12 @@ impl WorkspaceStore {
         crash_at("after_commit");
         let mut cache = self.head_cache.borrow_mut();
         if let Some((project, digest)) = self.pending_head.take() {
-            *cache = Some(CachedHead { version, changes: self.conn.total_changes(), project: Arc::new(project), digest });
+            *cache = Some(CachedHead {
+                version,
+                changes: self.conn.total_changes(),
+                project: Arc::new(project),
+                digest,
+            });
         } else if let Some(head) = cache.as_mut() {
             // Metadata-only writes, such as recording the atomic portable save.
             if head.version == version && head.changes == changes {
@@ -570,7 +750,12 @@ impl WorkspaceStore {
                 .map_err(db_err)?
                 .ok_or_else(|| OvpError::new(ErrorCode::RevisionConflict, format!("missing commit {cur}")))?;
             let previous = row.parent_rev.unwrap_or(self.initial.revision);
-            if previous >= cur { return Err(OvpError::new(ErrorCode::IoFailure,"invalid history ancestry")); }
+            if previous >= cur {
+                return Err(OvpError::new(
+                    ErrorCode::IoFailure,
+                    "invalid history ancestry",
+                ));
+            }
             cur = previous;
             chain.push(row);
         }
@@ -584,27 +769,45 @@ impl WorkspaceStore {
         }
         let parent: Option<Option<i64>> = self
             .conn
-            .query_row("SELECT parent_rev FROM commits WHERE rev=?1", params![rev], |r| r.get(0))
+            .query_row(
+                "SELECT parent_rev FROM commits WHERE rev=?1",
+                params![rev],
+                |r| r.get(0),
+            )
             .optional()
             .map_err(db_err)?;
         match parent {
-            Some(p) if p.unwrap_or(self.initial.revision) >= rev => Err(OvpError::new(ErrorCode::IoFailure, "invalid history ancestry")),
+            Some(p) if p.unwrap_or(self.initial.revision) >= rev => Err(OvpError::new(
+                ErrorCode::IoFailure,
+                "invalid history ancestry",
+            )),
             Some(p) => Ok(p.or(Some(self.initial.revision))),
-            None => Err(OvpError::new(ErrorCode::RevisionConflict, format!("missing commit {rev}"))),
+            None => Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                format!("missing commit {rev}"),
+            )),
         }
     }
 
     fn verified_checkpoint_value(&self, rev: i64) -> Option<Value> {
         let body: Option<String> = self
             .conn
-            .query_row("SELECT body FROM checkpoints WHERE rev=?1", params![rev], |r| r.get(0))
+            .query_row(
+                "SELECT body FROM checkpoints WHERE rev=?1",
+                params![rev],
+                |r| r.get(0),
+            )
             .optional()
             .ok()?;
         let body = body?;
         let val: Value = serde_json::from_str(&body).ok()?;
         let receipt_raw: Option<String> = self
             .conn
-            .query_row("SELECT receipt FROM commits WHERE rev=?1", params![rev], |r| r.get(0))
+            .query_row(
+                "SELECT receipt FROM commits WHERE rev=?1",
+                params![rev],
+                |r| r.get(0),
+            )
             .optional()
             .ok()??;
         let rc: Receipt = parse_dto(&receipt_raw?).ok()?;
@@ -620,54 +823,109 @@ impl WorkspaceStore {
     pub fn shared_head(&self, branch: &str) -> OvpResult<Arc<Project>> {
         let target = self.get_branch_row(branch)?.head_revision;
         if target == self.initial.revision {
-            return Ok(self.initial_shared.get_or_init(|| Arc::new(self.initial.clone())).clone());
+            return Ok(self
+                .initial_shared
+                .get_or_init(|| Arc::new(self.initial.clone()))
+                .clone());
         }
         if let Some(head) = self.head_cache.borrow().as_ref() {
-            if head.project.revision == target && head.version == self.data_version()?
-                && head.changes == self.conn.total_changes() {
+            if head.project.revision == target
+                && head.version == self.data_version()?
+                && head.changes == self.conn.total_changes()
+            {
                 return Ok(head.project.clone());
             }
         }
         let snapshot = self.snapshot(None, branch)?;
         if let Some(head) = self.head_cache.borrow().as_ref() {
-            if head.project.revision == snapshot.revision { return Ok(head.project.clone()); }
+            if head.project.revision == snapshot.revision {
+                return Ok(head.project.clone());
+            }
         }
         Ok(Arc::new(snapshot))
     }
 
-    pub fn storage_required(&self, size:i64) -> OvpResult<bool> {
-        let threshold: Option<i64> = self.conn.query_row(
-            "SELECT CAST(value AS INTEGER) FROM meta WHERE key='history_next_prompt'",
-            [], |row| row.get(0)).optional().map_err(db_err)?;
+    pub fn storage_required(&self, size: i64) -> OvpResult<bool> {
+        let threshold: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM meta WHERE key='history_next_prompt'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
         Ok(size >= threshold.unwrap_or(2_i64 << 30))
     }
 
     /// Preserve the live lineage, including all receipts and undo paths.
     /// An archive is an independent SQLite snapshot, never a portable project.
-    pub fn choose_storage(&self, archive:bool) -> OvpResult<Option<String>> {
+    pub fn choose_storage(&self, archive: bool) -> OvpResult<Option<String>> {
         let mut archived = None;
         if archive {
-            let path = self.conn.path().filter(|p| !p.is_empty())
-                .ok_or_else(||OvpError::new(ErrorCode::IoFailure,"History has no archive directory"))?;
-            let name = format!("{path}.{}.archive.sqlite", chrono::Utc::now().timestamp_micros());
-            self.conn.execute("VACUUM INTO ?1", [&name]).map_err(db_err)?;
-            let db = rusqlite::Connection::open_with_flags(&name, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db_err)?;
-            let integrity:String = db.query_row("PRAGMA integrity_check", [], |r|r.get(0)).map_err(db_err)?;
-            if integrity != "ok" {return Err(OvpError::new(ErrorCode::IoFailure,"History archive verification failed"));}
-            // Checkpoints are redundant and rebuilt on subsequent edits.
-            // Keep authoritative commits and the complete undo graph.
-            self.conn.execute_batch("DELETE FROM checkpoints; DELETE FROM checkpoint_budget; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").map_err(db_err)?;
-            archived=Some(name);
+            let path = self.conn.path().filter(|p| !p.is_empty()).ok_or_else(|| {
+                OvpError::new(ErrorCode::IoFailure, "History has no archive directory")
+            })?;
+            let name = format!(
+                "{path}.{}.archive.sqlite",
+                chrono::Utc::now().timestamp_micros()
+            );
+            self.conn
+                .execute("VACUUM INTO ?1", [&name])
+                .map_err(db_err)?;
+            let db = rusqlite::Connection::open_with_flags(
+                &name,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .map_err(db_err)?;
+            let integrity: String = db
+                .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+                .map_err(db_err)?;
+            if integrity != "ok" {
+                return Err(OvpError::new(
+                    ErrorCode::IoFailure,
+                    "History archive verification failed",
+                ));
+            }
+            // Preserve the most recent replay anchor on every branch.
+            // Older checkpoint pages are reusable. A live VACUUM would
+            // rewrite the entire database while preventing other writers.
+            self.conn
+                .execute_batch(
+                    "DELETE FROM checkpoints WHERE rev NOT IN
+                (SELECT MAX(rev) FROM checkpoints GROUP BY branch_id);
+                PRAGMA wal_checkpoint(PASSIVE);",
+                )
+                .map_err(db_err)?;
+            archived = Some(name);
         }
-        self.conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('history_storage',?1)",
-                          [if archive {"archive"} else {"keep"}]).map_err(db_err)?;
-        let next = self.journal_bytes()?.max(2_i64 << 30).saturating_add(2_i64 << 30);
-        self.conn.execute("INSERT OR REPLACE INTO meta VALUES('history_next_prompt',?1)", [next.to_string()]).map_err(db_err)?;
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta(key,value) VALUES('history_storage',?1)",
+                [if archive { "archive" } else { "keep" }],
+            )
+            .map_err(db_err)?;
+        let next = self
+            .journal_bytes()?
+            .max(2_i64 << 30)
+            .saturating_add(2_i64 << 30);
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta VALUES('history_next_prompt',?1)",
+                [next.to_string()],
+            )
+            .map_err(db_err)?;
         Ok(archived)
     }
 
     pub fn journal_bytes(&self) -> OvpResult<i64> {
-        self.conn.query_row("SELECT page_count * page_size FROM pragma_page_count, pragma_page_size", [], |r| r.get(0)).map_err(db_err)
+        self.conn
+            .query_row(
+                "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)
     }
 
     pub fn snapshot(&self, rev: Option<i64>, branch: &str) -> OvpResult<Project> {
@@ -701,8 +959,10 @@ impl WorkspaceStore {
         }
         let version = self.data_version()?;
         if let Some(cached) = self.head_cache.borrow().as_ref() {
-            if cached.project.revision == target && cached.version == version
-                && cached.changes == self.conn.total_changes() {
+            if cached.project.revision == target
+                && cached.version == version
+                && cached.changes == self.conn.total_changes()
+            {
                 return Ok((*cached.project).clone());
             }
         }
@@ -714,10 +974,17 @@ impl WorkspaceStore {
             if cur == self.initial.revision {
                 break (serde_json::to_value(&self.initial).unwrap(), cur);
             }
-            if let Some(base) = self.verified_checkpoint_value(cur) { break (base, cur); }
+            if let Some(base) = self.verified_checkpoint_value(cur) {
+                break (base, cur);
+            }
             suffix_desc.push(cur);
             let parent = self.parent_of(cur)?.unwrap_or(self.initial.revision);
-            if parent >= cur { return Err(OvpError::new(ErrorCode::IoFailure, "invalid commit ancestry")); }
+            if parent >= cur {
+                return Err(OvpError::new(
+                    ErrorCode::IoFailure,
+                    "invalid commit ancestry",
+                ));
+            }
             cur = parent;
         };
         suffix_desc.reverse();
@@ -727,19 +994,31 @@ impl WorkspaceStore {
                 .query_row(
                     "SELECT rev, patches, receipt FROM commits WHERE rev=?1",
                     params![wanted_rev],
-                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+                    |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    },
                 )
                 .optional()
                 .map_err(db_err)?
                 .ok_or_else(|| {
-                    OvpError::new(ErrorCode::RevisionConflict, format!("missing commit {wanted_rev}"))
+                    OvpError::new(
+                        ErrorCode::RevisionConflict,
+                        format!("missing commit {wanted_rev}"),
+                    )
                 })?;
-            let patch_list: Vec<PatchEntry> = serde_json::from_str(&row.1)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, format!("corrupt patches: {e}")))?;
+            let patch_list: Vec<PatchEntry> = serde_json::from_str(&row.1).map_err(|e| {
+                OvpError::new(ErrorCode::IoFailure, format!("corrupt patches: {e}"))
+            })?;
             for PatchEntry(k, _, after) in patch_list {
                 write_pointer(&mut val, &k, &after)?;
             }
-            val.as_object_mut().unwrap().insert("revision".into(), Value::from(row.0));
+            val.as_object_mut()
+                .unwrap()
+                .insert("revision".into(), Value::from(row.0));
             let rc: Receipt = parse_dto(&row.2)?;
             if digest_json(&val)? != rc.result_digest {
                 return Err(OvpError::new(
@@ -755,41 +1034,78 @@ impl WorkspaceStore {
                 format!("revision {target} not in branch {branch}"),
             ));
         }
-        let project: Project = serde_json::from_value(val)
-            .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("replayed snapshot invalid: {e}")))?;
+        let project: Project = serde_json::from_value(val).map_err(|e| {
+            OvpError::new(
+                ErrorCode::SchemaInvalid,
+                format!("replayed snapshot invalid: {e}"),
+            )
+        })?;
         if target == head && self.conn.is_autocommit() {
-            let raw: String = self.conn.query_row("SELECT receipt FROM commits WHERE rev=?1",
-                [target], |r| r.get(0)).map_err(db_err)?;
+            let raw: String = self
+                .conn
+                .query_row("SELECT receipt FROM commits WHERE rev=?1", [target], |r| {
+                    r.get(0)
+                })
+                .map_err(db_err)?;
             let receipt: Receipt = parse_dto(&raw)?;
             self.head_cache.replace(Some(CachedHead {
-                version, changes: self.conn.total_changes(), project: Arc::new(project.clone()), digest: receipt.result_digest,
+                version,
+                changes: self.conn.total_changes(),
+                project: Arc::new(project.clone()),
+                digest: receipt.result_digest,
             }));
         }
         Ok(project)
     }
 
-    pub fn history_list(&self, branch: &str, before_rev: Option<i64>, limit: usize) -> OvpResult<Vec<Receipt>> {
+    pub fn history_list(
+        &self,
+        branch: &str,
+        before_rev: Option<i64>,
+        limit: usize,
+    ) -> OvpResult<Vec<Receipt>> {
         let br = self.get_branch_row(branch)?;
         let mut cursor = br.head_revision;
         let mut out = Vec::new();
-        let mut stmt = self.conn.prepare_cached("SELECT parent_rev, receipt FROM commits WHERE rev=?1").map_err(db_err)?;
-        while cursor != self.initial.revision && out.len() < limit.clamp(1,100) {
-            let (parent, receipt): (Option<i64>,String) = stmt.query_row([cursor], |r| Ok((r.get(0)?,r.get(1)?))).map_err(db_err)?;
-            if before_rev.is_none_or(|before| cursor < before) { out.push(parse_dto(&receipt)?); }
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT parent_rev, receipt FROM commits WHERE rev=?1")
+            .map_err(db_err)?;
+        while cursor != self.initial.revision && out.len() < limit.clamp(1, 100) {
+            let (parent, receipt): (Option<i64>, String) = stmt
+                .query_row([cursor], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db_err)?;
+            if before_rev.is_none_or(|before| cursor < before) {
+                out.push(parse_dto(&receipt)?);
+            }
             let previous = parent.unwrap_or(self.initial.revision);
-            if previous >= cursor { return Err(OvpError::new(ErrorCode::RevisionConflict,"invalid history ancestry")); }
+            if previous >= cursor {
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "invalid history ancestry",
+                ));
+            }
             cursor = previous;
         }
         out.reverse();
         Ok(out)
     }
 
-    pub fn project_diff(&self, branch: &str, from_rev: i64, to_rev: i64) -> OvpResult<Vec<DiffEntry>> {
+    pub fn project_diff(
+        &self,
+        branch: &str,
+        from_rev: i64,
+        to_rev: i64,
+    ) -> OvpResult<Vec<DiffEntry>> {
         let a = serde_json::to_value(self.snapshot(Some(from_rev), branch)?).unwrap();
         let b = serde_json::to_value(self.snapshot(Some(to_rev), branch)?).unwrap();
         Ok(json_patches(&a, &b)
             .into_iter()
-            .map(|PatchEntry(path, before, after)| DiffEntry { path, before, after })
+            .map(|PatchEntry(path, before, after)| DiffEntry {
+                path,
+                before,
+                after,
+            })
             .collect())
     }
 
@@ -806,17 +1122,25 @@ impl WorkspaceStore {
         let new = &owned;
         if receipt.status == ReceiptStatus::Committed {
             if self.storage_required(self.journal_bytes()?)? {
-                return Err(OvpError::new(ErrorCode::InvalidInput, "Choose how to store history before continuing."));
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Choose how to store history before continuing.",
+                ));
             }
             if !ovp_domain::validate::missing_features(&old).is_empty() {
-                return Err(OvpError::new(ErrorCode::UnsupportedFeature, "Inspection only. Required features are unavailable."));
+                return Err(OvpError::new(
+                    ErrorCode::UnsupportedFeature,
+                    "Inspection only. Required features are unavailable.",
+                ));
             }
             if branch == "main" && (actor == "human" || receipt.approved_by.is_some()) {
                 // A claim covers its original revision. Invalidate claims only
                 // for sequences whose content or layout actually changed.
                 for (id, seq) in &old.sequences {
                     if new.sequences.get(id) != Some(seq) || old.assets != new.assets {
-                        self.conn.execute("DELETE FROM claims WHERE seq=?1", [id]).map_err(db_err)?;
+                        self.conn
+                            .execute("DELETE FROM claims WHERE seq=?1", [id])
+                            .map_err(db_err)?;
                     }
                 }
             }
@@ -848,15 +1172,25 @@ impl WorkspaceStore {
                 )
                 .map_err(db_err)?;
             if updated != 1 {
-                return Err(OvpError::new(ErrorCode::RevisionConflict, "branch head CAS failed"));
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "branch head CAS failed",
+                ));
             }
-            let (count, bytes): (i64, i64) = self.conn.query_row(
-                "INSERT INTO checkpoint_budget VALUES(?1,1,?2)
+            let (count, bytes): (i64, i64) = self
+                .conn
+                .query_row(
+                    "INSERT INTO checkpoint_budget VALUES(?1,1,?2)
                  ON CONFLICT(branch) DO UPDATE SET commits=commits+1, bytes=bytes+excluded.bytes
-                 RETURNING commits,bytes", params![branch,patch_json.len()], |r| Ok((r.get(0)?,r.get(1)?))
-            ).map_err(db_err)?;
+                 RETURNING commits,bytes",
+                    params![branch, patch_json.len() as i64],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(db_err)?;
             if count >= 100 || bytes >= 16 * 1024 * 1024 {
-                self.conn.execute("DELETE FROM checkpoint_budget WHERE branch=?1", [branch]).map_err(db_err)?;
+                self.conn
+                    .execute("DELETE FROM checkpoint_budget WHERE branch=?1", [branch])
+                    .map_err(db_err)?;
                 let body = canonical_serialize(new)?;
                 self.conn
                     .execute(
@@ -865,7 +1199,8 @@ impl WorkspaceStore {
                     )
                     .map_err(db_err)?;
             }
-            self.pending_head.replace(Some((owned, receipt.result_digest.clone())));
+            self.pending_head
+                .replace(Some((owned, receipt.result_digest.clone())));
         }
         Ok(())
     }
@@ -888,18 +1223,34 @@ impl WorkspaceStore {
             .map_err(db_err)?;
         if let Some((stored_req, stored_resp)) = row {
             if stored_req != payload_canonical {
-                return Err(OvpError::new(ErrorCode::IdReuse, "transactionId reused with altered payload"));
+                return Err(OvpError::new(
+                    ErrorCode::IdReuse,
+                    "transactionId reused with altered payload",
+                ));
             }
             return Ok(Some(parse_dto(&stored_resp)?));
         }
         Ok(None)
     }
 
-    fn remember_request(&self, actor: &str, branch: &str, tx_id: &str, payload_canonical: &str, rc: &Receipt) -> OvpResult<()> {
+    fn remember_request(
+        &self,
+        actor: &str,
+        branch: &str,
+        tx_id: &str,
+        payload_canonical: &str,
+        rc: &Receipt,
+    ) -> OvpResult<()> {
         self.conn
             .execute(
                 "INSERT INTO requests VALUES(?1,?2,?3,?4,?5)",
-                params![actor, branch, tx_id, payload_canonical, canonical_serialize(rc)?],
+                params![
+                    actor,
+                    branch,
+                    tx_id,
+                    payload_canonical,
+                    canonical_serialize(rc)?
+                ],
             )
             .map_err(db_err)?;
         Ok(())
@@ -913,16 +1264,26 @@ impl WorkspaceStore {
         run_id: Option<&str>,
     ) -> OvpResult<BranchInfo> {
         if branch_id == "main" || !ovp_format::is_valid_id(branch_id) {
-            return Err(OvpError::new(ErrorCode::IdReuse, format!("invalid or reserved branch {branch_id}")));
+            return Err(OvpError::new(
+                ErrorCode::IdReuse,
+                format!("invalid or reserved branch {branch_id}"),
+            ));
         }
         self.with_writer(|s| {
             let exists: Option<i64> = s
                 .conn
-                .query_row("SELECT 1 FROM branches WHERE branch_id=?1", params![branch_id], |r| r.get(0))
+                .query_row(
+                    "SELECT 1 FROM branches WHERE branch_id=?1",
+                    params![branch_id],
+                    |r| r.get(0),
+                )
                 .optional()
                 .map_err(db_err)?;
             if exists.is_some() {
-                return Err(OvpError::new(ErrorCode::IdReuse, format!("branch {branch_id} already exists")));
+                return Err(OvpError::new(
+                    ErrorCode::IdReuse,
+                    format!("branch {branch_id} already exists"),
+                ));
             }
             let src = s.get_branch_row(from_branch)?;
             s.conn
@@ -935,29 +1296,63 @@ impl WorkspaceStore {
         })
     }
 
-    pub fn branch_commit(&self, branch_id: &str, tx: &Transaction, actor: &str) -> OvpResult<Receipt> {
+    pub fn branch_commit(
+        &self,
+        branch_id: &str,
+        tx: &Transaction,
+        actor: &str,
+    ) -> OvpResult<Receipt> {
         if branch_id == "main" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "use direct_commit or proposal flow for main"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "use direct_commit or proposal flow for main",
+            ));
         }
         if tx.branch_id != branch_id || tx.project_id != self.initial.project_id {
-            return Err(OvpError::new(ErrorCode::Scope, "transaction projectId or branchId mismatch"));
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "transaction projectId or branchId mismatch",
+            ));
         }
         let req_canon = canonical_serialize(tx)?;
         self.with_writer(|s| {
             let br = s.get_branch_row(branch_id)?;
             if br.status != "active" {
-                return Err(OvpError::new(ErrorCode::Scope, format!("branch {branch_id} is not active")));
+                return Err(OvpError::new(
+                    ErrorCode::Scope,
+                    format!("branch {branch_id} is not active"),
+                ));
             }
             if actor != br.author && actor != "human" {
-                return Err(OvpError::new(ErrorCode::PermissionDenied, "actor does not own branch"));
+                return Err(OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "actor does not own branch",
+                ));
             }
-            if let Some(replay) = s.lookup_existing_request(actor, branch_id, &tx.transaction_id, &req_canon)? {
+            if let Some(replay) =
+                s.lookup_existing_request(actor, branch_id, &tx.transaction_id, &req_canon)?
+            {
                 return Ok(replay);
             }
             let old = s.shared_head(branch_id)?;
-            let (draft,rc) = ProjectReducer::reduce_snapshot(&old, branch_id, tx, actor, false, Some(s.next_rev()?))?;
+            let (draft, rc) = ProjectReducer::reduce_snapshot(
+                &old,
+                branch_id,
+                tx,
+                actor,
+                false,
+                Some(s.next_rev()?),
+            )?;
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
-            s.store_commit(&old, draft, &rc, actor, &ops_v, branch_id, br.run_id.as_deref())?;
+            s.store_commit(
+                &old,
+                draft,
+                &rc,
+                actor,
+                &ops_v,
+                branch_id,
+                br.run_id.as_deref(),
+            )?;
             s.remember_request(actor, branch_id, &tx.transaction_id, &req_canon, &rc)?;
             Ok(rc)
         })
@@ -979,7 +1374,11 @@ impl WorkspaceStore {
             path_count: delta.len(),
             changes: delta
                 .into_iter()
-                .map(|PatchEntry(path, before, after)| DiffEntry { path, before, after })
+                .map(|PatchEntry(path, before, after)| DiffEntry {
+                    path,
+                    before,
+                    after,
+                })
                 .collect(),
         })
     }
@@ -1041,11 +1440,16 @@ impl WorkspaceStore {
                 for rev in desc {
                     let ops_raw: String = self
                         .conn
-                        .query_row("SELECT ops FROM commits WHERE rev=?1", params![rev], |r| r.get(0))
+                        .query_row("SELECT ops FROM commits WHERE rev=?1", params![rev], |r| {
+                            r.get(0)
+                        })
                         .optional()
                         .map_err(db_err)?
                         .ok_or_else(|| {
-                            OvpError::new(ErrorCode::NotFound, format!("branch commit r{rev} not found"))
+                            OvpError::new(
+                                ErrorCode::NotFound,
+                                format!("branch commit r{rev} not found"),
+                            )
                         })?;
                     let ops: Vec<Operation> = serde_json::from_str(&ops_raw).map_err(|e| {
                         OvpError::new(
@@ -1097,8 +1501,13 @@ impl WorkspaceStore {
         }
 
         let mode_label = match &mode {
-            BranchMergeMode::Squash => format!("Squash branch '{branch_id}' ({} commits)", selected_revs.len()),
-            BranchMergeMode::CherryPick(_) => format!("Cherry-pick {:?} from '{branch_id}'", selected_revs),
+            BranchMergeMode::Squash => format!(
+                "Squash branch '{branch_id}' ({} commits)",
+                selected_revs.len()
+            ),
+            BranchMergeMode::CherryPick(_) => {
+                format!("Cherry-pick {:?} from '{branch_id}'", selected_revs)
+            }
         };
         let tx = Transaction {
             api_version: self.initial.schema_version.clone(),
@@ -1116,7 +1525,8 @@ impl WorkspaceStore {
         sim.submit(&tx, actor, true, None)?;
 
         let author = if actor == "human" { &br.author } else { actor };
-        let source = matches!(mode, BranchMergeMode::Squash).then_some((branch_id, br.head_revision));
+        let source =
+            matches!(mode, BranchMergeMode::Squash).then_some((branch_id, br.head_revision));
         let proposal = self.stage_from(proposal_id, author, run_id, &tx, source)?;
         Ok(BranchMergeStaged {
             proposal,
@@ -1129,18 +1539,30 @@ impl WorkspaceStore {
 
     pub fn branch_set_status(&self, branch_id: &str, status: &str) -> OvpResult<BranchInfo> {
         if branch_id == "main" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "cannot alter status of main branch"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "cannot alter status of main branch",
+            ));
         }
         if !matches!(status, "active" | "merged" | "abandoned") {
-            return Err(OvpError::new(ErrorCode::InvalidInput, format!("invalid branch status {status}")));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                format!("invalid branch status {status}"),
+            ));
         }
         self.with_writer(|s| {
             let changed = s
                 .conn
-                .execute("UPDATE branches SET status=?1 WHERE branch_id=?2", params![status, branch_id])
+                .execute(
+                    "UPDATE branches SET status=?1 WHERE branch_id=?2",
+                    params![status, branch_id],
+                )
                 .map_err(db_err)?;
             if changed == 0 {
-                return Err(OvpError::new(ErrorCode::NotFound, format!("branch {branch_id}")));
+                return Err(OvpError::new(
+                    ErrorCode::NotFound,
+                    format!("branch {branch_id}"),
+                ));
             }
             s.get_branch_row(branch_id)
         })
@@ -1148,18 +1570,33 @@ impl WorkspaceStore {
 
     pub fn direct_commit(&self, tx: &Transaction, actor: &str) -> OvpResult<Receipt> {
         if actor != "human" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "direct main commits require human grant"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "direct main commits require human grant",
+            ));
         }
         if tx.branch_id != "main" || tx.project_id != self.initial.project_id {
-            return Err(OvpError::new(ErrorCode::Scope, "direct_commit targets main of this project"));
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "direct_commit targets main of this project",
+            ));
         }
         let req_canon = canonical_serialize(tx)?;
         self.with_writer(|s| {
-            if let Some(replay) = s.lookup_existing_request(actor, "main", &tx.transaction_id, &req_canon)? {
+            if let Some(replay) =
+                s.lookup_existing_request(actor, "main", &tx.transaction_id, &req_canon)?
+            {
                 return Ok(replay);
             }
             let old = s.shared_head("main")?;
-            let (draft,rc) = ProjectReducer::reduce_snapshot(&old, "main", tx, actor, false, Some(s.next_rev()?))?;
+            let (draft, rc) = ProjectReducer::reduce_snapshot(
+                &old,
+                "main",
+                tx,
+                actor,
+                false,
+                Some(s.next_rev()?),
+            )?;
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
             s.store_commit(&old, draft, &rc, actor, &ops_v, "main", None)?;
             s.remember_request(actor, "main", &tx.transaction_id, &req_canon, &rc)?;
@@ -1172,21 +1609,41 @@ impl WorkspaceStore {
     fn history_target(&self, redo: bool) -> OvpResult<i64> {
         let mut undo = Vec::new();
         let mut future = Vec::new();
-        let mut query = self.conn.prepare(
-            "SELECT parent_rev,redo FROM commits LEFT JOIN history_steps USING(rev)
-             WHERE branch_id='main' ORDER BY rev"
-        ).map_err(db_err)?;
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT parent_rev,redo FROM commits LEFT JOIN history_steps USING(rev)
+             WHERE branch_id='main' ORDER BY rev",
+            )
+            .map_err(db_err)?;
         let mut rows = query.query([]).map_err(db_err)?;
         while let Some(row) = rows.next().map_err(db_err)? {
             let parent: i64 = row.get(0).map_err(db_err)?;
             match row.get::<_, Option<bool>>(1).map_err(db_err)? {
-                Some(false) => { undo.pop(); future.push(parent); }
-                Some(true) => { future.pop(); undo.push(parent); }
-                None => { undo.push(parent); future.clear(); }
+                Some(false) => {
+                    undo.pop();
+                    future.push(parent);
+                }
+                Some(true) => {
+                    future.pop();
+                    undo.push(parent);
+                }
+                None => {
+                    undo.push(parent);
+                    future.clear();
+                }
             }
         }
-        if redo { future.pop() } else { undo.pop() }
-            .ok_or_else(|| OvpError::new(ErrorCode::NoUndo, if redo { "Nothing to redo" } else { "Nothing to undo" }))
+        if redo { future.pop() } else { undo.pop() }.ok_or_else(|| {
+            OvpError::new(
+                ErrorCode::NoUndo,
+                if redo {
+                    "Nothing to redo"
+                } else {
+                    "Nothing to undo"
+                },
+            )
+        })
     }
 
     pub fn step_history(&self, redo: bool, expected_rev: i64, actor: &str) -> OvpResult<Receipt> {
@@ -1194,27 +1651,50 @@ impl WorkspaceStore {
     }
 
     /// A manual restore starts a new edit and invalidates redo.
-    pub fn restore_to_revision(&self, target_rev: i64, expected_rev: i64, actor: &str) -> OvpResult<Receipt> {
+    pub fn restore_to_revision(
+        &self,
+        target_rev: i64,
+        expected_rev: i64,
+        actor: &str,
+    ) -> OvpResult<Receipt> {
         self.restore(Some(target_rev), false, expected_rev, actor)
     }
 
-    fn restore(&self, target: Option<i64>, redo: bool, expected_rev: i64, actor: &str) -> OvpResult<Receipt> {
+    fn restore(
+        &self,
+        target: Option<i64>,
+        redo: bool,
+        expected_rev: i64,
+        actor: &str,
+    ) -> OvpResult<Receipt> {
         if actor != "human" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "restore requires human grant"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "restore requires human grant",
+            ));
         }
         self.with_writer(|s| {
             let old = s.snapshot(None, "main")?;
             if old.revision != expected_rev {
-                return Err(OvpError::new(ErrorCode::RevisionConflict, "expected revision mismatch")
-                    .with_current_revision(old.revision));
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "expected revision mismatch",
+                )
+                .with_current_revision(old.revision));
             }
-            let target_rev = match target { Some(rev) => rev, None => s.history_target(redo)? };
+            let target_rev = match target {
+                Some(rev) => rev,
+                None => s.history_target(redo)?,
+            };
             let mut restored = s.snapshot(Some(target_rev), "main")?;
             let old_v = serde_json::to_value(&old).unwrap();
             let res_v = serde_json::to_value(&restored).unwrap();
             let delta = json_patches(&old_v, &res_v);
             if delta.is_empty() {
-                return Err(OvpError::new(ErrorCode::NoUndo, "target revision equals current editorial state"));
+                return Err(OvpError::new(
+                    ErrorCode::NoUndo,
+                    "target revision equals current editorial state",
+                ));
             }
             restored.revision = s.next_rev()?;
             let rc = Receipt {
@@ -1232,10 +1712,16 @@ impl WorkspaceStore {
                 path_count: Some(delta.len()),
                 branch_id: None,
             };
-            let ops_v = serde_json::json!([{"op": "history.restore", "targetRevision": target_rev}]);
+            let ops_v =
+                serde_json::json!([{"op": "history.restore", "targetRevision": target_rev}]);
             s.store_commit(&old, restored, &rc, actor, &ops_v, "main", None)?;
             if target.is_none() {
-                s.conn.execute("INSERT INTO history_steps VALUES(?1,?2)", params![rc.revision, redo]).map_err(db_err)?;
+                s.conn
+                    .execute(
+                        "INSERT INTO history_steps VALUES(?1,?2)",
+                        params![rc.revision, redo],
+                    )
+                    .map_err(db_err)?;
             }
             Ok(rc)
         })
@@ -1249,18 +1735,29 @@ impl WorkspaceStore {
         actor: &str,
         namespace: Option<&str>,
     ) -> OvpResult<NoteRecord> {
-        let ns = namespace.map(|s| s.to_string()).unwrap_or_else(|| format!("actor.{actor}"));
+        let ns = namespace
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("actor.{actor}"));
         if ns == "system.review" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "system.review namespace is protected"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "system.review namespace is protected",
+            ));
         }
         if text.is_empty() || text.chars().count() > 2048 || !ovp_format::is_valid_id(note_id) {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "invalid note id or text"));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "invalid note id or text",
+            ));
         }
         self.with_writer(|s| {
             let head = s.snapshot(None, "main")?;
             if head.revision != expected_rev {
-                return Err(OvpError::new(ErrorCode::RevisionConflict, "note expectedRevision mismatch")
-                    .with_current_revision(head.revision));
+                return Err(OvpError::new(
+                    ErrorCode::RevisionConflict,
+                    "note expectedRevision mismatch",
+                )
+                .with_current_revision(head.revision));
             }
             s.conn
                 .execute(
@@ -1289,7 +1786,10 @@ impl WorkspaceStore {
         actor: &str,
     ) -> OvpResult<ClaimRecord> {
         if !(1..=300).contains(&ttl_seconds) || start_frame < 0 || end_frame <= start_frame {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "invalid claim range or ttlSeconds"));
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "invalid claim range or ttlSeconds",
+            ));
         }
         self.with_writer(|s| {
             let head = s.snapshot(None, "main")?;
@@ -1372,7 +1872,12 @@ impl WorkspaceStore {
             "pending" => ProposalStatus::Pending,
             "accepted" => ProposalStatus::Accepted,
             "rejected" => ProposalStatus::Rejected,
-            other => return Err(OvpError::new(ErrorCode::IoFailure, format!("unknown proposal state {other}"))),
+            other => {
+                return Err(OvpError::new(
+                    ErrorCode::IoFailure,
+                    format!("unknown proposal state {other}"),
+                ))
+            }
         };
         let receipt = match &row.receipt {
             Some(r) => Some(parse_dto(r)?),
@@ -1433,19 +1938,41 @@ impl WorkspaceStore {
         Ok(out)
     }
 
-    pub fn stage_proposal(&self, pid: &str, actor: &str, run_id: &str, tx: &Transaction) -> OvpResult<Proposal> {
+    pub fn stage_proposal(
+        &self,
+        pid: &str,
+        actor: &str,
+        run_id: &str,
+        tx: &Transaction,
+    ) -> OvpResult<Proposal> {
         self.stage_from(pid, actor, run_id, tx, None)
     }
 
-    fn stage_from(&self, pid: &str, actor: &str, run_id: &str, tx: &Transaction, source: Option<(&str, i64)>) -> OvpResult<Proposal> {
+    fn stage_from(
+        &self,
+        pid: &str,
+        actor: &str,
+        run_id: &str,
+        tx: &Transaction,
+        source: Option<(&str, i64)>,
+    ) -> OvpResult<Proposal> {
         if actor == "human" && source.is_none() {
-            return Err(OvpError::new(ErrorCode::Scope, "stage_proposal is for non-human actors"));
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "stage_proposal is for non-human actors",
+            ));
         }
         if !ovp_format::is_valid_id(pid) || !ovp_format::is_valid_id(run_id) {
-            return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid proposalId or runId"));
+            return Err(OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "invalid proposalId or runId",
+            ));
         }
         if tx.project_id != self.initial.project_id || tx.branch_id != "main" {
-            return Err(OvpError::new(ErrorCode::Scope, "proposal must target main of this project"));
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "proposal must target main of this project",
+            ));
         }
         let req_canon = canonical_serialize(tx)?;
         self.with_writer(|s| {
@@ -1485,16 +2012,27 @@ impl WorkspaceStore {
         })
     }
 
-    fn evaluate_proposal(&self, pid: &str) -> OvpResult<(ReviewResult, Project, Option<Project>, Option<Receipt>)> {
+    fn evaluate_proposal(
+        &self,
+        pid: &str,
+    ) -> OvpResult<(ReviewResult, Project, Option<Project>, Option<Receipt>)> {
         let row = self.get_proposal_row(pid, "main")?;
         if row.state != "pending" {
-            return Err(OvpError::new(ErrorCode::StaleReview, format!("proposal {pid} is already {}", row.state)));
+            return Err(OvpError::new(
+                ErrorCode::StaleReview,
+                format!("proposal {pid} is already {}", row.state),
+            ));
         }
         let tx: Transaction = parse_dto(&row.request)?;
         let req_digest = digest_serialize(&tx)?;
         let head = self.snapshot(None, "main")?;
 
-        let make_conflict = |code: ErrorCode| -> OvpResult<(ReviewResult, Project, Option<Project>, Option<Receipt>)> {
+        let make_conflict = |code: ErrorCode| -> OvpResult<(
+            ReviewResult,
+            Project,
+            Option<Project>,
+            Option<Receipt>,
+        )> {
             let mut rv_map = serde_json::json!({
                 "proposalId": pid,
                 "expectedRevision": head.revision,
@@ -1504,7 +2042,10 @@ impl WorkspaceStore {
                 "conflict": code.as_str(),
             });
             let rdig = digest_json(&rv_map)?;
-            rv_map.as_object_mut().unwrap().insert("reviewDigest".into(), Value::String(rdig.clone()));
+            rv_map
+                .as_object_mut()
+                .unwrap()
+                .insert("reviewDigest".into(), Value::String(rdig.clone()));
             let rv: ReviewResult = serde_json::from_value(rv_map).unwrap();
             Ok((rv, head.clone(), None, None))
         };
@@ -1531,7 +2072,9 @@ impl WorkspaceStore {
         let mut patches = self.conn.prepare(
             "SELECT patches FROM commits WHERE branch_id='main' AND rev>?1 AND rev<=?2 ORDER BY rev"
         ).map_err(db_err)?;
-        let mut rows = patches.query(params![tx.base_revision, head.revision]).map_err(db_err)?;
+        let mut rows = patches
+            .query(params![tx.base_revision, head.revision])
+            .map_err(db_err)?;
         while let Some(row) = rows.next().map_err(db_err)? {
             let text: String = row.get(0).map_err(db_err)?;
             let ps: Vec<PatchEntry> = serde_json::from_str(&text)
@@ -1550,7 +2093,9 @@ impl WorkspaceStore {
         let mut reducer = ProjectReducer::new(head.clone(), "main")?;
         let mut rc = match reducer.submit(&rebased_tx, &row.author, false, Some(self.next_rev()?)) {
             Ok(r) => r,
-            Err(e) if e.code == ErrorCode::RevisionConflict => return make_conflict(ErrorCode::RevisionConflict),
+            Err(e) if e.code == ErrorCode::RevisionConflict => {
+                return make_conflict(ErrorCode::RevisionConflict)
+            }
             Err(e) => return Err(e),
         };
         if tx.base_revision != head.revision {
@@ -1562,7 +2107,9 @@ impl WorkspaceStore {
         // The reviewed preview is relative to main. A private branch can
         // allocate journal IDs without changing any of the reviewed content.
         // Keep the real global ID and digest on the committed receipt.
-        let preview_revision = head.revision.checked_add(1)
+        let preview_revision = head
+            .revision
+            .checked_add(1)
             .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Revision overflow"))?;
         let preview_digest = if reducer.project.revision == preview_revision {
             rc.result_digest.clone()
@@ -1612,10 +2159,19 @@ impl WorkspaceStore {
         actor: &str,
     ) -> OvpResult<Proposal> {
         if actor != "human" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "proposal decision requires human grant"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "proposal decision requires human grant",
+            ));
         }
-        if !matches!(decision, "accept" | "reject") || reason.is_empty() || reason.chars().count() > 1000 {
-            return Err(OvpError::new(ErrorCode::InvalidInput, "invalid decision or reason"));
+        if !matches!(decision, "accept" | "reject")
+            || reason.is_empty()
+            || reason.chars().count() > 1000
+        {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "invalid decision or reason",
+            ));
         }
         self.with_writer(|s| {
             let row = s.get_proposal_row(pid, "main")?;
@@ -1690,7 +2246,10 @@ impl WorkspaceStore {
         transaction_id: Option<&str>,
     ) -> OvpResult<Receipt> {
         if actor != "human" {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "run_revert requires human grant"));
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "run_revert requires human grant",
+            ));
         }
         let tx_id = transaction_id
             .map(|s| s.to_string())
@@ -1867,7 +2426,10 @@ impl WorkspaceStore {
     }
 
     /// Atomic portable `project.json` materialization (temp sibling -> fsync -> rename -> record digest).
-    pub fn materialize_portable_snapshot(&self, project_json_path: impl AsRef<Path>) -> OvpResult<String> {
+    pub fn materialize_portable_snapshot(
+        &self,
+        project_json_path: impl AsRef<Path>,
+    ) -> OvpResult<String> {
         let path = project_json_path.as_ref();
         self.with_writer(|_| self.write_portable(path))
     }
@@ -1876,22 +2438,34 @@ impl WorkspaceStore {
         let snap = self.shared_head("main")?;
         self.guard_disk(path, &snap)?;
         let version = self.data_version()?;
-        let cached_digest = self.head_cache.borrow().as_ref()
-            .filter(|head| head.project.revision == snap.revision && head.version == version
-                && head.changes == self.conn.total_changes())
+        let cached_digest = self
+            .head_cache
+            .borrow()
+            .as_ref()
+            .filter(|head| {
+                head.project.revision == snap.revision
+                    && head.version == version
+                    && head.changes == self.conn.total_changes()
+            })
             .map(|head| head.digest.clone());
         let digest = match cached_digest {
             Some(d) => d,
             None => digest_serialize(snap.as_ref())?,
         };
-        let pretty = to_pretty_json(snap.as_ref())?;
+        let pretty = ovp_format::project_json(snap.as_ref())?;
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
                 fs::create_dir_all(parent).map_err(io_err)?;
             }
         }
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let mut tmp = tempfile::Builder::new().prefix(".ovp-snapshot-").tempfile_in(parent).map_err(io_err)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut tmp = tempfile::Builder::new()
+            .prefix(".ovp-snapshot-")
+            .tempfile_in(parent)
+            .map_err(io_err)?;
         tmp.write_all(pretty.as_bytes()).map_err(io_err)?;
         #[cfg(test)]
         crash_at("before_flush");
@@ -1903,8 +2477,15 @@ impl WorkspaceStore {
             tmp.persist(path).map_err(|e| io_err(e.error))?;
             Ok(())
         };
-        if snap.schema_version==ovp_format::V5_SCHEMA_VERSION && path.file_name()==Some(std::ffi::OsStr::new("project.json")) {
-            ovp_format::segments::publish_bound(parent, &snap, &sha256_hex(pretty.as_bytes()), publish)?;
+        if snap.schema_version == ovp_format::V5_SCHEMA_VERSION
+            && path.file_name() == Some(std::ffi::OsStr::new("project.json"))
+        {
+            ovp_format::segments::publish_bound(
+                parent,
+                &snap,
+                &sha256_hex(pretty.as_bytes()),
+                publish,
+            )?;
         } else {
             publish()?;
         }
@@ -1915,9 +2496,21 @@ impl WorkspaceStore {
                 let _ = dir.sync_all();
             }
         }
-        self.conn.execute("INSERT OR REPLACE INTO meta VALUES('last_materialized_digest',?1)", [digest.as_str()]).map_err(db_err)?;
-        self.conn.execute("INSERT OR REPLACE INTO meta VALUES('last_materialized_bytes',?1)", [sha256_hex(pretty.as_bytes())]).map_err(db_err)?;
-        self.conn.execute("DELETE FROM meta WHERE key='pending_external'", []).map_err(db_err)?;
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta VALUES('last_materialized_digest',?1)",
+                [digest.as_str()],
+            )
+            .map_err(db_err)?;
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta VALUES('last_materialized_bytes',?1)",
+                [sha256_hex(pretty.as_bytes())],
+            )
+            .map_err(db_err)?;
+        self.conn
+            .execute("DELETE FROM meta WHERE key='pending_external'", [])
+            .map_err(db_err)?;
         Ok(digest)
     }
 
@@ -1933,33 +2526,52 @@ impl WorkspaceStore {
         let unchanged: bool = self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM meta WHERE key='last_materialized_bytes' AND value=?1)",
             [&id], |r| r.get(0)).map_err(db_err)?;
-        if unchanged || self.acknowledged(&id)? { return Ok(()); }
-        let parsed = std::str::from_utf8(&raw).ok().and_then(|s| parse_strict_json(s).ok());
+        if unchanged || self.acknowledged(&id)? {
+            return Ok(());
+        }
+        let parsed = std::str::from_utf8(&raw)
+            .ok()
+            .and_then(|s| parse_strict_json(s).ok());
         if let Some(value) = parsed {
             let digest = digest_json(&value)?;
             let prior = self.last_digest()?;
-            if digest == prior || digest == digest_serialize(snap)? { return Ok(()); }
+            if digest == prior || digest == digest_serialize(snap)? {
+                return Ok(());
+            }
         }
-        self.conn.execute("INSERT OR IGNORE INTO external_edits VALUES(?1,?2,?3)",
-            params![id,raw,snap.revision]).map_err(db_err)?;
-        Err(OvpError::new(ErrorCode::RevisionConflict, format!("External project.json change {id}. File preserved. Review it before saving."))
-            .with_current_revision(snap.revision))
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO external_edits VALUES(?1,?2,?3)",
+                params![id, raw, snap.revision],
+            )
+            .map_err(db_err)?;
+        Err(OvpError::new(
+            ErrorCode::RevisionConflict,
+            format!("External project.json change {id}. File preserved. Review it before saving."),
+        )
+        .with_current_revision(snap.revision))
     }
 
     /// A journal commit may have outlived the editor's deferred disk write.
     /// Never replace a divergent file here. write_portable rechecks under the writer lock.
     pub fn portable_write_pending(&self, path: &Path) -> OvpResult<bool> {
         let head = self.shared_head("main")?;
-        if head.revision == self.initial.revision { return Ok(false); }
+        if head.revision == self.initial.revision {
+            return Ok(false);
+        }
         let last = self.last_digest()?;
-        if last == digest_serialize(head.as_ref())? { return Ok(false); }
+        if last == digest_serialize(head.as_ref())? {
+            return Ok(false);
+        }
         let raw = match ovp_format::read_project_text(path) {
             Ok(s) => s,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(true),
             Err(err) if err.kind() == std::io::ErrorKind::InvalidData => return Ok(false),
             Err(err) => return Err(io_err(err)),
         };
-        Ok(parse_strict_json(&raw).and_then(|v| digest_json(&v)).is_ok_and(|d| d == last))
+        Ok(parse_strict_json(&raw)
+            .and_then(|v| digest_json(&v))
+            .is_ok_and(|d| d == last))
     }
 
     pub fn ensure_portable_current(&self, path: &Path) -> OvpResult<()> {
@@ -1967,13 +2579,20 @@ impl WorkspaceStore {
         self.guard_disk(path, &snap)
     }
 
-    pub fn check_external_divergence(&self, project_json_path: impl AsRef<Path>) -> OvpResult<ExternalSyncState> {
+    pub fn check_external_divergence(
+        &self,
+        project_json_path: impl AsRef<Path>,
+    ) -> OvpResult<ExternalSyncState> {
         let path = project_json_path.as_ref();
         let head = self.snapshot(None, "main")?;
         let head_digest = digest_serialize(&head)?;
         let last_mat: Option<String> = self
             .conn
-            .query_row("SELECT value FROM meta WHERE key='last_materialized_digest'", [], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM meta WHERE key='last_materialized_digest'",
+                [],
+                |r| r.get(0),
+            )
             .optional()
             .map_err(db_err)?;
         if !path.exists() {
@@ -2009,7 +2628,8 @@ mod tests {
     }
 
     fn base_project() -> Project {
-        parse_dto(&std::fs::read_to_string(kit_root().join("fixture/project.json")).unwrap()).unwrap()
+        parse_dto(&std::fs::read_to_string(kit_root().join("fixture/project.json")).unwrap())
+            .unwrap()
     }
 
     fn load_tx(rel: &str) -> Transaction {
@@ -2025,16 +2645,28 @@ mod tests {
         assert!(WorkspaceStore::open(&db, None).is_err());
         assert!(WorkspaceStore::open(&db, Some(&bad)).is_err());
         assert!(!db.exists());
-        Connection::open(&db).unwrap().execute_batch(SCHEMA_SQL).unwrap();
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(SCHEMA_SQL)
+            .unwrap();
         assert!(!WorkspaceStore::initialized(&db).unwrap());
         let base = base_project();
         drop(WorkspaceStore::open(&db, Some(&base)).unwrap());
         assert!(WorkspaceStore::initialized(&db).unwrap());
-        assert_eq!(WorkspaceStore::open(&db, None).unwrap().snapshot(None, "main").unwrap(), base);
+        assert_eq!(
+            WorkspaceStore::open(&db, None)
+                .unwrap()
+                .snapshot(None, "main")
+                .unwrap(),
+            base
+        );
         let broken = dir.path().join("partial.sqlite");
         let conn = Connection::open(&broken).unwrap();
         conn.execute_batch(SCHEMA_SQL).unwrap();
-        conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON branches BEGIN SELECT RAISE(FAIL,'stop'); END;").unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER refuse BEFORE INSERT ON branches BEGIN SELECT RAISE(FAIL,'stop'); END;",
+        )
+        .unwrap();
         assert!(WorkspaceStore::open(&broken, Some(&base)).is_err());
         assert!(!WorkspaceStore::initialized(&broken).unwrap());
     }
@@ -2064,39 +2696,100 @@ mod tests {
             "main",
         )
         .unwrap();
-        w.stage_proposal("first", "assistant", "assembly", &compiled.transaction).unwrap();
+        w.stage_proposal("first", "assistant", "assembly", &compiled.transaction)
+            .unwrap();
         drop(w);
 
         // Reopen SQLite from disk!
         let w = WorkspaceStore::open(&db, None).unwrap();
         let pending = w.get_proposal("first", "main").unwrap();
-        assert_eq!(pending.transaction_digest, reh["afterRestart"]["transactionDigest"].as_str().unwrap());
+        assert_eq!(
+            pending.transaction_digest,
+            reh["afterRestart"]["transactionDigest"].as_str().unwrap()
+        );
 
         let r1 = w.review_proposal("first").unwrap();
-        let a = w.decide_proposal("first", r1.expected_revision, &r1.review_digest, "accept", "Use the shorter opening", "human").unwrap();
-        assert_eq!(a.receipt.as_ref().unwrap().result_digest, reh["firstApproval"]["receipt"]["resultDigest"].as_str().unwrap());
+        let a = w
+            .decide_proposal(
+                "first",
+                r1.expected_revision,
+                &r1.review_digest,
+                "accept",
+                "Use the shorter opening",
+                "human",
+            )
+            .unwrap();
+        assert_eq!(
+            a.receipt.as_ref().unwrap().result_digest,
+            reh["firstApproval"]["receipt"]["resultDigest"]
+                .as_str()
+                .unwrap()
+        );
 
-        w.stage_proposal("light", "assistant", "look", &load_tx("examples/grade.json")).unwrap();
+        w.stage_proposal(
+            "light",
+            "assistant",
+            "look",
+            &load_tx("examples/grade.json"),
+        )
+        .unwrap();
         let old_rev = w.review_proposal("light").unwrap();
-        assert_eq!(old_rev.review_digest, reh["oldReview"]["reviewDigest"].as_str().unwrap());
+        assert_eq!(
+            old_rev.review_digest,
+            reh["oldReview"]["reviewDigest"].as_str().unwrap()
+        );
 
-        let h = w.direct_commit(&load_tx("fixture/extend.json"), "human").unwrap();
-        assert_eq!(h.result_digest, reh["laterEdit"]["resultDigest"].as_str().unwrap());
+        let h = w
+            .direct_commit(&load_tx("fixture/extend.json"), "human")
+            .unwrap();
+        assert_eq!(
+            h.result_digest,
+            reh["laterEdit"]["resultDigest"].as_str().unwrap()
+        );
 
         // Stale approval MUST fail with STALE_REVIEW!
-        let err = w.decide_proposal("light", old_rev.expected_revision, &old_rev.review_digest, "accept", "Stale", "human").unwrap_err();
+        let err = w
+            .decide_proposal(
+                "light",
+                old_rev.expected_revision,
+                &old_rev.review_digest,
+                "accept",
+                "Stale",
+                "human",
+            )
+            .unwrap_err();
         assert_eq!(err.code, ErrorCode::StaleReview);
 
         // Fresh review at r2 matches Python reviewDigest byte-for-byte!
         let new_rev = w.review_proposal("light").unwrap();
-        assert_eq!(new_rev.review_digest, reh["newReview"]["reviewDigest"].as_str().unwrap());
-        let b = w.decide_proposal("light", new_rev.expected_revision, &new_rev.review_digest, "accept", "Checked the longer shot", "human").unwrap();
+        assert_eq!(
+            new_rev.review_digest,
+            reh["newReview"]["reviewDigest"].as_str().unwrap()
+        );
+        let b = w
+            .decide_proposal(
+                "light",
+                new_rev.expected_revision,
+                &new_rev.review_digest,
+                "accept",
+                "Checked the longer shot",
+                "human",
+            )
+            .unwrap();
         assert_eq!(b.receipt.as_ref().unwrap().rebased_from, Some(1));
-        assert_eq!(b.receipt.as_ref().unwrap().result_digest, reh["secondApproval"]["receipt"]["resultDigest"].as_str().unwrap());
+        assert_eq!(
+            b.receipt.as_ref().unwrap().result_digest,
+            reh["secondApproval"]["receipt"]["resultDigest"]
+                .as_str()
+                .unwrap()
+        );
 
         // Selective revert of `look` leaves 120-frame human extension intact and matches Python digest!
         let rv = w.revert_run("look", 3, "human", true, None).unwrap();
-        assert_eq!(rv.result_digest, reh["revert"]["resultDigest"].as_str().unwrap());
+        assert_eq!(
+            rv.result_digest,
+            reh["revert"]["resultDigest"].as_str().unwrap()
+        );
         drop(w);
 
         let w = WorkspaceStore::open(&db, None).unwrap();
@@ -2107,8 +2800,12 @@ mod tests {
         // Atomic portable snapshot materialization + external divergence detection
         let proj_file = tmp.path().join("project.json");
         w.materialize_portable_snapshot(&proj_file).unwrap();
-        assert_eq!(w.check_external_divergence(&proj_file).unwrap(), ExternalSyncState::InSync);
-        let mut modified: Value = parse_strict_json(&std::fs::read_to_string(&proj_file).unwrap()).unwrap();
+        assert_eq!(
+            w.check_external_divergence(&proj_file).unwrap(),
+            ExternalSyncState::InSync
+        );
+        let mut modified: Value =
+            parse_strict_json(&std::fs::read_to_string(&proj_file).unwrap()).unwrap();
         modified["name"] = serde_json::json!("Edited externally");
         std::fs::write(&proj_file, serde_json::to_string_pretty(&modified).unwrap()).unwrap();
         assert!(matches!(
@@ -2124,10 +2821,20 @@ mod tests {
         let w = WorkspaceStore::open(&db, Some(&base_project())).unwrap();
 
         // 1. Smart effectOrder revert preserves later human core.crop!
-        w.direct_commit(&load_tx("fixture/trim.json"), "human").unwrap();
-        w.stage_proposal("g1", "agent", "look", &load_tx("examples/grade.json")).unwrap();
+        w.direct_commit(&load_tx("fixture/trim.json"), "human")
+            .unwrap();
+        w.stage_proposal("g1", "agent", "look", &load_tx("examples/grade.json"))
+            .unwrap();
         let rv = w.review_proposal("g1").unwrap();
-        w.decide_proposal("g1", rv.expected_revision, &rv.review_digest, "accept", "Apply exposure", "human").unwrap();
+        w.decide_proposal(
+            "g1",
+            rv.expected_revision,
+            &rv.review_digest,
+            "accept",
+            "Apply exposure",
+            "human",
+        )
+        .unwrap();
         let crop_tx = Transaction {
             api_version: SCHEMA_VERSION.into(),
             project_id: "film".into(),
@@ -2155,9 +2862,12 @@ mod tests {
             }],
         };
         w.direct_commit(&crop_tx, "human").unwrap();
-        w.revert_run("look", 3, "human", true, Some("undo_look")).unwrap();
+        w.revert_run("look", 3, "human", true, Some("undo_look"))
+            .unwrap();
         // Idempotent retry returns identical receipt
-        let retry = w.revert_run("look", 3, "human", true, Some("undo_look")).unwrap();
+        let retry = w
+            .revert_run("look", 3, "human", true, Some("undo_look"))
+            .unwrap();
         assert_eq!(retry.revision, 4);
         let c = &w.snapshot(None, "main").unwrap().sequences["main"].clips["opening"];
         assert_eq!(c.effect_order, vec!["framecrop"]);
@@ -2179,9 +2889,18 @@ mod tests {
                 mode: EditMode::Place,
             }],
         };
-        w.stage_proposal("h1", "agent", "cut_run", &head_tx).unwrap();
+        w.stage_proposal("h1", "agent", "cut_run", &head_tx)
+            .unwrap();
         let rh = w.review_proposal("h1").unwrap();
-        w.decide_proposal("h1", rh.expected_revision, &rh.review_digest, "accept", "Head trim", "human").unwrap();
+        w.decide_proposal(
+            "h1",
+            rh.expected_revision,
+            &rh.review_digest,
+            "accept",
+            "Head trim",
+            "human",
+        )
+        .unwrap();
         let mut hgrade = load_tx("examples/grade.json");
         hgrade.base_revision = 5;
         hgrade.transaction_id = "human_grade".into();
@@ -2190,7 +2909,8 @@ mod tests {
         assert_eq!(err.code, ErrorCode::RevertConflict);
 
         // 3. Multi-edit private branch + compare survives restart
-        w.branch_create("alt", "main", "assistant", Some("alt_run")).unwrap();
+        w.branch_create("alt", "main", "assistant", Some("alt_run"))
+            .unwrap();
         let b1 = Transaction {
             api_version: SCHEMA_VERSION.into(),
             project_id: "film".into(),
@@ -2198,7 +2918,9 @@ mod tests {
             base_revision: 6,
             transaction_id: "alt_rename".into(),
             description: "Rename on branch".into(),
-            operations: vec![Operation::ProjectRename { name: "Alt Cut".into() }],
+            operations: vec![Operation::ProjectRename {
+                name: "Alt Cut".into(),
+            }],
         };
         let r_b1 = w.branch_commit("alt", &b1, "assistant").unwrap();
         assert_eq!(r_b1.revision, 7);
@@ -2210,23 +2932,36 @@ mod tests {
     #[test]
     fn private_commit_does_not_invalidate_main_review() {
         let tmp = TempDir::new().unwrap();
-        let w = WorkspaceStore::open(tmp.path().join("review.sqlite"), Some(&base_project())).unwrap();
+        let w =
+            WorkspaceStore::open(tmp.path().join("review.sqlite"), Some(&base_project())).unwrap();
         let mut tx = Transaction {
-            api_version: SCHEMA_VERSION.into(), project_id: "film".into(),
-            branch_id: "main".into(), base_revision: 0, transaction_id: "rename".into(),
+            api_version: SCHEMA_VERSION.into(),
+            project_id: "film".into(),
+            branch_id: "main".into(),
+            base_revision: 0,
+            transaction_id: "rename".into(),
             description: "Rename title".into(),
-            operations: vec![Operation::ProjectRename { name: "Reviewed".into() }],
+            operations: vec![Operation::ProjectRename {
+                name: "Reviewed".into(),
+            }],
         };
-        w.stage_proposal("first", "assistant", "assembly", &tx).unwrap();
+        w.stage_proposal("first", "assistant", "assembly", &tx)
+            .unwrap();
         let review = w.review_proposal("first").unwrap();
-        w.branch_create("private", "main", "assistant", None).unwrap();
+        w.branch_create("private", "main", "assistant", None)
+            .unwrap();
         tx.branch_id = "private".into();
         tx.transaction_id = "private_rename".into();
         w.branch_commit("private", &tx, "assistant").unwrap();
-        let accepted = w.decide_proposal("first", 0, &review.review_digest, "accept", "ok", "human").unwrap();
+        let accepted = w
+            .decide_proposal("first", 0, &review.review_digest, "accept", "ok", "human")
+            .unwrap();
         let current = w.snapshot(None, "main").unwrap();
         assert_eq!(current.revision, 2);
-        assert_eq!(accepted.receipt.unwrap().result_digest, digest_serialize(&current).unwrap());
+        assert_eq!(
+            accepted.receipt.unwrap().result_digest,
+            digest_serialize(&current).unwrap()
+        );
     }
 
     #[test]
@@ -2237,10 +2972,14 @@ mod tests {
         let p = base_project();
         let w = WorkspaceStore::open(&db, Some(&p)).unwrap();
         w.materialize_portable_snapshot(&proj_json).unwrap();
-        assert_eq!(w.check_external_divergence(&proj_json).unwrap(), ExternalSyncState::InSync);
+        assert_eq!(
+            w.check_external_divergence(&proj_json).unwrap(),
+            ExternalSyncState::InSync
+        );
 
         // 1. Multi-commit branch squash & cherry-pick merge via human-reviewed proposal
-        w.branch_create("director_pass", "main", "assistant", Some("dir_run")).unwrap();
+        w.branch_create("director_pass", "main", "assistant", Some("dir_run"))
+            .unwrap();
         let c1 = Transaction {
             api_version: SCHEMA_VERSION.into(),
             project_id: "film".into(),
@@ -2248,7 +2987,9 @@ mod tests {
             base_revision: 0,
             transaction_id: "dp_1".into(),
             description: "Rename title".into(),
-            operations: vec![Operation::ProjectRename { name: "Director Cut".into() }],
+            operations: vec![Operation::ProjectRename {
+                name: "Director Cut".into(),
+            }],
         };
         let r1 = w.branch_commit("director_pass", &c1, "assistant").unwrap();
         let c2 = Transaction {
@@ -2285,13 +3026,24 @@ mod tests {
         assert_eq!(cp.commit_revisions, vec![r2.revision]);
         assert_eq!(cp.operation_count, 1);
         let rv_cp = w.review_proposal("p_cp_marker").unwrap();
-        w.decide_proposal("p_cp_marker", rv_cp.expected_revision, &rv_cp.review_digest, "accept", "Cherry-picked marker", "human").unwrap();
+        w.decide_proposal(
+            "p_cp_marker",
+            rv_cp.expected_revision,
+            &rv_cp.review_digest,
+            "accept",
+            "Cherry-picked marker",
+            "human",
+        )
+        .unwrap();
         let main_after_cp = w.snapshot(None, "main").unwrap();
-        assert!(main_after_cp.sequences["main"].markers.contains_key("m_act1"));
+        assert!(main_after_cp.sequences["main"]
+            .markers
+            .contains_key("m_act1"));
         assert_ne!(main_after_cp.name, "Director Cut");
 
         // Now squash the rename commit onto main (staging a clean squash of a second branch)
-        w.branch_create("polish_br", "main", "assistant", Some("pol_run")).unwrap();
+        w.branch_create("polish_br", "main", "assistant", Some("pol_run"))
+            .unwrap();
         let br_base = w.snapshot(None, "polish_br").unwrap().revision;
         let b_a = Transaction {
             api_version: SCHEMA_VERSION.into(),
@@ -2300,7 +3052,9 @@ mod tests {
             base_revision: br_base,
             transaction_id: "pol_1".into(),
             description: "Rename polish".into(),
-            operations: vec![Operation::ProjectRename { name: "Final Polish".into() }],
+            operations: vec![Operation::ProjectRename {
+                name: "Final Polish".into(),
+            }],
         };
         let r_a = w.branch_commit("polish_br", &b_a, "assistant").unwrap();
         let b_b = Transaction {
@@ -2313,17 +3067,37 @@ mod tests {
             operations: vec![Operation::MarkerPut {
                 sequence_id: "main".into(),
                 marker_id: "m_act2".into(),
-                marker: Marker { label: "Act II".into(), kind: MarkerKind::Chapter, frame: 72, length: 0 },
+                marker: Marker {
+                    label: "Act II".into(),
+                    kind: MarkerKind::Chapter,
+                    frame: 72,
+                    length: 0,
+                },
             }],
         };
         let _ = w.branch_commit("polish_br", &b_b, "assistant").unwrap();
         let sq = w
-            .branch_stage_merge("polish_br", "main", BranchMergeMode::Squash, "p_squash_pol", "assistant", "run_sq")
+            .branch_stage_merge(
+                "polish_br",
+                "main",
+                BranchMergeMode::Squash,
+                "p_squash_pol",
+                "assistant",
+                "run_sq",
+            )
             .unwrap();
         assert_eq!(sq.commit_revisions.len(), 2);
         assert_eq!(sq.operation_count, 2);
         let rv_sq = w.review_proposal("p_squash_pol").unwrap();
-        w.decide_proposal("p_squash_pol", rv_sq.expected_revision, &rv_sq.review_digest, "accept", "Approved squash", "human").unwrap();
+        w.decide_proposal(
+            "p_squash_pol",
+            rv_sq.expected_revision,
+            &rv_sq.review_digest,
+            "accept",
+            "Approved squash",
+            "human",
+        )
+        .unwrap();
         assert_eq!(w.get_branch_row("polish_br").unwrap().status, "merged");
         let main_sq = w.snapshot(None, "main").unwrap();
         assert_eq!(main_sq.name, "Final Polish");
@@ -2375,7 +3149,10 @@ mod tests {
             }));
         }
         let total: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
-        assert_eq!(total, 24, "zero silent lost edits across 24 competing WAL commits");
+        assert_eq!(
+            total, 24,
+            "zero silent lost edits across 24 competing WAL commits"
+        );
 
         // 3. Reopen cleanly from WAL without flushing portable JSON, verify all 24 markers survived
         drop(w);
@@ -2383,7 +3160,9 @@ mod tests {
         let final_snap = reopened.snapshot(None, "main").unwrap();
         for tid in 0..8usize {
             for iter in 0..3usize {
-                assert!(final_snap.sequences["main"].markers.contains_key(&format!("mk_{tid}_{iter}")));
+                assert!(final_snap.sequences["main"]
+                    .markers
+                    .contains_key(&format!("mk_{tid}_{iter}")));
             }
         }
         // Detect simulated external modification to project.json
@@ -2407,11 +3186,19 @@ mod tests {
                 kind: TrackKind::Audio,
                 locked: false,
                 enabled: true,
-                mix: Some(TrackMix { gain_db: 0.0, pan: 0.0 }),
+                mix: Some(TrackMix {
+                    gain_db: 0.0,
+                    pan: 0.0,
+                }),
                 extensions: None,
             },
         );
-        initial.sequences.get_mut("main").unwrap().track_order.push("a".into());
+        initial
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .track_order
+            .push("a".into());
         let w = WorkspaceStore::open(&db, Some(&initial)).unwrap();
         // Agent run sets an integral float gain (1.0); canonical patches store it as `1`.
         let mix_tx = Transaction {
@@ -2428,10 +3215,18 @@ mod tests {
                 pan: 0.0,
             }],
         };
-        w.stage_proposal("mix_prop", "assistant", "mixrun", &mix_tx).unwrap();
-        let rv = w.review_proposal("mix_prop").unwrap();
-        w.decide_proposal("mix_prop", rv.expected_revision, &rv.review_digest, "accept", "ok", "human")
+        w.stage_proposal("mix_prop", "assistant", "mixrun", &mix_tx)
             .unwrap();
+        let rv = w.review_proposal("mix_prop").unwrap();
+        w.decide_proposal(
+            "mix_prop",
+            rv.expected_revision,
+            &rv.review_digest,
+            "accept",
+            "ok",
+            "human",
+        )
+        .unwrap();
         // Unrelated later human edit on a disjoint path.
         let head = w.snapshot(None, "main").unwrap().revision;
         let marker_tx = Transaction {
@@ -2444,14 +3239,21 @@ mod tests {
             operations: vec![Operation::MarkerPut {
                 sequence_id: "main".into(),
                 marker_id: "m_later".into(),
-                marker: Marker { label: "L".into(), kind: MarkerKind::Note, frame: 5, length: 0 },
+                marker: Marker {
+                    label: "L".into(),
+                    kind: MarkerKind::Note,
+                    frame: 5,
+                    length: 0,
+                },
             }],
         };
         w.direct_commit(&marker_tx, "human").unwrap();
         let head2 = w.snapshot(None, "main").unwrap().revision;
         // Stored canonical patch holds int `1` while the live snapshot holds `1.0`;
         // strict `!=` would report a conflict here, json_equal must not.
-        let rc = w.revert_run("mixrun", head2, "human", true, Some("undo_mix")).unwrap();
+        let rc = w
+            .revert_run("mixrun", head2, "human", true, Some("undo_mix"))
+            .unwrap();
         let snap = w.snapshot(None, "main").unwrap();
         assert_eq!(snap.sequences["main"].tracks["a"].mix.unwrap().gain_db, 0.0);
         assert!(snap.sequences["main"].markers.contains_key("m_later"));
@@ -2461,12 +3263,16 @@ mod tests {
     #[test]
     fn portable_save_preserves_external_bytes() {
         let tmp = TempDir::new().unwrap();
-        let store = WorkspaceStore::open(tmp.path().join("journal.sqlite"), Some(&base_project())).unwrap();
+        let store =
+            WorkspaceStore::open(tmp.path().join("journal.sqlite"), Some(&base_project())).unwrap();
         let path = tmp.path().join("project.json");
         store.materialize_portable_snapshot(&path).unwrap();
         for bytes in [b"{".as_slice(), b"{\"name\":\"external\"}".as_slice()] {
             fs::write(&path, bytes).unwrap();
-            assert_eq!(store.materialize_portable_snapshot(&path).unwrap_err().code, ErrorCode::RevisionConflict);
+            assert_eq!(
+                store.materialize_portable_snapshot(&path).unwrap_err().code,
+                ErrorCode::RevisionConflict
+            );
             assert_eq!(fs::read(&path).unwrap(), bytes);
         }
     }
@@ -2481,12 +3287,22 @@ mod tests {
         let rename = |store: &WorkspaceStore, tx: &mut Transaction, rev: i64| {
             tx.transaction_id = format!("rename_{rev}");
             tx.base_revision = rev;
-            tx.operations = vec![Operation::ClipRename { sequence_id: "main".into(), clip_id: "opening".into(), name: format!("Cut {rev}") }];
+            tx.operations = vec![Operation::ClipRename {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+                name: format!("Cut {rev}"),
+            }];
             store.direct_commit(tx, "human").unwrap();
         };
-        for rev in 0..4 { rename(&store, &mut tx, rev); }
+        for rev in 0..4 {
+            rename(&store, &mut tx, rev);
+        }
         store.step_history(false, 4, "human").unwrap();
-        let name = |s: &WorkspaceStore| s.snapshot(None, "main").unwrap().sequences["main"].clips["opening"].name.clone();
+        let name = |s: &WorkspaceStore| {
+            s.snapshot(None, "main").unwrap().sequences["main"].clips["opening"]
+                .name
+                .clone()
+        };
         assert_eq!(name(&store), "Cut 2");
         drop(store);
         let store = WorkspaceStore::open(&path, None).unwrap();
@@ -2498,22 +3314,49 @@ mod tests {
         assert_eq!(name(&store), "Cut 3");
         store.step_history(false, 8, "human").unwrap();
         rename(&store, &mut tx, 9);
-        assert_eq!(store.step_history(true, 10, "human").unwrap_err().code, ErrorCode::NoUndo);
+        assert_eq!(
+            store.step_history(true, 10, "human").unwrap_err().code,
+            ErrorCode::NoUndo
+        );
+    }
+
+    #[test]
+    fn legacy_journal_requires_matching_document() {
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("journal.sqlite");
+        let mut project = base_project();
+        let store = WorkspaceStore::open(&db, Some(&project)).unwrap();
+        assert!(WorkspaceStore::matches_legacy_document(&db, &project).unwrap());
+        store
+            .materialize_portable_snapshot(tmp.path().join("project.json"))
+            .unwrap();
+        assert!(WorkspaceStore::matches_legacy_document(&db, &project).unwrap());
+        project.name.push_str(" other");
+        assert!(!WorkspaceStore::matches_legacy_document(&db, &project).unwrap());
     }
 
     #[test]
     fn history_choice_is_durable_and_archive_is_readable() {
-        let tmp=tempfile::tempdir().unwrap();
-        let db=tmp.path().join("history.sqlite");
-        let base=base_project();
-        let store=WorkspaceStore::open(&db,Some(&base)).unwrap();
-        assert!(!store.storage_required((2_i64<<30)-1).unwrap());
-        assert!(store.storage_required(2_i64<<30).unwrap());
-        let copy=store.choose_storage(true).unwrap().unwrap();
-        assert!(store.storage_required(4_i64<<30).unwrap());
-        assert_eq!(WorkspaceStore::open(copy,None).unwrap().snapshot(None,"main").unwrap(),base);
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("history.sqlite");
+        let base = base_project();
+        let store = WorkspaceStore::open(&db, Some(&base)).unwrap();
+        assert!(!store.storage_required((2_i64 << 30) - 1).unwrap());
+        assert!(store.storage_required(2_i64 << 30).unwrap());
+        let copy = store.choose_storage(true).unwrap().unwrap();
+        assert!(store.storage_required(4_i64 << 30).unwrap());
+        assert_eq!(
+            WorkspaceStore::open(copy, None)
+                .unwrap()
+                .snapshot(None, "main")
+                .unwrap(),
+            base
+        );
         drop(store);
-        assert!(!WorkspaceStore::open(&db,None).unwrap().storage_required(2_i64<<30).unwrap());
+        assert!(!WorkspaceStore::open(&db, None)
+            .unwrap()
+            .storage_required(2_i64 << 30)
+            .unwrap());
     }
 
     #[test]
@@ -2522,11 +3365,20 @@ mod tests {
         let db = tmp.path().join("journal.sqlite");
         let base = base_project();
         let w = WorkspaceStore::open(&db, Some(&base)).unwrap();
-        let tx: Transaction = parse_dto(&fs::read_to_string(kit_root().join("fixture/trim.json")).unwrap()).unwrap();
+        let tx: Transaction =
+            parse_dto(&fs::read_to_string(kit_root().join("fixture/trim.json")).unwrap()).unwrap();
         let mut draft = ProjectReducer::new(base.clone(), "main").unwrap();
         let receipt = draft.submit(&tx, "human", false, Some(1)).unwrap();
         let aborted: OvpResult<()> = w.with_writer(|store| {
-            store.store_commit(&base, draft.project, &receipt, "human", &serde_json::json!([]), "main", None)?;
+            store.store_commit(
+                &base,
+                draft.project,
+                &receipt,
+                "human",
+                &serde_json::json!([]),
+                "main",
+                None,
+            )?;
             Err(OvpError::new(ErrorCode::IoFailure, "abort before commit"))
         });
         assert!(aborted.is_err());
@@ -2534,12 +3386,23 @@ mod tests {
         let other = WorkspaceStore::open(&db, None).unwrap();
         let mut new_tx = tx.clone();
         new_tx.operations = vec![Operation::ClipRename {
-            sequence_id: "main".into(), clip_id: "opening".into(), name: "External".into(),
+            sequence_id: "main".into(),
+            clip_id: "opening".into(),
+            name: "External".into(),
         }];
         other.direct_commit(&new_tx, "human").unwrap();
-        assert_eq!(w.snapshot(None, "main").unwrap().sequences["main"].clips["opening"].name, "External");
-        other.conn.execute("UPDATE commits SET patches='[]' WHERE rev=1", []).unwrap();
-        assert_eq!(w.snapshot(None, "main").unwrap_err().code, ErrorCode::HashMismatch);
+        assert_eq!(
+            w.snapshot(None, "main").unwrap().sequences["main"].clips["opening"].name,
+            "External"
+        );
+        other
+            .conn
+            .execute("UPDATE commits SET patches='[]' WHERE rev=1", [])
+            .unwrap();
+        assert_eq!(
+            w.snapshot(None, "main").unwrap_err().code,
+            ErrorCode::HashMismatch
+        );
     }
 
     #[test]
@@ -2583,7 +3446,10 @@ mod tests {
         assert_eq!(w.snapshot(None, "main").unwrap().revision, head_rev);
         // Corrupt body (valid JSON, wrong digest) falls back to full replay.
         w.conn
-            .execute("UPDATE checkpoints SET body='{\"tampered\":true}' WHERE rev=?1", params![head_rev])
+            .execute(
+                "UPDATE checkpoints SET body='{\"tampered\":true}' WHERE rev=?1",
+                params![head_rev],
+            )
             .unwrap();
         let replayed = w.snapshot(None, "main").unwrap();
         assert_eq!(replayed.revision, head_rev);
@@ -2596,7 +3462,9 @@ mod tests {
                 params![body, head_rev],
             )
             .unwrap();
-        w.conn.execute("DELETE FROM commits WHERE rev < ?1", params![head_rev]).unwrap();
+        w.conn
+            .execute("DELETE FROM commits WHERE rev < ?1", params![head_rev])
+            .unwrap();
         let from_ckpt = w.snapshot(None, "main").unwrap();
         assert_eq!(from_ckpt.revision, head_rev);
         assert!(from_ckpt.sequences["main"].markers.contains_key("m1"));
@@ -2607,7 +3475,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let db = tmp.path().join("journal.sqlite");
         let w = WorkspaceStore::open(&db, Some(&base_project())).unwrap();
-        w.branch_create("a", "main", "assistant", Some("run_a")).unwrap();
+        w.branch_create("a", "main", "assistant", Some("run_a"))
+            .unwrap();
         let mk_tx = |branch: &str, base: i64, tx_id: &str, op: Operation| Transaction {
             api_version: SCHEMA_VERSION.into(),
             project_id: "film".into(),
@@ -2635,14 +3504,20 @@ mod tests {
                     Operation::MarkerPut {
                         sequence_id: "main".into(),
                         marker_id: "m_a".into(),
-                        marker: Marker { label: "A".into(), kind: MarkerKind::Note, frame: 1, length: 0 },
+                        marker: Marker {
+                            label: "A".into(),
+                            kind: MarkerKind::Note,
+                            frame: 1,
+                            length: 0,
+                        },
                     },
                 ),
                 "assistant",
             )
             .unwrap()
             .revision;
-        w.branch_create("b", "a", "assistant", Some("run_b")).unwrap();
+        w.branch_create("b", "a", "assistant", Some("run_b"))
+            .unwrap();
         let r3 = w
             .branch_commit(
                 "b",
@@ -2661,7 +3536,12 @@ mod tests {
                     Operation::MarkerPut {
                         sequence_id: "main".into(),
                         marker_id: "m_b".into(),
-                        marker: Marker { label: "B".into(), kind: MarkerKind::Note, frame: 2, length: 0 },
+                        marker: Marker {
+                            label: "B".into(),
+                            kind: MarkerKind::Note,
+                            frame: 2,
+                            length: 0,
+                        },
                     },
                 ),
                 "assistant",
@@ -2672,7 +3552,14 @@ mod tests {
         let pid = format!("p{}", "x".repeat(79));
         assert!(ovp_format::is_valid_id(&pid));
         let staged = w
-            .branch_stage_merge("b", "main", BranchMergeMode::Squash, &pid, "assistant", "run_sq")
+            .branch_stage_merge(
+                "b",
+                "main",
+                BranchMergeMode::Squash,
+                &pid,
+                "assistant",
+                "run_sq",
+            )
             .unwrap();
         assert_eq!(staged.commit_revisions, vec![r1, r2, r3, r4]);
         assert_eq!(staged.operation_count, 4);
@@ -2682,8 +3569,15 @@ mod tests {
         assert_eq!(stored_tx.transaction_id, merge_tx_id(&pid));
 
         let rv = w.review_proposal(&pid).unwrap();
-        w.decide_proposal(&pid, rv.expected_revision, &rv.review_digest, "accept", "ok", "human")
-            .unwrap();
+        w.decide_proposal(
+            &pid,
+            rv.expected_revision,
+            &rv.review_digest,
+            "accept",
+            "ok",
+            "human",
+        )
+        .unwrap();
         let main = w.snapshot(None, "main").unwrap();
         assert_eq!(main.name, "B");
         assert!(main.sequences["main"].markers.contains_key("m_a"));

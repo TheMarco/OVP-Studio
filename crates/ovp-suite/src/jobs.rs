@@ -272,24 +272,37 @@ impl JobLedger {
         let key = digest_serialize(&intent)?;
         let local = intent.egress == JobEgress::Local && estimate == 0;
         let lease = if local {
-            let file = fs::File::options().create(true).truncate(false).read(true).write(true)
-                .open(self.path.with_file_name(format!("job-{key}.lock"))).map_err(file_error)?;
+            let file = fs::File::options()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true)
+                .open(self.path.with_file_name(format!("job-{key}.lock")))
+                .map_err(file_error)?;
             match file.try_lock() {
                 Ok(()) => Some(file),
                 Err(std::fs::TryLockError::WouldBlock) => None,
                 Err(e) => return Err(file_error(e)),
             }
-        } else { None };
+        } else {
+            None
+        };
         let result = self.update(|data| {
             if let Some(r) = data
                 .by_idempotency
                 .get(&key)
                 .and_then(|id| data.jobs.get(id))
             {
-                let retryable = lease.is_some() && r.estimated_cost_micros == 0
+                let retryable = lease.is_some()
+                    && r.estimated_cost_micros == 0
                     && r.actual_cost_micros == 0
-                    && matches!(r.state, JobState::Failed | JobState::Interrupted | JobState::Running);
-                if !retryable { return Ok((r.clone(), true)); }
+                    && matches!(
+                        r.state,
+                        JobState::Failed | JobState::Interrupted | JobState::Running
+                    );
+                if !retryable {
+                    return Ok((r.clone(), true));
+                }
             } else if local && lease.is_none() {
                 return Err(denied("local job is already starting"));
             }
@@ -339,7 +352,9 @@ impl JobLedger {
             Ok((rec, false))
         })?;
         if !result.1 {
-            if let Some(file) = lease { self.local_leases.insert(result.0.job_id.clone(), file); }
+            if let Some(file) = lease {
+                self.local_leases.insert(result.0.job_id.clone(), file);
+            }
         }
         Ok(result)
     }
@@ -471,9 +486,14 @@ mod tests {
         let mut a = JobLedger::open(dir.path(), 0).unwrap();
         let mut b = JobLedger::open(dir.path(), 0).unwrap();
         let intent = JobIntent {
-            provider_id: "test".into(), action: "plate.test".into(),
-            inputs: vec![], settings: BTreeMap::new(), revision: 0,
-            max_cost_micros: 0, currency: JobCurrency::USD, egress: JobEgress::Local,
+            provider_id: "test".into(),
+            action: "plate.test".into(),
+            inputs: vec![],
+            settings: BTreeMap::new(),
+            revision: 0,
+            max_cost_micros: 0,
+            currency: JobCurrency::USD,
+            egress: JobEgress::Local,
         };
         let (job, _) = a.submit(intent.clone(), 0).unwrap();
         assert!(b.submit(intent.clone(), 0).unwrap().1);

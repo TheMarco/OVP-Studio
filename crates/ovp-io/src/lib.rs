@@ -7,7 +7,7 @@ pub mod edl;
 pub mod fcpxml;
 pub mod otio;
 mod relink;
-pub use relink::{relink_transaction, recover_folder};
+pub use relink::{recover_folder, relink_transaction};
 
 pub use aaf::{export_aaf, export_aaf_manifest, import_aaf};
 pub use edl::export_cmx3600_edl;
@@ -152,12 +152,54 @@ mod tests {
 /// Publish text interchange only after the complete file has reached disk.
 pub fn write_interchange(path: &std::path::Path, text: &str) -> ovp_format::OvpResult<()> {
     use std::io::Write;
-    let io = |e: std::io::Error| ovp_format::OvpError::new(ovp_format::ErrorCode::IoFailure, e.to_string());
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let io = |e: std::io::Error| {
+        ovp_format::OvpError::new(ovp_format::ErrorCode::IoFailure, e.to_string())
+    };
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
     std::fs::create_dir_all(dir).map_err(io)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Match normal creation under umask, without widening an existing export.
+        let mode = path
+            .symlink_metadata()
+            .ok()
+            .filter(|m| m.is_file())
+            .map_or(0o666, |m| m.permissions().mode() & 0o666);
+        builder.permissions(std::fs::Permissions::from_mode(mode));
+    }
+    let mut tmp = builder.tempfile_in(dir).map_err(io)?;
     tmp.write_all(text.as_bytes()).map_err(io)?;
     tmp.as_file().sync_all().map_err(io)?;
     tmp.persist(path).map_err(|e| io(e.error))?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn interchange_respects_umask_and_private_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("cut.otio");
+    let mode = || path.metadata().unwrap().permissions().mode() & 0o777;
+    std::fs::write(&path, "old").unwrap();
+    let regular = mode();
+    write_interchange(&d.path().join("other.otio"), "new").unwrap();
+    assert_eq!(
+        d.path()
+            .join("other.otio")
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        regular
+    );
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    write_interchange(&path, "new").unwrap();
+    assert_eq!(mode(), 0o600);
 }

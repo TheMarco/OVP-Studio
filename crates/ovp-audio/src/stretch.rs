@@ -25,7 +25,7 @@ pub const MAX_SPEED: f64 = 4.0;
 /// [`HALO_SEARCH`]).
 #[inline]
 pub fn halo_for_speed(speed: f64) -> i64 {
-    ((HALO_LOCAL + SYN_HOP*RESET_HOPS) as f64 * speed).ceil() as i64 + HALO_SEARCH + SYN_HOP
+    ((HALO_LOCAL + SYN_HOP * RESET_HOPS) as f64 * speed).ceil() as i64 + HALO_SEARCH + SYN_HOP
 }
 
 /// True only for the exact unity factor, which bypasses retiming.
@@ -63,7 +63,11 @@ pub fn grain_range_for_locals(lo: i64, hi: i64) -> Option<(i64, i64)> {
     }
     let k_min = div_ceil(lo - HALO_LOCAL, SYN_HOP).max(0);
     let k_max = div_floor(hi - 1 + HALO_LOCAL, SYN_HOP).max(-1);
-    if k_max < k_min { None } else { Some((k_min, k_max)) }
+    if k_max < k_min {
+        None
+    } else {
+        Some((k_min, k_max))
+    }
 }
 
 fn div_floor(a: i64, b: i64) -> i64 {
@@ -84,36 +88,42 @@ pub fn nominal_center(base: f64, speed: f64, k: i64) -> f64 {
 
 /// Match the previous grain advanced by the synthesis hop. The score uses
 /// normalized stereo error over the overlap, with a small distance penalty.
-pub fn align(nominal:f64, previous:f64, sample:impl Fn(i64)->Option<(f32,f32)>)->f64 {
-    let target=previous.round() as i64+SYN_HOP;
-    let origin=nominal.round() as i64;
-    let mut reference=[(0.0f32,0.0f32);48];
-    let mut power=0.0;
-    for (i,slot) in reference.iter_mut().enumerate(){
-        *slot=sample(target+i as i64*5-240).unwrap_or_default();
-        power+=slot.0*slot.0+slot.1*slot.1;
+pub fn align(nominal: f64, previous: f64, sample: impl Fn(i64) -> Option<(f32, f32)>) -> f64 {
+    let target = previous.round() as i64 + SYN_HOP;
+    let origin = nominal.round() as i64;
+    let mut reference = [(0.0f32, 0.0f32); 48];
+    let mut power = 0.0;
+    for (i, slot) in reference.iter_mut().enumerate() {
+        *slot = sample(target + i as i64 * 5 - 240).unwrap_or_default();
+        power += slot.0 * slot.0 + slot.1 * slot.1;
     }
-    if power < 1e-10 {return nominal;}
-    let score=|offset:i64| {
-        let mut err=0.0;
-        let mut energy=power;
-        for (i,&(a,b)) in reference.iter().enumerate(){
-            let (l,r)=sample(origin+offset+i as i64*5-240).unwrap_or_default();
-            err+=(a-l)*(a-l)+(b-r)*(b-r);
-            energy+=l*l+r*r;
+    if power < 1e-10 {
+        return nominal;
+    }
+    let score = |offset: i64| {
+        let mut err = 0.0;
+        let mut energy = power;
+        for (i, &(a, b)) in reference.iter().enumerate() {
+            let (l, r) = sample(origin + offset + i as i64 * 5 - 240).unwrap_or_default();
+            err += (a - l) * (a - l) + (b - r) * (b - r);
+            energy += l * l + r * r;
         }
-        err/energy + 0.001*(offset as f32/SEARCH as f32).powi(2)
+        err / energy + 0.001 * (offset as f32 / SEARCH as f32).powi(2)
     };
-    let mut best=(score(0),0i64);
-    for offset in (-SEARCH..=SEARCH).step_by(4){
-        let cost=score(offset);
-        if cost < best.0 {best=(cost,offset);}
+    let mut best = (score(0), 0i64);
+    for offset in (-SEARCH..=SEARCH).step_by(4) {
+        let cost = score(offset);
+        if cost < best.0 {
+            best = (cost, offset);
+        }
     }
-    for offset in (best.1-3).max(-SEARCH)..=(best.1+3).min(SEARCH){
-        let cost=score(offset);
-        if cost < best.0 {best=(cost,offset);}
+    for offset in (best.1 - 3).max(-SEARCH)..=(best.1 + 3).min(SEARCH) {
+        let cost = score(offset);
+        if cost < best.0 {
+            best = (cost, offset);
+        }
     }
-    (origin+best.1) as f64
+    (origin + best.1) as f64
 }
 
 /// Per-clip retime state: snapped analysis centers for grains
