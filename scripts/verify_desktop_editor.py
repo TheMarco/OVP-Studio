@@ -1,0 +1,250 @@
+"""Exercise the native Linux editor in a private X11 session and a disposable profile."""
+import json
+import os
+import select
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, GLib
+
+
+def wait_for(what, func, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            value = func()
+            if value:
+                return value
+        except (GLib.Error, FileNotFoundError, json.JSONDecodeError):
+            pass
+        time.sleep(0.2)
+    raise RuntimeError("Timed out waiting for " + what)
+
+
+def nodes(root):
+    yield root
+    for i in range(root.get_child_count()):
+        child = root.get_child_at_index(i)
+        if child:
+            yield from nodes(child)
+
+def has_text(root, part):
+    for item in nodes(root):
+        if part in (item.get_name() or ""):
+            return True
+        if "Text" in item.get_interfaces() and part in Atspi.Text.get_text(item, 0, -1):
+            return True
+    return False
+
+
+class Editor:
+    def __init__(self, folder, tmp):
+        self.folder, self.tmp = folder, tmp
+        self.project = tmp / "data/org.ovp.studio/ovp-studio-demo-5/project.json"
+        runtime = tmp / "run"
+        runtime.mkdir(mode=0o700)
+        self.env = dict(os.environ, OVP_COMPOSITOR="cpu", HOME=str(tmp), TMPDIR=str(tmp),
+                        XDG_RUNTIME_DIR=str(runtime),
+                        XDG_DATA_HOME=str(tmp / "data"), XDG_CACHE_HOME=str(tmp / "cache"),
+                        XDG_CONFIG_HOME=str(tmp / "config"))
+        self.app = subprocess.Popen([folder / "ovp-desktop"], env=self.env, cwd=tmp)
+
+    def ready(self):
+        def application():
+            assert self.app.poll() is None, "editor exited before its window opened"
+            desktop = Atspi.get_desktop(0)
+            for i in range(desktop.get_child_count()):
+                obj = desktop.get_child_at_index(i)
+                if obj and obj.get_process_id() == self.app.pid:
+                    return obj
+        self.window = wait_for("test editor", application, 25)
+        self.named("Import Media", "push button")
+        wait_for("demo project", self.snapshot, 35)
+        self.wid = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--pid",
+                                            str(self.app.pid), "--name", "OVP Studio"], text=True).splitlines()[0]
+
+    def snapshot(self):
+        return json.loads(self.project.read_text(encoding="utf8"))
+
+    def find(self, name, role, root=None):
+        return next((n for n in nodes(root or self.window)
+                     if n.get_role_name() == role and n.get_name() == name), None)
+
+    def named(self, name, role, root=None):
+        return wait_for(role + " " + name, lambda: self.find(name, role, root))
+
+    def click(self, name, root=None):
+        button = self.named(name, "push button", root)
+        assert button.do_action(0), name
+
+    def fill(self, name, value):
+        field = self.named(name, "entry")
+        subprocess.run(["xdotool", "windowfocus", "--sync", self.wid], check=True)
+        assert field.grab_focus()
+        time.sleep(.15)
+        focused = subprocess.check_output(["xdotool", "getwindowfocus", "getwindowpid"], text=True)
+        assert int(focused) == self.app.pid, "Editor lost focus"
+        subprocess.run(["xdotool", "key", "ctrl+a", "type", "--delay", "3", value], check=True)
+        wait_for("entered " + name, lambda: Atspi.Text.get_text(field, 0, -1) == value, 4)
+
+    def close(self):
+        self.app.terminate()
+        self.app.wait(timeout=10)
+
+
+def write_sound(path, frames=48000):
+    with wave.open(str(path), "wb") as file:
+        file.setparams((2, 2, 48000, 0, "NONE", ""))
+        file.writeframes(b"\0" * frames * 4)
+
+
+def editor_import(ui):
+    path = ui.tmp / "Interview #03.wav"
+    write_sound(path)
+    ui.click("Import Media")
+    dialog = ui.named("Import Media", "dialog")
+    ui.fill("Media file", str(path))
+    asset_id = "a_Interview_03"
+    field = ui.named("Asset ID", "entry")
+    wait_for("automatic asset ID", lambda: Atspi.Text.get_text(field, 0, -1) == asset_id)
+    ui.click("Import", dialog)
+    wait_for("import commit", lambda: ui.snapshot()["assets"].get(asset_id))
+    ui.named("MEDIA BIN (3)", "heading")
+    assert (ui.project.parent / "media" / path.name).read_bytes() == path.read_bytes()
+    print("Imported real WAV through editor and confirmed the project copy.", flush=True)
+    # The next camera card reuses the same file name.
+    other = ui.tmp / "Card B" / path.name
+    other.parent.mkdir()
+    write_sound(other, 24000)
+    ui.click("Import Media")
+    dialog = ui.named("Import Media", "dialog")
+    bad = ui.tmp / "Incomplete.mov"
+    bad.write_bytes(b"camera disconnected")
+    ui.fill("Media file", str(bad))
+    ui.click("Import", dialog)
+    wait_for("actionable error", lambda: has_text(dialog, "could not read"))
+    assert not (ui.project.parent / "media" / bad.name).exists()
+    ui.fill("Media file", str(other))
+    field = ui.named("Asset ID", "entry")
+    wait_for("unique ID", lambda: Atspi.Text.get_text(field, 0, -1) == asset_id + "_2")
+    ui.click("Import", dialog)
+    wait_for("second import", lambda: ui.snapshot()["assets"].get(asset_id + "_2"))
+    ui.named("MEDIA BIN (4)", "heading")
+    assert (ui.project.parent / "media" / "Interview #03-2.wav").read_bytes() == other.read_bytes()
+    assert (ui.project.parent / "media" / path.name).read_bytes() == path.read_bytes()
+    print("Retried a broken import, preserved two takes with identical filenames.", flush=True)
+
+
+def relay_edit(ui):
+    with subprocess.Popen([ui.folder / "ovp-mcp", "--stdio"], env=ui.env, cwd=ui.tmp,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf8") as relay:
+        serial = 0
+
+        def rpc(method, params, approve=False):
+            nonlocal serial
+            serial += 1
+            print(json.dumps(dict(jsonrpc="2.0", id=serial, method=method, params=params)),
+                  file=relay.stdin, flush=True)
+            if approve:
+                # The first call can arrive during startup. Wait for this client's
+                # actual dialog, not a delay, and answer it exactly once.
+                dialog = ui.named("Allow project access?", "dialog")
+                assert has_text(dialog, "OVP test editor wants to work on")
+                ui.click("Allow", dialog)
+            assert select.select([relay.stdout], [], [], 50)[0], "Relay did not respond to " + method
+            response = json.loads(relay.stdout.readline())
+            assert response.get("id") == serial and "result" in response, str(response)[:200]
+            return response["result"]
+
+        def call(name, **args):
+            result = rpc("tools/call", dict(name=name, arguments=args))
+            assert not result.get("isError"), (name, str(result)[:200])
+            return result["structuredContent"]
+
+        rpc("initialize", dict(clientInfo=dict(name="OVP test editor", version="1"),
+                               protocolVersion="2025-06-18", capabilities={}))
+        first = rpc("tools/call", dict(name="project_inspect", arguments={}), approve=True)
+        assert not first.get("isError"), str(first)[:260]
+        before = first["structuredContent"]
+        doc = ui.snapshot()
+        assert (before["revision"], before["projectId"]) == (doc["revision"], doc["projectId"])
+
+        sound = ui.tmp / "Remote field tape #1.wav"
+        write_sound(sound, 32000)
+        job = call("media_import", projectId=before["projectId"], files=[str(sound)])
+        assert job["status"] == "awaitingApproval"
+        assert call("media_list")["total"] == len(doc["assets"])
+        dialog = ui.named("Review media import", "dialog")
+        assert has_text(dialog, str(sound))
+        ui.click("Import files", dialog)
+
+        def finished():
+            status = call("media_import_status", requestId=job["requestId"])
+            assert status["status"] in ("awaitingApproval", "importing", "complete"), status
+            return status if status["status"] == "complete" else None
+
+        receipt = wait_for("approved agent import", finished)
+        assert receipt["added"] == 1 and receipt["revision"] == before["revision"] + 1
+        ui.named("MEDIA BIN (5)", "heading")
+        assert call("media_list")["total"] == 5
+        print("Approved a separate agent file request. Agent and editor agree on five assets.", flush=True)
+        context = dict(projectId=before["projectId"], branchId="main")
+        plugins = call("shader_list", **context)["report"]["plugins"]
+        shader = next(p for p in plugins if p["builtin"] and p["manifest"]["name"] == "Halftone")
+        target = dict(**context, hash=shader["hash"], clipId="c1")
+        draft = call("shader_apply", **target)
+        tx = draft["transaction"]
+        call("project_validate", transaction=tx)
+        stage = call("proposal_stage", runId="ui_edit", proposalId="print_look", transaction=tx)
+        assert stage["status"] == "pending"
+        assert call("project_inspect")["revision"] == receipt["revision"]
+        ui.click("Agent Review (1 pending)")
+        ui.click("Review & Inspect")
+        ui.click("Approve & Commit")
+        wait_for("approved shader", lambda: ui.snapshot()["revision"] == receipt["revision"] + 1)
+        current = ui.snapshot()
+        effect = current["sequences"]["main"]["clips"]["c1"]["effects"][draft["report"]["effectId"]]
+        assert effect["packageHash"] == shader["hash"]
+        assert call("project_inspect")["revision"] == current["revision"]
+        print("Reviewed and committed a staged Halftone effect in the running editor.", flush=True)
+
+
+def editor_export(ui):
+    master = ui.tmp / "Checked master #1.mp4"
+    ui.click("Export Master…")
+    dialog = ui.named("Checked Master & Interchange Export", "dialog")
+    ui.fill("Save master to", str(master))
+    ui.click("Save master as…", dialog)
+    ui.click("Save", ui.named("Export master", "file chooser"))
+    wait_for("master publication", master.is_file, 100)
+    streams = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-count_frames", "-show_entries",
+        "stream=codec_name,nb_read_frames,sample_rate,duration", "-of", "json", master]))["streams"]
+    video = next(s for s in streams if s["codec_name"] == "h264")
+    audio = next(s for s in streams if s["codec_name"] == "aac")
+    assert int(video["nb_read_frames"]) == 360 and int(audio["sample_rate"]) == 48000
+    assert abs(float(video["duration"]) - float(audio["duration"])) < .025
+    ui.click("Close dialog", dialog)
+    print("Decoded 360 video frames and matching 48 kHz audio from the editor export.", flush=True)
+
+
+if __name__ == "__main__":
+    if os.environ.get("GITHUB_ACTIONS") != "true" or sys.platform != "linux":
+        raise SystemExit("Run only on a disposable GitHub Actions Linux desktop.")
+    Atspi.init()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        ui = Editor(Path(sys.argv[1]).resolve(), Path(directory))
+        try:
+            ui.ready()
+            editor_import(ui)
+            relay_edit(ui)
+            editor_export(ui)
+        finally:
+            ui.close()

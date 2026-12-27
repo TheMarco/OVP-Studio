@@ -6,6 +6,25 @@ fn io(e: impl std::fmt::Display) -> OvpError {
     OvpError::new(ErrorCode::IoFailure, e.to_string())
 }
 
+// The OS may reject opening the keyring, even before a write. Give
+// the editor a way to retry instead of displaying a raw keyring error.
+fn credential_error(error: keyring::Error) -> OvpError {
+    if !matches!(
+        error,
+        keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_)
+    ) {
+        return io(error);
+    }
+    let message = if cfg!(target_os = "linux") {
+        "Studio could not access the Linux keyring. Run Studio in a desktop session with keyring access, then try again."
+    } else if cfg!(target_os = "macos") {
+        "Studio could not access Keychain. Unlock your login keychain and try again."
+    } else {
+        "Studio could not access Windows Credential Manager. Check that it is available and try again."
+    };
+    io(message)
+}
+
 /// Reserve a new document before opening its journal. The C API also accepts
 /// empty workspace directories created by the caller.
 pub fn create_project_directory(dir: &Path) -> OvpResult<()> {
@@ -555,7 +574,7 @@ impl SessionHost {
 
     fn entry(&self, id: &str) -> OvpResult<keyring::Entry> {
         let name = sha256_hex(format!("{}:{id}", self.binding).as_bytes());
-        keyring::Entry::new("studio.ovp.pairing.v4", &name).map_err(io)
+        keyring::Entry::new("studio.ovp.pairing.v4", &name).map_err(credential_error)
     }
 
     /// The public identifier and one-time challenge never carry a bearer grant.
@@ -583,11 +602,11 @@ impl SessionHost {
         #[cfg(windows)]
         entry
             .set_secret(&serde_json::to_vec(&grant).map_err(io)?)
-            .map_err(io)?;
+            .map_err(credential_error)?;
         #[cfg(not(windows))]
         entry
             .set_password(&serde_json::to_string(&grant).map_err(io)?)
-            .map_err(io)?;
+            .map_err(credential_error)?;
         Ok((grant, id, entry))
     }
 
@@ -732,15 +751,15 @@ impl SessionHost {
         #[cfg(windows)]
         let raw = {
             let entry = self.entry(id)?;
-            let bytes = entry.get_secret().map_err(io)?;
+            let bytes = entry.get_secret().map_err(credential_error)?;
             if bytes.contains(&0) {
-                entry.get_password().map_err(io)?
+                entry.get_password().map_err(credential_error)?
             } else {
                 String::from_utf8(bytes).map_err(io)?
             }
         };
         #[cfg(not(windows))]
-        let raw = self.entry(id)?.get_password().map_err(io)?;
+        let raw = self.entry(id)?.get_password().map_err(credential_error)?;
         let grant: Grant = serde_json::from_str(&raw).map_err(io)?;
         if sha256_hex(grant.token.as_bytes()) != id {
             return Err(OvpError::new(
@@ -813,7 +832,7 @@ impl SessionHost {
         if removed {
             match self.entry(id)?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => (),
-                Err(e) => return Err(io(e)),
+                Err(e) => return Err(credential_error(e)),
             }
         }
         Ok(removed)
