@@ -1,7 +1,26 @@
 import Foundation
 @main
 enum IndexBench {
+    static func checkKeyframes() throws {
+        let json = #"{"keys":[{"at":2,"value":0.25,"toNext":"hold"},{"at":10,"value":0.75,"toNext":"linear"},{"at":20,"value":0.25,"toNext":"linear"}]}"#
+        let raw = try JSONDecoder().decode(AnyCodable.self, from: Data(json.utf8))
+        let values = [0, 9, 10, 15, 20, 23].map { evaluateParamValue(raw, at: Int64($0), default: 0) }
+        precondition(values == [0.25, 0.25, 0.75, 0.5, 0.25, 0.25])
+        var keys = extractKeyframes(from: raw)
+        for frame: Int64 in [15, 6, 2] {
+            let param = settingKeyframe(keys, at: frame, value: sampleKeyframes(keys, at: frame)!)
+            let data = try JSONSerialization.data(withJSONObject: param)
+            keys = extractKeyframes(from: try JSONDecoder().decode(AnyCodable.self, from: data))
+        }
+        precondition(keys.map { $0.at } == [2, 6, 10, 15, 20])
+        for frame: Int64 in 0..<24 {
+            let original = evaluateParamValue(raw, at: frame, default: 0)
+            precondition(abs(sampleKeyframes(keys, at: frame)! - original) < 1e-10)
+        }
+    }
+
     static func main() throws {
+        try checkKeyframes()
         let fixture = URL(fileURLWithPath: "OVP-Developer-Kit-v4/fixture/project.json")
         let project = try JSONDecoder().decode(ProjectModel.self, from: Data(contentsOf: fixture))
         var seq = project.sequences["main"]!

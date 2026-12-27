@@ -970,8 +970,8 @@ export function App() {
                 const streams = Object.entries(asset.streams);
                 return (
                   <article key={aid} className="card">
-                    <div className="card-title-row">
-                      <strong style={{ fontSize: '12px' }}>{asset.name}</strong>
+                    <div className="card-title-row asset-title">
+                      <strong>{asset.name}</strong>
                       <span className="pill">{asset.provenance.origin}</span>
                       {asset.extensions?.["ovp.probe"]?.assumedColor && <span className="pill pill-pending">Assumed color</span>}
                     </div>

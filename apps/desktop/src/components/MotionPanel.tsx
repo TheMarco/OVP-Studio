@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { clipFrame, keyframes, sampleCurve, setKeyframe } from '../keyframes';
 import { useEffect, useState } from 'react';
 import type { Project, Transaction } from '../types';
 import { ShaderStudioModal } from './ShaderStudio';
@@ -18,8 +19,8 @@ const request = (branch:string, body:Dictionary) =>
 function Parameter({name,spec,value,frame,save,link}:{
   name:string;spec:Spec;value:unknown;frame:number;save:(value:unknown)=>void;link?:(source:string)=>void;
 }) {
-  const keys = Array.isArray(value)?undefined:(value as {keys?: Array<{at:number;value:number;toNext:string}>})?.keys;
-  const current = keys?.filter(k=>k.at<=frame).pop()?.value ?? keys?.[0]?.value ?? value ?? spec.default;
+  const keys = keyframes(value);
+  const current = sampleCurve(keys, frame) ?? value ?? spec.default;
   const display = typeof current==='object'?JSON.stringify(current):String(current);
   const [draft,setDraft]=useState(display);
   const [audio,setAudio]=useState(false);
@@ -34,9 +35,8 @@ function Parameter({name,spec,value,frame,save,link}:{
       }
       const n=Number(draft);
       if (!Number.isFinite(n)) throw Error('Enter a number');
-      if (!animated&&!keys) return save(n);
-      const other=(keys??[]).filter(k=>k.at!==frame);
-      save({keys:[...other,{at:frame,value:n,toNext:'linear'}].sort((a,b)=>a.at-b.at)});
+      if (!animated && !keys.length) return save(n);
+      save(setKeyframe(keys, frame, n));
     } catch { setError('Check the value and brackets.'); }
   }
   return <div className="motion-param" onContextMenu={e=>{if(link){e.preventDefault();setAudio(true)}}}>
@@ -46,7 +46,7 @@ function Parameter({name,spec,value,frame,save,link}:{
       <input aria-label={name} type={spec.type==='number'?'number':'text'} step="any" min={spec.min} max={spec.max}
         value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter') change()}}/>}
     {!spec.values&&<button title="Apply value" onClick={()=>change()}>✓</button>}
-    {spec.type==='number'&&<button title="Set keyframe at playhead" onClick={()=>change(true)}>{keys?'◆':'◇'}</button>}
+    {spec.type==='number'&&<button title="Set keyframe at playhead" onClick={()=>change(true)}>{keys.length?'◆':'◇'}</button>}
     {link&&<button title="Link to audio" onClick={()=>setAudio(!audio)}>♫</button>}
     {audio&&link&&<select aria-label="Audio source" defaultValue="" onChange={e=>{link(e.target.value);setAudio(false)}}>
       <option value="" disabled>Link to…</option>{['kick','snare','hat','beat','rms','band'].map(s=><option key={s}>{s}</option>)}</select>}
@@ -151,7 +151,7 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
           <div><button onClick={()=>run('effect',{type:fx.type,effectId:id,enabled:!fx.enabled})}>{fx.enabled?'Disable':'Enable'}</button>
             <button onClick={()=>run('remove',{effectId:id})}>Remove</button></div>
           {Object.entries(def.params).filter(([k])=>!['maps','envelope'].includes(k)).map(([k,s])=>
-            <Parameter key={k} name={k} frame={Math.max(0,frame-clip.start)} value={fx.params[k]} spec={s}
+            <Parameter key={k} name={k} frame={clipFrame(frame, clip)} value={fx.params[k]} spec={s}
               save={value=>run('effect',{type:fx.type,effectId:id,params:{[k]:value}})}
               link={s.type==='number'&&fx.type!=='motion.link'?channel=>run('link',{target:id,param:k,source:channel,low:Math.max(low,s.min??low),high:Math.min(high,s.max??high),band}):undefined}/>)}
         </details>

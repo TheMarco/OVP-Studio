@@ -917,20 +917,30 @@ func extractKeyframes(from raw: AnyCodable?) -> [KeyframeEntry] {
 func evaluateParamValue(_ raw: AnyCodable?, at localFrame: Int64, default defaultValue: Double) -> Double {
     guard let raw else { return defaultValue }
     if let scalar = raw.doubleValue { return scalar }
-    let keys = extractKeyframes(from: raw)
-    guard !keys.isEmpty else { return defaultValue }
-    if localFrame <= keys.first!.at { return keys.first!.value }
-    if localFrame >= keys.last!.at { return keys.last!.value }
-    for i in 0..<(keys.count - 1) {
-        let a = keys[i]
-        let b = keys[i + 1]
-        if localFrame >= a.at && localFrame <= b.at {
-            if a.toNext == "hold" || b.at == a.at { return a.value }
-            let t = Double(localFrame - a.at) / Double(b.at - a.at)
-            return a.value + (b.value - a.value) * t
-        }
+    return sampleKeyframes(extractKeyframes(from: raw), at: localFrame) ?? defaultValue
+}
+
+// A held interval ends exactly at the incoming key, as in ovp_domain::sample_curve.
+func sampleKeyframes(_ keys: [KeyframeEntry], at frame: Int64) -> Double? {
+    guard let i = keys.firstIndex(where: { $0.at > frame }) else { return keys.last?.value }
+    if i == 0 { return keys[0].value }
+    let a = keys[i - 1], b = keys[i]
+    if a.toNext == "hold" { return a.value }
+    let t = Double(frame - a.at) / Double(b.at - a.at)
+    return a.value * (1 - t) + b.value * t
+}
+
+func settingKeyframe(_ keys: [KeyframeEntry], at frame: Int64, value: Double) -> [String: [[String: Any]]] {
+    var updated = keys
+    let index = keys.firstIndex(where: { $0.at >= frame }) ?? keys.count
+    if index < keys.count && keys[index].at == frame {
+        updated[index].value = value
+    } else {
+        // Splitting a hold must not turn the rest of it into a ramp.
+        let mode = index > 0 ? keys[index - 1].toNext : "linear"
+        updated.insert(KeyframeEntry(at: frame, value: value, toNext: mode), at: index)
     }
-    return keys.last!.value
+    return ["keys": updated.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
 }
 
 func allClipKeyframeFrames(_ clip: ClipModel) -> [Int64] {

@@ -318,6 +318,77 @@ fn title_retiming_and_split_preserve_word_indices() {
 }
 
 #[test]
+fn shader_export_only_bypasses_explicitly_disabled_offline_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut project = fixture();
+    apply(
+        &mut project,
+        dir.path(),
+        json!({
+            "action":"layer","length":8,"effects":[{"type":"motion.background"}]
+        }),
+    );
+    let original = project.clone();
+    let clip = project
+        .sequences
+        .get_mut("main")
+        .unwrap()
+        .clips
+        .values_mut()
+        .next()
+        .unwrap();
+    clip.effect_order.push("offline".into());
+    clip.effects.insert(
+        "offline".into(),
+        Effect {
+            effect_type: ovp_domain::shader::KIND.into(),
+            version: "1.0.0".into(),
+            enabled: false,
+            package_hash: Some("d".repeat(64)),
+            params: BTreeMap::new(),
+        },
+    );
+    let preflight = |p: &Project| crate::preflight_export(p, "main", dir.path());
+    ovp_domain::validate::validate_snapshot(&project).unwrap();
+    assert_eq!(
+        ovp_domain::validate::validate_change(&project, &original)
+            .unwrap_err()
+            .code,
+        ErrorCode::EffectUnavailable,
+        "cannot introduce a new unapproved package"
+    );
+    preflight(&project).unwrap();
+
+    fn offline(p: &mut Project) -> &mut Effect {
+        let clip = p
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .values_mut()
+            .next()
+            .unwrap();
+        clip.effects.get_mut("offline").unwrap()
+    }
+    let mut active = project.clone();
+    offline(&mut active).enabled = true;
+    assert_eq!(
+        preflight(&active).unwrap_err().code,
+        ErrorCode::EffectUnavailable
+    );
+    let mut bad = project.clone();
+    offline(&mut bad).package_hash = None;
+    assert_eq!(preflight(&bad).unwrap_err().code, ErrorCode::SchemaInvalid);
+    offline(&mut project)
+        .params
+        .insert("ovpMix".into(), json!(2));
+    assert_eq!(
+        preflight(&project).unwrap_err().code,
+        ErrorCode::SchemaInvalid
+    );
+}
+
+#[test]
 fn shader_approval_keyframes_seek_export_and_remove() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();

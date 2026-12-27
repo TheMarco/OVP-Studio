@@ -73,6 +73,26 @@ pub(crate) fn validate_effect(fx: &Effect, track: TrackKind) -> OvpResult<()> {
     if track != TrackKind::Video {
         return Err(invalid("A shader requires a video track"));
     }
+    // These host fields must be sound even if the package is offline.
+    let mut parts = fx.version.split('.');
+    if !(0..3).all(|_| {
+        parts.next().is_some_and(|part| {
+            (1..=5).contains(&part.len()) && part.bytes().all(|c| c.is_ascii_digit())
+        })
+    }) || parts.next().is_some()
+    {
+        return Err(invalid("Invalid shader version"));
+    }
+    for (key, value) in &fx.params {
+        let valid = match key.as_str() {
+            "ovpMix" => value.as_f64().is_some_and(|n| (0.0..=1.).contains(&n)),
+            "ovpAux" => value.as_str().is_some_and(is_valid_id),
+            _ => !key.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("ovp")),
+        };
+        if !valid {
+            return Err(invalid(format!("Invalid shader parameter '{key}'")));
+        }
+    }
     let entries = APPROVED.get_or_init(Default::default).read().unwrap();
     let m = entries.get(hash).ok_or_else(|| {
         OvpError::new(
@@ -89,10 +109,8 @@ pub(crate) fn validate_effect(fx: &Effect, track: TrackKind) -> OvpResult<()> {
         return Err(invalid("Select a second video clip for the transition"));
     }
     for (key, v) in &fx.params {
-        match key.as_str() {
-            "ovpMix" if v.as_f64().is_some_and(|n| (0.0..=1.).contains(&n)) => {}
-            "ovpAux" if v.as_str().is_some_and(is_valid_id) => {}
-            _ => check_value(key, &m["controls"][key], v, true)?,
+        if !matches!(key.as_str(), "ovpMix" | "ovpAux") {
+            check_value(key, &m["controls"][key], v, true)?;
         }
     }
     Ok(())

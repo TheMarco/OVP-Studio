@@ -311,7 +311,7 @@ struct ShaderStudioSheet: View {
 
     private var localFrame: Int64 {
         guard !enableNewLayer, videoClipId != nil, let c = store.selectedClip else { return 0 }
-        return max(0, Int64(store.currentFrame) - c.start)
+        return store.localEffectTime(c)
     }
 
     // MARK: - Store plumbing
@@ -714,10 +714,7 @@ private struct ShaderControlRow: View {
     }
     private func setNumber(key: Bool = false) {
         if !key && keyList().isEmpty { apply(number); return }
-        var keys = keyList().filter { ($0["at"] as? Int64) != frame }
-        keys.append(["at": frame, "value": number, "toNext": "linear"])
-        keys.sort { ($0["at"] as? Int64 ?? 0) < ($1["at"] as? Int64 ?? 0) }
-        apply(["keys": keys])
+        apply(settingKeyframe(keyList(), at: frame, value: number))
     }
     private var keyButton: some View {
         Button { setNumber(key: true) } label: { Image(systemName: keyList().isEmpty ? "diamond" : "diamond.fill") }
@@ -725,11 +722,8 @@ private struct ShaderControlRow: View {
     }
     private func sync() {
         if kind == "slider" {
-            if let d = value as? Double { number = d }
-            else if let n = value as? NSNumber { number = n.doubleValue }
-            else if let keys = keyList().last(where: { ($0["at"] as? Int64 ?? 0) <= frame }),
-                    let v = (keys["value"] as? Double) ?? ((keys["value"] as? NSNumber)?.doubleValue) { number = v }
-            else { number = (spec["default"] as? Double) ?? 0 }
+            number = (value as? Double) ?? sampleKeyframes(keyList(), at: frame)
+                ?? (spec["default"] as? Double) ?? 0
         } else if kind == "toggle" {
             flag = (value as? Bool) ?? ((spec["default"] as? Bool) ?? false)
         } else if kind == "color" {
@@ -741,8 +735,11 @@ private struct ShaderControlRow: View {
             text = (value as? String) ?? ""
         }
     }
-    private func keyList() -> [[String: Any]] {
+    private func keyList() -> [KeyframeEntry] {
         guard let dict = value as? [String: Any], let keys = dict["keys"] as? [[String: Any]] else { return [] }
-        return keys
+        return keys.compactMap { item in
+            guard let at = item["at"] as? Int64, let value = item["value"] as? Double else { return nil }
+            return KeyframeEntry(at: at, value: value, toNext: item["toNext"] as? String ?? "linear")
+        }
     }
 }

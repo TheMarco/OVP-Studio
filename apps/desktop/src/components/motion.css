@@ -6,7 +6,7 @@
 .motion-panel p { color:#9baabd; line-height:1.5 }
 .motion-panel button,.motion-panel input,.motion-panel select { background:#252c35; border:1px solid #3e4a58; border-radius:5px; color:inherit; font:inherit; padding:5px; min-width:0; max-width:100% }
 .motion-panel input,.motion-panel select { flex:1; background:#151a23 }
-.motion-panel input[type=number] { width:58px; flex-grow:0 }
+.motion-panel input[type=number] { width:74px; flex:0 0 74px }
 .motion-panel button { cursor:pointer }
 .motion-panel button:hover,.motion-panel button:focus-visible { border-color:#21d2bb }
 .motion-panel output { white-space:pre-line; color:#2ed7bf }

@@ -365,10 +365,7 @@ final class StudioStore {
             let keys = extractKeyframes(from: clip.effects[fxId]?.params[param])
             let wireVal: Any
             if !keys.isEmpty {
-                var updated = keys.filter { $0.at != localF }
-                updated.append(KeyframeEntry(at: localF, value: value, toNext: "linear"))
-                updated.sort { $0.at < $1.at }
-                wireVal = ["keys": updated.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+                wireVal = settingKeyframe(keys, at: localF, value: value)
             } else {
                 wireVal = value
             }
@@ -1857,10 +1854,7 @@ final class StudioStore {
                 let keys = extractKeyframes(from: existingRaw)
                 let wireVal: Any
                 if !keys.isEmpty {
-                    var updated = keys.filter { $0.at != localF }
-                    updated.append(KeyframeEntry(at: localF, value: v, toNext: "linear"))
-                    updated.sort { $0.at < $1.at }
-                    wireVal = ["keys": updated.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+                    wireVal = settingKeyframe(keys, at: localF, value: v)
                 } else {
                     wireVal = v
                 }
@@ -1901,10 +1895,7 @@ final class StudioStore {
         let existingKeys = extractKeyframes(from: fx.params[param])
         let wireVal: Any
         if !existingKeys.isEmpty {
-            var updated = existingKeys.filter { $0.at != localF }
-            updated.append(KeyframeEntry(at: localF, value: value, toNext: "linear"))
-            updated.sort { $0.at < $1.at }
-            wireVal = ["keys": updated.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+            wireVal = settingKeyframe(existingKeys, at: localF, value: value)
         } else {
             wireVal = value
         }
@@ -1933,9 +1924,7 @@ final class StudioStore {
                 wireVal = ["keys": keys.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
             }
         } else {
-            keys.append(KeyframeEntry(at: localF, value: currentVal, toNext: "linear"))
-            keys.sort { $0.at < $1.at }
-            wireVal = ["keys": keys.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+            wireVal = settingKeyframe(keys, at: localF, value: currentVal)
         }
         commitOperations(description: "Toggle keyframe \(param) @ f\(localF)", operations: [[
             "op": "effect.param",

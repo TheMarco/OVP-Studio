@@ -602,6 +602,17 @@
     gap: var(--sp-2);
   }
 
+  .asset-title {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+
+  .asset-title strong {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
   .meta-grid {
     display: grid;
     grid-template-columns: auto 1fr;

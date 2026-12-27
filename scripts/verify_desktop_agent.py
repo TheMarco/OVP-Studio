@@ -37,6 +37,13 @@ def decline(pid):
 def check(folder, tmp):
     suffix = ".exe" if WINDOWS else ""
     env = dict(os.environ, TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+    # Match Tauri's app_local_data_dir(). Windows resolves its per-user
+    # known folder. On Linux keep the demo and relay entirely inside tmp.
+    if WINDOWS:
+        data_dir = Path(env["LOCALAPPDATA"])
+    else:
+        data_dir = Path(tmp) / "data"
+        env["XDG_DATA_HOME"] = str(data_dir)
     editor = subprocess.Popen([folder / ("ovp-desktop" + suffix)], env=env, cwd=tmp)
     relay = None
     done = threading.Event()
@@ -58,7 +65,7 @@ def check(folder, tmp):
 
     try:
         # This file is flushed by project_open_demo from the running frontend.
-        project = Path(tmp) / "ovp-studio-demo-5" / "project.json"
+        project = data_dir / "org.ovp.studio" / "ovp-studio-demo-5" / "project.json"
         for _ in range(120):
             if editor.poll() is not None:
                 raise RuntimeError(f"editor exited with {editor.returncode}")
@@ -74,8 +81,11 @@ def check(folder, tmp):
         rpc(1, "initialize", {"clientInfo": {"name": "OVP CI", "version": "1"},
                               "protocolVersion": "2025-06-18", "capabilities": {}})
         catalog = rpc(2, "tools/list", {})
-        assert {"media_list", "media_import", "media_import_status", "proposal_stage"} <= {
-            item["name"] for item in catalog["tools"]}
+        tools = {item["name"] for item in catalog["tools"]}
+        assert {"media_list", "media_import", "media_import_status", "proposal_stage",
+                "shader_list", "shader_validate", "shader_preview", "shader_submit",
+                "shader_apply", "shader_remove"} <= tools
+        assert tools.isdisjoint({"proposal_decide", "shader_install", "shader_reject"})
         keyboard = threading.Thread(target=dismiss, daemon=True)
         keyboard.start()
         result = rpc(3, "tools/call", {"name": "project_inspect", "arguments": {}})

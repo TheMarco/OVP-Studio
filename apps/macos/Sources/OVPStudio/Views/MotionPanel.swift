@@ -189,7 +189,7 @@ struct MotionPanel: View {
                 }
                 ForEach(specs.keys.sorted().filter{!["maps","envelope"].contains($0)},id:\.self) { key in
                     if let spec = specs[key] {
-                        MotionControl(key:key,spec:spec,value:fx.params[key],frame:max(0,store.currentFrame-clip.start)) { v in
+                        MotionControl(key:key,spec:spec,value:fx.params[key],frame:store.localEffectTime(clip)) { v in
                             selection("effect",["effectId":id,"type":fx.type,"params":[key:v]])
                         }.contextMenu {
                             if spec["type"] as? String == "number" && fx.type != "motion.link" {
@@ -255,22 +255,15 @@ private struct MotionControl: View {
     @State private var draft = ""
     @State private var number = 0.0
     private var kind:String {spec["type"] as? String ?? ""}
-    private var rows:[[String:Any]] {
-        guard let v=value,let data=try? JSONEncoder().encode(v),
-              let object=try? JSONSerialization.jsonObject(with:data) as? [String:Any] else {return []}
-        return object["keys"] as? [[String:Any]] ?? []
-    }
+    private var rows: [KeyframeEntry] { extractKeyframes(from: value) }
     private func sync(){
         if let text=value?.stringValue {draft=text}
         else if let value,let data=try? JSONEncoder().encode(value){draft=String(decoding:data,as:UTF8.self)}
-        number=value?.doubleValue ?? (rows.last(where:{($0["at"] as? Int64 ?? 0)<=frame})?["value"] as? Double) ?? (spec["default"] as? Double ?? 0)
+        number = evaluateParamValue(value, at: frame, default: spec["default"] as? Double ?? 0)
     }
-    private func save(_ animated:Bool){
-        if !animated {apply(number);return}
-        var keys=rows.filter{($0["at"] as? Int64) != frame}
-        keys.append(["at":frame,"value":number,"toNext":"linear"])
-        keys.sort{($0["at"] as? Int64 ?? 0)<($1["at"] as? Int64 ?? 0)}
-        apply(["keys":keys])
+    private func save(_ animated: Bool) {
+        if animated { apply(settingKeyframe(rows, at: frame, value: number)) }
+        else { apply(number) }
     }
     var body:some View {
         HStack(spacing:5){

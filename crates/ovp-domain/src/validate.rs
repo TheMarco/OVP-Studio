@@ -623,25 +623,33 @@ pub(crate) fn validate_with_prior(
     verified_plugins: &BTreeSet<(String, String)>,
     prior: Option<&Project>,
 ) -> OvpResult<()> {
-    validate_inner(p, verified_plugins, prior, false)
+    validate_inner(p, verified_plugins, prior, ValidationMode::Full)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValidationMode {
+    Full,
+    Reduced,
+    Export,
+}
+
+/// Export may bypass an explicitly disabled offline shader. Ordinary project
+/// validation and new edits must still verify the exact installed package.
+pub fn validate_for_export(p: &Project) -> OvpResult<()> {
+    validate_inner(p, &BTreeSet::new(), None, ValidationMode::Export)
 }
 
 /// Only the reducer can supply a validated immutable baseline. An externally
 /// supplied change or a cold open always checks every dependency.
 pub(crate) fn validate_reduced(p: &Project, prior: &Project) -> OvpResult<()> {
-    validate_inner(
-        p,
-        &BTreeSet::new(),
-        Some(prior),
-        p.schema_version == ovp_format::V5_SCHEMA_VERSION,
-    )
+    validate_inner(p, &BTreeSet::new(), Some(prior), ValidationMode::Reduced)
 }
 
 fn validate_inner(
     p: &Project,
     verified_plugins: &BTreeSet<(String, String)>,
     prior: Option<&Project>,
-    reuse: bool,
+    mode: ValidationMode,
 ) -> OvpResult<()> {
     if p.format != "ovp" {
         return Err(OvpError::new(
@@ -934,7 +942,8 @@ fn validate_inner(
     // Validate sequences + nesting DAG
     let mut deps = BTreeMap::new();
     let stable_dependencies = prior.filter(|old| {
-        reuse
+        mode == ValidationMode::Reduced
+            && v5
             && old.assets == p.assets
             && old.styles == p.styles
             && old.required_features == p.required_features
@@ -1058,6 +1067,13 @@ fn validate_inner(
                     .with_path("/requiredFeatures"));
                 }
                 if let Err(err) = validate_effect(fx, tr.kind, cid, verified_plugins) {
+                    if mode == ValidationMode::Export
+                        && !fx.enabled
+                        && fx.effect_type == crate::shader::KIND
+                        && err.code == ErrorCode::EffectUnavailable
+                    {
+                        continue;
+                    }
                     let preserved =
                         prior
                             .and_then(|p| p.sequences.get(seq_id))

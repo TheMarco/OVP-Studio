@@ -89,6 +89,7 @@ jobs:
           python3 scripts/run_eval_harness.py
           python3 scripts/verify_interchange.py
           python3 scripts/verify_v5.py
+          python3 scripts/verify_shader_workflow.py
           python3 scripts/verify_long_audio.py --seconds 61
           python3 scripts/verify_large_edit.py
           swiftc -O apps/macos/Sources/OVPStudio/Models/{StudioModels,TimelineIndex}.swift apps/macos/scripts/verify_timeline_scale.swift -o "$RUNNER_TEMP/ovp-scale"
@@ -132,16 +133,17 @@ jobs:
           OVP_COMPOSITOR: cpu
         run: |
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested overlay_track_survives
 
       - name: Build, install and exercise the Linux package
         run: |
-          cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop
+          cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop -p ovp-ffi
           cargo test --release --locked -p ovp-mcp -p ovp-ffi --lib
           python3 -m venv .ci-kit
           if test -f .ci-kit/Scripts/activate; then source .ci-kit/Scripts/activate; else source .ci-kit/bin/activate; fi
           python -m pip install jsonschema==4.26.0
           python scripts/verify_interchange.py
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" OVP_COMPOSITOR=cpu python scripts/verify_shader_workflow.py
           bash scripts/package_linux.sh target/release
           sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
@@ -215,7 +217,7 @@ jobs:
         run: |
           set -e
           cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
-          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested overlay_track_survives
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
         run: |

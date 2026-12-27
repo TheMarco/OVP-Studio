@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { clipFrame, keyframes, sampleCurve, setKeyframe } from '../keyframes';
 import { confirm, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -88,7 +89,7 @@ export function ShaderStudioModal(props: StudioProps) {
   const seq = project.sequences[project.mainSequenceId];
   const selection = selected ? seq.clips[selected] : undefined;
   const clip = selection && seq.tracks[selection.trackId]?.kind === 'video' ? selection : undefined;
-  const clipLocal = Math.max(0, frame - (clip?.start ?? 0));
+  const clipLocal = clip ? clipFrame(frame, clip) : 0;
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const [tab, setTab] = useState<'browse' | 'edit' | 'review'>('browse');
@@ -850,28 +851,18 @@ function ShaderControlField({ name, def, value, localFrame, save }: {
       </div>
     );
   }
-  const keys = (value as { keys?: Array<{ at: number; value: number; toNext: string }> })
-    ?.keys;
-  const rawNumber = typeof value === 'number' ? value : Number(value);
-  const current = keys?.filter((k) => k.at <= localFrame).pop()?.value
-    ?? keys?.[0]?.value ?? (Number.isFinite(rawNumber) ? rawNumber : Number(def.default ?? 0));
+  const keys = keyframes(value);
+  const current = sampleCurve(keys, localFrame)
+    ?? (typeof value === 'number' ? value : Number(def.default ?? 0));
   const min = def.min ?? 0;
   const max = def.max ?? 1;
   const step = def.step ?? 0.01;
   function setScalar(n: number) {
     if (!Number.isFinite(n)) return;
-    if (!keys) { save(n); return; }
-    save({
-      keys: [...keys.filter((k) => k.at !== localFrame),
-        { at: localFrame, value: n, toNext: 'linear' }].sort((a, b) => a.at - b.at),
-    });
+    save(keys.length ? setKeyframe(keys, localFrame, n) : n);
   }
   function addKey() {
-    const rest = (keys ?? []).filter((k) => k.at !== localFrame);
-    save({
-      keys: [...rest, { at: localFrame, value: current, toNext: 'linear' }]
-        .sort((a, b) => a.at - b.at),
-    });
+    save(setKeyframe(keys, localFrame, current));
   }
   return (
     <div className="shader-param">
@@ -880,8 +871,8 @@ function ShaderControlField({ name, def, value, localFrame, save }: {
         onChange={(e) => setScalar(Number(e.target.value))} aria-label={label} />
       <input type="number" min={min} max={max} step={step} value={current}
         onChange={(e) => setScalar(Number(e.target.value))} aria-label={`${label} value`} />
-      <button title="Keyframe at playhead" onClick={addKey}>{keys?.length ? '◆' : '◇'}</button>
-      {keys?.length
+      <button title="Keyframe at playhead" onClick={addKey}>{keys.length ? '◆' : '◇'}</button>
+      {keys.length
         ? <button title="Clear keyframes" onClick={() => save(current)}>Flat</button>
         : null}
     </div>

@@ -10,7 +10,8 @@
 .shader-body input,.shader-body select { background:#151a23 }
 .shader-body input[type=number] { width:64px; flex-grow:0 }
 .shader-body button { cursor:pointer }
-.shader-body button:hover,.shader-body button:focus-visible,.shader-tabs button:hover { border-color:#21d2bb }
+.shader-body button:disabled { cursor:not-allowed; opacity:.5 }
+.shader-body button:enabled:hover,.shader-body button:focus-visible,.shader-tabs button:hover { border-color:#21d2bb }
 .shader-tabs button[aria-pressed=true] { border-color:#21d2bb; color:#eef3f8 }
 .shader-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px }
 .shader-card { border:1px solid #36404c; border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; background:#151b24 }

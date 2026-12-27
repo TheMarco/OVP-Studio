@@ -2,7 +2,7 @@
 //! evaluator (preview frame, contact sheet, and checked atomic master export).
 
 use ovp_audio::AudioAnalysis;
-use ovp_domain::{clip_end, eval_param, parse_param_value, sequence_duration, validate_project};
+use ovp_domain::{clip_end, eval_param, parse_param_value, sequence_duration};
 use ovp_format::{
     digest_json, BlendSpace, Clip, ClipSource, ColorConfig, ErrorCode, OvpError, OvpResult,
     Project, SdrView, Stream, TextAlign, TextStyle, TrackKind, TransitionKind,
@@ -354,7 +354,7 @@ pub fn preflight_export(
     sequence_id: &str,
     project_dir: &Path,
 ) -> OvpResult<PreflightResult> {
-    validate_project(project)?;
+    ovp_domain::validate::validate_for_export(project)?;
     ovp_audio::check_audio_speed(project, sequence_id)?;
     if project.blend_space != BlendSpace::Linear {
         return Err(OvpError::new(
@@ -2808,7 +2808,7 @@ pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ovp_domain::ProjectReducer;
+    use ovp_domain::{validate_project, ProjectReducer};
     use ovp_format::{parse_dto, ClipSource, PlaceholderKind, Transaction};
     use tempfile::TempDir;
 
@@ -3509,6 +3509,9 @@ LUT_3D_SIZE 2
             .insert("st_a".into(), v4_text_style("#FF0000FF", 48.0));
         proj.styles
             .insert("st_b".into(), v4_text_style("#0000FFFF", 48.0));
+        // A short title leaves enough fully opaque glyph interiors at 64×36
+        // even when the portable renderer scales the text to fit the frame.
+        const OVERLAY: &str = "OVP";
         let style_over = v4_text_style("#FFFFFFFF", 48.0);
         proj.styles.insert("st_over".into(), style_over.clone());
         let seq = proj.sequences.get_mut("main").unwrap();
@@ -3538,7 +3541,7 @@ LUT_3D_SIZE 2
         );
         seq.clips.insert(
             "over1".into(),
-            v4_text_clip("Overlay", "v2", "OVERLAY", "st_over", 0, 12),
+            v4_text_clip("Overlay", "v2", OVERLAY, "st_over", 0, 12),
         );
         seq.transitions.insert(
             "d1".into(),
@@ -3574,7 +3577,7 @@ LUT_3D_SIZE 2
         );
 
         // Every opaque overlay pixel must match the overlay slate exactly.
-        let slate = rasterize_text_rgba(64, 36, "OVERLAY", &style_over);
+        let slate = rasterize_text_rgba(64, 36, OVERLAY, &style_over);
         let mut opaque = 0usize;
         for (i, px) in slate.chunks_exact(4).enumerate() {
             if px[3] == 255 {
