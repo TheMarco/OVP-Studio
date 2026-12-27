@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.2.0}"
+VERSION="${OVP_VERSION:-0.2.1}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -29,7 +29,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
-OVP Studio 0.2.0 · Quick start
+OVP Studio 0.2.1 · Quick start
 
 1. Drag "OVP Studio.app" into the Applications folder.
 2. Launch Studio and choose Help → OVP Studio Help for the offline manual.

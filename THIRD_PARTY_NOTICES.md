@@ -1,4 +1,4 @@
-# Third-Party Notices & Software Bill of Materials (OVP Studio 0.2.0)
+# Third-Party Notices & Software Bill of Materials (OVP Studio 0.2.1)
 
 OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domain and ovp-sdk crates declare [Apache-2.0](LICENSE-APACHE). Individual schemas and specifications retain their own notices.
 

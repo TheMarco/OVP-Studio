@@ -1,7 +1,7 @@
 <section id="start">
 <h2>Start a project</h2>
 <p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
-<h3>Install OVP Studio 0.2.0</h3>
+<h3>Install OVP Studio 0.2.1</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
@@ -55,7 +55,7 @@
 <section id="motion">
 <h2>Make a music video</h2>
 <img class="guide-shot" src="../assets/afterglow.webp" alt="The Afterglow sample with glowing titles over a dark background" loading="lazy" width="960" height="540">
-<p>The Motion tab in Studio 0.2.0 adds editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. To explore it, download <a href="../assets/Afterglow.zip">Afterglow</a> and open <strong>Afterglow.ovp</strong>. You can also <a href="../assets/Afterglow-preview.mp4">watch the preview</a> first. The sample holds seven editable layers and needs no extra media.</p>
+<p>The Motion tab in Studio lets you work with editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. To explore it, download <a href="../assets/Afterglow.zip">Afterglow</a> and open <strong>Afterglow.ovp</strong>. You can also <a href="../assets/Afterglow-preview.mp4">watch the preview</a> first. The sample holds seven editable layers and needs no extra media.</p>
 <h3>Walk through Afterglow</h3>
 <ol>
 <li>Unzip the download, then open <strong>Afterglow.ovp</strong> in Studio.</li>
@@ -91,7 +91,7 @@
 <li>The built-in Shader effect uses a short expression. For GLSL or WGSL, open Shader Studio.</li>
 </ol>
 <h3>Use and share shaders</h3>
-<p>Open <strong>Motion → Shader Studio</strong> in a build that includes Shader Studio. Start with <strong>Velvet Bloom</strong> on a video clip or <strong>Beat Rings</strong> on a new layer above music. For an overlay such as <strong>Aurora</strong>, keep <strong>New layer</strong> selected to preserve the picture underneath. Set the start and length in frames. Hover over a look, choose a preset and adjust Mix. Compare with the original before applying. For <strong>Ink Wipe</strong>, select a second video clip. The wipe spans the selected clip and reads the second clip from its first frame.</p>
+<p>Open <strong>Motion → Shader Studio</strong> to browse ten built-in looks. Start with <strong>Velvet Bloom</strong> on a video clip or <strong>Beat Rings</strong> on a new layer above music. For an overlay such as <strong>Aurora</strong>, keep <strong>New layer</strong> selected to preserve the picture underneath. Set the start and length in frames. Hover over a look, choose a preset and adjust Mix. Compare with the original before applying. For <strong>Ink Wipe</strong>, select a second video clip. The wipe spans the selected clip and reads the second clip from its first frame.</p>
 <p>Use the diamond beside a slider to set a keyframe at the playhead. Move the playhead, open the shader again and update the next value. Disable bypasses the effect. Remove takes it off the clip. Removing an effect from a generated layer leaves the layer itself in place.</p>
 <p>Choose <strong>New</strong> or load an example in the editor. Validate the function, preview a frame and install it to keep the new version. A draft preview uses a demo scene. Check the applied effect with your own footage and soundtrack. Rendering needs a compatible Metal, Vulkan or Direct3D 12 adapter.</p>
 <p>Export a <code>.ovpshader</code> file to send with a project. On another machine, import the file, review its source and install it. Use the exact package. Editing the source creates a different version even when its name stays the same. Preview skips a missing effect and shows a warning. To export, restore the package, disable the effect or remove it. If a file in your shader library is damaged, import the original package and choose <strong>Install</strong>. Studio keeps the damaged file as a backup.</p>
