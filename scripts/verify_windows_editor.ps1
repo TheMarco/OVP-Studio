@@ -18,7 +18,7 @@ if ($editor.ProcessName -ne 'ovp-desktop' -or $editor.MainWindowHandle -eq [IntP
 }
 $window = [AutomationElement]::FromHandle($editor.MainWindowHandle)
 $descendants = [TreeScope]::Descendants
-function Find-EditorControl([string]$Name, [ControlType]$Type) {
+function Find-EditorControl([string]$Name, [ControlType]$Type, [bool]$Enabled = $true) {
     $condition = [AndCondition]::new(
         [PropertyCondition]::new([AutomationElement]::NameProperty, $Name),
         [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, $Type)
@@ -28,7 +28,7 @@ function Find-EditorControl([string]$Name, [ControlType]$Type) {
         if ($editor.HasExited) { throw 'Editor exited during the UI test.' }
         try {
             $control = $window.FindFirst($descendants, $condition)
-            if ($control -and $control.Current.IsEnabled) { return $control }
+            if ($control -and ($control.Current.IsEnabled -eq $Enabled)) { return $control }
         } catch [ElementNotAvailableException] {
             # The webview replaced this control while switching views.
         }
@@ -36,7 +36,7 @@ function Find-EditorControl([string]$Name, [ControlType]$Type) {
     } while ([DateTime]::UtcNow -lt $until)
     $buttons = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::Button)
     $names = $window.FindAll($descendants, $buttons) | ForEach-Object { $_.Current.Name }
-    throw "Expected $Name. Visible buttons included $($names -join ', ')"
+    throw "Expected $Name (enabled=$Enabled). Visible buttons included $($names -join ', ')"
 }
 
 function Invoke-EditorButton([string]$Name) {
@@ -88,8 +88,12 @@ $null = Find-EditorControl 'Review on main' ([ControlType]::Button)
 Invoke-EditorButton 'Import Media'
 Set-EditorText 'Media file' $MediaPath
 Invoke-EditorButton 'Import'
+# WebView2 can split the visible revision badge into multiple text nodes.
+# Each commit adds a button for its parent. Restore must stay disabled on a draft.
+$null = Find-EditorControl 'Restore r0' ([ControlType]::Button) $false
 Invoke-EditorButton 'Append Windows Take #1.wav (a_Windows_Take_1) to timeline'
-$null = Find-EditorControl 'rev r2' ([ControlType]::Text)
+$null = Find-EditorControl 'Restore r1' ([ControlType]::Button) $false
+Write-Output 'Verified two draft commits with restore disabled.'
 Wait-EditorSave 0 0
 Invoke-EditorButton 'Stage merge of win_take into main'
 $null = Find-EditorControl 'Approve & Commit' ([ControlType]::Button)
