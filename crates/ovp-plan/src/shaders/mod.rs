@@ -168,6 +168,12 @@ fn read(path: &Path) -> OvpResult<String> {
     }
     String::from_utf8(ovp_format::read_document(path, LIMIT).map_err(io)?).map_err(io)
 }
+pub(crate) fn editor_json(text: &str) -> OvpResult<Value> {
+    if text.len() as u64 > LIMIT {
+        return Err(invalid("Shader JSON exceeds 64 KiB"));
+    }
+    parse_strict_json(text)
+}
 pub fn import(path: &Path) -> OvpResult<Value> {
     if path.is_symlink() {
         return Err(invalid("Select the package directly, not a symbolic link"));
@@ -447,6 +453,7 @@ pub(crate) fn png(pixels: &[u8]) -> OvpResult<Vec<u8>> {
         let mut enc = png::Encoder::new(&mut out, 320, 180);
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
+        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
         enc.write_header()
             .map_err(io)?
             .write_image_data(pixels)

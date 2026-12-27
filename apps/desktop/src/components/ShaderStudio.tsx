@@ -1,3 +1,4 @@
+import { mediaMessage } from '../mediaFile';
 import { invoke } from '@tauri-apps/api/core';
 import { clipFrame, keyframes, sampleCurve, setKeyframe } from '../keyframes';
 import { confirm, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -36,35 +37,6 @@ const request = (branch: string, body: Dictionary) =>
   invoke<{ report: Report; transaction?: Transaction }>('studio_request', { branch, body });
 
 const TYPES = ['effect', 'generator', 'overlay', 'visualizer', 'transition'] as const;
-
-function validateShape(value: unknown): { pkg?: ShaderPackage; errors: string[] } {
-  const errors: string[] = [];
-  const v = value as { manifest?: Partial<ShaderManifest>; source?: unknown } | null;
-  if (!v || typeof v !== 'object') return { errors: ['File is not a JSON object with manifest and source.'] };
-  const m = v.manifest;
-  if (!m || typeof m !== 'object') errors.push('Missing manifest object.');
-  else {
-    if (!m.name || typeof m.name !== 'string') errors.push('manifest.name is required.');
-    if (!m.version || typeof m.version !== 'string') errors.push('manifest.version is required.');
-    if (!m.type || !(TYPES as readonly string[]).includes(m.type as string))
-      errors.push(`manifest.type must be one of ${TYPES.join(', ')}.`);
-    if (m.controls !== undefined && (!m.controls || typeof m.controls !== 'object')) errors.push('Use an object for controls.');
-    else for (const [k, c] of Object.entries(m.controls ?? {})) {
-      const ctrl = c as Partial<ControlDef>;
-      if (!ctrl || !['slider', 'toggle', 'color', 'choice'].includes(ctrl.type as string)) {
-        errors.push(`Control "${k}" needs type slider, toggle, color or choice.`);
-        continue;
-      }
-      if (ctrl.default === undefined) errors.push(`Control "${k}" needs a default value.`);
-      if (ctrl.type === 'choice' && (!ctrl.values || !ctrl.values.length))
-        errors.push(`Choice control "${k}" needs values.`);
-    }
-    if (m.language && !['glsl', 'wgsl'].includes(m.language)) errors.push('language must be glsl or wgsl.');
-  }
-  if (typeof v.source !== 'string' || !v.source.trim()) errors.push('source must be non-empty shader text.');
-  if (errors.length) return { errors };
-  return { pkg: value as ShaderPackage, errors };
-}
 
 function defaultParams(manifest: ShaderManifest): Dictionary {
   const out: Dictionary = {};
@@ -124,7 +96,6 @@ export function ShaderStudioModal(props: StudioProps) {
   const [editManifest, setEditManifest] = useState('{\n  "name": "My effect",\n  "version": "0.1.0",\n  "type": "effect",\n  "language": "glsl",\n  "controls": {}\n}');
   const [editSource, setEditSource] = useState('vec4 effect(vec2 uv) {\n  return source(uv);\n}');
   const [draftPng, setDraftPng] = useState<string>();
-  const [diag, setDiag] = useState<string[]>([]);
   const [review, setReview] = useState<{ pkg: ShaderPackage; hash: string } | null>(null);
   const [confirmInstall, setConfirmInstall] = useState(false);
 
@@ -144,7 +115,7 @@ export function ShaderStudioModal(props: StudioProps) {
       setPlugins(report.plugins ?? []);
       if (report.warnings?.length) setMessage(report.warnings.join("\n"));
       setPending(report.pending ?? []);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
   }
   useEffect(() => { void refresh(); }, [branch]);
 
@@ -288,7 +259,7 @@ export function ShaderStudioModal(props: StudioProps) {
           const { report } = await request(branch, body);
           if (previewToken.current === my && report.png)
             setPreview({ png: report.png, hash: report.hash ?? '' });
-        } catch (e) { if (previewToken.current === my) setMessage(String(e)); }
+        } catch (e) { if (previewToken.current === my) setMessage(mediaMessage(e)); }
       })();
     }, 350);
     return () => { clearTimeout(t); ++previewToken.current; };
@@ -311,7 +282,7 @@ export function ShaderStudioModal(props: StudioProps) {
         setOrig({ [origKey]: report.png });
         setShowOrig(true);
       }
-    } catch (e) { if (id === originalRequest.current) setError(String(e)); }
+    } catch (e) { if (id === originalRequest.current) setError(mediaMessage(e)); }
   }
 
   async function fetchThumb(entry: PluginEntry, atFrame: number) {
@@ -366,7 +337,7 @@ export function ShaderStudioModal(props: StudioProps) {
       if (report.backupName) setMessage('Shader restored. The previous file is saved as ' + report.backupName + ' in your shader library.');
       await refresh();
       return report;
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -414,19 +385,20 @@ export function ShaderStudioModal(props: StudioProps) {
       setError('Drop one shader at a time so you can review each package before installing it.');
       return;
     }
-    setBusy(true); setError(''); setMessage('');
+    await reviewInput({ path: paths[0] });
+  }
+
+  async function reviewInput(input: {path: string} | {text: string}) {
+    setBusy(true); setError(''); setMessage(''); setReview(null);
     try {
-      const path = paths[0];
-      const { report } = await request(branch, { action: 'shader_import', path });
-      if (!report.package) throw Error(`No shader found at ${path}.`);
-      const { errors } = validateShape(report.package);
-      if (errors.length) throw Error(`Invalid package at ${path}: ${errors[0]}`);
+      const { report } = await request(branch, { action: 'shader_import', ...input });
+      if (!report.package) throw Error('No shader package was returned.');
       setReview({ pkg: report.package, hash: report.hash ?? '' });
       setSelHash(null);
       setParams(defaultParams(report.package.manifest));
       setTab('review');
       setMessage(`Review “${report.package.manifest.name}” before installing.`);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -441,25 +413,6 @@ export function ShaderStudioModal(props: StudioProps) {
   async function importFolder() {
     const picked = await openDialog({ directory: true, multiple: false, title: 'Import shader folder' });
     if (typeof picked === 'string' && picked) await importPaths([picked]);
-  }
-
-  async function importJsonText(text: string) {
-    let value: unknown;
-    try { value = JSON.parse(text); }
-    catch { setError('That is not valid JSON. Check brackets and quotes.'); return; }
-    const { pkg, errors } = validateShape(value);
-    if (!pkg) { setError(errors.join('\n')); setDiag(errors); return; }
-    setDiag([]);
-    setBusy(true); setError('');
-    try {
-      const { report } = await request(branch, { action: 'shader_validate', package: pkg });
-      setReview({ pkg, hash: report.hash ?? '' });
-      setSelHash(null);
-      setParams(defaultParams(pkg.manifest));
-      setTab('review');
-      setMessage(`Review “${pkg.manifest.name}” before installing.`);
-    } catch (e) { setError(String(e)); }
-    finally { setBusy(false); }
   }
 
   async function installReview() {
@@ -494,27 +447,32 @@ export function ShaderStudioModal(props: StudioProps) {
         path: picked,
       });
       setMessage(`Exported to ${picked}.`);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
     finally { setBusy(false); }
   }
 
   const [jsonText, setJsonText] = useState('');
 
-  useEffect(() => { setDraftPng(undefined); }, [editManifest, editSource]);
+  useEffect(() => {
+    setDraftPng(undefined); setMessage(''); setError('');
+  }, [editManifest, editSource]);
+
+  // Keep the original JSON intact until the engine checks for duplicate keys.
+  const draft = { manifestText: editManifest, source: editSource };
   async function validateDraft(previewDraft = false) {
-    const pkg = runEditorDiagnostics();
-    if (!pkg) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setMessage('');
     try {
-      const { report } = await request(branch, { action: previewDraft ? 'shader_preview' : 'shader_validate', package: pkg, frame: 24 });
+      const { report } = await request(branch, {
+        action: previewDraft ? 'shader_preview' : 'shader_validate', ...draft, frame: 24,
+      });
       if (report.png) setDraftPng(report.png);
       setMessage(`Valid draft. Hash ${report.hash ?? ''}.`);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
     finally { setBusy(false); }
   }
 
   async function installDraft() {
-    const pkg = runEditorDiagnostics();
+    const pkg = await readDraft();
     if (!pkg) return;
     const ok = await confirm(
       `Add “${pkg.manifest.name} v${pkg.manifest.version}” to the shader library?`,
@@ -527,7 +485,7 @@ export function ShaderStudioModal(props: StudioProps) {
   }
 
   async function exportDraft() {
-    const pkg = runEditorDiagnostics();
+    const pkg = await readDraft();
     if (!pkg) return;
     const picked = await saveDialog({
       defaultPath: `${pkg.manifest.name || 'shader'}.ovpshader`,
@@ -538,7 +496,7 @@ export function ShaderStudioModal(props: StudioProps) {
     try {
       await request(branch, { action: 'shader_export', package: pkg, path: picked });
       setMessage(`Exported to ${picked}.`);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(mediaMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -546,24 +504,17 @@ export function ShaderStudioModal(props: StudioProps) {
     if (!selectedPlugin) return;
     setEditManifest(JSON.stringify(selectedPlugin.manifest, null, 2));
     setEditSource(selectedPlugin.source);
-    setDiag([]);
     setTab('edit');
   }
 
-  function runEditorDiagnostics(): ShaderPackage | null {
-    const found: string[] = [];
-    let manifest: ShaderManifest | null = null;
-    try { manifest = JSON.parse(editManifest) as ShaderManifest; }
-    catch { found.push('Manifest is not valid JSON.'); }
-    if (!editSource.trim()) found.push('Source is empty.');
-    else if (!/effect\s*\(/.test(editSource)) found.push('Source should define vec4 effect(vec2 uv).');
-    if (manifest) {
-      const { errors } = validateShape({ manifest, source: editSource });
-      found.push(...errors);
-    }
-    setDiag(found);
-    if (found.length || !manifest) return null;
-    return { manifest, source: editSource };
+  async function readDraft() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const { report } = await request(branch, { action: 'shader_import', ...draft });
+      if (!report.package) throw Error('No shader package was returned.');
+      return report.package;
+    } catch (e) { setError(mediaMessage(e)); }
+    finally { setBusy(false); }
   }
 
   const canAddLayer = activeManifest && !['effect', 'transition'].includes(activeManifest.type);
@@ -757,11 +708,6 @@ export function ShaderStudioModal(props: StudioProps) {
             <button onClick={() => void exportDraft()}>Export…</button>
           </div>
           {draftPng && <img src={'data:image/png;base64,' + draftPng} alt="Draft preview" width={240} />}
-          {diag.length > 0 && (
-            <ul className="shader-diag">
-              {diag.map((d, i) => <li key={i}>{d}</li>)}
-            </ul>
-          )}
           <label htmlFor="shader-manifest">Manifest (JSON)</label>
           <textarea id="shader-manifest" className="shader-code shader-mono" value={editManifest}
             onChange={(e) => setEditManifest(e.target.value)} spellCheck={false} />
@@ -781,9 +727,9 @@ export function ShaderStudioModal(props: StudioProps) {
           </div>
           <label htmlFor="shader-json">Or paste one-file package JSON</label>
           <textarea id="shader-json" className="shader-code shader-mono" value={jsonText}
-            onChange={(e) => setJsonText(e.target.value)} spellCheck={false} />
+            onChange={(e) => { setJsonText(e.target.value); setReview(null); setError(''); setMessage(''); }} spellCheck={false} />
           <div className="shader-row">
-            <button onClick={() => void importJsonText(jsonText)}>Review pasted JSON</button>
+            <button onClick={() => void reviewInput({ text: jsonText })}>Review pasted JSON</button>
           </div>
           {review && (
             <section>

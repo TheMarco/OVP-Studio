@@ -62,21 +62,41 @@ pub(super) fn command(
     a: &Value,
     ops: &mut Vec<Operation>,
 ) -> OvpResult<Value> {
-    let package = &a["package"];
+    // Editors send the original text. Parsing in Swift or JavaScript first
+    // would discard duplicate keys before the package could be checked.
+    let draft;
+    let package = if a.get("manifestText").is_some() {
+        if a.get("package").is_some() {
+            return Err(err("Choose a package or a draft manifest"));
+        }
+        draft = json!({
+            "manifest": shaders::editor_json(string(a, "manifestText")?)?,
+            "source": string(a, "source")?,
+        });
+        Some(&draft)
+    } else {
+        a.get("package")
+    };
+    let required = || package.ok_or_else(|| err("Missing shader package"));
     let action = string(a, "action")?;
     let hash = || string(a, "hash");
     match action {
         "shader_list" => return shaders::list(),
-        "shader_validate" => return Ok(json!({"hash":shaders::validate(package)?})),
-        "shader_install" => return shaders::save(package, false),
-        "shader_submit" => return shaders::save(package, true),
+        "shader_validate" => return Ok(json!({"hash":shaders::validate(required()?)?})),
+        "shader_install" => return shaders::save(required()?, false),
+        "shader_submit" => return shaders::save(required()?, true),
         "shader_reject" => return shaders::reject(hash()?),
         "shader_import" => {
-            let package = shaders::import(Path::new(string(a, "path")?))?;
+            let package = match (a.get("path"), a.get("text"), package) {
+                (Some(_), None, None) => shaders::import(Path::new(string(a, "path")?))?,
+                (None, Some(_), None) => shaders::editor_json(string(a, "text")?)?,
+                (None, None, Some(draft)) => draft.clone(),
+                _ => return Err(err("Choose one shader file, pasted package or draft")),
+            };
             return Ok(json!({"hash":shaders::validate(&package)?,"package":package}));
         }
         "shader_export" => {
-            shaders::export(package, Path::new(string(a, "path")?))?;
+            shaders::export(required()?, Path::new(string(a, "path")?))?;
             return Ok(json!({"exported":true}));
         }
         "shader_apply" | "shader_remove" | "shader_preview" => {}
@@ -116,7 +136,7 @@ pub(super) fn command(
         return Ok(json!({"clipId":cid,"effectId":id}));
     }
     if action == "shader_preview" {
-        let p = match (a.get("package"), a.get("hash")) {
+        let p = match (package, a.get("hash")) {
             (Some(raw), None) => std::sync::Arc::new(shaders::checked(raw)?),
             (None, Some(_)) => shaders::installed(hash()?)?,
             _ => {

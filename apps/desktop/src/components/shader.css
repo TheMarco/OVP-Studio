@@ -33,5 +33,4 @@
 .shader-drop-over { border-color:#21d2bb; color:#eef3f8 }
 .shader-sheet pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto }
 .shader-code { width:100%; min-height:120px; resize:vertical }
-.shader-diag { margin:4px 0; padding-left:18px; color:#9baabd }
 @media (max-width:720px) { .shader-main { grid-template-columns:1fr } }

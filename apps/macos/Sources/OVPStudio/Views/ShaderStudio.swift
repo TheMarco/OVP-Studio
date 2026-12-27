@@ -21,19 +21,6 @@ struct ShaderPlugin: Identifiable {
     }
 }
 
-struct ShaderPackage {
-    static func make(manifest: [String: Any], source: String) -> [String: Any] {
-        ["manifest": manifest, "source": source]
-    }
-    static func parseManifest(_ text: String) -> (manifest: [String: Any]?, error: String?) {
-        guard let data = text.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return (nil, "Manifest is not valid JSON.")
-        }
-        return (obj, nil)
-    }
-}
-
 private func shaderColor(_ s: String) -> Color {
     var h = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
     if h.count == 6 { h += "FF" }
@@ -510,32 +497,33 @@ struct ShaderStudioSheet: View {
         showEditor = true
     }
 
-    private func editorPackage() -> [String: Any]? {
-        let (manifest, error) = ShaderPackage.parseManifest(editorManifest)
-        if let error { editorDiag = error; return nil }
-        guard let manifest else { editorDiag = "Manifest is not valid JSON."; return nil }
-        return ShaderPackage.make(manifest: manifest, source: editorSource)
+    private func draft(_ action: String) -> [String: Any] {
+        ["action": action, "manifestText": editorManifest, "source": editorSource]
+    }
+
+    private func clearDraftResult() {
+        editorDiag = ""
+        editorPreview = nil
     }
 
     private func validateEditor() {
-        guard let pkg = editorPackage() else { return }
-        run(["action": "shader_validate", "package": pkg]) { report in
+        run(draft("shader_validate")) { report in
             editorDiag = (report["hash"] as? String).map { "Valid. Hash \($0)." } ?? "No hash returned."
         }
     }
 
     private func previewEditor() {
-        guard let pkg = editorPackage() else { return }
         editorPreview = nil
-        run(["action": "shader_preview", "package": pkg, "frame": 24]) { report in
+        var body = draft("shader_preview")
+        body["frame"] = 24
+        run(body) { report in
             editorDiag = ""
             if let b64 = report["png"] as? String { editorPreview = shaderImage(b64) }
         }
     }
 
     private func install() {
-        guard let pkg = editorPackage() else { return }
-        run(["action": "shader_install", "package": pkg]) { report in
+        run(draft("shader_install")) { report in
             selectedHash = report["hash"] as? String
             showEditor = false
             refresh(backupName: report["backupName"] as? String)
@@ -548,7 +536,7 @@ struct ShaderStudioSheet: View {
         panel.nameFieldStringValue = "\(p.name).ovpshader"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         run(["action": "shader_export",
-             "package": ShaderPackage.make(manifest: p.manifest, source: p.source), "path": url.path])
+             "package": ["manifest": p.manifest, "source": p.source], "path": url.path])
     }
 
     private func importFromPath() {
@@ -591,6 +579,9 @@ struct ShaderStudioSheet: View {
                 Button("Close") { showEditor = false }
             }
         }.controlSize(.small).font(.system(size: 11)).padding(14).frame(minWidth: 560, minHeight: 480)
+        .disabled(busy)
+        .onChange(of: editorManifest) { _, _ in clearDraftResult() }
+        .onChange(of: editorSource) { _, _ in clearDraftResult() }
         .alert("Install shader?", isPresented: $confirmInstall) {
             Button("Install") { install() }
             Button("Cancel", role: .cancel) {}

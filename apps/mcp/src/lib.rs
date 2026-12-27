@@ -26,6 +26,8 @@ static PROJECT_V5: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/pr
 static TRANSACTION_V5: &str =
     include_str!("../../../OVP-Developer-Kit-v5/schemas/transaction.schema.json");
 static MCP_TOOLS_JSON: &str = include_str!("../../../OVP-Developer-Kit-v5/schemas/mcp-tools.json");
+// Existing projects may still have untagged previews for the same revision.
+const PREVIEW_ENCODING: &str = "png-srgb-v2";
 const SHADER_URI: &str = "ovp://studio/shaders";
 const SHADER_SCHEMA_URI: &str = "ovp://studio/shaders/schema";
 const SHADER_GUIDE: &str = include_str!("../../../OVP-Shader-SDK/README.md");
@@ -847,6 +849,7 @@ impl McpServer {
                     "frame_{}",
                     digest_json(&json!([
                         ovp_format::digest_serialize(&snap)?,
+                        PREVIEW_ENCODING,
                         ovp_plan::missing_preview_packages(&snap),
                         pid,
                         br,
@@ -900,6 +903,7 @@ impl McpServer {
                     "sheet_{}",
                     digest_json(&json!([
                         ovp_format::digest_serialize(&snap)?,
+                        PREVIEW_ENCODING,
                         ovp_plan::missing_preview_packages(&snap),
                         pid,
                         br,

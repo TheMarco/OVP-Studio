@@ -985,6 +985,26 @@ fn display_rotation_ccw(st: &serde_json::Value, label: &str) -> OvpResult<i32> {
     )))
 }
 
+/// FFprobe reports the angle of the first axis even for a reflection.
+/// Read the 2×2 basis so a vertical flip with a zero angle is recorded too.
+fn display_reflected(st: &serde_json::Value) -> bool {
+    fn axis(row: &str) -> Option<(i64, i64)> {
+        let mut values = row.split_once(':')?.1.split_whitespace();
+        let x = values.next()?.parse::<i32>().ok()?;
+        let y = values.next()?.parse::<i32>().ok()?;
+        Some((i64::from(x), i64::from(y)))
+    }
+    let Some(side) = st["side_data_list"].as_array() else {
+        return false;
+    };
+    side.iter()
+        .filter_map(|entry| entry["displaymatrix"].as_str())
+        .any(|matrix| {
+            let mut axes = matrix.lines().filter_map(axis);
+            matches!((axes.next(), axes.next()), (Some((a, b)), Some((c, d))) if a * d < b * c)
+        })
+}
+
 /// Square-pixel display dimensions: resample by SAR, then swap for 90/270°.
 /// Matches the decoder's display raster exactly (same rounding).
 fn display_dimensions(
@@ -1036,6 +1056,28 @@ fn display_dimensions(
     } else {
         (dw, h)
     })
+}
+
+fn probed_raster(
+    st: &serde_json::Value,
+    w: i64,
+    h: i64,
+    id: &str,
+    notes: &mut Vec<(String, String)>,
+) -> OvpResult<(i64, i64)> {
+    let rotation = display_rotation_ccw(st, id)?;
+    let (dw, dh) = display_dimensions(st, w, h, rotation, id)?;
+    let reflected = display_reflected(st);
+    let color = color_source_note(st);
+    if reflected || rotation != 0 || (dw, dh) != (w, h) || color.is_some() {
+        let flip = if reflected { "vflip " } else { "" };
+        let mut note = format!("coded {w}x{h} {flip}rot{rotation} -> {dw}x{dh}");
+        if let Some(src) = color {
+            note.push_str(&format!(" {src}"));
+        }
+        notes.push((id.to_owned(), note));
+    }
+    Ok((dw, dh))
 }
 
 /// Original NCLC triple when a common SDR BT.601/BT.2020 source converts to
@@ -1346,14 +1388,7 @@ pub fn probe_media_asset_with_progress(
                 };
                 still_n += 1;
                 let color = sdr_color_profile(st, &stream_id)?;
-                let rotation = display_rotation_ccw(st, &stream_id)?;
-                let (dw, dh) = display_dimensions(st, w, h, rotation, &stream_id)?;
-                if rotation != 0 || (dw, dh) != (w, h) || color_source_note(st).is_some() {
-                    display_notes.push((
-                        stream_id.clone(),
-                        format!("coded {w}x{h} rot{rotation} -> {dw}x{dh}"),
-                    ));
-                }
+                let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes)?;
                 streams.insert(
                     stream_id,
                     Stream::Still {
@@ -1400,16 +1435,7 @@ pub fn probe_media_asset_with_progress(
             };
 
             let color = sdr_color_profile(st, &stream_id)?;
-            // Square-pixel display raster: SAR resampling first, then rotation.
-            let rotation = display_rotation_ccw(st, &stream_id)?;
-            let (dw, dh) = display_dimensions(st, w, h, rotation, &stream_id)?;
-            if rotation != 0 || (dw, dh) != (w, h) || color_source_note(st).is_some() {
-                let mut note = format!("coded {w}x{h} rot{rotation} -> {dw}x{dh}");
-                if let Some(src) = color_source_note(st) {
-                    note.push_str(&format!(" {src}"));
-                }
-                display_notes.push((stream_id.clone(), note));
-            }
+            let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes)?;
 
             // Use one timestamp walk for all streams, irrespective of rate estimates.
             // Missing or ambiguous timestamps must not silently become CFR.
@@ -2830,6 +2856,83 @@ mod tests {
                 );
             }
             DecodedVideoFrame::ZeroCopyCv { .. } => panic!("oriented frame must not zero-copy"),
+        }
+    }
+
+    #[test]
+    fn mirrored_camera_matrix_survives_decode_and_hardware_readback() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("camera.mp4");
+        run_ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=160x96:rate=24:duration=1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-chroma_sample_location",
+            "center",
+            base.to_str().unwrap(),
+        ]);
+        let (src, _) = VideoDecoder::open(&base, 0, false)
+            .unwrap()
+            .decode_rgba_at_pts(0)
+            .unwrap();
+        // A vertical mirror alone reports an angle of zero. A mirror after
+        // a quarter turn has the same dimensions as the unmirrored rotation.
+        for (angle, flag, w, h) in [
+            ("0", "-display_vflip:v:0", 160usize, 96usize),
+            ("90", "-display_hflip:v:0", 96, 160),
+        ] {
+            let path = dir.path().join(format!("mirror{angle}.mp4"));
+            run_ffmpeg(&[
+                "-display_rotation:v:0",
+                angle,
+                flag,
+                "-i",
+                base.to_str().unwrap(),
+                "-c",
+                "copy",
+                path.to_str().unwrap(),
+            ]);
+            let asset = probe_media_asset(&path, "camera.mp4", None).unwrap().asset;
+            let note = &asset.extensions.as_ref().unwrap()["ovp.probe"]["display.picture"];
+            assert!(note.as_str().unwrap().contains("vflip"), "{note}");
+            let mut expected = vec![0; src.len()];
+            for (i, pixel) in expected.chunks_exact_mut(4).enumerate() {
+                let (x, y) = (i % w, i / w);
+                let (sx, sy) = if angle == "0" {
+                    (x, 95 - y)
+                } else {
+                    (159 - y, 95 - x)
+                };
+                let start = 4 * (sy * 160 + sx);
+                pixel.copy_from_slice(&src[start..start + 4]);
+            }
+            let mut sw = VideoDecoder::open(&path, 0, false).unwrap();
+            let (rgba, _) = sw.decode_rgba_at_pts(0).unwrap();
+            assert_eq!(mean_abs_diff(&rgba, &expected), 0.0);
+            let mut hw = VideoDecoder::open(&path, 0, true).unwrap();
+            let DecodedVideoFrame::CpuRgba {
+                pixels,
+                width,
+                height,
+                ..
+            } = hw.decode_hw_or_rgba_at_pts(0).unwrap()
+            else {
+                panic!("A reflected frame must not bypass orientation")
+            };
+            assert_eq!((width as usize, height as usize), (w, h));
+            let bytes = if pixels.len() == expected.len() * 2 {
+                pixels.chunks_exact(2).map(|c| c[1]).collect()
+            } else {
+                pixels
+            };
+            assert!(mean_abs_diff(&bytes, &expected) < 4.0);
         }
     }
 

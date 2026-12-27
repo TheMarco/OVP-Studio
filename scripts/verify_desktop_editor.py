@@ -80,8 +80,8 @@ class Editor:
     def named(self, name, role, root=None):
         return wait_for(role + " " + name, lambda: self.find(name, role, root))
 
-    def click(self, name, root=None):
-        button = self.named(name, "push button", root)
+    def click(self, name, root=None, role="push button"):
+        button = self.named(name, role, root)
         assert button.do_action(0), name
 
     def keys(self, *keys):
@@ -152,6 +152,42 @@ def linked_edit(ui):
         ui.keys(key)
         assert at_revision(revision) == expected
     print("Split, removed one linked pair, checked ripple and restored all clips with undo/redo.", flush=True)
+
+
+def shader_authoring(ui):
+    # The UI must let the engine see conflicting fields, including pasted
+    # package text. Both paths should recover without closing the editor.
+    ui.click("Motion", role="page tab")
+    ui.click("Shader Studio")
+    ui.click("Create", role="toggle button")
+    bad = '{"name":"First","name":"Second","type":"effect","version":"1.0.0"}'
+    good = '{"name":"One copy","type":"effect","version":"1.0.0"}'
+    ui.fill("Manifest (JSON)", bad)
+    ui.click("Validate")
+    wait_for("duplicate draft key", lambda: has_text(ui.window, "duplicate key"))
+    ui.fill("Manifest (JSON)", good)
+    ui.click("Preview")
+    ui.named("Draft preview", "image")
+
+    ui.click("Review", role="toggle button")
+    for manifest in (bad, good):
+        text = '{"manifest":' + manifest + ',"source":"vec4 effect(vec2 uv){return source(uv);}"}'
+        ui.fill("Or paste one-file package JSON", text)
+        ui.click("Review pasted JSON")
+        if manifest == bad:
+            wait_for("duplicate package key", lambda: has_text(ui.window, "duplicate key"))
+        else:
+            ui.named("Package preview", "image")
+    assert not list(ui.tmp.rglob("*.ovpshader"))
+    ui.click("I reviewed this package", role="check box")
+    ui.click("Install…")
+    alert = ui.named("Information", "alert")
+    assert has_text(alert, "One copy")
+    ui.click("OK", alert)
+    installed = wait_for("approved package", lambda: list(ui.tmp.rglob("*.ovpshader")))
+    assert len(installed) == 1 and json.loads(installed[0].read_text())["manifest"]["name"] == "One copy"
+    ui.click("Close Shader Studio")
+    print("Rejected duplicate fields and previewed and installed the corrected shader.", flush=True)
 
 
 def editor_import(ui):
@@ -296,5 +332,6 @@ if __name__ == "__main__":
             editor_import(ui)
             relay_edit(ui)
             editor_export(ui)
+            shader_authoring(ui)
         finally:
             ui.close()

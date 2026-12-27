@@ -41,7 +41,8 @@ struct OvpVideoDecoder {
     int coded_w, coded_h;
     int pre_w, pre_h;
     int rotation_deg;   // counter-clockwise 0/90/180/270
-    int needs_resample; // rotation or non-square pixels: CPU convert, no zero-copy
+    int flip_y;         // reflected source axis, before rotation
+    int needs_resample; // orientation or non-square pixels: CPU convert, no zero-copy
     uint8_t *conv_buf;  // SAR-sized scratch before rotation
     size_t conv_cap;
     int stream_idx;
@@ -169,15 +170,16 @@ static int sws_matrix_for(int colorspace) {
 
 // Copy a square-pixel raster into out_rgba, rotating counter-clockwise.
 // src is pre_w x pre_h; dst is info.width x info.height (swapped for 90/270).
-static void rotate_rgba_into(const uint8_t *src, int src_w, int src_h, int bpp, int deg_ccw, uint8_t *dst) {
+static void rotate_rgba_into(const uint8_t *src, int src_w, int src_h, int bpp, int deg_ccw, int flip_y, uint8_t *dst) {
     int dst_w = (deg_ccw == 90 || deg_ccw == 270) ? src_h : src_w;
     for (int y = 0; y < (deg_ccw == 90 || deg_ccw == 270 ? src_w : src_h); y++) {
         for (int x = 0; x < dst_w; x++) {
-            size_t si;
-            if (deg_ccw == 90) si = (size_t)x * src_w + (src_w - 1 - y);
-            else if (deg_ccw == 270) si = (size_t)(src_h - 1 - x) * src_w + y;
-            else if (deg_ccw == 180) si = (size_t)(src_h - 1 - y) * src_w + (src_w - 1 - x);
-            else si = (size_t)y * src_w + x;
+            int sx = x, sy = y;
+            if (deg_ccw == 90) { sx = src_w - 1 - y; sy = x; }
+            else if (deg_ccw == 270) { sx = y; sy = src_h - 1 - x; }
+            else if (deg_ccw == 180) { sx = src_w - 1 - x; sy = src_h - 1 - y; }
+            if (flip_y) sy = src_h - 1 - sy;
+            size_t si = (size_t)sy * src_w + sx;
             memcpy(dst + ((size_t)y * dst_w + x) * (size_t)bpp, src + si * (size_t)bpp, (size_t)bpp);
         }
     }
@@ -270,14 +272,13 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardw
     // Angle is counter-clockwise from the display matrix, or the legacy
     // clockwise `rotate` tag. Only multiples of 90 degrees are supported.
     double ccw = 0.0;
-    int have_rot = 0;
+    const int32_t *display = NULL;
 #if LIBAVCODEC_VERSION_MAJOR >= 61
     if (st->codecpar->coded_side_data) {
         for (int i = 0; i < st->codecpar->nb_coded_side_data; i++) {
             AVPacketSideData *sd = &st->codecpar->coded_side_data[i];
             if (sd->type == AV_PKT_DATA_DISPLAYMATRIX && sd->size >= 9 * (int)sizeof(int32_t)) {
-                ccw = av_display_rotation_get((const int32_t *)sd->data);
-                have_rot = 1;
+                display = (const int32_t *)sd->data;
                 break;
             }
         }
@@ -286,16 +287,21 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardw
     size_t matrix_size = 0;
     const uint8_t *matrix = av_stream_get_side_data(st, AV_PKT_DATA_DISPLAYMATRIX, &matrix_size);
     if (matrix && matrix_size >= 9*sizeof(int32_t)) {
-        ccw = av_display_rotation_get((const int32_t *)matrix);
-        have_rot = 1;
+        display = (const int32_t *)matrix;
     }
 #endif
-    if (!have_rot) {
+    if (display) {
+        // The angle describes the display direction of the source X axis.
+        // For a negative determinant its Y axis points the opposite way
+        // from a pure rotation. Mirror that axis before turning the frame.
+        ccw = av_display_rotation_get(display);
+        v->flip_y = (int64_t)display[0] * display[4] < (int64_t)display[1] * display[3];
+    } else {
         AVDictionaryEntry *e = av_dict_get(st->metadata, "rotate", NULL, 0);
         if (!e) e = av_dict_get(st->metadata, "rotation", NULL, 0);
-        if (e && e->value) { ccw = -strtod(e->value, NULL); have_rot = 1; }
+        if (e && e->value) ccw = -strtod(e->value, NULL);
     }
-    int rotation = have_rot ? normalize_ccw_rotation(ccw) : 0;
+    int rotation = normalize_ccw_rotation(ccw);
     if (rotation < 0) {
         ovp_vdec_close(v);
         return NULL;
@@ -325,7 +331,7 @@ OvpVideoDecoder *ovp_vdec_open(const char *path, int stream_index, int try_hardw
         ovp_vdec_close(v);
         return NULL;
     }
-    v->needs_resample = (rotation != 0 || v->pre_w != v->coded_w);
+    v->needs_resample = (rotation != 0 || v->flip_y || v->pre_w != v->coded_w);
     v->info.time_base_num = st->time_base.num;
     v->info.time_base_den = st->time_base.den;
     AVRational fr = st->avg_frame_rate.num > 0 ? st->avg_frame_rate : st->r_frame_rate;
@@ -601,7 +607,7 @@ static int decode_raster(OvpVideoDecoder *v, AVFrame *src, uint8_t *out_rgba, in
     }
     int r = scale_cpu_to(v, cpu, src, dst_fmt, v->conv_buf, v->pre_w, v->pre_h);
     if (r < 0) return r;
-    rotate_rgba_into(v->conv_buf, v->pre_w, v->pre_h, bpp, v->rotation_deg, out_rgba);
+    rotate_rgba_into(v->conv_buf, v->pre_w, v->pre_h, bpp, v->rotation_deg, v->flip_y, out_rgba);
     return 0;
 }
 

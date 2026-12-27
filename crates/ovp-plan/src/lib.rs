@@ -1899,15 +1899,16 @@ impl SceneRenderer {
         project_dir: &Path,
         out_png: &Path,
     ) -> OvpResult<Vec<String>> {
-        let seq = project
-            .sequences
-            .get(sequence_id)
-            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let (rgba, warnings) =
-            self.render_frame_rgba(project, sequence_id, frame_idx, project_dir, true, None)?;
-        ovp_format::media_path::check_output(project_dir, project, out_png)?;
-        write_png_rgba(out_png, seq.width as u32, seq.height as u32, &rgba)?;
-        Ok(warnings)
+        // A standalone still is the same preview at full resolution. Do not
+        // bake the live monitor's BT.1886 display encoding into a PNG.
+        self.write_preview_png(
+            project,
+            sequence_id,
+            &[frame_idx],
+            project_dir,
+            out_png,
+            u32::MAX,
+        )
     }
 
     /// Encode a single rendered frame directly to in-memory PNG bytes (for desktop UI canvas fallback / compare view).
@@ -2141,18 +2142,29 @@ impl SceneRenderer {
         let rows = ((frames.len() as u32) + cols - 1) / cols;
         let cw = fw * cols;
         let ch = fh * rows;
-        let mut sheet = vec![0u8; (cw as usize) * (ch as usize) * 4];
-        let mut warnings = Vec::new();
-
-        for (i, &f) in frames.iter().enumerate() {
-            let (rgba, w) = self.render_frame_rgba(
+        ovp_format::media_path::check_output(project_dir, project, out_png)?;
+        let mut render = |f| {
+            self.render_frame_rgba(
                 project,
                 sequence_id,
                 f,
                 project_dir,
                 true,
                 Some(TransferMode::Srgb),
-            )?;
+            )
+        };
+        // An OCIO display transform may target a different output space.
+        let tag_srgb = matches!(project.color, ColorConfig::Sdr { .. });
+        if frames.len() == 1 && sw == fw {
+            let (rgba, warnings) = render(frames[0])?;
+            write_png(out_png, sw, sh, &rgba, tag_srgb)?;
+            return Ok(warnings);
+        }
+        let mut sheet = vec![0u8; (cw as usize) * (ch as usize) * 4];
+        let mut warnings = Vec::new();
+
+        for (i, &f) in frames.iter().enumerate() {
+            let (rgba, w) = render(f)?;
             warnings.extend(w);
             let gx = (i as u32) % cols;
             let gy = (i as u32) / cols;
@@ -2167,8 +2179,7 @@ impl SceneRenderer {
                 }
             }
         }
-        ovp_format::media_path::check_output(project_dir, project, out_png)?;
-        write_png_rgba(out_png, cw, ch, &sheet)?;
+        write_png(out_png, cw, ch, &sheet, tag_srgb)?;
         Ok(warnings)
     }
 
@@ -2368,7 +2379,17 @@ impl SceneRenderer {
 
         match preset {
             ExportPreset::LosslessPngMov => {
+                // PNG takes its color information from the incoming AVFrame.
+                // Encoder flags alone can leave MOV without a transfer tag,
+                // causing an sRGB movie to reopen as Rec.709.
+                let color = format!(
+                    "setparams=range=full:color_primaries=bt709:color_trc={trc_tag}:colorspace=gbr"
+                );
                 cmd.args([
+                    "-vf",
+                    &color,
+                    "-movflags",
+                    "+write_colr",
                     "-c:v",
                     "png",
                     "-pix_fmt",
@@ -2707,6 +2728,13 @@ impl SceneRenderer {
             ));
         }
         let valid_encoding = match preset {
+            ExportPreset::LosslessPngMov => {
+                stream["codec_name"] == "png"
+                    && stream["pix_fmt"] == pix_in
+                    && stream["color_primaries"] == "bt709"
+                    && stream["color_transfer"] == trc_tag
+                    && stream["color_space"] == "gbr"
+            }
             ExportPreset::ProresMezzanine | ExportPreset::MasterSdr => {
                 stream["color_transfer"] == "bt709"
                     && stream["color_primaries"] == "bt709"
@@ -2729,7 +2757,6 @@ impl SceneRenderer {
                             "arib-std-b67"
                         }
             }
-            _ => true,
         };
         if !probe.status.success() || !valid_encoding {
             let _ = fs::remove_file(&tmp_out);
@@ -3144,6 +3171,11 @@ mod tests {
             )
             .unwrap();
 
+        let reopened = ovp_media::probe_media_asset(&metal_mov, "golden.mov", None).unwrap();
+        assert!(
+            matches!(&reopened.asset.streams["picture"], Stream::Video { color, .. }
+            if color == "srgb/rgb/full")
+        );
         let verify = Command::new("python3")
             .args([
                 kit.join("golden/check_dissolve.py").to_str().unwrap(),

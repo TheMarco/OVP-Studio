@@ -257,7 +257,9 @@ def verify_preview_refresh(project, home, digest):
             for name, args in (("preview_get_frame", dict(frame=20, maxWidth=320)),
                                ("preview_contact_sheet", dict(frames=[20, 49, 73]))):
                 report = call(name, sequenceId="main", revision=revision, **args)
-                frames.append(((project / report["uri"]).read_bytes(), report["warnings"]))
+                pixels = (project / report["uri"]).read_bytes()
+                assert b"\x00\x00\x00\x01sRGB" in pixels, "Missing agent preview transfer tag"
+                frames.append((pixels, report["warnings"]))
             return frames
 
         original = preview()
@@ -284,6 +286,9 @@ def verify_exports(project):
     video = next(s for s in probe["streams"] if s["codec_type"] == "video")
     assert (video["width"], video["height"], int(video["nb_read_frames"])) == (640, 360, 96)
     assert video["avg_frame_rate"] == "24/1"
+    assert (video.get("color_primaries"), video.get("color_transfer"), video.get("color_space")) == (
+        "bt709", "bt709", "gbr"
+    ), video
     audio = run("ffmpeg", "-v", "error", "-i", movie, "-map", "0:a:0",
                 "-ac", "2", "-ar", "48000", "-f", "f32le", "-")
     assert len(audio) == 4 * 48000 * 2 * 4 and any(audio)
@@ -401,6 +406,13 @@ def verify_numbered_cuts(tmp):
     approve(project, "cuts")
     seq = json.loads((project / "project.json").read_bytes())["sequences"]["main"]
     assert seq["fps"] == {"n": 24000, "d": 1001}, seq["fps"]
+    # A Rec.709 timeline still should open with the same brightness as the
+    # contact sheet. At the original resolution the PNGs should match exactly.
+    still, sheet = tmp / "Frame.png", tmp / "Sheet.png"
+    cli("preview", "frame", project, "--frame", "14", "--out", still)
+    cli("preview", "sheet", project, "--frames", "14", "--out", sheet)
+    assert still.read_bytes() == sheet.read_bytes(), "Preview and one-tile sheet disagree"
+    assert b"\x00\x00\x00\x01sRGB" in still.read_bytes(), "Missing PNG transfer tag"
     movie = tmp / "Cuts.mov"
     cli("render", "export", project, "--preset", "lossless-png-mov", "--out", movie)
     frames = video_hashes(movie)

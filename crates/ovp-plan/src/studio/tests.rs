@@ -482,6 +482,29 @@ fn adjustment_shader_reads_lower_tracks_at_each_history_frame() {
 }
 
 #[test]
+fn shader_text_edits_keep_duplicate_keys_visible_to_the_strict_parser() {
+    let p = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let call = |a| request(&p, dir.path(), "main", &a);
+    let manifest = r#"{"name":"Draft","type":"effect","version":"1.0.0"}"#;
+    let source = "vec4 effect(vec2 uv){return source(uv);}";
+    let duplicate = r#"{"name":"First","na\u006de":"Second","type":"effect","version":"1.0.0"}"#;
+    for action in ["shader_validate", "shader_preview"] {
+        let err =
+            call(json!({"action":action, "manifestText":duplicate, "source":source})).unwrap_err();
+        assert_eq!(err.code, ErrorCode::DuplicateKey);
+    }
+    let text = |m| format!(r#"{{"manifest":{m},"source":"{source}"}}"#);
+    let err = call(json!({"action":"shader_import", "text":text(duplicate)})).unwrap_err();
+    assert_eq!(err.code, ErrorCode::DuplicateKey);
+    let pasted = call(json!({"action":"shader_import", "text":text(manifest)})).unwrap();
+    let draft = call(json!({"action":"shader_validate", "manifestText":manifest, "source":source}))
+        .unwrap();
+    assert_eq!(pasted["report"]["hash"], draft["report"]["hash"]);
+    assert_eq!(pasted["report"]["package"]["manifest"]["name"], "Draft");
+}
+
+#[test]
 fn shader_preview_fits_portrait_canvas_before_running_the_effect() {
     let mut project = fixture();
     let dir = tempfile::tempdir().unwrap();
