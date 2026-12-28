@@ -80,7 +80,32 @@ class Editor:
                      if n.get_role_name() == role and n.get_name() == name), None)
 
     def named(self, name, role, root=None):
-        return wait_for(role + " " + name, lambda: self.find(name, role, root))
+        try:
+            return wait_for(role + " " + name, lambda: self.find(name, role, root))
+        except RuntimeError:
+            self.describe_controls(root)
+            raise
+
+    def describe_controls(self, root=None):
+        # Only called in the disposable test session. Keep CI failures actionable
+        # when WebKit changes the AT-SPI role for a control.
+        controls = [(n.get_role_name(), n.get_name()) for n in nodes(root or self.window)
+                    if n.get_name() and "Action" in n.get_interfaces()]
+        print("Editor controls:", controls[:80], flush=True)
+
+    def activate(self, name):
+        # WebKit can expose a button with aria-haspopup as a menu button.
+        # Require the exact accessible name and an invokable AT-SPI action.
+        def match():
+            return next((n for n in nodes(self.window) if n.get_name() == name
+                         and "Action" in n.get_interfaces() and n.get_n_actions() > 0), None)
+        try:
+            control = wait_for("action " + name, match)
+        except RuntimeError:
+            self.describe_controls()
+            raise
+        print("Activating", name, "as", control.get_role_name(), flush=True)
+        assert control.do_action(0), name
 
     def click(self, name, root=None, role="push button"):
         button = self.named(name, role, root)
@@ -115,7 +140,7 @@ def write_sound(path, frames=48000):
 
 def about_navigation(ui):
     before = ui.snapshot()["revision"]
-    ui.click("About OVP Studio")
+    ui.activate("About OVP Studio")
     panel = ui.named("About OVP Studio", "dialog")
     # Repeated Escape can produce a non-cancelable native dialog close.
     # It should still go back one page until the overview is visible.
@@ -386,7 +411,7 @@ def private_take(ui):
     placed_revision = f"rev r{main['revision'] + 2}"
     path = ui.tmp / "Private Take #4.wav"
     write_sound(path, 36000)
-    ui.click("Cuts")
+    ui.click("Cuts", role="page tab")
     ui.click("New Alternate Cut…")
     dialog = ui.named("New Alternate Cut", "dialog")
     ui.fill("Cut name", "alt_take")
@@ -414,7 +439,7 @@ def private_take(ui):
     ui.click("Merge into Original Cut")
     ui.named("Approve & Commit", "push button")
     assert ui.snapshot() == main
-    ui.click("Cuts")
+    ui.click("Cuts", role="page tab")
     ui.click("alt_take")
     ui.click("Agent Review (1 pending)")
     ui.named("Review on Original Cut", "push button")
