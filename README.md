@@ -6,9 +6,11 @@ OVP Studio saves Open Video Project documents as `.ovp` packages. The native App
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[Download v0.3.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.3.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[Mac 0.3.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.3.1)** · **[Windows and Ubuntu 0.3.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.3.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
-Version 0.3.0 opens on **Recent Projects**. Keep multiple projects open in tabs, try alternate edits in **Cuts**, and change resolution or frame rate in **Project Settings**. To make a vertical version of an existing edit, create an alternate cut and choose **Vertical HD**. The original cut and source footage stay unchanged.
+On Mac 0.3.1, Control-click a movie, recording or image and choose **Open With → OVP Studio**. Studio copies it into the current project and adds it to the timeline. On the Projects screen, choose where to create a new project first. Double-click an `.ovp` package to open it in a tab.
+
+Studio opens on **Recent Projects**. Keep multiple projects open in tabs, try alternate edits in **Cuts**, and change resolution or frame rate in **Project Settings**. To make a vertical version of an existing edit, create an alternate cut and choose **Vertical HD**. The original cut and source footage stay unchanged.
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
