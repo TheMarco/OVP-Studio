@@ -126,13 +126,23 @@ Invoke-EditorButton 'Undo'
 Wait-EditorSave 4 0
 Invoke-EditorButton 'Redo'
 Wait-EditorSave 5 1
+# Windows uses the bundled numbered clip. Only the VideoToolbox demo is HD.
+$canvas = $original.sequences.main
+if ($canvas.width -le $canvas.height -or $canvas.height -le 0) {
+    throw 'Expected a landscape demo before testing the canvas swap.'
+}
 Invoke-EditorButton 'Project Settings'
 Invoke-EditorButton 'Swap width and height'
 Invoke-EditorButton 'Apply Settings'
 Wait-EditorSave 6 1
 $vertical = (Read-EditorProject).sequences.main
-if ($vertical.width -ne 720 -or $vertical.height -ne 1280) { throw 'Project settings did not swap the canvas.' }
+if ($vertical.width -ne $canvas.height -or $vertical.height -ne $canvas.width) {
+    throw "Expected $($canvas.height)x$($canvas.width) after swapping. Got $($vertical.width)x$($vertical.height)."
+}
 Invoke-EditorButton 'Undo'
 Wait-EditorSave 7 1
 $originalSize = (Read-EditorProject).sequences.main
-if ($originalSize.width -ne 1280 -or $originalSize.height -ne 720) { throw 'Undo did not restore the canvas.' }
+if ($originalSize.width -ne $canvas.width -or $originalSize.height -ne $canvas.height) {
+    throw "Expected $($canvas.width)x$($canvas.height) after undo. Got $($originalSize.width)x$($originalSize.height)."
+}
+Write-Output "Verified canvas swap to $($vertical.width)x$($vertical.height) and undo to $($canvas.width)x$($canvas.height)."
