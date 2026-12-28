@@ -53,7 +53,8 @@ def build(bundle=None, check=False):
         packages.append(record)
         return ref
 
-    root = add("Studio", "ovp-studio", "0.3.0", "GPL-3.0-or-later")
+    release = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    root = add("Studio", "ovp-studio", release, "GPL-3.0-or-later")
     edges.add(("SPDXRef-DOCUMENT", "DESCRIBES", root))
     locked = tomllib.loads((ROOT/"Cargo.lock").read_text())["package"]
     meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--all-features",
@@ -120,7 +121,7 @@ def build(bundle=None, check=False):
                 sdk = next(p for p in meta["packages"] if p["name"] == "ovp-sdk")
                 version, license, note = sdk["version"], sdk["license"], "OVP SDK validator."
             elif f.name in ("ovp", "ovp-mcp", "libovp_engine.dylib"):
-                version, license, note = "0.3.0", "GPL-3.0-or-later", "OVP component."
+                version, license, note = release, "GPL-3.0-or-later", "OVP component."
             else:
                 origin = origins.get(f.name, {})
                 version, license = origin.get("version", NONE), origin.get("license", NONE)
@@ -135,7 +136,7 @@ def build(bundle=None, check=False):
     namespace = digest(json.dumps([packages,relationships],sort_keys=True).encode())
     created = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return dict(spdxVersion="SPDX-2.3",dataLicense="CC0-1.0",SPDXID="SPDXRef-DOCUMENT",
-                name="OVP-Studio-0.3.0",documentNamespace="https://ovp.studio/spdx/"+namespace,
+                name=f"OVP-Studio-{release}",documentNamespace="https://ovp.studio/spdx/"+namespace,
                 creationInfo=dict(created=created,creators=["Tool: ovp-inventory-1"]),
                 packages=packages,relationships=relationships)
 
