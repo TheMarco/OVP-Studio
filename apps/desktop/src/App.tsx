@@ -889,7 +889,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       <header className="topbar">
         <div className="brand-lockup">
           <button type="button" className="brand-mark" title="About OVP Studio" aria-label="About OVP Studio"
-            aria-haspopup="dialog" onClick={() => setAboutOpen(true)}>
+            onClick={() => setAboutOpen(true)}>
             <img src={studioIcon} alt="" width="26" height="26" />
           </button>
           <h1 className="sr-only">{tab.name}</h1>

@@ -221,8 +221,9 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
-      // Shift changes the comma key to "<" on US keyboards.
-      const key = e.code === 'Comma' ? ',' : e.key.toLowerCase();
+      // WebKitGTK reports Shift+Tab as "Unidentified". Shift also changes
+      // the comma key to "<" on US keyboards. Both keep their physical code.
+      const key = e.code === 'Tab' ? 'tab' : e.code === 'Comma' ? ',' : e.key.toLowerCase();
       if (!['o','n','w','tab',','].includes(key)) return;
       if (key === ',' && !e.shiftKey) return;
       e.preventDefault();

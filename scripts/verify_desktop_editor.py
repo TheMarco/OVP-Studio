@@ -93,20 +93,6 @@ class Editor:
                     if n.get_name() and "Action" in n.get_interfaces()]
         print("Editor controls:", controls[:80], flush=True)
 
-    def activate(self, name):
-        # WebKit can expose a button with aria-haspopup as a menu button.
-        # Require the exact accessible name and an invokable AT-SPI action.
-        def match():
-            return next((n for n in nodes(self.window) if n.get_name() == name
-                         and "Action" in n.get_interfaces() and n.get_n_actions() > 0), None)
-        try:
-            control = wait_for("action " + name, match)
-        except RuntimeError:
-            self.describe_controls()
-            raise
-        print("Activating", name, "as", control.get_role_name(), flush=True)
-        assert control.do_action(0), name
-
     def click(self, name, root=None, role="push button"):
         button = self.named(name, role, root)
         assert button.do_action(0), name
@@ -140,7 +126,7 @@ def write_sound(path, frames=48000):
 
 def about_navigation(ui):
     before = ui.snapshot()["revision"]
-    ui.activate("About OVP Studio")
+    ui.click("About OVP Studio")
     panel = ui.named("About OVP Studio", "dialog")
     # Repeated Escape can produce a non-cancelable native dialog close.
     # It should still go back one page until the overview is visible.

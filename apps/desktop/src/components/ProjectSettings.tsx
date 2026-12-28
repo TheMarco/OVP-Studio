@@ -42,10 +42,10 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
     }}>
       <div className="dialog-body settings-body">
         {project ? <strong className="cut-caption">{project.name} &nbsp;/&nbsp; {cutName(branch ?? 'main')}</strong> :
-          <label>Project name<input className="text-input" autoFocus required value={name}
+          <label>Project name<input aria-label="Project name" className="text-input" autoFocus required value={name}
             onFocus={e => e.currentTarget.select()} onChange={e => setName(e.target.value)}/></label>}
         <fieldset disabled={!!restricted || busy}>
-          <label>Resolution<select className="select-input" value={preset} onChange={e => {
+          <label>Resolution<select aria-label="Resolution" className="select-input" value={preset} onChange={e => {
             const [,width,height] = sizes[Number(e.target.value)];
             update({width,height});
           }}>
@@ -62,7 +62,7 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
             <button type="button" className="btn btn-sm" aria-label="Swap width and height" title="Swap width and height"
               onClick={() => update({width:format.height,height:format.width})}>⇄</button>
           </div>
-          <label>Frame rate<select className="select-input" value={rateList.findIndex(r => sameRate(format.fps,r))}
+          <label>Frame rate<select aria-label="Frame rate" className="select-input" value={rateList.findIndex(r => sameRate(format.fps,r))}
             onChange={e => update({fps:rateList[Number(e.target.value)]})}>
             {rateList.map((r,i) => <option key={i} value={i}>{displayRate(r)}{r.d === 1 ? '' : ' ('+r.n+'/'+r.d+')'}</option>)}
           </select></label>
