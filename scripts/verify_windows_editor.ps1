@@ -41,8 +41,27 @@ function Find-EditorControl([string]$Name, [ControlType]$Type, [bool]$Enabled = 
 
 function Invoke-EditorButton([string]$Name) {
     $button = Find-EditorControl $Name ([ControlType]::Button)
-    $button.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+    $action = $null
+    if (-not $button.TryGetCurrentPattern([InvokePattern]::Pattern, [ref]$action)) {
+        $patterns = $button.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+        throw "Cannot invoke button $Name. Available patterns: $($patterns -join ', ')"
+    }
+    $action.Invoke()
     Write-Output "Clicked $Name"
+}
+
+function Select-EditorTab([string]$Name) {
+    $tab = Find-EditorControl $Name ([ControlType]::TabItem)
+    $action = $null
+    if ($tab.TryGetCurrentPattern([SelectionItemPattern]::Pattern, [ref]$action)) {
+        $action.Select()
+    } elseif ($tab.TryGetCurrentPattern([InvokePattern]::Pattern, [ref]$action)) {
+        $action.Invoke()
+    } else {
+        $patterns = $tab.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }
+        throw "Cannot select tab $Name. Available patterns: $($patterns -join ', ')"
+    }
+    Write-Output "Selected $Name"
 }
 
 function Set-EditorText([string]$Name, [string]$Value) {
@@ -91,14 +110,13 @@ Set-EditorText 'Media file' $MediaPath
 Invoke-EditorButton 'Import'
 # WebView2 can split the visible revision badge into multiple text nodes.
 # Each commit adds a button for its parent. Restore must stay disabled on a draft.
-$history = Find-EditorControl 'History' ([ControlType]::TabItem)
-$history.GetCurrentPattern([SelectionItemPattern]::Pattern).Select()
+Select-EditorTab 'History'
 $null = Find-EditorControl 'Restore r0' ([ControlType]::Button) $false
 Invoke-EditorButton 'Append Windows Take #1.wav (a_Windows_Take_1) to timeline'
 $null = Find-EditorControl 'Restore r1' ([ControlType]::Button) $false
 Write-Output 'Verified two draft commits with restore disabled.'
 Wait-EditorSave 0 0
-Invoke-EditorButton 'Cuts'
+Select-EditorTab 'Cuts'
 Invoke-EditorButton 'Merge into Original Cut'
 $null = Find-EditorControl 'Approve & Commit' ([ControlType]::Button)
 Wait-EditorSave 0 0

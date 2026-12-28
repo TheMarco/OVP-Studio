@@ -894,7 +894,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           </button>
           <h1 className="sr-only">{tab.name}</h1>
           <span className="pill pill-committed mono">rev r{project?.revision ?? 0}</span>
-          <button className="btn btn-sm cut-open" aria-expanded={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
+          <button className="btn btn-sm cut-open" aria-controls="editing-panel" onClick={() => setRightTab('cuts')}>Cuts</button>
           <select aria-label="Current cut" className="select-input active-cut" value={activeBranch}
             disabled={changingCut || merging} onChange={e => void switchBranch(e.target.value)}>
             {(inspectInfo?.branches ?? ['main']).map(b => <option key={b} value={b}>{cutName(b)}</option>)}
@@ -1106,7 +1106,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'history'} onClick={() => setRightTab('history')}>History</button>
           </div>
-          <div className="panel-scroll" key={rightTab}>
+          <div className="panel-scroll" id="editing-panel" key={rightTab}>
             {rightTab === 'motion' && project && sequence ? (
               <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}
                 onSelect={id=>{setSelectedClipId(id);setSelection([id])}} onSeek={setFrame}
