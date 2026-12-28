@@ -89,9 +89,7 @@ struct OVPStudioApp: App {
     var body: some Scene {
         Window("OVP Studio", id: "studio") {
             ProjectWorkspaceView(workspace: workspace)
-                .onOpenURL { url in
-                    if url.isFileURL && url.pathExtension.lowercased() == "ovp" { workspace.open(url) }
-                }
+                .onOpenURL { workspace.openFromFinder($0) }
                 .preferredColorScheme(appearance == "System" ? nil : (appearance == "Light" ? .light : .dark))
                 .frame(minWidth: 1180, minHeight: 740)
                 .onAppear {
@@ -388,6 +386,9 @@ struct StudioRootView: View {
             BottomTransportView(store: store)
         }
         .background(StudioTheme.bgVoid)
+        .sheet(item: $store.shaderToReview) { request in
+            ShaderStudioSheet(store: store, initialImport: request.url)
+        }
         .sheet(isPresented: $store.showSettingsSheet) {
             ProjectSettingsView(store: store)
         }

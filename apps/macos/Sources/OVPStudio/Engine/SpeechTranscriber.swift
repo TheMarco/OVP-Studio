@@ -82,7 +82,8 @@ enum SpeechTranscriber {
                 let bounds = line.components(separatedBy: "-->")
                 if bounds.count >= 2,
                    let t0 = parseTime(bounds[0]),
-                   let t1 = parseTime(bounds[1].components(separatedBy: " ").first ?? bounds[1]) {
+                   let end = bounds[1].split(whereSeparator: { $0.isWhitespace }).first,
+                   let t1 = parseTime(String(end)) {
                     var cueLines: [String] = []
                     i += 1
                     while i < lines.count && !lines[i].trimmingCharacters(in: .whitespaces).isEmpty {

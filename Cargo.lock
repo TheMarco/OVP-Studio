@@ -3216,7 +3216,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "ovp-audio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cpal",
  "ovp-domain",
@@ -3229,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "ovp-audio",
@@ -3253,7 +3253,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-desktop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ovp-audio",
  "ovp-domain",
@@ -3281,7 +3281,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-domain"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "jsonschema",
  "ovp-format",
@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-ffi"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ovp-audio",
  "ovp-domain",
@@ -3315,7 +3315,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-format"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -3331,7 +3331,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-io"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ovp-domain",
  "ovp-format",
@@ -3345,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "dirs",
@@ -3371,7 +3371,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-media"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "hex",
@@ -3387,7 +3387,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-metal"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytemuck",
  "cc",
@@ -3400,7 +3400,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-plan"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "bytemuck",
@@ -3442,7 +3442,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-session"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -3460,7 +3460,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-store"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "ovp-domain",
@@ -3474,7 +3474,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-suite"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "hex",
@@ -3494,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-time"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "ovp-viewer"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "ovp-audio",

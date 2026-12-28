@@ -483,6 +483,11 @@ final class StudioStore {
     var trackHeight: CGFloat = 72
 
     // Sheets & Feedback
+    struct ShaderReview: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+    var shaderToReview: ShaderReview?
     var showSettingsSheet = false
     var showExportSheet: Bool = false
     var showPairingSheet: Bool = false
@@ -1375,6 +1380,10 @@ final class StudioStore {
         panel.allowedContentTypes = [UTType(filenameExtension: "cube") ?? .data, .plainText]
         panel.prompt = "Load .cube 3D LUT"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        importCubeLut(url, clipId: clipId)
+    }
+
+    func importCubeLut(_ url: URL, clipId: String) {
         let root = URL(fileURLWithPath: projectDir, isDirectory: true).resolvingSymlinksInPath()
         let folder = root.appendingPathComponent("luts", isDirectory: true)
         do {
@@ -2644,7 +2653,6 @@ final class StudioStore {
 
     func importInterchangePanel(format: String) {
         guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
-        guard let eng = engine else { return }
         let panel = NSOpenPanel()
         panel.prompt = "Import \(format.uppercased()) Timeline"
         panel.allowedContentTypes = [
@@ -2654,6 +2662,11 @@ final class StudioStore {
             .plainText,
         ]
         guard panel.runModal() == .OK, let inUrl = panel.url else { return }
+        importInterchange(inUrl, format: format)
+    }
+
+    func importInterchange(_ inUrl: URL, format: String) {
+        guard let eng = engine else { return }
         let destination = NSSavePanel()
         destination.title = "Save Imported Project"
         destination.message = "Choose a new project name and location. The original timeline stays in place."
@@ -2706,11 +2719,15 @@ final class StudioStore {
     }
 
     func loadOcioConfigPanel() {
-        guard let eng = engine else { return }
         let panel = NSOpenPanel()
         panel.prompt = "Load OpenColorIO (.ocio) Config"
         panel.allowedContentTypes = [UTType(filenameExtension: "ocio") ?? .plainText, .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        loadOcioConfig(url)
+    }
+
+    func loadOcioConfig(_ url: URL) {
+        guard let eng = engine else { return }
         let raw = callFfiRaw { ovp_ocio_load_json(eng, url.path, "", "") }
         switch decodeFfi(raw, as: OcioLoadedModel.self) {
         case .success(let info):
@@ -2900,7 +2917,6 @@ final class StudioStore {
     }
 
     func importTranscriptPanel() {
-        guard let seq = sequence else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -2911,9 +2927,18 @@ final class StudioStore {
         ]
         panel.prompt = "Import .SRT / .VTT Transcript"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        importTranscript(url)
+    }
+
+    func importTranscript(_ url: URL) {
+        guard let seq = sequence else { return }
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             let parsed = SpeechTranscriber.parseSrtOrVtt(text: text, fps: seq.fps)
+            guard !parsed.isEmpty else {
+                errorMessage = "No timed captions found in \(url.lastPathComponent)."
+                return
+            }
             transcriptWords = parsed
             activeSidebarTab = .transcript
             errorMessage = nil

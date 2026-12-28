@@ -82,7 +82,7 @@ final class StudioWorkspace {
         }
         guard !tab.showSettingsSheet, !tab.showPairingSheet, !tab.showExportSheet, !tab.showNewBranchSheet,
               !tab.showAddTitleSheet, !tab.showLossReportSheet, !tab.showSuiteSheet,
-              tab.rejectTargetProposalId == nil else { return false }
+              tab.shaderToReview == nil, tab.rejectTargetProposalId == nil else { return false }
         return true
     }
 
@@ -141,6 +141,39 @@ final class StudioWorkspace {
         }
         tabs.append(tab)
         select(tab)
+    }
+
+    func openFromFinder(_ url: URL) {
+        guard url.isFileURL else { return }
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "ovp":
+            open(url)
+        case "aaf", "otio", "fcpxml":
+            guard canLeave(active) else { return }
+            prepare { $0.importInterchange(url, format: ext) }
+        case "cube":
+            guard let active, let id = active.selectedClipId, active.selectedClip != nil else {
+                message = "Select a clip before opening a LUT."
+                return
+            }
+            guard canLeave(active) else { return }
+            active.importCubeLut(url, clipId: id)
+        default:
+            // Media imports need a real project directory. Cancel never falls back
+            // to the home store or a different tab.
+            if active == nil { newPanel() }
+            guard let active else { return }
+            switch ext {
+            case "srt", "vtt": active.importTranscript(url)
+            case "ocio": active.loadOcioConfig(url)
+            case "ovpshader":
+                guard canLeave(active) else { return }
+                active.shaderToReview = StudioStore.ShaderReview(url: url)
+            default:
+                active.importMediaURL(url, autoAppend: true)
+            }
+        }
     }
 
     func open(_ url: URL) {

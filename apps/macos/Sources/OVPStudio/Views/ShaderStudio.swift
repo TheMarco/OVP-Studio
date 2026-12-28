@@ -37,6 +37,7 @@ private func shaderImage(_ base64: String) -> NSImage? {
 struct ShaderStudioSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: StudioStore
+    var initialImport: URL? = nil
     @State private var editorPreview: NSImage?
     @State private var previewVersion = 0
     @State private var plugins: [ShaderPlugin] = []
@@ -111,7 +112,13 @@ struct ShaderStudioSheet: View {
         .controlSize(.small).font(.system(size: 11)).padding(12)
         .frame(minWidth: 760, minHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { refresh() }
+        .onAppear {
+            refresh()
+            if let initialImport, importPath.isEmpty {
+                importPath = initialImport.path
+                showImport = true
+            }
+        }
         .onChange(of: selectedHash) { _, _ in selectEffect(nil) }
         .onChange(of: videoClipId) { _, _ in selectEffect(nil) }
         .onChange(of: auxClip) { _, _ in queuePreview() }
