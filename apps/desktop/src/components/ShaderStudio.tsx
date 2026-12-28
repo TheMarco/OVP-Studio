@@ -1,5 +1,5 @@
 import { mediaMessage } from '../mediaFile';
-import { invoke } from '@tauri-apps/api/core';
+import { useProjectInvoke } from '../projectIPC';
 import { clipFrame, keyframes, sampleCurve, setKeyframe } from '../keyframes';
 import { confirm, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -33,9 +33,6 @@ type Report = {
   plugins?: PluginEntry[]; pending?: PendingEntry[]; package?: ShaderPackage; hash?: string;
   warnings?: string[]; png?: string; clipId?: string; effectId?: string; backupName?: string;
 };
-const request = (branch: string, body: Dictionary) =>
-  invoke<{ report: Report; transaction?: Transaction }>('studio_request', { branch, body });
-
 const TYPES = ['effect', 'generator', 'overlay', 'visualizer', 'transition'] as const;
 
 function defaultParams(manifest: ShaderManifest): Dictionary {
@@ -57,6 +54,9 @@ function splitReserved(params: Dictionary): { controls: Dictionary; mix: number;
 }
 
 export function ShaderStudioModal(props: StudioProps) {
+  const invoke = useProjectInvoke();
+  const request = (branch: string, body: Dictionary) =>
+    invoke<{ report: Report; transaction?: Transaction }>('studio_request', { branch, body });
   const { project, branch, frame, selected, commit, onClose } = props;
   const seq = project.sequences[project.mainSequenceId];
   const selection = selected ? seq.clips[selected] : undefined;

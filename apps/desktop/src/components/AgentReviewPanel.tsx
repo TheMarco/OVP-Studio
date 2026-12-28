@@ -1,55 +1,39 @@
-import type { BranchCompare, Proposal, Receipt, ReviewResult } from '../types';
+import type { Proposal, ReviewResult } from '../types';
 
 interface AgentReviewPanelProps {
   onConnect?: () => void;
-  onStageMerge?: (branch: string) => void;
-  merging?: boolean;
   currentRevision: number;
   proposals: Proposal[];
   selectedProposalId: string | null;
   review: ReviewResult | null;
   compareActive: boolean;
-  history: Receipt[];
-  branches: string[];
   activeBranch: string;
-  branchCompare: BranchCompare | null;
   onSimulateProposal: (kind: 'trim-linked' | 'grade-ev' | 'dissolve') => void;
   onSelectProposal: (proposalId: string) => void;
   onRefreshReview: (proposalId: string) => void;
   onToggleCompare: (proposalId: string) => void;
   onApprove: (proposalId: string, review: ReviewResult) => void;
   onOpenReject: (proposalId: string) => void;
-  onRestoreRevision: (targetRev: number) => void;
   onRevertRun: (runId: string) => void;
   onSwitchBranch: (branchId: string) => void;
-  onCompareBranch: (branchId: string) => void;
-  onOpenNewBranch: () => void;
 }
 
 export function AgentReviewPanel({
   onConnect,
-  onStageMerge,
-  merging,
   currentRevision,
   proposals,
   selectedProposalId,
   review,
   compareActive,
-  history,
-  branches,
   activeBranch,
-  branchCompare,
   onSimulateProposal,
   onSelectProposal,
   onRefreshReview,
   onToggleCompare,
   onApprove,
   onOpenReject,
-  onRestoreRevision,
   onRevertRun,
   onSwitchBranch,
-  onCompareBranch,
-  onOpenNewBranch,
 }: AgentReviewPanelProps) {
   const statusBadge = (p: Proposal) => {
     if (p.status === 'accepted') return { label: 'Accepted', cls: 'pill-committed' };
@@ -69,9 +53,9 @@ export function AgentReviewPanel({
   return (
     <>
       {activeBranch !== 'main' ? <div className="card">
-        <p>Proposals apply to the main cut. Switch to main to compare and approve edits.</p>
+        <p>Switch to the Original Cut to compare and approve proposals.</p>
         <button type="button" className="btn btn-sm" onClick={() => onSwitchBranch('main')}>
-          Review on main
+          Review on Original Cut
         </button>
       </div> : <>
       {onConnect ? <div className="card">
@@ -79,7 +63,7 @@ export function AgentReviewPanel({
           <span className="panel-title">Agent access</span>
           <button className="btn btn-sm" onClick={onConnect}>Connect Agent</button>
         </div>
-        <p>Review proposed edits here. Only you can apply them to the main timeline.</p>
+        <p>Review proposed edits here. Only you can apply them to the Original Cut.</p>
       </div> : <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Stage Test Agent Proposal (MCP)</span>
@@ -87,7 +71,7 @@ export function AgentReviewPanel({
         </div>
         <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>
           Simulate a least-privilege MCP assistant staging a proposal without writing to{' '}
-          <code className="mono">main</code>. Then edit manually to test stale-review rejection, rebase refresh, before/after compare, and selective revert.
+          the Original Cut. Then edit manually to test stale-review rejection, rebase refresh, before/after compare, and selective revert.
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
           <button
@@ -256,97 +240,6 @@ export function AgentReviewPanel({
 
       </>}
 
-      {/* Private Branches */}
-      <div className="card">
-        <div className="card-title-row">
-          <span className="panel-title">Branches ({branches.length})</span>
-          <button type="button" className="btn btn-sm" onClick={onOpenNewBranch}>
-            + New Branch
-          </button>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {branches.map((b) => (
-            <div key={b} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${b === activeBranch ? 'btn-primary' : ''}`}
-                onClick={() => onSwitchBranch(b)}
-              >
-                {b}
-              </button>
-              {b !== 'main' && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => onCompareBranch(b)}
-                >
-                  Diff vs main
-                </button>
-              )}
-              {b !== 'main' && onStageMerge && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-pending"
-                  aria-label={'Stage merge of ' + b + ' into main'}
-                  title="Review the changes on main before committing them"
-                  disabled={merging}
-                  onClick={() => onStageMerge(b)}
-                >
-                  Stage merge
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-        {branchCompare && (
-          <div className="diff-item">
-            Branch <strong className="mono">{branchCompare.branchId}</strong> (r{branchCompare.branchHeadRevision}) vs{' '}
-            <strong className="mono">{branchCompare.targetBranchId}</strong> (r{branchCompare.targetHeadRevision}):{' '}
-            {branchCompare.pathCount} change(s)
-          </div>
-        )}
-      </div>
-
-      {/* Commit History */}
-      <div className="card">
-        <div className="card-title-row">
-          <span className="panel-title">Revision History</span>
-          <span className="pill">{history.length} commits</span>
-        </div>
-        {history.length === 0 ? (
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Initial revision r0 loaded. Every edit or approved proposal appends an atomic SQLite WAL commit.
-          </div>
-        ) : (
-          history.slice(0, 12).map((rc) => (
-            <div key={`${rc.revision}-${rc.transactionId}`} className="diff-item">
-              <div className="card-title-row">
-                <strong>
-                  r{rc.revision} • {rc.actor}
-                  {rc.runId ? ` (${rc.runId})` : ''}
-                </strong>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  {rc.runId && (
-                    <button type="button" className="btn btn-sm btn-danger" disabled={activeBranch !== 'main'} onClick={() => onRevertRun(rc.runId!)}>
-                      Revert Run
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={activeBranch !== 'main'} onClick={() => onRestoreRevision(rc.previousRevision)}
-                  >
-                    Restore r{rc.previousRevision}
-                  </button>
-                </div>
-              </div>
-              <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
-                {rc.transactionId} • {rc.paths.slice(0, 3).join(', ')}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
     </>
   );
 }

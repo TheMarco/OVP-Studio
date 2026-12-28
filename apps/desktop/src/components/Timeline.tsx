@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { TimelineView } from './ProjectWorkspace';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clipFrameBounds, formatSmpte, sampleToFrame } from '../timecode';
 import type { Sequence, Transaction, WaveformTile } from '../types';
 
 interface TimelineProps {
+  cutLabel: string;
+  tabView: {timeline?: TimelineView};
   sequence: Sequence;
   offlineAssets?: string[];
   frame: number;
@@ -30,6 +33,8 @@ interface TimelineProps {
 }
 
 export function Timeline({
+  cutLabel,
+  tabView,
   offlineAssets = [],
   sequence,
   frame,
@@ -55,10 +60,16 @@ export function Timeline({
   onDeleteClip,
   onToggleTrackState,
 }: TimelineProps) {
-  const [pxPerFrame, setPxPerFrame] = useState(3.2);
-  const [viewMode, setViewMode] = useState<'canvas' | 'list'>('canvas');
-  const [scrollLeft, setScrollLeft] = useState(0);
+  const [pxPerFrame, setPxPerFrame] = useState(tabView.timeline?.zoom ?? 3.2);
+  const [viewMode, setViewMode] = useState<'canvas' | 'list'>(tabView.timeline?.mode ?? 'canvas');
+  const [scrollLeft, setScrollLeft] = useState(tabView.timeline?.left ?? 0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current && tabView.timeline) scrollRef.current.scrollLeft = tabView.timeline.left;
+  },[tabView,viewMode]);
+  useLayoutEffect(() => {
+    tabView.timeline = { zoom:pxPerFrame, mode:viewMode, left:scrollLeft };
+  },[tabView,pxPerFrame,viewMode,scrollLeft]);
 
   const [drag, setDrag] = useState<{ id: string; x: number; delta: number; group?: string } | null>(null);
   useEffect(() => {
@@ -160,7 +171,7 @@ export function Timeline({
     <section className="timeline-region" aria-label="Sequence Timeline">
       <div className="timeline-toolbar">
         <div className="toolbar-group">
-          <h2 className="panel-title">Timeline • {sequence.name}</h2>
+          <h2 className="panel-title" title={sequence.name}>Timeline • {cutLabel}</h2>
           <button
             type="button"
             className={`btn btn-sm ${editMode === 'ripple' ? 'btn-primary' : ''}`}

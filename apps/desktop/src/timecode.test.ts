@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { audioEndFrame, formatSmpte, frameSample } from './timecode';
+import { audioEndFrame, conformFrame, formatSmpte, frameSample } from './timecode';
+
+it('maps playheads and marks across rate changes, including exact half frames', () => {
+  const old = { n: 24_000, d: 1001 };
+  const next = { n: 30_000, d: 1001 };
+  expect(conformFrame(48, old, next)).toBe(60);
+  expect(conformFrame(60, next, old)).toBe(48);
+  expect(conformFrame(10, old, next)).toBe(13);
+  expect(conformFrame(-10, old, next)).toBe(-12);
+});
 
 describe('OVP exact rational timecode and B(f)', () => {
   it('matches V4 specification exact sample vectors', () => {

@@ -1,7 +1,7 @@
 <section id="start">
 <h2>Start a project</h2>
-<p>To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
-<h3>Install OVP Studio 0.2.1</h3>
+<p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
+<h3>Install OVP Studio 0.3.0</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
@@ -12,17 +12,25 @@
 <p>Studio automatically uses compatible graphics hardware. In the program monitor, open <strong>View Options</strong> to see which device combines the layers, which decoder is reading your clip and how long the last frame took. A software decoder is normal for clips your hardware cannot read.</p>
 <p>The embedded preview fits inside 1280 × 720 to reduce playback work. Your exported video keeps the project dimensions.</p>
 <h3>Keep edits to the demo</h3>
-<p>Studio reopens the last demo on startup. To keep a permanent copy, use <strong>Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Linux. Save the copy somewhere you can find it again.</p>
+<p>Choose <strong>Open Demo</strong> to resume your previous demo. To keep a permanent copy, use <strong>Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Linux. Save the copy somewhere you can find it again.</p>
 <p>Reset Demo starts a fresh project. Studio keeps the previous one in a dated <code>OVP Studio Demo (Previous …).ovp</code> folder beside the new demo. On Mac, both folders are in temporary storage and macOS can clear them. On Windows and Linux, look in the local application data folder for <code>org.ovp.studio</code>.</p>
 <h3>Create a project</h3>
 <ol>
-<li>Choose <strong>File → New Project…</strong> on Mac or <strong>New…</strong> on Windows and Ubuntu and set a name and location such as <code>Film.ovp</code>.</li>
+<li>Choose <strong>New Project</strong>. Pick a resolution and frame rate, then a name and location such as <code>Film.ovp</code>. From the editor, use the plus button in the project bar or press <kbd>Command-N</kbd>.</li>
 <li>Studio records edits in local history as you work and saves the project automatically.</li>
 <li>Press <kbd>Command-S</kbd> to write the current state immediately.</li>
-<li>Reopen the same document later to resume exactly where you left off.</li>
+<li>Reopen the project from <strong>Recent Projects</strong> to return to the last cut you used on this computer.</li>
 </ol>
 <p>On Mac, choosing <strong>Replace</strong> starts a blank project under the selected name. You can reopen the original beside it as <code>Film (Previous).ovp</code>. Studio numbers additional backups.</p>
 <p>Automatic saves happen after 750 milliseconds of inactivity or five seconds of continuous editing.</p>
+<h3>Switch projects</h3>
+<p>Each open project has a tab at the top of the editor. Click its name or use <kbd>Control-Tab</kbd> and <kbd>Control-Shift-Tab</kbd> to move between projects. Studio pauses playback and remembers the cut, playhead and selection for each open tab. Opening the same folder again selects its tab.</p>
+<p>Click <strong>Projects</strong> for the recent list. Tabs stay open, and connected agents have no active project on this screen. Click the × beside a tab to close it. Closing a tab or clearing the recent list leaves the project on disk.</p>
+<h3>Change resolution or frame rate</h3>
+<p>Open <strong>Project Settings</strong> on the project bar. Check the project and cut names. Choose a preset such as Vertical HD, enter custom dimensions in pixels, or swap width and height. For footage shot at exactly 24 fps, choose <strong>24 fps</strong>. The <strong>23.976 fps</strong> option uses 24000/1001. Audio runs at 48 kHz.</p>
+<p>Choose <strong>Apply Settings</strong> to resize the canvas or change an empty timeline. If an existing edit needs a frame rate change, choose <strong>Conform &amp; Apply</strong>. Studio rounds picture edits, fades, markers and keyframes to the nearest new frame and leaves audio at its original sample positions. Review tight cuts, titles, framing and lip sync afterward. Source files and other cuts stay untouched.</p>
+<p>For H.264 and HEVC export, use even numbers for width and height. ProRes and Lossless PNG-in-MOV can keep an odd size such as 181 × 321.</p>
+<p>Try a new format on an <a href="#review">alternate cut</a> to keep both versions. Unlock locked tracks first. If another sequence uses this timeline, remove that reference first. If a shot would disappear, two keys would collide or media runs short, Studio leaves the edit unchanged.</p>
 </section>
 <section id="media">
 <h2>Bring in media</h2>
@@ -148,10 +156,10 @@
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
 <h3>Try a different cut</h3>
 <ol>
-<li>On Mac, open <strong>History</strong> and choose <strong>+ Branch</strong>. On Windows and Ubuntu, open <strong>Agent Review</strong> and choose <strong>+ New Branch</strong>. Name the new cut and check the branch selector before editing.</li>
-<li>Import or place a take on this branch. Switch back to <code>main</code> to see the original bin and timeline. An import already in progress stays with the cut where you started it.</li>
-<li>To bring the changes into <code>main</code>, choose <strong>Squash → main</strong> on Mac or <strong>Stage merge</strong> on Windows and Ubuntu. Studio opens the proposal for review. Your main cut stays unchanged until you approve.</li>
-<li>If you switch away while comparing edits, choose <strong>Review on main</strong> and inspect the proposal again. Once approved, you can undo the whole merge in one step.</li>
+<li>Open <strong>Cuts</strong> and choose <strong>New Alternate Cut…</strong>. Give it a name, such as “Short version”. Studio starts from the current edit and switches to the new cut in the same project.</li>
+<li>Import or place a take on the new cut. Choose <strong>Original Cut</strong> in the cut selector to see the original bin and timeline. An import already in progress stays with the cut where you started it.</li>
+<li>Choose <strong>Compare Cuts</strong> to see what changed. <strong>Merge into Original Cut</strong> opens a proposal in Agent Review. The Original Cut stays unchanged until you approve.</li>
+<li>If you switch away while comparing edits, choose <strong>Review on Original Cut</strong> and inspect the proposal again. Once approved, you can undo the whole merge in one step. Open <strong>History</strong> to see earlier revisions and restore an earlier edit of the Original Cut.</li>
 </ol>
 </section>
 <section id="export">
@@ -162,10 +170,10 @@
 <li>On Mac choose <strong>File → Export Checked Master…</strong> or press <kbd>Shift-Command-E</kbd>. Select the preset and destination, then choose <strong>Render Checked Master</strong>.</li>
 <li>On Windows and Ubuntu choose <strong>Export Master…</strong>, select a preset and choose <strong>Save master as…</strong>. Confirm the filename and folder in the system window to start rendering. If you chose the destination with <strong>Browse…</strong>, use <strong>Render master</strong> to start.</li>
 </ul>
-<p>Choose a separate output file. Studio protects the open project and its source files, including files used by private branches or earlier edits you can restore. You can replace a previous export if it is no longer needed as a source. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
+<p>Choose a separate output file. Studio protects the open project and its source files, including files used by alternate cuts or earlier edits you can restore. You can replace a previous export if it is no longer needed as a source. Cancelling a render keeps the previous file intact. Wait for frame verification before sharing the new movie.</p>
 <p>Choose H.264 SDR for a compact master or ProRes 422 HQ for finishing. When exchanging timelines, read the loss report. FCPXML carries time maps, and OTIO carries custom envelope weights in OVP metadata. Other editors may ignore them. Check the first and last source frames of each retimed shot. EDL lists source ranges but requires manual speed adjustments.</p>
 <h3>Send a clip or frame to another editor on Mac</h3>
-<p>On the main branch, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>
+<p>On the Original Cut, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>
 <ul>
 <li><strong>Audacity Studio</strong> — Select an audio clip at normal speed or a video clip with one linked audio clip. The WAV contains that source alone, with up to half a second extra at each end. Keep those extra samples when editing. Return a 48 kHz stereo WAV. Studio removes the extra audio, fills a short tail with silence and keeps the clip’s fades, effects and mix settings.</li>
 <li><strong>NeuralChroma</strong> — Park the playhead on the frame you want to retouch. Edit the full-size sRGB PNG and keep its dimensions. The returned image, or the first frame of a returned movie, appears for one frame on a separate video track. Captions remain editable.</li>
@@ -175,18 +183,18 @@
 <p>Send a collected copy when another system needs the cut with its media. The original project stays open.</p>
 <ol>
 <li>Choose <strong>Collect Media…</strong> on Windows or Linux, or <strong>File → Collect Project and Media…</strong> on Mac. Pick a destination for the copy.</li>
-<li>Confirm the copy holds the current cut with verified media, timing data and portable color resources.</li>
+<li>Confirm the copy holds the Original Cut with verified media, timing data and portable color resources.</li>
 <li>On the receiving system, install required fonts and effect implementations and register collected OCIO profiles there.</li>
-<li>If the copy includes history, choose <strong>Restore History</strong> on first open to keep undo history and private cuts. <strong>Current Cut Only</strong> starts a fresh history for that copy. Choose <strong>Cancel</strong> to decide later. You can then <a href="#review">review a branch for merging</a> on the receiving machine. Approvals stay on the original machine.</li>
+<li>If the copy includes history, choose <strong>Restore History</strong> on first open to keep undo history and private cuts. <strong>Original Cut Only</strong> starts a fresh history for that copy. Choose <strong>Cancel</strong> to decide later. You can then <a href="#review">review an alternate cut for merging</a> on the receiving machine. Approvals stay on the original machine.</li>
 </ol>
-<p>By default the copy contains the current cut. <strong>Including history shares every branch, including private drafts and their media.</strong> Collect a fresh package after editing to share an updated snapshot. Check that the file is current before sharing it.</p>
+<p>By default the copy contains the Original Cut. <strong>Including history shares every cut, including private drafts and their media.</strong> Collect a fresh package after editing to share an updated snapshot. Check that the file is current before sharing it.</p>
 </section>
 <section id="recovery">
 <h2>Recover when things go wrong</h2>
 <p>If the cut looks different after you reopen a project, check the source files and the local history before replacing anything.</p>
 <ol>
 <li>For missing shots, open <strong>Locate offline assets</strong> and point Studio at the enclosing folder to find matching files.</li>
-<li>When a file changed outside Studio, choose <strong>File → Review Project File…</strong> and inspect the changes before you import into main, create a branch, restore the journal version or retry a pending save.</li>
+<li>When a file changed outside Studio, choose <strong>File → Review Project File…</strong> and inspect the changes before you apply them to the Original Cut, create an alternate cut, restore the journal version or retry a pending save.</li>
 <li>At 1 GiB Studio warns about growing history. At 2 GiB it pauses new commits until you choose <strong>Keep here</strong> or <strong>Archive a copy</strong>.</li>
 <li>Choose <strong>Archive a copy</strong> to write and verify a separate SQLite archive beside the local journal. Both choices keep the complete working history.</li>
 </ol>

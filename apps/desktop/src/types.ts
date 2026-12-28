@@ -159,6 +159,8 @@ export interface InspectResponse {
 }
 
 export interface OpenProjectResponse {
+  projectSession?: number;
+  demo?: boolean;
   projectDir: string;
   project: Project;
   inspect: InspectResponse;
@@ -235,6 +237,7 @@ export interface BranchCompare {
   branchHeadRevision: number;
   targetHeadRevision: number;
   pathCount: number;
+  summary: string[];
   changes: { path: string; before: unknown[]; after: unknown[] }[];
 }
 

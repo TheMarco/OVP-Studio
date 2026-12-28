@@ -22,8 +22,9 @@ struct StudioUIBench {
     static func main() {
         do {
             if CommandLine.arguments.contains("--branch-import") {
+                try verifyProjectTabs()
                 try verifyBranchImport()
-                print("Private branch import and media previews passed")
+                print("Project tabs, recent cuts, settings, private import and media previews passed")
                 return
             }
             if CommandLine.arguments.contains("--project-replacement") {
@@ -34,6 +35,101 @@ struct StudioUIBench {
             try run()
         }
         catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    @MainActor
+    static func verifyProjectTabs() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let name = "OVP-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let workspace = StudioWorkspace(defaults: defaults, connectAgents: false)
+        defer { workspace.shutdown() }
+        workspace.start()
+        precondition(workspace.active == nil && workspace.recent.isEmpty)
+        let fixture = URL(fileURLWithPath: "OVP-Developer-Kit-v4/fixture")
+        let first = root.appendingPathComponent("First.ovp")
+        try files.copyItem(at: fixture, to: first)
+        let file = first.appendingPathComponent("project.json")
+        var data = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        data["schemaVersion"] = "5.0.0-draft.1"
+        try JSONSerialization.data(withJSONObject: data).write(to: file)
+        workspace.open(first)
+        guard let a = workspace.active else { throw StudioError(message: workspace.message ?? "Missing tab") }
+        let cut = CutName.id("Director’s Cut")
+        precondition(cut == "cut__Director_e2_80_99s-Cut" && CutName.display(cut) == "Director’s Cut")
+        precondition(CutName.problem("Original Cut", existing: ["main"]) != nil)
+        guard a.createBranch(cut) else { throw StudioError(message: a.errorMessage ?? "Create cut failed") }
+        a.currentFrame = 48
+        a.selectedClipId = "opening"
+        var portrait = ProjectFormat()
+        portrait.width = 1080
+        portrait.height = 1920
+        portrait.fps = WireRational(n: 30000, d: 1001)
+        guard a.applyProjectFormat(portrait, revision: 0) else { throw StudioError(message: a.errorMessage ?? "Format failed") }
+        precondition(a.currentFrame == 60 && a.sequence?.clips["opening"]?.length == 180)
+        let other = root.appendingPathComponent("Other.ovp")
+        workspace.create(at: other)
+        guard let b = workspace.active, b !== a else { throw StudioError(message: workspace.message ?? "Missing second tab") }
+        precondition(b.activeBranch == "main" && b.currentFrame == 0 && b.project?.revision == 0)
+        precondition(b.applyProjectFormat(portrait, revision: 0))
+        precondition(b.sequence?.height == 1920 && b.sequence?.fps == portrait.fps)
+        b.undoLast()
+        precondition(b.sequence?.height == 1080)
+        let link = root.appendingPathComponent("Alias.ovp")
+        try files.createSymbolicLink(at: link, withDestinationURL: first)
+        workspace.open(link)
+        precondition(workspace.tabs.count == 2 && workspace.active === a && workspace.recent.count == 2)
+        precondition(a.activeBranch == cut && a.selectedClipId == "opening" && a.currentFrame == 60)
+        workspace.open(root.appendingPathComponent("Missing.ovp"))
+        precondition(workspace.active === a && workspace.message != nil && workspace.tabs.count == 2)
+        // Replacing a project that is open in a background tab must reuse
+        // its owner, back up the old document and leave the foreground cut intact.
+        let priorID = b.project?.projectId
+        let replacement = try ProjectReplacement(existingAt: other)
+        workspace.create(at: other, replacing: replacement, format: portrait)
+        guard workspace.active === b, workspace.tabs.count == 2, b.project?.projectId != priorID,
+              b.sequence?.width == portrait.width, b.sequence?.fps == portrait.fps else {
+            throw StudioError(message: b.errorMessage ?? "Replacing the background project failed")
+        }
+        let backup = root.appendingPathComponent("Other (Previous).ovp/project.json")
+        let previous = try JSONDecoder().decode(ProjectModel.self, from: Data(contentsOf: backup))
+        precondition(previous.projectId == priorID && previous.sequences["main"]?.height == 1080)
+        workspace.select(a)
+        precondition(a.activeBranch == cut && a.sequence?.fps == portrait.fps)
+        workspace.close(a)
+        precondition(workspace.active === b)
+        workspace.close(b)
+        precondition(workspace.active == nil && workspace.tabs.isEmpty)
+        let restarted = StudioWorkspace(defaults: defaults, connectAgents: false)
+        defer { restarted.shutdown() }
+        precondition(restarted.recent.count == 2)
+        restarted.open(first)
+        guard let reopened = restarted.active else { throw StudioError(message: restarted.message ?? "Reopen failed") }
+        precondition(reopened.activeBranch == cut && reopened.sequence?.height == 1920)
+        precondition(reopened.switchBranch("main") && reopened.sequence?.height == 180)
+        reopened.compareBranch(cut)
+        precondition((reopened.branchCompare?.pathCount ?? 0) > 0)
+        precondition(reopened.branchCompare?.summary.contains("Canvas · 320 × 180 → 1080 × 1920") == true)
+        precondition(reopened.branchCompare?.summary.contains("Frame rate · 23.976 → 29.970 fps") == true)
+        reopened.stageBranchSquashMerge(cut)
+        precondition(reopened.activeReview != nil && reopened.project?.revision == 0)
+        guard let merge = reopened.selectedProposalId else { throw StudioError(message: "No merge to approve") }
+        reopened.currentFrame = 48
+        reopened.inFrame = 12
+        reopened.outFrame = 72
+        reopened.decideProposal(pid: merge, decision: "accept", reason: "Approve format")
+        precondition(reopened.sequence?.fps == portrait.fps && reopened.currentFrame == 60)
+        precondition(reopened.inFrame == 15 && reopened.outFrame == 90)
+        reopened.undoLast()
+        precondition(reopened.currentFrame == 48 && reopened.inFrame == 12 && reopened.outFrame == 72)
+        reopened.undoLast(redo: true)
+        precondition(reopened.currentFrame == 60 && reopened.sequence?.width == 1080)
+        restarted.clearRecent()
+        precondition(restarted.recent.isEmpty && files.fileExists(atPath: file.path))
     }
 
     @MainActor

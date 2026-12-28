@@ -161,6 +161,24 @@ pub enum ExportPreset {
     MasterHdrHlg10,
 }
 
+impl ExportPreset {
+    /// The 4:2:0 encoders cannot represent an odd-sized canvas. Keep the
+    /// requested dimensions intact for formats that can represent them.
+    fn check_dimensions(self, width: i64, height: i64) -> OvpResult<()> {
+        let codec = match self {
+            Self::MasterSdr => "H.264",
+            Self::MasterHdrPq10 | Self::MasterHdrHlg10 => "HEVC",
+            Self::LosslessPngMov | Self::ProresMezzanine => return Ok(()),
+        };
+        if width % 2 != 0 || height % 2 != 0 {
+            return Err(OvpError::new(ErrorCode::InvalidInput, format!(
+                "{codec} export requires even width and height. Change {width} × {height} in Project Settings or choose ProRes or Lossless PNG-in-MOV."
+            )));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportReport {
@@ -2000,6 +2018,31 @@ impl SceneRenderer {
         if ca_metal_layer.is_null() {
             return Ok(Vec::new());
         }
+        let (before_rgba, w, h, warnings) = self.render_comparison_rgba(
+            before_project,
+            after_project,
+            sequence_id,
+            frame_idx,
+            wipe_fraction,
+            project_dir,
+        )?;
+        let layer = MetalLayer::from_rgba(w, h, &before_rgba, TransferMode::Linear);
+        self.gpu
+            .present_to_layer(w, h, &[layer], None, TransferMode::Linear, ca_metal_layer)?;
+        Ok(warnings)
+    }
+
+    /// Compare the same moment in both cuts. The wipe spans the original
+    /// canvas, even if the proposal changes orientation or picture rate.
+    pub fn render_comparison_rgba(
+        &mut self,
+        before_project: &Project,
+        after_project: &Project,
+        sequence_id: &str,
+        frame_idx: i64,
+        wipe_fraction: f32,
+        project_dir: &Path,
+    ) -> OvpResult<(Vec<u8>, u32, u32, Vec<String>)> {
         let seq = before_project
             .sequences
             .get(sequence_id)
@@ -2014,19 +2057,20 @@ impl SceneRenderer {
             true,
             None,
         )?;
+        let after = after_project
+            .sequences
+            .get(sequence_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+        let after_frame = ovp_domain::conform::frame_at_rate(frame_idx, seq.fps, after.fps)?;
         let (after_rgba, w2) = self.render_frame_rgba(
             after_project,
             sequence_id,
-            frame_idx,
+            after_frame,
             project_dir,
             true,
             None,
         )?;
         warnings.extend(w2);
-        let after = after_project
-            .sequences
-            .get(sequence_id)
-            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
         let after_rgba = fit_rgba_to_canvas(
             after_rgba,
             after.width as usize,
@@ -2041,10 +2085,7 @@ impl SceneRenderer {
             let row_end = row_start + (w * 4) as usize;
             before_rgba[split_off..row_end].copy_from_slice(&after_rgba[split_off..row_end]);
         }
-        let layer = MetalLayer::from_rgba(w, h, &before_rgba, TransferMode::Linear);
-        self.gpu
-            .present_to_layer(w, h, &[layer], None, TransferMode::Linear, ca_metal_layer)?;
-        Ok(warnings)
+        Ok((before_rgba, w, h, warnings))
     }
 
     pub fn write_contact_sheet_png(
@@ -2216,6 +2257,9 @@ impl SceneRenderer {
     ) -> OvpResult<ExportReport> {
         ovp_format::media_path::check_output(project_dir, project, out_path)?;
         progress(0, 0)?;
+        if let Some(seq) = project.sequences.get(sequence_id) {
+            preset.check_dimensions(seq.width, seq.height)?;
+        }
         let preflight = preflight_export(project, sequence_id, project_dir)?;
         self.timing.clear();
         let total = preflight.total_frames;
@@ -2875,8 +2919,57 @@ mod tests {
     use ovp_format::{parse_dto, ClipSource, PlaceholderKind, Transaction};
     use tempfile::TempDir;
 
+    #[test]
+    fn custom_canvas_checks_only_restrict_420_master_presets() {
+        use ExportPreset::*;
+        for preset in [MasterSdr, MasterHdrPq10, MasterHdrHlg10] {
+            preset.check_dimensions(1080, 1920).unwrap();
+            for (width, height) in [(181, 320), (180, 321)] {
+                let err = preset.check_dimensions(width, height).unwrap_err();
+                assert_eq!(err.code, ErrorCode::InvalidInput);
+                assert!(err.message.contains("Project Settings"));
+            }
+        }
+        for preset in [ProresMezzanine, LosslessPngMov] {
+            preset.check_dimensions(181, 321).unwrap();
+        }
+    }
+
     fn kit_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
+    }
+
+    #[test]
+    fn compare_wipe_uses_matching_time_and_fits_the_proposed_canvas() {
+        let root = kit_root().join("fixture");
+        let before: Project =
+            parse_dto(&fs::read_to_string(root.join("project.json")).unwrap()).unwrap();
+        let mut after = before.clone();
+        ovp_domain::conform::sequence(
+            after.sequences.get_mut("main").unwrap(),
+            ovp_time::WireRational { n: 30000, d: 1001 },
+            180,
+            320,
+        )
+        .unwrap();
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        // 48 × 1001/24000 seconds is frame 60 in the alternate cut.
+        let (pixels, _) = renderer
+            .render_frame_rgba(&after, "main", 60, &root, true, None)
+            .unwrap();
+        let (wrong, _) = renderer
+            .render_frame_rgba(&after, "main", 48, &root, true, None)
+            .unwrap();
+        assert!(
+            pixels != wrong,
+            "the test clip must vary between these frames"
+        );
+        let expected = fit_rgba_to_canvas(pixels, 180, 320, 320, 180).unwrap();
+        let (wipe, w, h, _) = renderer
+            .render_comparison_rgba(&before, &after, "main", 48, 0.0, &root)
+            .unwrap();
+        assert_eq!((w, h), (320, 180));
+        assert!(wipe == expected, "comparison used the wrong time or canvas");
     }
 
     #[test]

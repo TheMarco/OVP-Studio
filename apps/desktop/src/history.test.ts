@@ -12,9 +12,9 @@ it('steps one edit at a time, rejects a stale request, and clears redo on a new 
   });
   for (let i = 0; i < 4; i++) await rename(i, 'cut ' + (i + 1));
   expect((await client.historyList('main', 2)).map(r => r.revision)).toEqual([3, 4]);
-  await expect(client.historyStep(false, 4, 'private')).rejects.toThrow(/require main/);
-  await expect(client.historyRestore(0, 4, 'private')).rejects.toThrow(/require main/);
-  await expect(client.runRevert('run', 4, true, 'private')).rejects.toThrow(/require main/);
+  await expect(client.historyStep(false, 4, 'private')).rejects.toThrow(/require the Original Cut/);
+  await expect(client.historyRestore(0, 4, 'private')).rejects.toThrow(/require the Original Cut/);
+  await expect(client.runRevert('run', 4, true, 'private')).rejects.toThrow(/require the Original Cut/);
   await expect(client.historyStep(false, 0, 'main')).rejects.toThrow(/REVISION_CONFLICT/);
   for (const [redo, rev, n] of [[false, 4, 3], [false, 5, 2], [true, 6, 3], [true, 7, 4], [false, 8, 3]] as const) {
     await client.historyStep(redo, rev, 'main');

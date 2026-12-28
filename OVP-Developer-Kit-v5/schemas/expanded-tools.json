@@ -6007,6 +6007,58 @@
                   ]
                 },
                 "description": "Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "sequence.conform"
+                  },
+                  "sequenceId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                    "maxLength": 80
+                  },
+                  "fps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "d": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "d"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "op",
+                  "sequenceId",
+                  "fps",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
               }
             ]
           }
@@ -6068,7 +6120,7 @@
     },
     {
       "name": "project_validate",
-      "description": "Dry-run one full transaction without writing. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. Never remove the main sequence. MCP reduces timing fractions automatically.",
+      "description": "Dry-run one full transaction without writing. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. For an existing edit, validate sequence.conform with fps, width and height before staging. It rounds picture edits to the nearest frame and keeps audio on its sample clock. Never remove the main sequence. MCP reduces timing fractions automatically.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "urn:ovp:input-project_validate:5.0.0-draft.1",
@@ -9802,6 +9854,58 @@
                   ]
                 },
                 "description": "Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "sequence.conform"
+                  },
+                  "sequenceId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                    "maxLength": 80
+                  },
+                  "fps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "d": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "d"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "op",
+                  "sequenceId",
+                  "fps",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
               }
             ]
           }
@@ -9905,7 +10009,7 @@
     },
     {
       "name": "project_commit",
-      "description": "Direct authorized branch write only. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. Never remove the main sequence. MCP reduces timing fractions automatically.",
+      "description": "Direct authorized branch write only. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. For an existing edit, validate sequence.conform with fps, width and height before staging. It rounds picture edits to the nearest frame and keeps audio on its sample clock. Never remove the main sequence. MCP reduces timing fractions automatically.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "urn:ovp:input-project_commit:5.0.0-draft.1",
@@ -13639,6 +13743,58 @@
                   ]
                 },
                 "description": "Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "sequence.conform"
+                  },
+                  "sequenceId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                    "maxLength": 80
+                  },
+                  "fps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "d": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "d"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "op",
+                  "sequenceId",
+                  "fps",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
               }
             ]
           }
@@ -13742,7 +13898,7 @@
     },
     {
       "name": "proposal_stage",
-      "description": "Save an immutable proposal from an agent run. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. Never remove the main sequence. MCP reduces timing fractions automatically.",
+      "description": "Save an immutable proposal from an agent run. On an empty V5 timeline, put {\"op\":\"sequence.settings\",\"sequenceId\":\"main\",\"fps\":{\"n\":24,\"d\":1},\"width\":1920,\"height\":1080} before clip.insert. Use the actual sequence ID. For an existing edit, validate sequence.conform with fps, width and height before staging. It rounds picture edits to the nearest frame and keeps audio on its sample clock. Never remove the main sequence. MCP reduces timing fractions automatically.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "urn:ovp:input-proposal_stage:5.0.0-draft.1",
@@ -17490,6 +17646,58 @@
                   ]
                 },
                 "description": "Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "const": "sequence.conform"
+                  },
+                  "sequenceId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                    "maxLength": 80
+                  },
+                  "fps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "d": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "d"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "op",
+                  "sequenceId",
+                  "fps",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
               }
             ]
           }
@@ -19995,7 +20203,7 @@
     },
     {
       "name": "shader_apply",
-      "description": "Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it and auxClipId for a second input. For a new layer, including an overlay above footage, omit clipId and supply start and length in frames.",
+      "description": "Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it, auxClipId for a second input, or start and length for a new layer.",
       "inputSchema": {
         "type": "object",
         "properties": {

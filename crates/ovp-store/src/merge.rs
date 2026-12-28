@@ -125,7 +125,7 @@ pub(super) fn commands_for(old: &Project, new: &Project) -> OvpResult<Vec<Operat
                 sequence_id: id.clone(),
                 sequence: seq.clone(),
             }),
-            Some(before) if before != seq => sequence_ops(id, before, seq, &mut ops),
+            Some(before) if before != seq => sequence_ops(id, before, seq, &mut ops)?,
             _ => {}
         }
     }
@@ -203,16 +203,29 @@ fn removal_order<'a>(
     Ok(order)
 }
 
-fn sequence_ops(id: &str, old: &Sequence, new: &Sequence, ops: &mut Vec<Operation>) {
+fn sequence_ops(
+    id: &str,
+    old: &Sequence,
+    new: &Sequence,
+    ops: &mut Vec<Operation>,
+) -> OvpResult<()> {
     let sid = || id.to_owned();
-    if old.fps != new.fps || old.width != new.width || old.height != new.height {
-        ops.push(Operation::SequenceSettings {
+    // Restored packages contain snapshots, not commands. Diff against the
+    // conformed timeline so an unchanged clip cannot be converted twice.
+    let mut adjusted;
+    let old = if old.fps != new.fps || old.width != new.width || old.height != new.height {
+        adjusted = old.clone();
+        ovp_domain::conform::sequence(&mut adjusted, new.fps, new.width, new.height)?;
+        ops.push(Operation::SequenceConform {
             sequence_id: sid(),
             fps: new.fps,
-            width: Some(new.width),
-            height: Some(new.height),
+            width: new.width,
+            height: new.height,
         });
-    }
+        &adjusted
+    } else {
+        old
+    };
     // Never implicitly unlock a protected track to make an edit fit.
     for (tid, track) in &old.tracks {
         if track.locked && new.tracks.get(tid).is_some_and(|t| !t.locked) {
@@ -340,4 +353,5 @@ fn sequence_ops(id: &str, old: &Sequence, new: &Sequence, ops: &mut Vec<Operatio
             });
         }
     }
+    Ok(())
 }

@@ -66,6 +66,7 @@ class Editor:
                 if obj and obj.get_process_id() == self.app.pid:
                     return obj
         self.window = wait_for("test editor", application, 25)
+        self.click("Open Demo")
         self.named("Import Media", "push button")
         wait_for("demo project", self.snapshot, 35)
         self.wid = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--pid",
@@ -110,6 +111,22 @@ def write_sound(path, frames=48000):
     with wave.open(str(path), "wb") as file:
         file.setparams((2, 2, 48000, 0, "NONE", ""))
         file.writeframes(b"\0" * frames * 4)
+
+
+def about_navigation(ui):
+    before = ui.snapshot()["revision"]
+    ui.click("About OVP Studio")
+    panel = ui.named("About OVP Studio", "dialog")
+    # Repeated Escape can produce a non-cancelable native dialog close.
+    # It should still go back one page until the overview is visible.
+    for page in ("Credits", "License", "Credits"):
+        ui.click(page, panel)
+        ui.named("Back", "push button", panel)
+        ui.keys("Escape")
+        ui.named("Credits", "push button", panel)
+    ui.keys("Escape")
+    wait_for("About panel to close", lambda: not ui.find("About OVP Studio", "dialog"))
+    assert ui.snapshot()["revision"] == before
 
 
 def linked_edit(ui):
@@ -369,11 +386,11 @@ def private_take(ui):
     placed_revision = f"rev r{main['revision'] + 2}"
     path = ui.tmp / "Private Take #4.wav"
     write_sound(path, 36000)
-    ui.click("Agent Review")
-    ui.click("+ New Branch")
-    dialog = ui.named("Create Private Editorial Branch", "dialog")
-    ui.fill("Branch ID (forked from current head revision)", "alt_take")
-    ui.click("Create Branch", dialog)
+    ui.click("Cuts")
+    ui.click("New Alternate Cut…")
+    dialog = ui.named("New Alternate Cut", "dialog")
+    ui.fill("Cut name", "alt_take")
+    ui.click("Create Cut", dialog)
     ui.named("alt_take", "push button")
     ui.click("Import Media")
     dialog = ui.named("Import Media", "dialog")
@@ -387,20 +404,22 @@ def private_take(ui):
     append = f"Append {path.name} ({take}) to timeline"
     ui.click(append)
     wait_for("placing take on draft", lambda: has_text(ui.window, placed_revision))
-    ui.click("main")
+    ui.click("Original Cut")
     ui.named(f"MEDIA BIN ({size})", "heading")
     assert not ui.find(append, "push button")
     ui.click("alt_take")
     ui.named(append, "push button")
     assert ui.snapshot() == main
     wait_for("draft revision restored", lambda: has_text(ui.window, placed_revision))
-    ui.click("Stage merge of alt_take into main")
+    ui.click("Merge into Original Cut")
     ui.named("Approve & Commit", "push button")
     assert ui.snapshot() == main
+    ui.click("Cuts")
     ui.click("alt_take")
-    ui.named("Review on main", "push button")
+    ui.click("Agent Review (1 pending)")
+    ui.named("Review on Original Cut", "push button")
     assert not ui.find("Approve & Commit", "push button")
-    ui.click("Review on main")
+    ui.click("Review on Original Cut")
     ui.click("Review & Inspect")
     ui.click("Approve & Commit")
     wait_for("merge committed", lambda: take in ui.snapshot()["assets"])
@@ -435,7 +454,7 @@ def transfer_history(ui):
         ui.named("Include History", "push button")
 
     def open_copy():
-        ui.click("Open…")
+        ui.click("Open Project")
         picker = ui.named("Open Project", "file chooser")
         dialog_input("Open Project", "key", "alt+Home")
         row = ui.named(package.name, "table cell", picker)
@@ -468,8 +487,29 @@ def transfer_history(ui):
     ui.click("Restore History")
     wait_for("opened transfer", lambda: has_text(ui.window, str(package)))
     ui.named(f"MEDIA BIN ({len(before['assets'])})", "heading")
+    # The collected copy shares a project ID and title with the demo. The
+    # status bar should follow the active folder and undo must affect only it.
+    ui.keys("ctrl+shift+Tab")
+    wait_for("original tab", lambda: has_text(ui.window, str(ui.project.parent)))
+    ui.keys("ctrl+Tab")
+    wait_for("copy tab", lambda: has_text(ui.window, str(package)))
     ui.keys("ctrl+z")
     wait_for("undo in copy", lambda: "a_Private_Take_4" not in json.loads(document.read_text())["assets"])
+    assert ui.snapshot() == before
+    def copied_sequence():
+        return json.loads(document.read_text())["sequences"]["main"]
+    original = copied_sequence()
+    ui.click("Project Settings")
+    settings = ui.named("Project Settings", "dialog")
+    ui.click("Swap width and height", settings)
+    ui.click("Apply Settings", settings)
+    wait_for("portrait copy", lambda: copied_sequence()["width"] == original["height"])
+    assert copied_sequence()["height"] == original["width"]
+    assert ui.snapshot() == before
+    ui.click("Undo")
+    wait_for("undo canvas change", lambda: copied_sequence() == original)
+    ui.keys("ctrl+w")
+    wait_for("close copy", lambda: has_text(ui.window, str(ui.project.parent)))
     assert ui.snapshot() == before
     print("Cancelled collection and first open, restored history, then undid the merge only in the copy.", flush=True)
 
@@ -501,6 +541,7 @@ if __name__ == "__main__":
         ui = Editor(Path(sys.argv[1]).resolve(), Path(directory))
         try:
             ui.ready()
+            about_navigation(ui)
             linked_edit(ui)
             editor_import(ui)
             relay_edit(ui)

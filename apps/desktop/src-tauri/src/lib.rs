@@ -23,7 +23,7 @@ use ovp_plan::{preflight_export, ExportPreset, ExportReport, PreflightResult, Sc
 use ovp_session::{
     Capability, Grant, InspectResponse, SessionEvent, SessionHost, TimelineQueryResponse,
 };
-use ovp_store::{BranchCompare, BranchMergeMode, DiffEntry};
+use ovp_store::{BranchMergeMode, DiffEntry};
 use ovp_suite::{export_audacity_stem_handoff, export_neuralchroma_plate_handoff};
 use ovp_time::{frame_sample, Rational, WireRational, AUDIO_RATE};
 use ovp_viewer::{HostMode, NativeViewer, ViewerRect, ViewerTelemetry};
@@ -38,17 +38,14 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 const INSPECTOR_REGISTRY_JSON: &str =
     include_str!("../../../../OVP-Developer-Kit-v5/schemas/inspector.json");
 
-struct ActiveWorkspace {
-    _agent_host: Arc<ovp_mcp::ipc::DesktopHost>,
-    dir: PathBuf,
-    host: Arc<SessionHost>,
-    human: Grant,
-}
+mod projects;
+use projects::{attach_workspace, with_ws, EditorState, OpenProjectResponse, OpenTabs};
 
 struct AppState {
     bridge: Result<Arc<ovp_mcp::studio::Bridge>, String>,
     monitor: Mutex<std::collections::VecDeque<(String, Vec<u8>)>>,
-    workspace: Mutex<Option<ActiveWorkspace>>,
+    workspace: Mutex<OpenTabs>,
+    focus: std::sync::atomic::AtomicU64,
     export: Arc<std::sync::atomic::AtomicI32>,
     summary_generation: Arc<std::sync::atomic::AtomicU64>,
     renderer: Mutex<Option<SceneRenderer>>,
@@ -58,12 +55,21 @@ struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self {
-            bridge: ovp_mcp::studio::Bridge::start()
+        Self::with_bridge(
+            ovp_mcp::studio::Bridge::start()
                 .map(Arc::new)
                 .map_err(err_str),
+        )
+    }
+}
+
+impl AppState {
+    fn with_bridge(bridge: Result<Arc<ovp_mcp::studio::Bridge>, String>) -> Self {
+        Self {
+            bridge,
             monitor: Mutex::new(Default::default()),
-            workspace: Mutex::new(None),
+            workspace: Mutex::new(OpenTabs::default()),
+            focus: std::sync::atomic::AtomicU64::new(0),
             export: Arc::new(std::sync::atomic::AtomicI32::new(-1)),
             summary_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             renderer: Mutex::new(None),
@@ -111,98 +117,11 @@ fn software_preview(
     Ok((id, warnings))
 }
 
-fn with_ws<T>(
-    state: &State<'_, AppState>,
-    f: impl FnOnce(&ActiveWorkspace) -> OvpResult<T>,
-) -> Result<T, String> {
-    let guard = state.workspace.lock().unwrap();
-    let ws = guard
-        .as_ref()
-        .ok_or_else(|| err_str(OvpError::new(ErrorCode::NotFound, "no project open")))?;
-    f(ws).map_err(err_str)
-}
-
 fn ensure_renderer<'a>(guard: &'a mut Option<SceneRenderer>) -> OvpResult<&'a mut SceneRenderer> {
     if guard.is_none() {
         *guard = Some(SceneRenderer::new(true)?);
     }
     Ok(guard.as_mut().unwrap())
-}
-
-fn wire_events(host: &SessionHost, app: AppHandle) {
-    host.subscribe(Arc::new(move |ev: &SessionEvent| match ev {
-        SessionEvent::ProjectChanged { .. } => {
-            if let Ok(mut payload) = serde_json::to_value(ev) {
-                // Conservative full invalidation also covers changes in nested sequences.
-                payload["invalidatedRanges"] = json!([{"start":0, "end":ovp_time::MAX_SAFE_INT}]);
-                let _ = app.emit("project-changed", payload);
-            }
-        }
-        SessionEvent::ProposalUpdated { .. } => {
-            let _ = app.emit("proposal-updated", ev);
-        }
-    }));
-}
-
-fn attach_workspace(
-    state: &State<'_, AppState>,
-    app: &AppHandle,
-    dir: PathBuf,
-    initial: Option<&Project>,
-    demo: bool,
-) -> OvpResult<OpenProjectResponse> {
-    let db = ovp_session::journal_path(&dir)?;
-    let pfile = dir.join("project.json");
-    let loaded_init =
-        if initial.is_none() && pfile.exists() && !ovp_session::journal_initialized(&db)? {
-            Some(ovp_session::load_editor_project(&dir, false)?)
-        } else {
-            None
-        };
-    let eff_init = initial.or(loaded_init.as_ref());
-    ovp_plan::plugins::refresh()?;
-    let mut session = SessionHost::open(&db, eff_init, Some(pfile))?;
-    session.enable_editor()?;
-    let host = Arc::new(session);
-    wire_events(&host, app.clone());
-    let human = host.local_reviewer();
-    let project = host.snapshot(&human, None, "main")?;
-    let document = dir.join("project.json");
-    if initial.is_some() || (demo && !document.exists()) {
-        host.flush_portable(&document)?;
-    }
-    if demo {
-        host.register_grant(Grant::agent_default("assistant", &project.project_id, 120));
-    }
-    let inspect = host.inspect(&human, "main")?;
-    let agent_host = ovp_mcp::ipc::DesktopHost::start(&dir, &db, &host)?;
-    let project_dir = dir.to_string_lossy().into_owned();
-    state.monitor.lock().unwrap().clear();
-    // Reset decoder cache when switching projects
-    *state.renderer.lock().unwrap() = None;
-    let mut workspace = state.workspace.lock().unwrap();
-    if let Ok(bridge) = &state.bridge {
-        bridge.select(&agent_host);
-    }
-    *workspace = Some(ActiveWorkspace {
-        _agent_host: agent_host,
-        dir,
-        host,
-        human,
-    });
-    Ok(OpenProjectResponse {
-        project_dir,
-        project,
-        inspect,
-    })
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct OpenProjectResponse {
-    project_dir: String,
-    project: Project,
-    inspect: InspectResponse,
 }
 
 #[tauri::command]
@@ -239,7 +158,7 @@ fn inspector_registry() -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn project_open(
+async fn project_open(
     app: AppHandle,
     state: State<'_, AppState>,
     dir: String,
@@ -249,7 +168,7 @@ fn project_open(
 }
 
 #[tauri::command]
-fn project_create(
+async fn project_create(
     app: AppHandle,
     state: State<'_, AppState>,
     dir: String,
@@ -260,10 +179,19 @@ fn project_create(
     height: i64,
 ) -> Result<OpenProjectResponse, String> {
     let path = PathBuf::from(&dir);
-    let fps = Rational::new(fps_num as i128, fps_den as i128)
-        .and_then(|r| r.to_wire_nonneg())
-        .map_err(err_str)?;
+    let proj = empty_project(name, fps_num, fps_den, width, height).map_err(err_str)?;
     ovp_session::create_project_directory(&path).map_err(err_str)?;
+    attach_workspace(&state, &app, path, Some(&proj), false).map_err(err_str)
+}
+
+fn empty_project(
+    name: String,
+    fps_num: i64,
+    fps_den: i64,
+    width: i64,
+    height: i64,
+) -> OvpResult<Project> {
+    let fps = Rational::new(fps_num as i128, fps_den as i128).and_then(|r| r.to_wire_nonneg())?;
     let proj = Project {
         format: "ovp".into(),
         schema_version: ovp_format::V5_SCHEMA_VERSION.into(),
@@ -337,7 +265,8 @@ fn project_create(
         required_features: vec![],
         extensions: None,
     };
-    attach_workspace(&state, &app, path, Some(&proj), false).map_err(err_str)
+    ovp_domain::validate::validate_project(&proj)?;
+    Ok(proj)
 }
 
 fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
@@ -651,9 +580,9 @@ fn create_demo_workspace(demo_dir: &Path) -> OvpResult<Project> {
 }
 
 /// Open a real working demo workspace with 1280x720 VideoToolbox H.264 + 48 kHz studio WAV
-/// so the studio opens immediately with real playable Metal frames, waveforms, and SQLite WAL journal!
+/// when the editor explicitly opens the demo.
 #[tauri::command]
-fn project_open_demo(
+async fn project_open_demo(
     app: AppHandle,
     state: State<'_, AppState>,
     reset: Option<bool>,
@@ -665,17 +594,12 @@ fn project_open_demo(
         .join("ovp-studio-demo-5");
     let reset = reset.unwrap_or(false);
     if reset {
-        if let Some(ws) = state
+        state
             .workspace
             .lock()
             .unwrap()
-            .as_ref()
-            .filter(|ws| ws.dir == demo_dir)
-        {
-            ws.host
-                .flush_portable(ws.dir.join("project.json"))
-                .map_err(err_str)?;
-        }
+            .flush_demo(&demo_dir)
+            .map_err(err_str)?;
     }
     ovp_session::open_demo(&demo_dir, reset, create_demo_workspace, |initial| {
         attach_workspace(&state, &app, demo_dir.clone(), initial, true)
@@ -685,7 +609,7 @@ fn project_open_demo(
 
 #[tauri::command]
 fn project_snapshot(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
     revision: Option<i64>,
 ) -> Result<Project, String> {
@@ -697,7 +621,7 @@ fn project_snapshot(
 
 #[tauri::command]
 fn clip_source_time(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: String,
     revision: i64,
     id: String,
@@ -727,11 +651,7 @@ fn clip_source_time(
 }
 
 #[tauri::command]
-fn project_collect(
-    state: State<'_, AppState>,
-    out: String,
-    history: bool,
-) -> Result<Value, String> {
+fn project_collect(state: EditorState<'_>, out: String, history: bool) -> Result<Value, String> {
     with_ws(&state, |ws| {
         ws.host.export_package(
             &ws.human,
@@ -755,7 +675,7 @@ fn project_package_history(dir: String, restore: bool) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn project_save(state: State<'_, AppState>) -> Result<String, String> {
+fn project_save(state: EditorState<'_>) -> Result<String, String> {
     with_ws(&state, |ws| {
         ws.host.flush_portable(ws.dir.join("project.json"))
     })
@@ -764,7 +684,7 @@ fn project_save(state: State<'_, AppState>) -> Result<String, String> {
 #[tauri::command]
 fn project_inspect(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
 ) -> Result<Value, String> {
     let info = with_ws(&state, |ws| {
@@ -772,23 +692,23 @@ fn project_inspect(
             .editor_inspect(&ws.human, branch.as_deref().unwrap_or("main"))
     })?;
     if let Some(message) = info.get("warning") {
-        let _ = app.emit("session-warning", message);
+        let _ = app.emit(
+            "session-warning",
+            json!({"projectSession":state.session,"message":message}),
+        );
     }
     Ok(info)
 }
 
 #[tauri::command]
-fn project_validate(
-    state: State<'_, AppState>,
-    transaction: Transaction,
-) -> Result<Receipt, String> {
+fn project_validate(state: EditorState<'_>, transaction: Transaction) -> Result<Receipt, String> {
     let mut transaction = transaction;
     ovp_domain::validate::prepare_inspector_tx(&mut transaction);
     with_ws(&state, |ws| ws.host.validate_tx(&ws.human, &transaction))
 }
 
 #[tauri::command]
-fn project_commit(state: State<'_, AppState>, transaction: Transaction) -> Result<Receipt, String> {
+fn project_commit(state: EditorState<'_>, transaction: Transaction) -> Result<Receipt, String> {
     let mut transaction = transaction;
     ovp_domain::validate::prepare_inspector_tx(&mut transaction);
     with_ws(&state, |ws| ws.host.commit_tx(&ws.human, &transaction))
@@ -796,7 +716,7 @@ fn project_commit(state: State<'_, AppState>, transaction: Transaction) -> Resul
 
 #[tauri::command]
 fn edit_compile(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
     base_revision: i64,
     transaction_id: String,
@@ -816,7 +736,7 @@ fn edit_compile(
 
 #[tauri::command]
 fn timeline_query(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
     revision: i64,
     sequence_id: String,
@@ -839,7 +759,7 @@ fn timeline_query(
 
 #[tauri::command]
 fn history_list(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
     before_revision: Option<i64>,
     limit: Option<usize>,
@@ -856,7 +776,7 @@ fn history_list(
 
 #[tauri::command]
 fn project_diff(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: Option<String>,
     from_revision: i64,
     to_revision: i64,
@@ -873,7 +793,7 @@ fn project_diff(
 
 #[tauri::command]
 fn media_append(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: String,
     revision: i64,
     asset_id: String,
@@ -886,7 +806,7 @@ fn media_append(
 
 #[tauri::command]
 fn history_step(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: String,
     redo: bool,
     expected_revision: i64,
@@ -899,7 +819,7 @@ fn history_step(
 
 #[tauri::command]
 fn history_restore(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: String,
     target_revision: i64,
     expected_revision: i64,
@@ -912,7 +832,7 @@ fn history_restore(
 
 #[tauri::command]
 fn branch_create(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch_id: String,
     from_branch: Option<String>,
     run_id: Option<String>,
@@ -929,12 +849,12 @@ fn branch_create(
 
 #[tauri::command]
 fn branch_compare(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch_id: String,
     target_branch: Option<String>,
-) -> Result<BranchCompare, String> {
+) -> Result<Value, String> {
     with_ws(&state, |ws| {
-        ws.host.branch_compare(
+        ws.host.editor_branch_compare(
             &ws.human,
             &branch_id,
             target_branch.as_deref().unwrap_or("main"),
@@ -944,7 +864,7 @@ fn branch_compare(
 
 #[tauri::command]
 fn proposal_stage_simulated(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     actor: String,
     proposal_id: String,
     run_id: String,
@@ -959,10 +879,7 @@ fn proposal_stage_simulated(
 }
 
 #[tauri::command]
-fn proposal_list(
-    state: State<'_, AppState>,
-    branch: Option<String>,
-) -> Result<Vec<Proposal>, String> {
+fn proposal_list(state: EditorState<'_>, branch: Option<String>) -> Result<Vec<Proposal>, String> {
     with_ws(&state, |ws| {
         ws.host
             .list_proposals(&ws.human, branch.as_deref().unwrap_or("main"))
@@ -971,7 +888,7 @@ fn proposal_list(
 
 #[tauri::command]
 fn proposal_transaction(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     proposal_id: String,
     branch: Option<String>,
 ) -> Result<Transaction, String> {
@@ -985,10 +902,7 @@ fn proposal_transaction(
 }
 
 #[tauri::command]
-fn proposal_review(
-    state: State<'_, AppState>,
-    proposal_id: String,
-) -> Result<ReviewResult, String> {
+fn proposal_review(state: EditorState<'_>, proposal_id: String) -> Result<ReviewResult, String> {
     with_ws(&state, |ws| {
         ws.host.review_proposal(&ws.human, &proposal_id)
     })
@@ -996,7 +910,7 @@ fn proposal_review(
 
 #[tauri::command]
 fn proposal_decide(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     proposal_id: String,
     expected_revision: i64,
     review_digest: String,
@@ -1017,7 +931,7 @@ fn proposal_decide(
 
 #[tauri::command]
 fn run_revert(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch: String,
     run_id: String,
     expected_revision: i64,
@@ -1037,10 +951,7 @@ fn run_revert(
 }
 
 #[tauri::command]
-async fn history_storage(
-    state: State<'_, AppState>,
-    archive: bool,
-) -> Result<Option<String>, String> {
+async fn history_storage(state: EditorState<'_>, archive: bool) -> Result<Option<String>, String> {
     let host = with_ws(&state, |ws| Ok((ws.host.clone(), ws.human.clone())))?;
     tauri::async_runtime::spawn_blocking(move || {
         host.0.choose_storage(&host.1, archive).map_err(err_str)
@@ -1051,7 +962,7 @@ async fn history_storage(
 
 #[tauri::command]
 async fn recover_folder(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     folder: String,
     branch: String,
     revision: i64,
@@ -1075,7 +986,7 @@ async fn recover_folder(
 #[tauri::command]
 async fn media_import(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     media_path: String,
     asset_id: String,
     copy_into_project: bool,
@@ -1091,7 +1002,10 @@ async fn media_import(
             &asset_id,
             copy_into_project,
             |percent| {
-                let _ = app.emit("media-progress", percent);
+                let _ = app.emit(
+                    "media-progress",
+                    json!({"projectSession":state.session, "percent":percent}),
+                );
             },
         )
     })
@@ -1099,7 +1013,7 @@ async fn media_import(
 
 #[tauri::command]
 async fn waveform_tiles(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     asset_id: String,
     stream_id: String,
     bins: Option<usize>,
@@ -1136,7 +1050,7 @@ async fn waveform_tiles(
 
 #[tauri::command]
 async fn studio_request(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     body: Value,
     branch: String,
 ) -> Result<Value, String> {
@@ -1152,7 +1066,7 @@ async fn studio_request(
 
 #[tauri::command]
 async fn audio_summary(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     sequence_id: String,
     start_frame: i64,
     end_frame: i64,
@@ -1188,32 +1102,48 @@ async fn audio_summary(
     .map_err(err_str)
 }
 
-// Open only the packaged manual. No client-controlled path or command.
+// The caller can only name a link from the bundled credits. Never pass
+// a client-supplied path or URL directly to the platform opener.
+fn studio_link(key: &str) -> Result<String, String> {
+    let credits: Value = serde_json::from_str(include_str!("../../../StudioCredits.json"))
+        .map_err(|error| error.to_string())?;
+    credits["links"][key]
+        .as_str()
+        .filter(|url| url.starts_with("https://"))
+        .map(str::to_owned)
+        .ok_or_else(|| "Unknown OVP Studio link".to_string())
+}
+
+#[tauri::command]
+fn open_studio_link(link: &str) -> Result<(), String> {
+    open_document(studio_link(link)?)
+}
+
 #[tauri::command]
 fn open_editor_help() -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let (opener, manual) = (
-        "explorer.exe",
-        std::env::current_exe()
-            .map_err(|e| e.to_string())?
-            .with_file_name("Studio-Help.html"),
-    );
+    let manual = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .with_file_name("Studio-Help.html");
     #[cfg(target_os = "linux")]
-    let (opener, manual) = (
-        "xdg-open",
-        PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html"),
-    );
+    let manual = PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html");
     #[cfg(target_os = "macos")]
-    let (opener, manual) = (
-        "open",
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../OVP-Developer-Kit-v5/Studio-Help.html"),
-    );
-    let path = if manual.is_file() {
-        manual
+    let manual = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../OVP-Developer-Kit-v5/Studio-Help.html");
+    if manual.is_file() {
+        open_document(manual)
     } else {
-        PathBuf::from("https://themarco.github.io/OVP-Studio/manual/")
-    };
+        open_document("https://themarco.github.io/OVP-Studio/manual/")
+    }
+}
+
+fn open_document(path: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let opener = "explorer.exe";
+    #[cfg(target_os = "linux")]
+    let opener = "xdg-open";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
     std::process::Command::new(opener)
         .arg(path)
         .spawn()
@@ -1224,7 +1154,7 @@ fn open_editor_help() -> Result<(), String> {
 #[tauri::command]
 async fn preview_configure(
     window: WebviewWindow,
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     mode: HostMode,
     rect: ViewerRect,
 ) -> Result<ViewerTelemetry, String> {
@@ -1236,6 +1166,7 @@ async fn preview_configure(
         monitor::attach(window.app_handle())?;
     }
     let mut v_guard = state.viewer.lock().unwrap();
+    state.check()?;
     if let Some(ref existing) = *v_guard {
         if existing.telemetry().host_mode == mode {
             existing.set_rect(rect);
@@ -1257,7 +1188,7 @@ async fn preview_configure(
 }
 
 #[tauri::command]
-fn preview_detach(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+fn preview_detach(app: AppHandle, state: EditorState<'_>) -> Result<(), String> {
     monitor::detach(&app);
     *state.viewer.lock().unwrap() = None;
     Ok(())
@@ -1285,6 +1216,7 @@ struct RenderedFramePayload {
 #[tauri::command]
 async fn preview_render_frame(
     app: AppHandle,
+    project_session: u64,
     sequence_id: String,
     frame: i64,
     branch: Option<String>,
@@ -1296,7 +1228,10 @@ async fn preview_render_frame(
     // Decoding, GPU readback and image compression can take longer than a
     // display interval. Keep audio-clock queries and other commands responsive.
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+        let state = EditorState {
+            state: app.state::<AppState>().inner(),
+            session: project_session,
+        };
         render_preview(
             &app,
             state,
@@ -1315,7 +1250,7 @@ async fn preview_render_frame(
 
 fn render_preview(
     app: &AppHandle,
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     sequence_id: String,
     frame: i64,
     branch: Option<String>,
@@ -1340,6 +1275,7 @@ fn render_preview(
         })?;
 
     let mut r_guard = state.renderer.lock().unwrap();
+    state.check()?;
     let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
 
     renderer.prepare_timeline(&proj);
@@ -1351,27 +1287,25 @@ fn render_preview(
             generation = viewer.bump_generation();
             #[cfg(not(target_os = "macos"))]
             {
-                let seq = proj.sequences.get(&sequence_id).ok_or("Unknown sequence")?;
-                let (w, h) = (seq.width as u32, seq.height as u32);
-                let (mut rgba, extra) = renderer
-                    .render_frame_rgba(&proj, &sequence_id, frame, &dir, true, None)
-                    .map_err(err_str)?;
-                native_warnings.extend(extra);
-                if let Some(after) = &proposal_after {
-                    let (other, extra) = renderer
-                        .render_frame_rgba(after, &sequence_id, frame, &dir, true, None)
+                let (rgba, w, h, extra) = if let Some(after) = &proposal_after {
+                    renderer
+                        .render_comparison_rgba(
+                            &proj,
+                            after,
+                            &sequence_id,
+                            frame,
+                            wipe_fraction.unwrap_or(0.5),
+                            &dir,
+                        )
+                        .map_err(err_str)?
+                } else {
+                    let seq = proj.sequences.get(&sequence_id).ok_or("Unknown sequence")?;
+                    let (rgba, warnings) = renderer
+                        .render_frame_rgba(&proj, &sequence_id, frame, &dir, true, None)
                         .map_err(err_str)?;
-                    native_warnings.extend(extra);
-                    let edge = (wipe_fraction.unwrap_or(0.5).clamp(0.0, 1.0) * w as f32).round()
-                        as usize
-                        * 4;
-                    for (left, right) in rgba
-                        .chunks_exact_mut(w as usize * 4)
-                        .zip(other.chunks_exact(w as usize * 4))
-                    {
-                        left[edge..].copy_from_slice(&right[edge..]);
-                    }
-                }
+                    (rgba, seq.width as u32, seq.height as u32, warnings)
+                };
+                native_warnings.extend(extra);
                 match monitor::present(app, w, h, rgba) {
                     Ok(()) => {
                         viewer.record_presented();
@@ -1414,8 +1348,14 @@ fn render_preview(
         frame_handle = Some(handle);
         warnings.extend(extra);
         if let Some(after) = &proposal_after {
+            let target = after
+                .sequences
+                .get(&sequence_id)
+                .ok_or("Unknown sequence")?;
+            let after_frame =
+                ovp_domain::conform::frame_at_rate(frame, seq.fps, target.fps).map_err(err_str)?;
             let (handle, extra) =
-                software_preview(&state, renderer, after, &sequence_id, frame, &dir)?;
+                software_preview(&state, renderer, after, &sequence_id, after_frame, &dir)?;
             after_handle = Some(handle);
             warnings.extend(extra);
         }
@@ -1424,7 +1364,7 @@ fn render_preview(
     let stats = renderer.gpu_stats();
     let _ = app.emit(
         "preview-presented",
-        json!({ "frame": frame, "revision": proj.revision, "generation": generation, "gpuMs": stats.last_gpu_ms }),
+        json!({ "projectSession": state.session, "frame": frame, "revision": proj.revision, "generation": generation, "gpuMs": stats.last_gpu_ms }),
     );
 
     Ok(RenderedFramePayload {
@@ -1446,7 +1386,7 @@ fn render_preview(
 }
 
 #[tauri::command]
-fn transport_poll(state: State<'_, AppState>) -> Value {
+fn transport_poll(state: EditorState<'_>) -> Value {
     match state.audio_clock.lock().unwrap().as_ref() {
         Some(clock) => {
             json!({"playing":clock.is_playing(),"positionSamples":clock.position_samples()})
@@ -1457,14 +1397,16 @@ fn transport_poll(state: State<'_, AppState>) -> Value {
 
 #[tauri::command]
 fn transport_set(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     playing: bool,
     frame: i64,
     sequence_id: String,
     branch: Option<String>,
 ) -> Result<Value, String> {
     if !playing {
-        state.audio_clock.lock().unwrap().take();
+        let mut clock = state.audio_clock.lock().unwrap();
+        state.check()?;
+        clock.take();
         return Ok(json!({"playing":false,"positionSamples":0}));
     }
     let (proj, dir) = with_ws(&state, |ws| {
@@ -1481,6 +1423,7 @@ fn transport_set(
     let start_sample = frame_sample(frame, fps).map_err(err_str)?;
 
     let mut clk_guard = state.audio_clock.lock().unwrap();
+    state.check()?;
     *clk_guard = None;
     if playing {
         *clk_guard = Some(
@@ -1502,7 +1445,7 @@ fn transport_set(
 
 #[tauri::command]
 fn export_preflight(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     sequence_id: String,
     branch: Option<String>,
     revision: Option<i64>,
@@ -1516,7 +1459,7 @@ fn export_preflight(
 }
 
 #[tauri::command]
-fn job_cancel(state: State<'_, AppState>) -> bool {
+fn job_cancel(state: EditorState<'_>) -> bool {
     use std::sync::atomic::Ordering::SeqCst;
     state
         .export
@@ -1527,7 +1470,7 @@ fn job_cancel(state: State<'_, AppState>) -> bool {
 #[tauri::command]
 async fn job_submit(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     sequence_id: String,
     preset: ExportPreset,
     out_path: String,
@@ -1548,6 +1491,7 @@ async fn job_submit(
         .map_err(|_| "An export is already running".to_owned())?;
     let control = progress.clone();
     let events = app.clone();
+    let session = state.session;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut renderer = SceneRenderer::new(true).map_err(err_str)?;
         renderer
@@ -1570,7 +1514,10 @@ async fn job_submit(
                         .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
                         .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))?;
                     if last != percent {
-                        let _ = events.emit("job-progress", json!({"percent":percent}));
+                        let _ = events.emit(
+                            "job-progress",
+                            json!({"projectSession":session, "percent":percent}),
+                        );
                     }
                     Ok(())
                 },
@@ -1581,13 +1528,13 @@ async fn job_submit(
     progress.store(-1, SeqCst);
     let _ = app.emit(
         "job-completed",
-        json!({"success": matches!(&result, Ok(Ok(_)))}),
+        json!({"projectSession":session,"success": matches!(&result, Ok(Ok(_)))}),
     );
     result.map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
-async fn agent_requests(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+async fn agent_requests(state: EditorState<'_>) -> Result<Vec<Value>, String> {
     let bridge = state.bridge.clone()?;
     tauri::async_runtime::spawn_blocking(move || bridge.requests())
         .await
@@ -1596,7 +1543,7 @@ async fn agent_requests(state: State<'_, AppState>) -> Result<Vec<Value>, String
 
 #[tauri::command]
 async fn agent_decide(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     id: String,
     allow: bool,
     minutes: i64,
@@ -1611,7 +1558,7 @@ async fn agent_decide(
 
 #[tauri::command]
 async fn agent_configure(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     client: String,
     install: bool,
 ) -> Result<bool, String> {
@@ -1623,13 +1570,13 @@ async fn agent_configure(
 }
 
 #[tauri::command]
-fn pairing_list_grants(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+fn pairing_list_grants(state: EditorState<'_>) -> Result<Vec<Value>, String> {
     with_ws(&state, |ws| ws.host.pairing_list())
 }
 
 #[tauri::command]
 fn pairing_create_grant(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     actor: String,
     ttl_minutes: i64,
     capabilities: Option<Vec<Capability>>,
@@ -1655,13 +1602,13 @@ fn pairing_create_grant(
 }
 
 #[tauri::command]
-fn pairing_revoke_grant(state: State<'_, AppState>, pairing_id: String) -> Result<bool, String> {
+fn pairing_revoke_grant(state: EditorState<'_>, pairing_id: String) -> Result<bool, String> {
     with_ws(&state, |ws| ws.host.unpair_id(&pairing_id))
 }
 
 #[tauri::command]
 fn branch_stage_merge(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     branch_id: String,
     proposal_id: String,
 ) -> Result<Value, String> {
@@ -1680,7 +1627,7 @@ fn branch_stage_merge(
 
 #[tauri::command]
 fn interchange_export(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     sequence_id: String,
     format: String,
     out_path: String,
@@ -1713,7 +1660,7 @@ fn interchange_export(
 
 #[tauri::command]
 fn handoff_export(
-    state: State<'_, AppState>,
+    state: EditorState<'_>,
     target: String,
     sequence_id: String,
     clip_id: String,
@@ -1727,6 +1674,7 @@ fn handoff_export(
         Ok((snap, ws.dir.clone()))
     })?;
     let mut r_guard = state.renderer.lock().unwrap();
+    state.check()?;
     let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
     let req_id = format!("desk_{}_{}", target, uuid::Uuid::new_v4().simple());
     let res = if target == "audacity" {
@@ -1783,6 +1731,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             inspector_registry,
+            projects::project_focus,
+            projects::launch_demo,
             project_open,
             project_create,
             project_open_demo,
@@ -1818,6 +1768,7 @@ pub fn run() {
             audio_summary,
             preview_configure,
             open_editor_help,
+            open_studio_link,
             preview_detach,
             preview_render_frame,
             transport_poll,
@@ -1841,6 +1792,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn about_links_are_limited_to_the_bundled_credits() {
+        for link in ["website", "source", "notices", "profile", "social"] {
+            assert!(studio_link(link).is_ok());
+        }
+        for input in [
+            "https://example.com",
+            "../manual.html",
+            "website?next=elsewhere",
+        ] {
+            assert!(studio_link(input).is_err());
+        }
+    }
 
     #[test]
     fn bundled_inspector_registry_parses_all_five_effects() {

@@ -5,9 +5,6 @@ struct TopToolbarView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            // Leave comfortable room for macOS native window traffic lights in hidden-titlebar chrome
-            Spacer().frame(width: 64)
-
             // 1. Studio Mode Switcher [ Edit | Color | Agent Review ]
             HStack(spacing: 2) {
                 ForEach(WorkspaceMode.allCases) { mode in
@@ -159,13 +156,15 @@ struct TopToolbarView: View {
 
             Spacer(minLength: 8)
 
-            // 4. Project Name + Revision Pill + Branch Switcher
+            // Project names live in the tab strip above the editing tools.
             HStack(spacing: 6) {
-                Text(store.project?.name ?? "OVP Studio")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(StudioTheme.textPrimary)
-                    .lineLimit(1)
-
+                Button { store.showCuts() } label: {
+                    Label("Cuts", systemImage: "rectangle.stack")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(StudioTheme.studioCyan)
+                }
+                .buttonStyle(.plain)
+                .help("Open Cuts to create, compare or merge alternate edits")
                 Text("r\(store.project?.revision ?? 0)")
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(StudioTheme.timecodeGreen)
@@ -180,20 +179,18 @@ struct TopToolbarView: View {
                             store.switchBranch(br)
                         } label: {
                             HStack {
-                                Text(br)
+                                Text(CutName.display(br))
                                 if br == store.activeBranch { Image(systemName: "checkmark") }
                             }
                         }
                     }
                     Divider()
-                    Button("New Private Branch…") { store.showNewBranchSheet = true }
+                    Button("New Alternate Cut…") { store.showNewBranchSheet = true }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 10))
-                            .foregroundStyle(StudioTheme.studioCyan)
-                        Text(store.activeBranch)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        Text(CutName.display(store.activeBranch))
+                            .lineLimit(1).frame(maxWidth: 128)
+                            .font(.system(size: 11, weight: .medium))
                     }
                     .padding(.horizontal, 8)
                     .frame(height: 24)
@@ -201,7 +198,8 @@ struct TopToolbarView: View {
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .menuStyle(.borderlessButton)
-                .fixedSize()
+                .frame(minWidth: 100, maxWidth: 148)
+                .help("Current cut · " + CutName.display(store.activeBranch))
             }
 
             Spacer(minLength: 8)

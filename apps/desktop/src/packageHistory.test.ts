@@ -13,7 +13,7 @@ afterEach(() => {
 
 it.each([
   ['Cancel', []],
-  ['Current Cut Only', ['project_open']],
+  ['Original Cut Only', ['project_open']],
   ['Restore History', ['project_package_history', 'project_open']],
 ] as const)('opening a transfer with %s preserves the requested history choice', async (choice, actions) => {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
@@ -38,14 +38,14 @@ it('does not open a snapshot if the selected history disappears before restore',
 it.each([
   ['Cancel', null],
   ['Ok', null],
-  ['Current Cut Only', false],
+  ['Original Cut Only', false],
   ['Include History', true],
   ['Yes', false],
   ['No', true],
 ] as const)('collecting a transfer with %s respects the sharing choice', async (choice, result) => {
   vi.mocked(message).mockResolvedValue(choice);
   expect(await choosePackageHistory('collect')).toBe(result);
-  expect(message).toHaveBeenCalledWith(expect.stringContaining('private branches'), expect.objectContaining({
-    buttons: { yes: 'Current Cut Only', no: 'Include History', cancel: 'Cancel' },
+  expect(message).toHaveBeenCalledWith(expect.stringContaining('alternate cuts'), expect.objectContaining({
+    buttons: { yes: 'Original Cut Only', no: 'Include History', cancel: 'Cancel' },
   }));
 });

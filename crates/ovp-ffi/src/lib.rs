@@ -692,7 +692,6 @@ pub unsafe extern "C" fn ovp_create_project_json(
         let res = (|| -> OvpResult<Value> {
             let d = PathBuf::from(cstr_or(dir, ""));
             let fps = Rational::new(fps_num as i128, fps_den as i128)?.to_wire_nonneg()?;
-            ovp_session::create_project_directory(&d)?;
             let proj = Project {
                 format: "ovp".into(),
                 schema_version: ovp_format::V5_SCHEMA_VERSION.into(),
@@ -777,6 +776,8 @@ pub unsafe extern "C" fn ovp_create_project_json(
                 required_features: vec![],
                 extensions: None,
             };
+            ovp_domain::validate::validate_project(&proj)?;
+            ovp_session::create_project_directory(&d)?;
             let project = eng.attach_workspace(d.clone(), Some(&proj))?;
             eng.with_ws(|ws| ws.host.flush_portable(ws.dir.join("project.json")))?;
             let inspect = eng.with_ws(|ws| ws.host.inspect(&ws.human, "main"))?;
@@ -1259,7 +1260,7 @@ pub unsafe extern "C" fn ovp_branch_compare_json(
         let eng = &*eng;
         let bid = cstr_or(branch_id, "");
         let tgt = cstr_or(target_branch, "main");
-        wrap_result(eng.with_ws(|ws| ws.host.branch_compare(&ws.human, &bid, &tgt)))
+        wrap_result(eng.with_ws(|ws| ws.host.editor_branch_compare(&ws.human, &bid, &tgt)))
     })
 }
 
@@ -1402,22 +1403,52 @@ pub unsafe extern "C" fn ovp_run_revert_on_branch_json(
     })
 }
 
-// Only the native editor opts into discovery. Opening an engine in a tool or
-// test process must never steal the running editor's active-project endpoint.
+/// Start discovery for the native editor. Tools and tests do not opt in.
+///
+/// # Safety
+/// A non-null `eng` must point to a live engine for the duration of this call.
+/// Call from the app's main thread. Free the result with `ovp_string_free`.
 #[cfg(target_os = "macos")]
 #[no_mangle]
 pub unsafe extern "C" fn ovp_mcp_start_json(eng: *mut OvpEngine) -> *mut c_char {
+    ovp_mcp_focus_json(eng, std::ptr::null_mut())
+}
+
+/// Called serially on the app's main thread after parking the outgoing tab.
+/// Each tab owns a session, but only the focused one owns the discovery socket.
+///
+/// # Safety
+/// Each non-null pointer must refer to a live engine for the duration of this
+/// call. Pass a null `previous` for the first tab. Free the result with
+/// `ovp_string_free`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_focus_json(
+    eng: *mut OvpEngine,
+    previous: *mut OvpEngine,
+) -> *mut c_char {
     guard_json(|| {
         let Some(engine) = eng.as_ref() else {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
         };
+        let transferred = previous.as_ref().and_then(|old| {
+            *old.audio_clock.lock().unwrap() = None;
+            *old.renderer_guard() = None;
+            old.bridge.lock().unwrap().take()
+        });
         let workspace = engine.workspace.lock().unwrap();
         let mut slot = engine.bridge.lock().unwrap();
-        wrap_result(ovp_mcp::studio::Bridge::start().map(|bridge| {
+        let listener = match transferred.or_else(|| slot.take()) {
+            Some(bridge) => Ok(bridge),
+            None => ovp_mcp::studio::Bridge::start().map(Arc::new),
+        };
+        wrap_result(listener.map(|bridge| {
             if let Some(ws) = workspace.as_ref() {
                 bridge.select(&ws._agent_host);
+            } else {
+                bridge.clear();
             }
-            *slot = Some(Arc::new(bridge));
+            *slot = Some(bridge);
             true
         }))
     })

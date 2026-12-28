@@ -1326,6 +1326,31 @@ mod tests {
                 .code,
             ErrorCode::InUse
         );
+        // Agents can discover and propose a format change after the first edit.
+        // As with any edit, staging it must leave the current cut alone.
+        let schema = call("schema_get", json!({"name":"sequence.conform"})).unwrap();
+        assert_eq!(
+            schema["schema"]["properties"]["op"]["const"],
+            "sequence.conform"
+        );
+        tx["operations"][0] = json!({
+            "op":"sequence.conform","sequenceId":"main","fps":{"n":25000,"d":1000},
+            "width":1080,"height":1920
+        });
+        call("project_validate", json!({"transaction":tx})).unwrap();
+        let staged = call(
+            "proposal_stage",
+            json!({"proposalId":"portrait","runId":"test","transaction":tx}),
+        )
+        .unwrap();
+        assert_eq!(staged["status"], "pending");
+        let stored = srv
+            .session
+            .get_proposal_transaction(&agent, "main", "portrait")
+            .unwrap();
+        let ops = serde_json::to_value(stored.operations).unwrap();
+        assert_eq!(ops[0]["fps"], json!({"n":25,"d":1}));
+        assert_eq!(srv.session.preview_head(&agent, "main").unwrap(), head);
         assert!(srv
             .session
             .step_history(&human, "private", false, 1)

@@ -40,7 +40,9 @@ pub(super) fn parse(args: &Value) -> OvpResult<Transaction> {
                 reduce(speed)?;
             }
             Operation::ClipInsert { clip, .. } => clip_times(clip)?,
-            Operation::SequenceSettings { fps, .. } => reduce(fps)?,
+            Operation::SequenceSettings { fps, .. } | Operation::SequenceConform { fps, .. } => {
+                reduce(fps)?
+            }
             Operation::SequenceAdd { sequence, .. } => {
                 reduce(&mut sequence.fps)?;
                 for clip in sequence.clips.values_mut() {

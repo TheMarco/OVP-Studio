@@ -27,7 +27,7 @@ cp "${REPO_ROOT}/target/release/ovp-mcp" "${APP_BUNDLE}/Contents/MacOS/ovp-mcp"
 cp "${REPO_ROOT}/target/release/ovp" "${APP_BUNDLE}/Contents/MacOS/ovp"
 cp "${REPO_ROOT}/target/release/libovp_engine.dylib" "${APP_BUNDLE}/Contents/Frameworks/libovp_engine.dylib"
 
-cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/LICENSE-APACHE" "${APP_BUNDLE}/Contents/Resources/"
+cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/LICENSE-APACHE" "${REPO_ROOT}/apps/StudioCredits.json" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/website/assets/fonts/Manrope-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/OVP-Developer-Kit-v5/"{Studio-Help.html,MCP-GUIDE.md} "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/crates/ovp-io/vendor/pyaaf2-LICENSE" "${APP_BUNDLE}/Contents/Resources/"
@@ -207,9 +207,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.1</string>
+    <string>0.3.0</string>
     <key>CFBundleVersion</key>
-    <string>6</string>
+    <string>7</string>
     <key>CFBundleDocumentTypes</key>
     <array><dict>
         <key>CFBundleTypeName</key><string>Open Video Project</string>

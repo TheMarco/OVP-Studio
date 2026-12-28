@@ -68,6 +68,8 @@ char *ovp_run_revert_on_branch_json(OvpEngine *eng, const char *branch, const ch
 char *ovp_pairing_list_json(OvpEngine *eng);
 #ifdef __APPLE__
 char *ovp_mcp_start_json(OvpEngine *eng);
+// Move the app listener to the foreground tab. A blank engine represents Home.
+char *ovp_mcp_focus_json(OvpEngine *eng, OvpEngine *previous);
 char *ovp_mcp_requests_json(OvpEngine *eng);
 char *ovp_mcp_decide_json(OvpEngine *eng, const char *request_id, bool allow, int64_t minutes);
 char *ovp_mcp_configure_json(const char *client, bool install);

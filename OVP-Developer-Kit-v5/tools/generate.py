@@ -34,8 +34,10 @@ settings = obj(dict(op={"const":"sequence.settings"},sequenceId=ID,fps=rat(1)))
 settings["properties"].update(width=dimension, height=dimension)
 settings["dependentRequired"]={"width":["height"],"height":["width"]}
 settings["description"]="Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
+conform = obj(dict(op={"const":"sequence.conform"},sequenceId=ID,fps=rat(1),width=dimension,height=dimension))
+conform["description"] = "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
 extra_ops = [obj(dict(op={"const":"clip.playback"},sequenceId=ID,clipId=ID,sourceIn=rat(0),speed=rat(-MAX))),
-             obj(dict(op={"const":"sequence.routing"},sequenceId=ID,routing=routing)),settings]
+             obj(dict(op={"const":"sequence.routing"},sequenceId=ID,routing=routing)),settings,conform]
 
 descriptor = (KIT.parent / "crates/ovp-domain/src/studio-effects.json").read_bytes()
 (KIT / "studio-effects.json").write_bytes(descriptor)
@@ -149,6 +151,8 @@ for name in ["project.schema.json","transaction.schema.json","expanded-tools.jso
         if tool["name"] in ("project_validate","proposal_stage","project_commit"):
             tool["description"] += (' On an empty V5 timeline, put {"op":"sequence.settings","sequenceId":"main",'
                 '"fps":{"n":24,"d":1},"width":1920,"height":1080} before clip.insert. Use the actual sequence ID. '
+                'For an existing edit, validate sequence.conform with fps, width and height before staging. '
+                'It rounds picture edits to the nearest frame and keeps audio on its sample clock. '
                 'Never remove the main sequence. MCP reduces timing fractions automatically.')
     if name in ("expanded-tools.json","mcp-tools.json"):
         s["tools"].extend(studio_tools())

@@ -1,0 +1,18 @@
+{
+  "creator": "Marco van Hylckama Vlieg",
+  "links": {
+    "website": "https://themarco.github.io/OVP-Studio/",
+    "source": "https://github.com/TheMarco/OVP-Studio",
+    "notices": "https://github.com/TheMarco/OVP-Studio/blob/main/THIRD_PARTY_NOTICES.md",
+    "profile": "https://ai-created.com/",
+    "social": "https://x.com/aianddesign"
+  },
+  "credits": [
+    { "role": "Video and audio", "name": "FFmpeg developers and contributors" },
+    { "role": "Color management", "name": "OpenColorIO contributors" },
+    { "role": "Rendering", "name": "The wgpu project and contributors" },
+    { "role": "Project history", "name": "SQLite developers" },
+    { "role": "AAF interchange", "name": "Mark Reid · pyaaf2" },
+    { "role": "Typography", "name": "The Manrope Project Authors" }
+  ]
+}

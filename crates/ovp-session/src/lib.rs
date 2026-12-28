@@ -2,6 +2,7 @@
 //! bounded timeline projections with explicit units, and event dispatch.
 
 mod append;
+mod cuts;
 mod local;
 pub mod package;
 mod portable;

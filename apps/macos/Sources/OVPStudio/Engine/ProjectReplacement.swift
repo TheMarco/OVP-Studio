@@ -6,9 +6,13 @@ import Darwin
 @MainActor
 final class NewProjectDestination: NSObject, NSOpenSavePanelDelegate {
     private(set) var replacement: ProjectReplacement?
+    let format = ProjectFormatDraft()
 
     func panel(_ sender: Any, validate url: URL) throws {
         replacement = nil
+        guard format.value.valid else {
+            throw NSError(domain: "OVPStudio", code: 2, userInfo: [NSLocalizedDescriptionKey: ProjectFormat.invalidMessage])
+        }
         replacement = try ProjectReplacement(existingAt: url)
     }
 }

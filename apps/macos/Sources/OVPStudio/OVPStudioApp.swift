@@ -26,7 +26,8 @@ final class OvpStudioAppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct OVPStudioApp: App {
     @NSApplicationDelegateAdaptor(OvpStudioAppDelegate.self) private var appDelegate
-    @State private var store = StudioStore()
+    @State private var workspace = StudioWorkspace()
+    private var store: StudioStore { workspace.current }
     @AppStorage("studio.appearance") private var appearance = "Dark"
 
     private static let shortCommands = [
@@ -86,19 +87,19 @@ struct OVPStudioApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("OVP Studio") {
-            StudioRootView(store: store)
+        Window("OVP Studio", id: "studio") {
+            ProjectWorkspaceView(workspace: workspace)
                 .onOpenURL { url in
-                    if url.isFileURL && url.pathExtension.lowercased() == "ovp" { store.bootEngine(); store.openProject(at: url) }
+                    if url.isFileURL && url.pathExtension.lowercased() == "ovp" { workspace.open(url) }
                 }
                 .preferredColorScheme(appearance == "System" ? nil : (appearance == "Light" ? .light : .dark))
                 .frame(minWidth: 1180, minHeight: 740)
                 .onAppear {
-                    appDelegate.onTerminate = { [store] in
-                        MainActor.assumeIsolated { store.shutdownEngine() }
+                    appDelegate.onTerminate = { [workspace] in
+                        MainActor.assumeIsolated { workspace.shutdown() }
                     }
                     if appDelegate.keyMonitor == nil {
-                        appDelegate.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [store] ev in
+                        appDelegate.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [workspace] ev in
                             // Never steal keys from file panels, sheets, alerts, or text editing.
                             if NSApp.modalWindow != nil { return ev }
                             if let key = NSApp.keyWindow {
@@ -109,10 +110,19 @@ struct OVPStudioApp: App {
                                     return ev
                                 }
                             }
-                            if store.showPairingSheet || store.showExportSheet || store.showNewBranchSheet
+                            let mods = ev.modifierFlags.intersection([.command, .control, .option])
+                            if mods == .control, ev.keyCode == 48, !workspace.tabs.isEmpty {
+                                workspace.cycle(ev.modifierFlags.contains(.shift) ? -1 : 1)
+                                return nil
+                            }
+                            guard let store = workspace.active else { return ev }
+                            if mods == .command, ev.charactersIgnoringModifiers == "w" {
+                                workspace.close(store)
+                                return nil
+                            }
+                            if store.showPairingSheet || store.showSettingsSheet || store.showExportSheet || store.showNewBranchSheet
                                 || store.showAddTitleSheet || store.showLossReportSheet || store.showSuiteSheet
                                 || store.rejectTargetProposalId != nil { return ev }
-                            let mods = ev.modifierFlags.intersection([.command, .control, .option])
                             guard mods.isEmpty else { return ev }
 
                             if ev.keyCode == 53 && store.dragPreview != nil {
@@ -171,12 +181,15 @@ struct OVPStudioApp: App {
                             }
                         }
                     }
-                    store.bootEngine()
+                    workspace.start()
                 }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1460, height: 900)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About OVP Studio") { AboutStudioPanel.shared.present() }
+            }
             CommandGroup(replacing: .help) {
                 Button("OVP Studio Help") {
                     let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
@@ -193,23 +206,37 @@ struct OVPStudioApp: App {
             CommandGroup(replacing: .saveItem) {
                 Button("Save Project") { store.saveProject() }
                     .keyboardShortcut("s", modifiers: .command)
+                    .disabled(workspace.active == nil)
             }
             CommandGroup(replacing: .newItem) {
-                Button("New Project…") { store.newProjectPanel() }
+                Button("New Project…") { workspace.newPanel() }
                     .keyboardShortcut("n", modifiers: .command)
+                Button("Open Project…") { workspace.openPanel() }
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("Recent Projects") { workspace.select(nil) }
+                Button("Open Demo") { workspace.openDemo() }
+                Button("Close Project") { if let tab = workspace.active { workspace.close(tab) } }
+                    .disabled(workspace.active == nil)
+                Divider()
+                Button("Project Settings…") { store.openProjectSettings() }
+                    .keyboardShortcut(",", modifiers: [.command, .shift])
+                    .disabled(workspace.active == nil)
                 Button("Relink Selected Clip…") { store.relinkSelectedClip() }
                     .disabled(store.selectedClip == nil)
                 Button("Review Project File…") { store.reviewProjectFile() }
+                    .disabled(workspace.active == nil)
                 Button("Collect Project and Media…") { store.collectProject() }
                     .disabled(store.project == nil || store.activeBranch != "main")
-                Button("Open Project…") { store.openProjectPanel() }
-                    .keyboardShortcut("o", modifiers: .command)
-                Button("Reset HD Demo Project") { store.openDemo(reset: true) }
+                if store.isDemo {
+                    Button("Reset HD Demo Project") { store.openDemo(reset: true) }
+                }
                 Divider()
                 Button("Import Media Files…") { store.importMediaPanel() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(workspace.active == nil)
                 Button("Export Checked Master…") { store.openExportSheet() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(workspace.active == nil)
                 Divider()
                 Menu("Timeline Interchange (OTIO / FCPXML / EDL / AAF)") {
                     Button("Export OpenTimelineIO (.otio)…") { store.exportInterchangePanel(format: "otio") }
@@ -218,10 +245,10 @@ struct OVPStudioApp: App {
                     Button("Export Linked AAF (.aaf)…") { store.exportInterchangePanel(format: "aaf") }
                     Button("Export AAF Composition Manifest (.aaf.json)…") { store.exportInterchangePanel(format: "aaf-json") }
                     Divider()
-                    Button("Import Linked AAF (.aaf)…") { store.importInterchangePanel(format: "aaf") }
-                    Button("Import OpenTimelineIO (.otio)…") { store.importInterchangePanel(format: "otio") }
-                    Button("Import Final Cut Pro XML (.fcpxml)…") { store.importInterchangePanel(format: "fcpxml") }
-                }
+                    Button("Import Linked AAF (.aaf)…") { workspace.importTimeline("aaf") }
+                    Button("Import OpenTimelineIO (.otio)…") { workspace.importTimeline("otio") }
+                    Button("Import Final Cut Pro XML (.fcpxml)…") { workspace.importTimeline("fcpxml") }
+                }.disabled(workspace.active == nil)
             }
 
             CommandGroup(replacing: .undoRedo) {
@@ -240,6 +267,7 @@ struct OVPStudioApp: App {
                     Text("Dark").tag("Dark")
                     Text("Light").tag("Light")
                 }
+                if workspace.active != nil {
                 Button("Remove Selected Clips") { store.removeSelection() }
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(store.selectedClip == nil)
@@ -254,11 +282,22 @@ struct OVPStudioApp: App {
                 Divider()
                 Button("Toggle Ripple / Place Mode") { store.rippleMode.toggle() }
                 Button("Toggle Cut Snapping") { store.snapEnabled.toggle() }
+                }
+            }
+
+            CommandMenu("Cuts") {
+                Button("Show Cuts") { store.showCuts() }.disabled(workspace.active == nil)
+                Button("New Alternate Cut…") { store.showNewBranchSheet = true }
+                    .disabled(workspace.active == nil)
+                Divider()
+                ForEach(store.inspect?.branches ?? [], id: \.self) { cut in
+                    Button(CutName.display(cut)) { store.switchBranch(cut) }
+                        .disabled(cut == store.activeBranch)
+                }
             }
 
             CommandMenu("Agent") {
-                Button("New Private Branch…") { store.showNewBranchSheet = true }
-                Button("Connect Agent…") { store.showPairingSheet = true }
+                Button("Connect Agent…") { store.showPairingSheet = true }.disabled(workspace.active == nil)
             }
 
             CommandMenu("Suite") {
@@ -275,18 +314,18 @@ struct OVPStudioApp: App {
                 Divider()
                 Button("Import Verified Suite Handoff Return…") {
                     store.importHandoffReturnPanel()
-                }
+                }.disabled(workspace.active == nil)
                 Divider()
                 Button("OCIO Color, Local Analysis & Verified Plugins…") {
                     store.openSuiteSheet()
-                }
+                }.disabled(workspace.active == nil)
             }
 
             CommandMenu("Transport") {
                 Button(store.playing ? "Pause" : "Play") { store.togglePlayPause() }
-                    .keyboardShortcut(.space, modifiers: [])
-                Button("Jump to Start") { store.seek(to: 0) }
-                Button("Toggle Loop Playback") { store.loopEnabled.toggle() }
+                    .keyboardShortcut(.space, modifiers: []).disabled(workspace.active == nil)
+                Button("Jump to Start") { store.seek(to: 0) }.disabled(workspace.active == nil)
+                Button("Toggle Loop Playback") { store.loopEnabled.toggle() }.disabled(workspace.active == nil)
             }
         }
     }
@@ -349,6 +388,9 @@ struct StudioRootView: View {
             BottomTransportView(store: store)
         }
         .background(StudioTheme.bgVoid)
+        .sheet(isPresented: $store.showSettingsSheet) {
+            ProjectSettingsView(store: store)
+        }
         .sheet(isPresented: $store.showExportSheet) {
             ExportStudioSheetView(store: store)
         }

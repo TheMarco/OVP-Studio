@@ -62,6 +62,20 @@ The sequence must have no clips, markers, transitions, locked tracks or referenc
 
 MCP validates input types and bounds, then simplifies typed time fractions for `project_validate`, `proposal_stage` and `project_commit` before calculating any transaction digest. For example, `0/24000` becomes `0/1`. A denominator must be positive. Extension fields are opaque. Portable documents, the SDK and direct transactions still require reduced fractions.
 
+### Change the format of an existing edit
+
+`sequence.conform` is an explicit V5 change to one sequence in the target cut. Supply the existing `sequenceId`, a positive reduced `fps` fraction, and both `width` and `height` in the range 16…16384. For a canvas-only change, pass the existing rate. No source media is rewritten. The operation leaves the sequence ID, track layout, source start times, playback speeds and other cuts intact.
+
+```json
+{"op":"sequence.conform","sequenceId":"main","fps":{"n":30000,"d":1001},"width":1080,"height":1920}
+```
+
+For a rate change, map a boundary `f` to the nearest integer to `f × newFps / oldFps`. Compute the ratio exactly and choose the later frame on a tie. Compute each new length as the mapped end minus the mapped start. This keeps adjacent edits on a shared edge. For local cues, map the absolute boundary and subtract the mapped clip start. A 144-frame shot starting at zero at 24000/1001 becomes 180 frames at 30000/1001.
+
+Apply this mapping to picture and caption clips, markers, visual transition sides, fades, keyframes and timed motion cues. Scale frame durations in built-in trail and transition controls by the rate ratio with a one-frame minimum. Audio stays on its 48 kHz sample clock. Source timing is unchanged, so quantization can require additional media at an out point. Check synchronization at cuts after conversion.
+
+Locked tracks or references from another sequence block the operation, both at the reviewed base and when the operation runs. Reject the entire transaction if a timed span collapses, curve points collide, source handles run out or final validation fails. No automatic trimming or media replacement is permitted. Validate before staging. The existing `sequence.settings` contract stays empty-only.
+
 ### Linked edits and sample boundaries
 
 The 48 kHz boundary at frame f is B(f) = floor(f × 48000 × fps.d / fps.n), including for negative offsets. For [a,b), use [B(a),B(b)). A trim by k frames at f changes the edge by B(f+k) − B(f) samples. The full sequence duration includes any partial final picture frame of audio.

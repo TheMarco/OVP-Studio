@@ -1,14 +1,14 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Desktop previews](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.2.1) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Desktop previews](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.3.0) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[Download v0.2.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.2.1)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[Download v0.3.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.3.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
-Version 0.2.1 fixes media timing, linked edits, project recovery and export safety. It also includes [Shader Studio](#shader-studio) and ten built-in looks. Regenerate older proxies to use them with this release.
+Version 0.3.0 opens on **Recent Projects**. Keep multiple projects open in tabs, try alternate edits in **Cuts**, and change resolution or frame rate in **Project Settings**. To make a vertical version of an existing edit, create an alternate cut and choose **Vertical HD**. The original cut and source footage stay unchanged.
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
@@ -18,21 +18,21 @@ Restart your agent after replacing the app. If you moved the app or extracted th
 | --- | --- |
 | macOS 14 or later, Apple silicon | Open the signed and notarized DMG and drag OVP Studio to Applications. |
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
-| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.2.1-1_amd64.deb`. Open OVP Studio from Applications. |
+| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.3.0-1_amd64.deb`. Open OVP Studio from Applications. |
 
 The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
 ## Create and save a project
 
-Choose **File → New Project…** on Mac or **New…** in the desktop toolbar. Give the project a name and location, such as `Film.ovp`. Studio saves edits automatically. Press Command-S on Mac or Control-S on Windows and Linux to save immediately. Open the same document to resume editing.
+Choose **New Project** on the start screen or press the plus button in the project bar. Select the resolution and frame rate. Give the project a name and location, such as `Film.ovp`. Studio saves edits automatically. Press Command-S on Mac or Control-S on Windows and Linux to save immediately. Open the same document to resume editing.
 
 On Mac, choosing **Replace** in New Project starts a blank project at the selected path. Studio keeps the original alongside it as `Film (Previous).ovp`, adding a number if that backup name is taken.
 
 ## Share a project with its media
 
-On the main branch, choose **File → Collect Project and Media…** on Mac or **Collect Media…** in the desktop toolbar. Choose a destination for the copy. Studio collects the cut, verified media, timing data and portable color resources. The original project stays open. Install any required fonts and effect implementations on the receiving system and register collected OCIO profiles there.
+On the Original Cut, choose **File → Collect Project and Media…** on Mac or **Collect Media…** in the desktop toolbar. Choose a destination for the copy. Studio collects the cut, verified media, timing data and portable color resources. The original project stays open. Install any required fonts and effect implementations on the receiving system and register collected OCIO profiles there.
 
-By default the copy contains the current cut. **Including history shares every branch, including private drafts and their media.** Choose **Restore History** on first open to keep the imported undo history. Collect a new package after editing to share an updated history snapshot.
+By default the copy contains the Original Cut. **Including history shares every cut, including private drafts and their media.** Choose **Restore History** on first open to keep the imported undo history. Collect a new package after editing to share an updated history snapshot.
 
 ```sh
 ovp project package /path/to/project --out Film.ovp
@@ -64,7 +64,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.2.1-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.3.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Playback acceleration
@@ -94,6 +94,14 @@ At 1 GiB the editor warns about growing history. At 2 GiB it pauses new commits 
 
 The export picker offers H.264 SDR and ProRes 422 HQ. The two experimental HDR encoders remain available to the command-line test tools. When transferring a timeline, review the loss report. FCPXML carries speed maps. Dense ramps can require a point per frame, and the exporter refuses a ramp that would exceed its one-million-point budget. EDL lists the sampled source interval and requires manual retiming. OTIO stores custom transition envelopes in OVP metadata.
 
+## Projects, cuts and settings
+
+Start in **Recent Projects**. Choose **New Project**, **Open Project** or **Open Demo**. Each project folder gets a tab. Switch with **Control-Tab**, or choose **Projects** to return to the list. Closing a tab leaves its files in place.
+
+Choose **Project Settings** to change the canvas size or frame rate of the active cut. New projects use the same presets. For an existing edit, **Conform & Apply** maps picture timing to the nearest new frame and preserves audio sample positions. Studio rejects conversions that would lose an edit or run out of source media.
+
+Use **Cuts → New Alternate Cut…** to try a different version inside one project. Switch with the cut selector. **Compare Cuts** shows what changed. **Merge into Original Cut** stages a proposal for your approval in Agent Review. Open **History** for earlier revisions and restore actions.
+
 ## Open an existing workspace
 
 The portable document is `project.json`. Import local media through Studio or with `ovp project import DIR MEDIA --copy`. Keep referenced media and timing files with the project. Studio verifies approved media against the recorded hash. External files may need to be approved again after a move.
@@ -108,7 +116,7 @@ Use Command-click on Mac or Control-click in the desktop timeline to select mult
 
 The journal and pairing IDs live in the OS application data directory under `OVP Studio/lineages`. A copy opened in a different directory starts an independent history. On macOS the CLI lives in the app’s `Contents/MacOS` folder or in `target/release` after the build.
 
-When a file changes outside Studio, use **File → Review Project File…**. Inspect the changes, import into main, create a branch, restore the journal version or retry a pending save. For CLI-managed projects, inspect external changes with `ovp project external DIR`. For a decision, pass `--action import|branch|restore|retry` plus the reviewed `--digest` and `--revision`. A changed file or head requires a fresh review. A committed edit can have a pending portable save. Check that the file is current before sharing it.
+When a file changes outside Studio, use **File → Review Project File…**. Inspect the changes, apply to the Original Cut, create an alternate cut, restore the journal version or retry a pending save. For CLI-managed projects, inspect external changes with `ovp project external DIR`. For a decision, pass `--action import|branch|restore|retry` plus the reviewed `--digest` and `--revision`. A changed file or head requires a fresh review. A committed edit can have a pending portable save. Check that the file is current before sharing it.
 
 ## Pair an agent
 
@@ -130,7 +138,7 @@ The [installer](apps/mcp/src/install.rs) adds an `ovp-studio` entry to the agent
 
 Call `media_list` to find existing asset IDs, streams and the main sequence settings. Follow `nextOffset` for more results. For missing media, call `media_import` with the returned `projectId` and a `files` array of 1–128 absolute local file paths. The agent must identify individual files. Studio grants no folder access. Poll `media_import_status` with the returned `requestId` while the status is `awaitingApproval` or `importing`. On `complete`, use the returned revision and assets in input order to stage the edit. A declined or failed batch adds no assets.
 
-On an empty V5 timeline, put `sequence.settings` before the first `clip.insert` in the same proposal to set frame rate and canvas size. MCP simplifies timing fractions when validating, staging and committing. For example, `0/24000` becomes `0/1`. See the [V5 specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the operation and its limits.
+On an empty V5 timeline, put `sequence.settings` before the first `clip.insert` in the same proposal to set frame rate and canvas size. For a populated timeline, validate and stage `sequence.conform` with the requested FPS, width and height. MCP simplifies timing fractions when validating, staging and committing. For example, `0/24000` becomes `0/1`. See the [V5 specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the operation and its limits.
 
 The [local bridge](apps/mcp/src/studio.rs) uses a private Unix socket on Mac and Linux or a local named pipe on Windows and checks the app and helper executable paths and user. Studio binds access to the client launcher and reported name in the open project’s local history. Shared launchers can require new approval after restarting. An app update can also change the launcher identity. The display name alone is insufficient to identify a client. The journal keeps display information and pairing IDs. Opening the access list never reads credentials. Studio stores credentials in the OS credential store and keeps the approved grant in memory while the project is open. On reconnect, it retrieves only the matching active grant. Each tool call still checks the client, project, expiry and revocation. Connections from earlier builds without display information need fresh in-app approval and remain available to revoke. Changing projects cancels unanswered requests. Keep untrusted software isolated from your account and credential vault.
 

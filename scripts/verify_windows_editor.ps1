@@ -81,21 +81,25 @@ $original = Read-EditorProject
 if ($original.revision -ne 0 -or $original.assets.a_Windows_Take_1) {
     throw 'Expected a fresh demo in the disposable editor.'
 }
-Invoke-EditorButton '+ New Branch'
-Set-EditorText 'Branch ID (forked from current head revision)' 'win_take'
-Invoke-EditorButton 'Create Branch'
-$null = Find-EditorControl 'Review on main' ([ControlType]::Button)
+Invoke-EditorButton 'Cuts'
+Invoke-EditorButton ('New Alternate Cut' + [char]0x2026)
+Set-EditorText 'Cut name' 'win_take'
+Invoke-EditorButton 'Create Cut'
+$null = Find-EditorControl 'win_take' ([ControlType]::Button)
 Invoke-EditorButton 'Import Media'
 Set-EditorText 'Media file' $MediaPath
 Invoke-EditorButton 'Import'
 # WebView2 can split the visible revision badge into multiple text nodes.
 # Each commit adds a button for its parent. Restore must stay disabled on a draft.
+$history = Find-EditorControl 'History' ([ControlType]::TabItem)
+$history.GetCurrentPattern([SelectionItemPattern]::Pattern).Select()
 $null = Find-EditorControl 'Restore r0' ([ControlType]::Button) $false
 Invoke-EditorButton 'Append Windows Take #1.wav (a_Windows_Take_1) to timeline'
 $null = Find-EditorControl 'Restore r1' ([ControlType]::Button) $false
 Write-Output 'Verified two draft commits with restore disabled.'
 Wait-EditorSave 0 0
-Invoke-EditorButton 'Stage merge of win_take into main'
+Invoke-EditorButton 'Cuts'
+Invoke-EditorButton 'Merge into Original Cut'
 $null = Find-EditorControl 'Approve & Commit' ([ControlType]::Button)
 Wait-EditorSave 0 0
 Invoke-EditorButton 'Approve & Commit'
@@ -104,3 +108,13 @@ Invoke-EditorButton 'Undo'
 Wait-EditorSave 4 0
 Invoke-EditorButton 'Redo'
 Wait-EditorSave 5 1
+Invoke-EditorButton 'Project Settings'
+Invoke-EditorButton 'Swap width and height'
+Invoke-EditorButton 'Apply Settings'
+Wait-EditorSave 6 1
+$vertical = (Read-EditorProject).sequences.main
+if ($vertical.width -ne 720 -or $vertical.height -ne 1280) { throw 'Project settings did not swap the canvas.' }
+Invoke-EditorButton 'Undo'
+Wait-EditorSave 7 1
+$originalSize = (Read-EditorProject).sequences.main
+if ($originalSize.width -ne 1280 -or $originalSize.height -ne 720) { throw 'Undo did not restore the canvas.' }

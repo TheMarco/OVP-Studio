@@ -50,7 +50,7 @@ def check(folder, tmp):
     else:
         data_dir = Path(tmp) / "data"
         env["XDG_DATA_HOME"] = str(data_dir)
-    editor = subprocess.Popen([folder / ("ovp-desktop" + suffix)], env=env, cwd=tmp)
+    editor = subprocess.Popen([folder / ("ovp-desktop" + suffix), "--demo"], env=env, cwd=tmp)
     relay = None
     done = threading.Event()
     pressed = threading.Event()

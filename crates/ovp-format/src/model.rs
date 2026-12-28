@@ -477,6 +477,14 @@ pub enum Operation {
         height: Option<i64>,
     },
 
+    #[serde(rename = "sequence.conform", rename_all = "camelCase")]
+    SequenceConform {
+        sequence_id: String,
+        fps: WireRational,
+        width: i64,
+        height: i64,
+    },
+
     #[serde(rename = "sequence.routing", rename_all = "camelCase")]
     SequenceRouting {
         sequence_id: String,

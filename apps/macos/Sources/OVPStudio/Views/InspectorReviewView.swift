@@ -434,17 +434,17 @@ struct InspectorReviewView: View {
                             .tracking(0.6)
                         Spacer()
                         if store.activeBranch == "main" {
-                            Text("main r\(store.project?.revision ?? 0)")
+                            Text("Original Cut · r\(store.project?.revision ?? 0)")
                                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(StudioTheme.timecodeGreen)
                         }
                     }
 
                     if store.activeBranch != "main" {
-                        Text("Proposals apply to the main cut. Switch to main to compare and approve them.")
+                        Text("Switch to the Original Cut to compare and approve proposals.")
                             .font(.system(size: 11))
                             .foregroundStyle(StudioTheme.textMuted)
-                        Button("Review on main") { store.switchBranch("main") }
+                        Button("Review on Original Cut") { store.switchBranch("main") }
                             .controlSize(.small)
                     } else if store.proposals.isEmpty {
                         TimelineView(.periodic(from: .now, by: 30)) { tick in

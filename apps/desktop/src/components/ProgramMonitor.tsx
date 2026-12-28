@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { formatSmpte, frameSample } from '../timecode';
+import { displayRate } from '../projectFormat';
 import type { HostMode, RenderedFramePayload, Sequence, ViewerRect } from '../types';
 
 interface ProgramMonitorProps {
@@ -87,7 +88,6 @@ export function ProgramMonitor({
   }, [isTauri, hostMode, onSyncUnderlayRect]);
 
   const samplePos = frameSample(frame, sequence.fps);
-  const fpsVal = (sequence.fps.n / sequence.fps.d).toFixed(2);
 
   return (
     <section
@@ -100,7 +100,7 @@ export function ProgramMonitor({
             {hasCompare ? `Compare: Committed vs ${compareProposalId}` : 'Program Monitor'}
           </h2>
           <span className="pill mono">
-            {sequence.width}×{sequence.height} • {fpsVal} fps
+            {sequence.width}×{sequence.height} • {displayRate(sequence.fps)}
           </span>
           {hasCompare && (
             <button type="button" className="btn btn-sm btn-pending" onClick={onClearCompare}>
@@ -111,7 +111,7 @@ export function ProgramMonitor({
 
         <div className="toolbar-group">
           {frameData && (
-            <span className="pill mono" title="Compositor and total frame render time">
+            <span className="pill mono monitor-performance" title="Compositor and total frame render time">
               {frameData.gpuDevice} • {(frameData.renderMs ?? frameData.gpuMs).toFixed(1)} ms
             </span>
           )}
@@ -204,6 +204,8 @@ export function ProgramMonitor({
         <div
           ref={stageRef}
           className={`monitor-frame-wrap ${isUnderlay ? 'underlay-cutout' : ''}`}
+          style={{aspectRatio: `${sequence.width} / ${sequence.height}`,
+            width: `min(100%, 100cqh * ${sequence.width / sequence.height})`}}
         >
           {hostMode === 'detached' && frameData?.presentedNative && <span role="status">Playing in the native monitor</span>}
           {!isUnderlay && before && (

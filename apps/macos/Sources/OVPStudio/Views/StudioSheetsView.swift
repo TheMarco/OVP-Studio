@@ -13,6 +13,7 @@ struct ExportStudioSheetView: View {
     @State private var outPath: String = NSHomeDirectory() + "/Desktop/OVP-Master-Export.mov"
 
     var body: some View {
+        let incompatible = preset == "master-sdr" && store.sequence.map { !ProjectFormat($0).supportsH264 } == true
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label("Checked Master Export", systemImage: "film.stack")
@@ -63,6 +64,10 @@ struct ExportStudioSheetView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
+                if incompatible {
+                    Text(ProjectFormat.h264Advice).font(.callout).foregroundStyle(StudioTheme.pendingAmber)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -123,11 +128,11 @@ struct ExportStudioSheetView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(StudioTheme.studioBlue)
-                .disabled(store.isExporting || store.preflight == nil)
+                .disabled(store.isExporting || store.preflight == nil || incompatible)
             }
         }
         .padding(18)
-        .frame(width: 540, height: 470)
+        .frame(width: 540).frame(minHeight: 470)
         .background(StudioTheme.bgPanel)
     }
 }
@@ -224,7 +229,7 @@ struct PairingSheetView: View {
             Text("Allow \(request.name) to access \(store.agentProjectName)?")
                 .font(.title2.bold())
                 .fixedSize(horizontal: false, vertical: true)
-            Text("It can preview your footage, suggest edits and work on a private copy of the timeline. You decide what goes into the main cut.")
+            Text("It can preview your footage, suggest edits and work on a private copy of the timeline. You decide what goes into the Original Cut.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Only allow a connection you started.")
@@ -375,32 +380,38 @@ struct PairingSheetView: View {
 struct NewBranchSheetView: View {
     @Bindable var store: StudioStore
     @Environment(\.dismiss) private var dismiss
-    @State private var branchId: String = "cut-tight-alt"
+    @State private var name = ""
+    @State private var failure: String?
+    @FocusState private var naming: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Create Private Editorial Branch")
-                .font(.system(size: 14, weight: .bold))
-            TextField("Branch ID (e.g. cut-tight-alt)", text: $branchId)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let issue = CutName.problem(clean, existing: store.inspect?.branches ?? ["main"])
+        VStack(alignment: .leading, spacing: 12) {
+            Text("New Alternate Cut").font(.title3.bold())
+            Text("Start with a copy of “\(CutName.display(store.activeBranch))”. Edits stay separate until you merge them.")
+                .font(.callout).foregroundStyle(StudioTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("Cut name", text: $name, prompt: Text("e.g. Short version"))
+                .textFieldStyle(.roundedBorder).focused($naming)
+                .onChange(of: name) { failure = nil }
+            if let warning = failure ?? (clean.isEmpty ? nil : issue) {
+                Text(warning).font(.callout).foregroundStyle(StudioTheme.dangerRed)
+            }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Create Branch") {
-                    let clean = branchId.trimmingCharacters(in: .whitespaces)
-                    if !clean.isEmpty {
-                        store.createBranch(clean)
-                        dismiss()
-                    }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Create Cut") {
+                    if store.createBranch(CutName.id(clean)) { dismiss() }
+                    else { failure = store.errorMessage; store.errorMessage = nil }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(StudioTheme.studioCyan)
+                .disabled(issue != nil)
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(18)
-        .frame(width: 380)
+        .padding(22).frame(width: 400)
         .background(StudioTheme.bgPanel)
+        .onAppear { naming = true }
     }
 }
 

@@ -1,6 +1,7 @@
 //! Pure OVP v4 domain engine: validation, 34-operation atomic reducer,
 //! RFC 6901 patch diffing, and 5-intent editorial compiler.
 
+pub mod conform;
 pub mod diff;
 pub mod intent;
 pub mod motion;

@@ -102,6 +102,7 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     case media      = "Media"
     case transcript = "Script"
     case effects    = "Effects"
+    case cuts       = "Cuts"
     case history    = "History"
     var id: String { rawValue }
 
@@ -110,6 +111,7 @@ enum SidebarTab: String, CaseIterable, Identifiable {
         case .media:      return "film"
         case .transcript: return "text.quote"
         case .effects:    return "wand.and.stars"
+        case .cuts:       return "rectangle.stack"
         case .history:    return "clock.arrow.circlepath"
         }
     }
@@ -597,6 +599,7 @@ struct BranchCompareModel: Codable, Equatable {
     let branchHeadRevision: Int64
     let targetHeadRevision: Int64
     let pathCount: Int
+    let summary: [String]
     struct Change: Codable, Equatable { let path: String }
     let changes: [Change]
 }

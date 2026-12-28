@@ -3,6 +3,7 @@ import { open as openFileDialog, save as saveFileDialog } from '@tauri-apps/plug
 import { isTauriEnv, type DesktopExportPreset, type OvpClient } from '../api';
 import type { ExportReport, PreflightResult } from '../types';
 import { mediaMessage, suggestAssetId } from '../mediaFile';
+import { cutId, cutName, cutIssue, h264Advice, messageFor, type ProjectFormat } from '../projectFormat';
 
 interface ModalProps {
   open: boolean;
@@ -53,9 +54,10 @@ export function NativeModal({ open, onClose, title, children, busy }: ModalProps
   );
 }
 
-export function ExportDialog({ client, sequenceId, branch, onClose, progress, onRenderingChange, onSuccess }: {
+export function ExportDialog({ client, sequenceId, format, branch, onClose, progress, onRenderingChange, onSuccess }: {
   client: OvpClient;
   sequenceId: string;
+  format: ProjectFormat;
   branch: string;
   onClose: (failedPreflight: boolean) => void;
   progress: number;
@@ -63,6 +65,7 @@ export function ExportDialog({ client, sequenceId, branch, onClose, progress, on
   onSuccess: (message: string) => void;
 }) {
   const [preset, setPreset] = useState<DesktopExportPreset>('master-sdr');
+  const incompatible = preset === 'master-sdr' && h264Advice(format);
   const [outPath, setOutPath] = useState(client.isTauri ? '' : 'OVP Master.mov');
   const [confirmed, setConfirmed] = useState(false);
   const [interchangeFmt, setInterchangeFmt] = useState<'otio' | 'fcpxml' | 'edl' | 'aaf'>('otio');
@@ -106,7 +109,7 @@ export function ExportDialog({ client, sequenceId, branch, onClose, progress, on
   }
 
   async function exportMaster() {
-    if (!preflight || busy) return;
+    if (!preflight || busy || incompatible) return;
     try {
       // A typed path and every repeat export still need the system's overwrite prompt.
       const path = client.isTauri && !confirmed ? await chooseMaster() : outPath;
@@ -202,6 +205,7 @@ export function ExportDialog({ client, sequenceId, branch, onClose, progress, on
               <option value="prores-mezzanine">Apple ProRes 422 HQ Mezzanine (.mov + 48 kHz PCM)</option>
               <option value="lossless-png-mov">Lossless PNG-in-MOV (Bit-Exact Verification Oracle)</option>
             </select>
+            {incompatible && <p role="alert" className="format-warning">{incompatible}</p>}
           </div>
 
           <div className="field-group">
@@ -279,7 +283,7 @@ export function ExportDialog({ client, sequenceId, branch, onClose, progress, on
             {client.cancelExport && <button type="button" className="btn"
               onClick={() => void client.cancelExport!().catch(reason => setError(mediaMessage(reason)))}>Cancel export</button>}
           </>}
-          <button type="submit" className="btn btn-primary" disabled={!!busy || !preflight}>
+          <button type="submit" className="btn btn-primary" disabled={!!busy || !preflight || !!incompatible}>
             {busy === 'master' ? 'Rendering master…' : client.isTauri && !confirmed ? 'Save master as…' : 'Render master'}
           </button>
         </div>
@@ -409,45 +413,37 @@ export function ImportDialog(props: {
   );
 }
 
-export function NewBranchDialog(props: {
-  open: boolean;
+export function NewCutDialog({source, existing, onClose, onCreate}: {
+  source: string;
+  existing: string[];
   onClose: () => void;
-  onCreate: (branchId: string) => void;
+  onCreate: (branchId: string) => Promise<void>;
 }) {
-  const [branchId, setBranchId] = useState('cut-tight-alt');
-  return (
-    <NativeModal open={props.open} onClose={props.onClose} title="Create Private Editorial Branch">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (branchId.trim()) props.onCreate(branchId.trim());
-        }}
-      >
-        <div className="dialog-body">
-          <div className="field-group">
-            <label htmlFor="new-branch-id" className="field-label">
-              Branch ID (forked from current head revision)
-            </label>
-            <input
-              id="new-branch-id"
-              type="text"
-              className="text-input mono"
-              value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              pattern="[A-Za-z][A-Za-z0-9_-]{0,79}"
-              required
-            />
-          </div>
-        </div>
-        <div className="dialog-footer">
-          <button type="button" className="btn" onClick={props.onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary">
-            Create Branch
-          </button>
-        </div>
-      </form>
-    </NativeModal>
-  );
+  const [name, setName] = useState('');
+  const [failure,setFailure] = useState('');
+  const [busy,setBusy] = useState(false);
+  const clean = name.trim();
+  const issue = cutIssue(clean,existing);
+  return <NativeModal open onClose={onClose} busy={busy} title="New Alternate Cut">
+    <form onSubmit={async e => {
+      e.preventDefault();
+      if (busy || issue) return;
+      setBusy(true);
+      try { await onCreate(cutId(clean)); }
+      catch (e) { setFailure(messageFor(e)); }
+      finally { setBusy(false); }
+    }}>
+      <div className="dialog-body">
+        <p>Start with a copy of “{cutName(source)}”. Edits stay separate until you merge them.</p>
+        <label htmlFor="new-cut" className="field-label">Cut name</label>
+        <input id="new-cut" className="text-input" autoFocus value={name} placeholder="e.g. Short version"
+          onChange={e => {setName(e.target.value); setFailure('');}} required/>
+        {(failure || (clean && issue)) && <p role="alert">{failure || issue}</p>}
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={!!issue || busy}>Create Cut</button>
+      </div>
+    </form>
+  </NativeModal>;
 }

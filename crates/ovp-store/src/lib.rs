@@ -3623,6 +3623,34 @@ mod tests {
     }
 
     #[test]
+    fn branch_merge_from_snapshots_conforms_a_populated_cut_once() {
+        let mut project = base_project();
+        project.schema_version = V5_SCHEMA_VERSION.into();
+        let old = &project.sequences["main"];
+        let op = Operation::SequenceConform {
+            sequence_id: "main".into(),
+            fps: ovp_time::Rational::new(2 * i128::from(old.fps.n), i128::from(old.fps.d))
+                .unwrap()
+                .to_wire_nonneg()
+                .unwrap(),
+            width: 1080,
+            height: 1920,
+        };
+        let mut target = project.clone();
+        ovp_domain::apply_operation(&mut target, &op).unwrap();
+        let ops = merge::commands_for(&project, &target).unwrap();
+        assert_eq!(ops, vec![op]);
+        let tmp = TempDir::new().unwrap();
+        let store = WorkspaceStore::open(tmp.path().join("db"), Some(&project)).unwrap();
+        let mut tx = load_tx("fixture/trim.json");
+        tx.api_version = project.schema_version;
+        tx.operations = ops;
+        store.direct_commit(&tx, "human").unwrap();
+        let restored = store.snapshot(None, "main").unwrap();
+        assert_eq!(restored.sequences, target.sequences);
+    }
+
+    #[test]
     fn branch_squash_preserves_concurrent_main_changes() {
         let tmp = TempDir::new().unwrap();
         let w = WorkspaceStore::open(tmp.path().join("db"), Some(&base_project())).unwrap();

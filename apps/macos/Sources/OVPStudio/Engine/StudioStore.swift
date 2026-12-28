@@ -483,6 +483,7 @@ final class StudioStore {
     var trackHeight: CGFloat = 72
 
     // Sheets & Feedback
+    var showSettingsSheet = false
     var showExportSheet: Bool = false
     var showPairingSheet: Bool = false
     var showNewBranchSheet: Bool = false
@@ -569,17 +570,54 @@ final class StudioStore {
 
     // MARK: - Lifecycle
 
+    var canLeaveProject: Bool {
+        fileTasks == 0 && !isExporting && !isTranscribing && reviewingImport == nil && dragPreview == nil
+    }
+
+    private(set) var isDemo = false
+
     func bootEngine() {
         guard engine == nil else { return }
         engine = ovp_engine_create()
+        guard engine != nil else { errorMessage = "Studio couldn’t start the editing engine."; return }
         loadRegistry()
-        openDemo(reset: false)
-        startAgentBridge()
+    }
+
+    func parkProject() {
+        stopTransport()
+        walWatchTimer?.invalidate()
+        walWatchTimer = nil
+        externalWalSyncActive = false
+        agentRequests = []
+        activeMetalLayer = nil
+        _ = coalescer.issue()
+        _ = scopeCoalescer.issue()
+        _ = audioSummaryTicket.issue()
+        requestedMix = nil
+        metalRenderQueue.sync {}
+        audioQueue.sync {}
+    }
+
+    func focusProject(from previous: StudioStore?, connectAgents: Bool) {
+        guard let engine else { return }
+        if connectAgents {
+            let raw = callFfiRaw { ovp_mcp_focus_json(engine, previous?.engine) }
+            switch decodeFfi(raw, as: Bool.self) {
+            case .success: bridgeError = nil
+            case .failure(let error): bridgeError = agentSetupMessage(error)
+            }
+        }
+        guard project != nil else { return }  // The Projects screen owns the idle listener.
+        refreshAll()
+        currentFrame = min(currentFrame, max(0, totalFrames - 1))
         startExternalWalWatcher()
+        presentCurrentFrame()
     }
 
     func shutdownEngine() {
         _ = audioSummaryTicket.issue()
+        importTimer?.invalidate()
+        importTimer = nil
         playbackTimer?.invalidate()
         playbackTimer = nil
         walWatchTimer?.invalidate()
@@ -611,7 +649,7 @@ final class StudioStore {
         externalWalSyncActive = true
         walWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let eng = self.engine else { return }
+                guard let self, self.externalWalSyncActive, let eng = self.engine else { return }
                 self.pollAgentRequests()
                 guard !self.playing else { return }
                 let engAddr = UInt(bitPattern: eng)
@@ -621,7 +659,7 @@ final class StudioStore {
                     let raw = Self.takeCString(ovp_poll_external_changes_json(engPtr, br))
                     guard case .success(let fp) = Self.decodeFfiStatic(raw, as: ExternalChangesModel.self) else { return }
                     Task { @MainActor [weak self] in
-                        guard let self, self.projectDir == directory, self.activeBranch == br else { return }
+                        guard let self, self.externalWalSyncActive, self.projectDir == directory, self.activeBranch == br else { return }
                         if let edit = fp.external, let digest = edit.digest,
                            digest != self.lastExternalFingerprint?.external?.digest {
                             self.statusMessage = edit.status == "pending"
@@ -650,9 +688,9 @@ final class StudioStore {
                                 }
                                 self.statusMessage = "External MCP agent staged \(firstNew) — ready for review"
                             } else if fp.revision != prev.revision {
-                                self.statusMessage = "Live SQLite WAL synced → rev r\(fp.revision)"
+                                self.statusMessage = "Project updated · r\(fp.revision)"
                             } else if fp.branchCount != prev.branchCount {
-                                self.statusMessage = "Live SQLite WAL synced → \(fp.branchCount) branches"
+                                self.statusMessage = "Project updated · \(fp.branchCount) cuts"
                             }
                         }
                         self.lastExternalFingerprint = fp
@@ -698,8 +736,8 @@ final class StudioStore {
                 }
                 scroll.documentView = text
                 alert.accessoryView = scroll
-                if edit.fileRevision == revision { add("Apply to Main", "import") }
-                add("Import as Branch", "branch")
+                if edit.fileRevision == revision { add("Apply to Original Cut", "import") }
+                add("Import as Alternate Cut", "branch")
             }
             add("Restore Journal Copy", "restore")
         }
@@ -759,7 +797,7 @@ final class StudioStore {
         guard let eng = engine else { return }
         if reset {
             let alert = NSAlert()
-            alert.messageText = "Close this project and start a fresh demo?"
+            alert.messageText = "Start a fresh demo?"
             alert.informativeText = "Studio keeps the previous demo in the temporary folder. To keep a permanent copy of your work, cancel and choose File → Collect Project and Media."
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Reset Demo")
@@ -769,7 +807,7 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_open_demo_json(eng, reset) }
         switch decodeFfi(raw, as: OpenProjectPayload.self) {
         case .success(let payload):
-            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect)
+            switchProject(to: payload.projectDir, snapshot: payload.project, details: payload.inspect, demo: true)
             selectedClipId = payload.project.sequences[payload.project.mainSequenceId]?.clips.keys.sorted().first
             refreshAll()
             presentCurrentFrame()
@@ -777,6 +815,38 @@ final class StudioStore {
         case .failure(let err):
             errorMessage = err.message
         }
+    }
+
+    var projectFormatRestriction: String? {
+        guard let project, let sequence else { return "Open a project first." }
+        guard project.schemaVersion.hasPrefix("5.") else { return "Changing project settings requires a V5 project." }
+        if sequence.tracks.values.contains(where: { $0.locked }) { return "Unlock all tracks before changing settings." }
+        if project.sequences.values.contains(where: { $0.clips.values.contains { $0.source.sequenceId == project.mainSequenceId } }) {
+            return "This timeline is used inside another sequence. Remove those references before changing settings."
+        }
+        return nil
+    }
+
+    func openProjectSettings() {
+        guard project != nil else { return }
+        guard canLeaveProject else { errorMessage = "Finish the current edit, import or export first."; return }
+        stopTransport()
+        showSettingsSheet = true
+    }
+
+    @discardableResult
+    func applyProjectFormat(_ format: ProjectFormat, revision: Int64) -> Bool {
+        guard let project, let sequence, project.revision == revision else {
+            errorMessage = "This cut changed. Reopen Project Settings to use the latest edit."
+            return false
+        }
+        guard format.valid else { errorMessage = ProjectFormat.invalidMessage; return false }
+        if let message = projectFormatRestriction { errorMessage = message; return false }
+        let op = format.operation(sequenceId: project.mainSequenceId, populated: sequence.containsEdits)
+        guard commitOperations(description: "Change project settings", operations: [op]) else { return false }
+        branchCompare = nil
+        compareProposalId = nil
+        return true
     }
 
     func saveProject() {
@@ -797,15 +867,13 @@ final class StudioStore {
         }
     }
 
-    func openProjectPanel() {
-        guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
+    static func chooseProject() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowedContentTypes = [UTType(filenameExtension: "ovp") ?? .package, .folder]
         panel.prompt = "Open Project"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        openProject(at: url)
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     func collectProject() {
@@ -816,7 +884,7 @@ final class StudioStore {
         panel.nameFieldStringValue = project.name + " Copy.ovp"
         panel.prompt = "Collect"
         panel.message = "Copy the project and its media for sharing or backup. The current project stays open."
-        let history = NSButton(checkboxWithTitle: "Include edit history and all branches, including private drafts", target: nil, action: nil)
+        let history = NSButton(checkboxWithTitle: "Include edit history and all alternate cuts", target: nil, action: nil)
         history.sizeToFit()
         panel.accessoryView = history
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -837,7 +905,8 @@ final class StudioStore {
         }
     }
 
-    private func switchProject(to directory: String, snapshot: ProjectModel, details: InspectModel) {
+    private func switchProject(to directory: String, snapshot: ProjectModel, details: InspectModel, demo: Bool = false) {
+        isDemo = demo
         projectDir = directory
         project = snapshot
         inspect = details
@@ -880,9 +949,9 @@ final class StudioStore {
         if case .success(true) = decodeFfi(callFfiRaw { ovp_has_history_json(url.path) }, as: Bool.self) {
             let choice = NSAlert()
             choice.messageText = "Restore this project’s edit history?"
-            choice.informativeText = "Restore revisions and branches, or start fresh from the current cut. Pairings and approvals stay on the original device."
+            choice.informativeText = "Restore revisions and alternate cuts, or start fresh from the Original Cut. Pairings and approvals stay on the original device."
             choice.addButton(withTitle: "Restore History")
-            choice.addButton(withTitle: "Current Cut Only")
+            choice.addButton(withTitle: "Original Cut Only")
             choice.addButton(withTitle: "Cancel")
             switch choice.runModal() {
             case .alertFirstButtonReturn:
@@ -907,27 +976,34 @@ final class StudioStore {
         }
     }
 
-    func newProjectPanel() {
-        guard fileTasks == 0 && !isExporting else { errorMessage = "Finish the current media operation before switching projects."; return }
+    static func chooseNewProject() -> (URL, ProjectReplacement?, ProjectFormat)? {
         let panel = NSSavePanel()
         let destination = NewProjectDestination()
         panel.delegate = destination
+        let fields = NSHostingView(rootView: VStack(alignment: .leading, spacing: 10) {
+            ProjectFormatFields(draft: destination.format)
+            Text("For H.264 export, use even numbers for width and height.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.frame(width: 372).padding(12))
+        fields.frame.size = fields.fittingSize
+        panel.accessoryView = fields
         panel.title = "New Project"
         panel.message = "If you replace a project, Studio keeps the original beside it with “Previous” in the name."
         panel.allowedContentTypes = [UTType(filenameExtension: "ovp") ?? .package]
         panel.nameFieldStringValue = "Untitled.ovp"
         panel.canCreateDirectories = true
         panel.prompt = "Create"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        createProject(at: url, replacing: destination.replacement)
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return (url, destination.replacement, destination.format.value)
     }
 
-    func createProject(at url: URL, replacing replacement: ProjectReplacement? = nil) {
+    func createProject(at url: URL, replacing replacement: ProjectReplacement? = nil, format: ProjectFormat = ProjectFormat()) {
+        guard format.valid else { errorMessage = ProjectFormat.invalidMessage; return }
         guard let eng = engine, fileTasks == 0, !isExporting else { return }
         stopTransport()
         let name = url.deletingPathExtension().lastPathComponent
         func create(_ target: URL, with handle: OpaquePointer) throws -> OpenProjectPayload {
-            let raw = callFfiRaw { ovp_create_project_json(handle, target.path, name, 24000, 1001, 1920, 1080) }
+            let raw = callFfiRaw { ovp_create_project_json(handle, target.path, name, format.fps.n, format.fps.d, Int64(format.width), Int64(format.height)) }
             return try decodeFfi(raw, as: OpenProjectPayload.self).get()
         }
 
@@ -986,11 +1062,34 @@ final class StudioStore {
         return true
     }
 
+    // Handle direct edits, approval, undo and redo on the same clock. Keep the
+    // playhead at the same moment when comparing cuts with different rates.
+    private func restorePlayhead(from previous: WireRational?) {
+        guard let old = previous, let new = sequence?.fps, old != new else { return }
+        func remap(_ value: Int64) -> Int64 {
+            let numerator = Decimal(value) * Decimal(new.n) * Decimal(old.d)
+            var position = numerator / (Decimal(new.d) * Decimal(old.n))
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &position, 0, .plain)
+            return NSDecimalNumber(decimal: min(rounded, Decimal(9_007_199_254_740_991 as Int64))).int64Value
+        }
+        currentFrame = min(remap(currentFrame), max(0, totalFrames - 1))
+        inFrame = inFrame.map(remap)
+        outFrame = outFrame.map(remap)
+    }
+
     func refreshAll(after receipt: ReceiptModel? = nil) {
         guard let eng = engine else { return }
+        let previous = sequence?.fps
         if receipt.map({ updateClips($0, engine: eng) }) != true,
            case .success(let p) = decodeFfi(callFfiRaw { ovp_snapshot_json(eng, activeBranch) }, as: ProjectModel.self) {
             project = p
+            restorePlayhead(from: previous)
+        }
+        if let comparison = branchCompare,
+           (activeBranch == comparison.branchId && comparison.branchHeadRevision != project?.revision) ||
+           (activeBranch == comparison.targetBranchId && comparison.targetHeadRevision != project?.revision) {
+            branchCompare = nil
         }
         refreshPanels(eng)
     }
@@ -2073,7 +2172,7 @@ final class StudioStore {
     }
 
     func restoreRevision(_ targetRev: Int64) {
-        guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
+        guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to change its history."; return }
         guard let eng = engine, let proj = project else { return }
         let raw = callFfiRaw { ovp_restore_revision_on_branch_json(eng, activeBranch, targetRev, proj.revision) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
@@ -2229,11 +2328,11 @@ final class StudioStore {
                     if case .success = placement { self.presentCurrentFrame() }
                 }
                 if case .failure(let error) = placement {
-                    self.errorMessage = "Imported \(url.lastPathComponent) into \(branch), but couldn't add it to the timeline. " + error.message
+                    self.errorMessage = "Imported \(url.lastPathComponent) into \(CutName.display(branch)), but couldn't add it to the timeline. " + error.message
                 } else {
                     self.errorMessage = nil
                 }
-                self.statusMessage = "Imported \(url.lastPathComponent) into \(branch)"
+                self.statusMessage = "Imported \(url.lastPathComponent) into \(CutName.display(branch))"
             }
         }
     }
@@ -2241,7 +2340,7 @@ final class StudioStore {
     // MARK: - Agent Review, Rebase, Selective Revert, Branches & Pairing
 
     func selectAndReviewProposal(_ pid: String) {
-        guard activeBranch == "main" else { errorMessage = "Switch to main to review this proposal."; return }
+        guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to review this proposal."; return }
         guard let eng = engine else { return }
         selectedProposalId = pid
         activeReview = nil
@@ -2325,7 +2424,7 @@ final class StudioStore {
     }
 
     func revertRun(_ runId: String) {
-        guard activeBranch == "main" else { errorMessage = "Switch to main to change its history."; return }
+        guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to change its history."; return }
         guard let eng = engine, let proj = project else { return }
         let preview = callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, false) }
         switch decodeFfi(preview, as: ReceiptModel.self) {
@@ -2390,8 +2489,10 @@ final class StudioStore {
             transcriptWords = []
             transcriptSearch = ""
         }
+        let previous = sequence?.fps
         activeBranch = branch
         project = snapshot
+        restorePlayhead(from: previous)
         currentFrame = min(currentFrame, max(0, totalFrames - 1))
         errorMessage = nil
         refreshPanels(eng)
@@ -2399,15 +2500,26 @@ final class StudioStore {
         return true
     }
 
-    func createBranch(_ branchId: String) {
-        guard let eng = engine else { return }
+    @discardableResult
+    func createBranch(_ branchId: String) -> Bool {
+        guard let eng = engine else { return false }
         let raw = callFfiRaw { ovp_branch_create_json(eng, branchId, activeBranch) }
-        if raw.contains("\"ok\":true") {
-            guard switchBranch(branchId) else { return }
-            statusMessage = "Created private branch '\(branchId)'"
-        } else {
-            errorMessage = raw
+        struct CreatedCut: Decodable { let branchId: String }
+        switch decodeFfi(raw, as: CreatedCut.self) {
+        case .success(let result):
+            guard switchBranch(result.branchId) else { return false }
+            showCuts()
+            statusMessage = "Created “\(CutName.display(branchId))”"
+            return true
+        case .failure(let error):
+            errorMessage = error.message
+            return false
         }
+    }
+
+    func showCuts() {
+        showLeftSidebar = true
+        activeSidebarTab = .cuts
     }
 
     func compareBranch(_ branchId: String) {
@@ -2435,7 +2547,7 @@ final class StudioStore {
             activeRightTab = .review
             showRightSidebar = true
             selectAndReviewProposal(res.proposal.proposalId)
-            statusMessage = "Staged squash merge of '\(branchId)' (\(res.commitRevisions.count) commits, \(res.operationCount) ops) → review in Agent Review"
+            statusMessage = "Review the changes from “\(CutName.display(branchId))” before applying them to the Original Cut."
         case .failure(let err):
             errorMessage = err.message
         }
@@ -2444,7 +2556,7 @@ final class StudioStore {
     func exportAudacityHandoff(clipId: String) {
         guard let eng = engine, let proj = project else { return }
         guard activeBranch == "main" else {
-            errorMessage = "Switch to main before sending a Suite handoff."
+            errorMessage = "Switch to the Original Cut before sending a Suite handoff."
             return
         }
         let reqId = "aud_\(UUID().uuidString)"
@@ -2462,7 +2574,7 @@ final class StudioStore {
     func exportNeuralChromaHandoff(clipId: String) {
         guard let eng = engine, let proj = project else { return }
         guard activeBranch == "main" else {
-            errorMessage = "Switch to main before sending a Suite handoff."
+            errorMessage = "Switch to the Original Cut before sending a Suite handoff."
             return
         }
         let reqId = "nc_\(UUID().uuidString)"
@@ -2480,7 +2592,7 @@ final class StudioStore {
     func importHandoffReturnPanel() {
         guard let eng = engine else { return }
         guard activeBranch == "main" else {
-            errorMessage = "Switch to main before reviewing a Suite handoff."
+            errorMessage = "Switch to the Original Cut before reviewing a Suite handoff."
             return
         }
         let p1 = NSOpenPanel()
@@ -2841,7 +2953,7 @@ final class StudioStore {
         let s1 = max(s0 + 1, endFrame)
 
         guard activeBranch == "main" else {
-            errorMessage = "Switch to main to stage a transcript cut."
+            errorMessage = "Switch to the Original Cut to stage a transcript cut."
             return
         }
         // Never pick an arbitrary overlay or silently cut only part of a word.

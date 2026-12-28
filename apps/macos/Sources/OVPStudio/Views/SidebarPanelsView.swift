@@ -37,6 +37,7 @@ struct SidebarPanelsView: View {
                 case .media:      mediaPoolPanel
                 case .transcript: transcriptPanel
                 case .effects:    effectsBrowserPanel
+                case .cuts:       CutsPanel(store: store)
                 case .history:    historyPanel
                 }
             }
@@ -112,16 +113,16 @@ struct SidebarPanelsView: View {
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.border, lineWidth: 0.75))
                     }
 
-                    Button {
-                        store.openDemo(reset: true)
-                    } label: {
-                        Label("Reset Demo Workspace (r0)", systemImage: "arrow.counterclockwise")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .frame(maxWidth: .infinity)
+                    if store.isDemo {
+                        Button { store.openDemo(reset: true) } label: {
+                            Label("Reset Demo", systemImage: "arrow.counterclockwise")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .padding(.top, 4)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .padding(.top, 4)
                 }
                 .padding(8)
             }
@@ -405,69 +406,28 @@ struct SidebarPanelsView: View {
         }
     }
 
-    // MARK: - 3. Revision History & Branches
+    // MARK: - 3. Revision History
 
     private var historyPanel: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("SQLITE WAL HISTORY (\(store.history.count))")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(StudioTheme.textMuted)
-                    .tracking(0.8)
-                Spacer()
-                Button("+ Branch") { store.showNewBranchSheet = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Edit history · \(CutName.display(store.activeBranch))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(StudioTheme.textPrimary)
+                if store.activeBranch != "main" {
+                    Text("Undo and restore are available on the Original Cut.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(StudioTheme.textSecondary)
+                }
             }
-            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
             .background(StudioTheme.bgElevated)
 
             ScrollView {
                 VStack(spacing: 6) {
-                    if let branches = store.inspect?.branches, branches.count > 1 {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("BRANCHES")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(StudioTheme.textMuted)
-                            ForEach(branches, id: \.self) { b in
-                                HStack {
-                                    Button {
-                                        store.switchBranch(b)
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            Image(systemName: "arrow.triangle.branch")
-                                                .font(.system(size: 9.5))
-                                            Text(b)
-                                                .font(.system(size: 11, weight: b == store.activeBranch ? .bold : .medium, design: .monospaced))
-                                        }
-                                        .foregroundStyle(b == store.activeBranch ? StudioTheme.studioCyan : StudioTheme.textPrimary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    Spacer()
-                                    if b != "main" {
-                                        Button("Diff") { store.compareBranch(b) }
-                                            .buttonStyle(.bordered)
-                                            .controlSize(.mini)
-                                        Button("Squash → main") { store.stageBranchSquashMerge(b) }
-                                            .buttonStyle(.bordered)
-                                            .tint(StudioTheme.studioCyan)
-                                            .controlSize(.mini)
-                                            .help("Stage multi-commit squash merge of '\(b)' into main for review")
-                                    }
-                                }
-                            }
-                            if let cmp = store.branchCompare {
-                                Text("\(cmp.branchId) (r\(cmp.branchHeadRevision)) vs \(cmp.targetBranchId) (r\(cmp.targetHeadRevision)): \(cmp.pathCount) change(s)")
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(StudioTheme.pendingAmber)
-                            }
-                        }
-                        .padding(8)
-                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 6))
-                    }
-
                     if store.history.isEmpty {
-                        Text("Clean initial revision r0. Make an edit or approve a proposal to record immutable SQLite WAL commits.")
+                        Text("Edits to this cut will appear here.")
                             .font(.system(size: 11))
                             .foregroundStyle(StudioTheme.textMuted)
                             .padding(12)
@@ -588,5 +548,82 @@ private struct TranscriptRows: View {
                 )
             }
         }
+    }
+}
+
+/// Separate alternate edits from the chronological record in History.
+private struct CutsPanel: View {
+    @Bindable var store: StudioStore
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Cuts").font(.system(size: 15, weight: .semibold))
+                Text("Try another edit of this project. Each cut keeps its own timeline.")
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { store.showNewBranchSheet = true } label: {
+                    Label("New Alternate Cut…", systemImage: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .foregroundStyle(StudioTheme.bgVoid)
+                        .background(StudioTheme.studioCyan, in: RoundedRectangle(cornerRadius: 5))
+                }.buttonStyle(.plain)
+
+                cutRow("main")
+                ForEach((store.inspect?.branches ?? []).filter { $0 != "main" }, id: \.self) { cut in
+                    cutRow(cut)
+                }
+            }
+            .font(.system(size: 11))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(11)
+        }
+    }
+
+    private func cutRow(_ cut: String) -> some View {
+        let selected = store.activeBranch == cut
+        let name = CutName.display(cut)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { if !selected { store.switchBranch(cut) } } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: cut == "main" ? "film" : "rectangle.stack")
+                    Text(name).fontWeight(.semibold).lineLimit(2)
+                    Spacer(minLength: 2)
+                    if selected { Image(systemName: "checkmark.circle.fill") }
+                }
+                .foregroundStyle(selected ? StudioTheme.studioCyan : StudioTheme.textPrimary)
+                .frame(maxWidth: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name)
+            .accessibilityValue(selected ? "Current cut" : "Switch to cut")
+            .help("Switch to \(name)")
+            if cut != "main" {
+                Button("Compare Cuts") { store.compareBranch(cut) }
+                    .help("Compare \(name) with the Original Cut")
+                if let comparison = store.branchCompare, comparison.branchId == cut {
+                    Text("Compared with Original Cut · r\(comparison.targetHeadRevision)")
+                        .foregroundStyle(StudioTheme.textSecondary)
+                    if comparison.summary.isEmpty {
+                        Text("The cuts match.").foregroundStyle(StudioTheme.studioCyan)
+                    } else {
+                        ForEach(comparison.summary, id: \.self) { line in
+                            Text(line).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                Button("Merge into Original Cut") { store.stageBranchSquashMerge(cut) }
+                    .disabled(store.branchCompare?.branchId == cut && store.branchCompare?.summary.isEmpty == true)
+                    .help("Send changes to Agent Review. The Original Cut stays unchanged until you approve.")
+                Text("You’ll review the changes before applying them.")
+                    .foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .controlSize(.small)
+        .padding(10)
+        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? StudioTheme.studioCyan : StudioTheme.border))
     }
 }

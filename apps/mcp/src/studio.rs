@@ -85,7 +85,7 @@ fn public_tools() -> Value {
     let mut catalog = McpServer::tools_for(&Grant::agent_default("discovery", "discovery", 5));
     for t in catalog["tools"].as_array_mut().unwrap() {
         if t["name"] == "project_inspect" {
-            t["description"] = json!("Start here. Call with {} to discover the open Studio project, main branch, revision and capabilities. Use its IDs for subsequent calls.");
+            t["description"] = json!("Start here. Call with {} to inspect the active project tab's Original Cut (main), revision and capabilities. Use the returned IDs. Reinspect after switching projects. The Projects screen has no active target.");
             t["inputSchema"]["required"] = json!([]);
         }
     }
@@ -426,6 +426,13 @@ impl Bridge {
         }
         *active = Some(Arc::new(ProjectAccess::new(host)));
     }
+    /// The project chooser has no editing target. Keep the app's listener
+    /// available, but cancel outstanding prompts for the previous project.
+    pub fn clear(&self) {
+        if let Some(old) = self.active.lock().unwrap().take() {
+            old.close();
+        }
+    }
     pub fn requests(&self) -> Vec<Value> {
         self.active
             .lock()
@@ -443,9 +450,7 @@ impl Bridge {
 }
 impl Drop for Bridge {
     fn drop(&mut self) {
-        if let Some(old) = self.active.lock().unwrap().take() {
-            old.close();
-        }
+        self.clear();
     }
 }
 #[cfg(test)]
@@ -657,6 +662,7 @@ mod tests {
         assert!(project.decide(id, true, 5).is_err());
         let reply = project.request(a.clone(), &inspect);
         assert_eq!(reply["result"]["isError"], false, "{reply}");
+        assert_eq!(reply["result"]["structuredContent"]["branchId"], "main");
         assert!(!reply.to_string().contains("desktopClient"));
         let grants = first.session.pairing_list().unwrap();
         assert_eq!(grants.len(), 1);

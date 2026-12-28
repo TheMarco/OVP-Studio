@@ -112,55 +112,62 @@ fn shift_clips(
     Ok(())
 }
 
-/// Shift clip-local keyframe coordinates on head trim/split without ever clamping or discarding keys.
-pub(crate) fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
-    if offset != 0 {
-        for fx in clip.effects.values_mut() {
-            // Cue order is significant even when a trim moves a word off screen.
-            let pair_field = match fx.effect_type.as_str() {
-                "motion.type" => Some(("words", 2)),
-                "motion.mask" | "motion.depth" => Some(("maps", 1)),
-                _ => None,
-            };
-            if let Some((field, count)) = pair_field {
-                if let Some(rows) = fx.params.get_mut(field).and_then(Value::as_array_mut) {
-                    for row in rows {
-                        for n in row.as_array_mut().into_iter().flatten().take(count) {
-                            let moved = n.as_i64().ok_or_else(|| {
-                                OvpError::new(ErrorCode::SchemaInvalid, "invalid cue")
-                            })? as i128
-                                - offset as i128;
-                            if moved.abs() > MAX_SAFE_INT as i128 {
-                                return Err(OvpError::new(
-                                    ErrorCode::NumberRange,
-                                    "motion cue overflow",
-                                ));
-                            }
-                            *n = Value::from(moved as i64);
-                        }
-                    }
-                }
-            }
-            for val in fx.params.values_mut() {
-                if let Some(keys) = val.get_mut("keys").and_then(Value::as_array_mut) {
-                    for k in keys {
-                        let at = k.get("at").and_then(Value::as_i64).ok_or_else(|| {
-                            OvpError::new(ErrorCode::SchemaInvalid, "keyframe missing integer at")
-                        })?;
-                        let moved = (at as i128) - (offset as i128);
-                        if moved.abs() > MAX_SAFE_INT as i128 {
-                            return Err(OvpError::new(
-                                ErrorCode::NumberRange,
-                                "keyframe coordinate overflow",
-                            ));
-                        }
-                        k.as_object_mut()
-                            .unwrap()
-                            .insert("at".into(), Value::from(moved as i64));
+/// Trims and frame-rate conversions must account for the same timed payloads,
+/// including keys outside the visible clip and off-screen karaoke cues.
+pub(crate) fn map_clip_times(
+    clip: &mut Clip,
+    map: impl Fn(i64) -> OvpResult<i64>,
+) -> OvpResult<()> {
+    let update = |value: &mut Value| -> OvpResult<()> {
+        let at = value
+            .as_i64()
+            .ok_or_else(|| OvpError::new(ErrorCode::SchemaInvalid, "invalid timed coordinate"))?;
+        let moved = map(at)?;
+        if !(-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&moved) {
+            return Err(OvpError::new(
+                ErrorCode::NumberRange,
+                "timed coordinate overflow",
+            ));
+        }
+        *value = Value::from(moved);
+        Ok(())
+    };
+    for fx in clip.effects.values_mut() {
+        let pair_field = match fx.effect_type.as_str() {
+            "motion.type" => Some(("words", 2)),
+            "motion.mask" | "motion.depth" => Some(("maps", 1)),
+            _ => None,
+        };
+        if let Some((field, fields)) = pair_field {
+            if let Some(rows) = fx.params.get_mut(field).and_then(Value::as_array_mut) {
+                for row in rows {
+                    for n in row.as_array_mut().into_iter().flatten().take(fields) {
+                        update(n)?;
                     }
                 }
             }
         }
+        for val in fx.params.values_mut() {
+            if let Some(keys) = val.get_mut("keys").and_then(Value::as_array_mut) {
+                for k in keys {
+                    update(k.get_mut("at").ok_or_else(|| {
+                        OvpError::new(ErrorCode::SchemaInvalid, "keyframe missing integer at")
+                    })?)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Shift clip-local keyframe coordinates on head trim/split without ever clamping or discarding keys.
+pub(crate) fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult<()> {
+    if offset != 0 {
+        map_clip_times(clip, |at| {
+            at.checked_sub(offset).ok_or_else(|| {
+                OvpError::new(ErrorCode::NumberRange, "keyframe coordinate overflow")
+            })
+        })?;
     }
     clip.length = count;
     Ok(())
@@ -300,11 +307,11 @@ fn apply_sequence_time(
     Ok(())
 }
 
-fn require_empty_sequence(p: &Project, id: &str) -> OvpResult<()> {
+fn check_format_change(p: &Project, id: &str, empty: bool) -> OvpResult<()> {
     if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
         return Err(OvpError::new(
             ErrorCode::UnsupportedFeature,
-            "sequence.settings requires V5",
+            "changing sequence settings requires V5",
         ));
     }
     let seq = p
@@ -317,9 +324,9 @@ fn require_empty_sequence(p: &Project, id: &str) -> OvpResult<()> {
             "Unlock all tracks before changing sequence settings.",
         ));
     }
-    if !seq.clips.is_empty() || !seq.transitions.is_empty() || !seq.markers.is_empty() {
+    if empty && (!seq.clips.is_empty() || !seq.transitions.is_empty() || !seq.markers.is_empty()) {
         return Err(OvpError::new(ErrorCode::InUse,
-            "Sequence settings require an empty timeline. Keep the existing frame rate and conform the edit to it."));
+            "sequence.settings requires an empty timeline. To change an existing edit, validate sequence.conform with the frame rate, width and height."));
     }
     if p.sequences
         .values()
@@ -495,7 +502,7 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             width,
             height,
         } => {
-            require_empty_sequence(p, sequence_id)?;
+            check_format_change(p, sequence_id, true)?;
             Rational::from_wire_positive(*fps)?;
             let seq = p.sequences.get_mut(sequence_id).unwrap();
             match (width, height) {
@@ -513,6 +520,20 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             }
             seq.fps = *fps;
             Ok(())
+        }
+        Operation::SequenceConform {
+            sequence_id,
+            fps,
+            width,
+            height,
+        } => {
+            check_format_change(p, sequence_id, false)?;
+            crate::conform::sequence(
+                p.sequences.get_mut(sequence_id).unwrap(),
+                *fps,
+                *width,
+                *height,
+            )
         }
         Operation::SequenceRouting {
             sequence_id,
@@ -1554,10 +1575,16 @@ impl ProjectReducer {
         for (idx, op) in tx.operations.iter().enumerate() {
             // Removing clips or unlocking tracks earlier in this batch must
             // not bypass the empty-timeline restriction on the reviewed head.
-            if let Operation::SequenceSettings { sequence_id, .. } = op {
+            if let Operation::SequenceSettings { sequence_id, .. }
+            | Operation::SequenceConform { sequence_id, .. } = op
+            {
                 if project.sequences.contains_key(sequence_id) {
-                    require_empty_sequence(project, sequence_id)
-                        .map_err(|e| e.with_op_index(idx))?;
+                    check_format_change(
+                        project,
+                        sequence_id,
+                        matches!(op, Operation::SequenceSettings { .. }),
+                    )
+                    .map_err(|e| e.with_op_index(idx))?;
                 }
             }
             apply_operation(&mut draft, op).map_err(|e| e.with_op_index(idx))?;

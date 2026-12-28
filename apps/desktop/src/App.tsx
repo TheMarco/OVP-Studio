@@ -1,13 +1,18 @@
-import { open, message, save, confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
-import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { choosePackageHistory, createOvpClient } from './api';
+import { open, message, save } from '@tauri-apps/plugin-dialog';
+import { useProjectInvoke } from './projectIPC';
+import { cutName, formatOperation, messageFor, sameRate } from './projectFormat';
+import { ProjectWorkspace, type EditorProps, type Panel } from './components/ProjectWorkspace';
+import { CutsPanel, HistoryPanel } from './components/CutsPanel';
+import { ProjectSettings } from './components/ProjectSettings';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { choosePackageHistory } from './api';
+import { AboutDialog, studioIcon } from './components/AboutDialog';
 import { AgentDialogs } from './components/AgentDialogs';
 import { AgentReviewPanel } from './components/AgentReviewPanel';
 import {
   ExportDialog,
   ImportDialog,
-  NewBranchDialog,
+  NewCutDialog,
   RejectDialog,
 } from './components/Dialogs';
 import { MotionPanel } from './components/MotionPanel';
@@ -15,13 +20,12 @@ import { Inspector } from './components/Inspector';
 import { ProgramMonitor } from './components/ProgramMonitor';
 import { Timeline } from './components/Timeline';
 import { groupEdit } from './selection';
-import { clipFrameBounds, frameSample, sequenceTotalFrames } from './timecode';
+import { clipFrameBounds, conformFrame, frameSample, sequenceTotalFrames } from './timecode';
 import type {
   AudioAnalysis,
   BranchCompare,
   HostMode,
   InspectResponse,
-  OpenProjectResponse,
   InspectorRegistry,
   Project,
   Proposal,
@@ -41,27 +45,32 @@ async function chooseProjectPath(title: string, defaultPath: string) {
 }
 
 export function App() {
-  const client = useMemo(() => createOvpClient(), []);
+  return <ProjectWorkspace Editor={Editor}/>;
+}
 
-  const [projectDir, setProjectDir] = useState<string>('');
-  const [project, setProject] = useState<Project | null>(null);
+function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
+  const {client, opened, tab} = session;
+  const invoke = useProjectInvoke();
+  const {view,dir: projectDir} = tab;
+  const [initialCut] = useState(view.cut);
+  const [project, setProject] = useState<Project | null>(initialCut === 'main' ? opened.project : null);
   const [importProgress, setImportProgress] = useState<number | null>(null);
-  const [inspectInfo, setInspectInfo] = useState<InspectResponse | null>(null);
+  const [inspectInfo, setInspectInfo] = useState<InspectResponse | null>(opened.inspect);
   const [registry, setRegistry] = useState<InspectorRegistry>({});
-  const [activeBranch, setActiveBranch] = useState<string>('main');
-  const [frame, setFrame] = useState<number>(24);
+  const [activeBranch, setActiveBranch] = useState<string>(initialCut);
+  const [frame, setFrame] = useState<number>(view.frame ?? 0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [rate, setRate] = useState<number>(1);
-  const [inFrame, setInFrame] = useState<number | null>(null);
-  const [outFrame, setOutFrame] = useState<number | null>(null);
+  const [inFrame, setInFrame] = useState<number | null>(view.inFrame ?? null);
+  const [outFrame, setOutFrame] = useState<number | null>(view.outFrame ?? null);
 
-  const [selection, setSelection] = useState<string[]>(['c1']);
-  const [selectedClipId, setSelectedClipId] = useState<string | null>('c1');
-  const [rightTab, setRightTab] = useState<'inspector' | 'motion' | 'review'>('review');
-  const [beatSnap,setBeatSnap] = useState('Beats');
-  const [editMode, setEditMode] = useState<'ripple' | 'place'>('ripple');
-  const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
-  const [showDraftOverlay, setShowDraftOverlay] = useState<boolean>(true);
+  const [selection, setSelection] = useState<string[]>(view.selection ?? []);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(view.selected ?? null);
+  const [rightTab, setRightTab] = useState<Panel>(view.panel ?? 'review');
+  const [beatSnap,setBeatSnap] = useState(view.beatSnap ?? 'Beats');
+  const [editMode, setEditMode] = useState<'ripple' | 'place'>(view.editMode ?? 'ripple');
+  const [snapEnabled, setSnapEnabled] = useState<boolean>(view.snap ?? true);
+  const [showDraftOverlay, setShowDraftOverlay] = useState<boolean>(view.overlay ?? true);
 
   const [wipePct, setWipePct] = useState(50);
   const [hostMode, setHostMode] = useState<HostMode | 'canvas'>(client.isTauri && /Mac/.test(navigator.platform) ? 'underlay' : 'canvas');
@@ -78,6 +87,7 @@ export function App() {
   const [branchCompare, setBranchCompare] = useState<BranchCompare | null>(null);
 
   // Dialog states
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -94,16 +104,27 @@ export function App() {
     setToast({ kind, text });
   }, []);
 
-  useEffect(() => { setSelection([]); setSelectedClipId(null); }, [project?.projectId, activeBranch]);
+  useLayoutEffect(() => {
+    Object.assign(view, {cut:activeBranch,frame,selection,selected:selectedClipId,inFrame,outFrame,
+      panel:rightTab,editMode,snap:snapEnabled,beatSnap,overlay:showDraftOverlay});
+  }, [view,activeBranch,frame,selection,selectedClipId,inFrame,outFrame,rightTab,editMode,snapEnabled,beatSnap,showDraftOverlay]);
+  useEffect(() => { onCut(activeBranch); },[activeBranch,onCut]);
+  useEffect(() => { if (settings) setPlaying(false); }, [settings]);
   const sequence = project ? project.sequences[project.mainSequenceId] : null;
+  const displayedRate = useRef(sequence?.fps);
   const totalFrames = sequence ? sequenceTotalFrames(sequence) : 360;
 
   const waveformCache = useRef(new Map<string, WaveformTile>());
   const audioKey = useRef<string | null>(null);
   const refreshVersion = useRef(0);
-  const requestedBranch = useRef('main');
+  const requestedBranch = useRef(initialCut);
   const reviewGeneration = useRef(0);
   const [merging, setMerging] = useState(false);
+  const [changingCut,setChangingCut] = useState(false);
+  useLayoutEffect(() => {
+    onBusy(exporting || importProgress !== null || merging || changingCut);
+    return () => onBusy(false);
+  }, [onBusy,exporting,importProgress,merging,changingCut]);
   const clearReview = useCallback(() => {
     ++reviewGeneration.current;
     setReview(null);
@@ -124,19 +145,37 @@ export function App() {
         client.proposalList('main'),
       ]);
       if (version !== refreshVersion.current) return;
-      if (switching) {
-        const next = snap.sequences[snap.mainSequenceId];
+      const next = snap.sequences[snap.mainSequenceId];
+      const previousRate = displayedRate.current;
+      displayedRate.current = next?.fps;
+      const remap = next && previousRate && !sameRate(previousRate,next.fps)
+        ? (f: number) => conformFrame(f, previousRate, next.fps) : null;
+      if (switching || remap) {
         const last = next ? Math.max(0, sequenceTotalFrames(next) - 1) : 0;
-        setFrame(f => Math.min(f, last));
+        setFrame(f => Math.min(remap ? remap(f) : f, last));
         setFrameData(null);
+        setPlaying(false);
+      }
+      if (remap && !switching) {
+        setInFrame(f => f == null ? null : remap(f));
+        setOutFrame(f => f == null ? null : remap(f));
+      }
+      if (switching) {
+        setSelection([]);
+        setSelectedClipId(null);
         setWaveforms({});
         setAudioAnalysis(null);
         audioKey.current = null;
       }
       setActiveBranch(branch);
       setProject(snap);
+      setBranchCompare(current => {
+        if (current?.branchId === branch && current.branchHeadRevision !== snap.revision) return null;
+        if (branch === 'main' && current?.targetHeadRevision !== snap.revision) return null;
+        return current;
+      });
       setInspectInfo(insp);
-      if (insp.warning) setSaveWarning(insp.warning);
+      setSaveWarning(insp.warning ?? null);
       setHistory(hist);
       setProposals(props);
 
@@ -185,6 +224,7 @@ export function App() {
 
   async function switchBranch(branch: string) {
     const previous = activeBranch;
+    setChangingCut(true);
     requestedBranch.current = branch;
     clearReview();
     const generation = reviewGeneration.current;
@@ -202,85 +242,27 @@ export function App() {
         notify('err', String(e));
       }
       return false;
+    } finally {
+      if (requestedBranch.current === branch || generation === reviewGeneration.current) setChangingCut(false);
     }
   }
 
-  async function activateProject(opened: OpenProjectResponse) {
-    requestedBranch.current = 'main';
-    clearReview();
-    waveformCache.current.clear();
-    setAudioAnalysis(null);
-    setSaveWarning(null);
-    setProjectDir(opened.projectDir);
-    setProject(opened.project);
-    setActiveBranch('main');
-    setSelection([]);
-    setSelectedClipId(null);
-    setBranchCompare(null);
-    setExportOpen(false);
-    setHistory([]);
-    setProposals([]);
-    setWaveforms({});
-    setInspectInfo(opened.inspect);
-    setFrameData(null);
-    setFrame(0);
-    setInFrame(null);
-    setOutFrame(null);
-    audioKey.current = null;
-    await refreshState('main');
-  }
-
-  async function resetDemo() {
-    try {
-      const confirmed = client.isTauri
-        ? await confirmDialog('Close this project and start a fresh demo? Studio will keep the previous demo in the same folder as the new one.',
-            { title: 'Reset Demo', okLabel: 'Reset Demo', cancelLabel: 'Cancel' })
-        : window.confirm('Start a fresh demo? This will discard your edits in this browser.');
-      if (!confirmed) return;
-      setPlaying(false);
-      await activateProject(await client.openDemo(true));
-      notify('info', 'Opened a fresh demo');
-    } catch (error) { notify('err', String(error)); }
-  }
-
-  async function switchProject(create: boolean) {
-    try {
-      const dir = create
-        ? await chooseProjectPath('New Project', 'Untitled.ovp')
-        : await open({ directory: true, multiple: false, title: 'Open Project' });
-      if (!dir) return;
-      setPlaying(false);
-      const opened = create
-        ? await invoke<OpenProjectResponse>('project_create', {
-            dir, name: dir.split(/[\\/]/).pop()?.slice(0, -4) || 'Untitled',
-            fpsNum: 24000, fpsDen: 1001, width: 1920, height: 1080,
-          })
-        : await client.openProject(dir);
-      if (opened) await activateProject(opened);
-    } catch (error) { notify('err', String(error)); }
-  }
-
-  // Initial boot: load inspector registry and demo workspace
+  // The shell has already opened the native session. Read the live journal
+  // for this tab's chosen cut without restoring another tab's drafts.
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const [reg, opened] = await Promise.all([client.inspectorRegistry(), client.openDemo(false)]);
-        if (!alive) return;
-        setRegistry(reg);
-        setProjectDir(opened.projectDir);
-        setProject(opened.project);
-        setInspectInfo(opened.inspect);
-        await refreshState('main');
-        notify('ok', `Loaded "${opened.project.name}" (rev r${opened.project.revision})`);
-      } catch (e) {
-        if (alive) notify('err', `Boot error: ${String(e)}`);
-      }
-    })();
+    void client.inspectorRegistry().then(reg => { if (alive) setRegistry(reg); })
+      .catch(e => { if (alive) notify('err',messageFor(e)); });
+    void refreshState(initialCut).catch(e => {
+      if (alive) notify('err',messageFor(e));
+    });
     return () => {
       alive = false;
+      ++refreshVersion.current;
+      ++reviewGeneration.current;
+      audioKey.current = null;
     };
-  }, [client, refreshState, notify]);
+  }, [client,initialCut,refreshState,notify]);
 
   // Listen to backend session events
   useEffect(() => {
@@ -298,7 +280,7 @@ export function App() {
         setProgress((payload as { success: boolean }).success ? 100 : 0);
         return;
       }
-      void refreshState(activeBranch);
+      void refreshState(activeBranch).catch(e => { if (!disposed) notify("err",messageFor(e)); });
     }).then((u) => {
       if (disposed) u(); else unlisten = u;
     }).catch(error => { if (!disposed) notify("err", String(error)); });
@@ -308,9 +290,12 @@ export function App() {
     };
   }, [client, activeBranch, refreshState]);
 
+  const [surfaceVersion, setSurfaceVersion] = useState(0);
   const syncNativeRect = useCallback((rect: ViewerRect) => {
     if (hostMode === 'canvas') return;
-    void client.previewConfigure(hostMode, rect).catch(e => {
+    // A format change can render into the previous drawable before the
+    // ResizeObserver runs. Repaint once the new native surface is ready.
+    void client.previewConfigure(hostMode, rect).then(() => setSurfaceVersion(v => v + 1)).catch(e => {
       setHostMode('canvas');
       notify('err', 'Native viewer unavailable. ' + String(e));
     });
@@ -364,7 +349,7 @@ export function App() {
         }
       } finally { rendering.current = false; }
     })();
-  }, [client, project, frame, activeBranch, compareProposalId, hostMode, playing, rate, notify, renderWipe]);
+  }, [client, project, frame, activeBranch, compareProposalId, hostMode, playing, rate, notify, renderWipe, surfaceVersion]);
 
   // Every transition out of 1x playback stops the same native audio clock.
   const playhead = useRef(frame);
@@ -831,7 +816,7 @@ export function App() {
   // Global NLE keyboard shortcuts (Space, J, K, L, arrows, I, O, S, B, Cmd+Z)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && client.saveProject) {
@@ -844,6 +829,7 @@ export function App() {
         void handleUndo(e.shiftKey);
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       switch (e.key) {
         case ' ':
           e.preventDefault();
@@ -902,29 +888,16 @@ export function App() {
       {/* Header Top Bar */}
       <header className="topbar">
         <div className="brand-lockup">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1" y="2" width="2.2" height="10" rx="1" fill="#76e0c3" />
-              <polygon points="5,2.5 10.5,7 5,11.5" fill="#eef1f6" />
-              <rect x="11.2" y="2" width="1.8" height="10" rx="0.9" fill="#f6b46c" />
-            </svg>
-          </div>
-          <h1 className="project-heading">{project?.name ?? 'OVP Studio'}</h1>
+          <button type="button" className="brand-mark" title="About OVP Studio" aria-label="About OVP Studio"
+            aria-haspopup="dialog" onClick={() => setAboutOpen(true)}>
+            <img src={studioIcon} alt="" width="26" height="26" />
+          </button>
+          <h1 className="sr-only">{tab.name}</h1>
           <span className="pill pill-committed mono">rev r{project?.revision ?? 0}</span>
-          <label htmlFor="branch-switcher" className="sr-only">
-            Active editorial branch
-          </label>
-          <select
-            id="branch-switcher"
-            className="select-input mono"
-            value={activeBranch}
-            onChange={(e) => void switchBranch(e.target.value)}
-          >
-            {(inspectInfo?.branches ?? ['main']).map((b) => (
-              <option key={b} value={b}>
-                branch: {b}
-              </option>
-            ))}
+          <button className="btn btn-sm cut-open" aria-expanded={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
+          <select aria-label="Current cut" className="select-input active-cut" value={activeBranch}
+            disabled={changingCut || merging} onChange={e => void switchBranch(e.target.value)}>
+            {(inspectInfo?.branches ?? ['main']).map(b => <option key={b} value={b}>{cutName(b)}</option>)}
           </select>
           {client.isTauri && inspectInfo?.storageRequired && <button className="btn btn-sm" onClick={async () => {
             try {
@@ -968,10 +941,6 @@ export function App() {
             Agent Review {pendingCount > 0 ? `(${pendingCount} pending)` : ''}
           </button>
           {client.isTauri && <>
-            <button type="button" className="btn btn-sm" disabled={exporting || importProgress !== null} title="New Project"
-              onClick={() => void switchProject(true)}>New…</button>
-            <button type="button" className="btn btn-sm" disabled={exporting || importProgress !== null} title="Open Project"
-              onClick={() => void switchProject(false)}>Open…</button>
             <button type="button" className="btn btn-sm" disabled={!project || activeBranch !== 'main' || exporting}
               title="Collect Project and Media for sharing or backup" onClick={async () => {
                 try {
@@ -985,7 +954,7 @@ export function App() {
               }}>Collect Media…</button>
           </>}
           <button type="button" className="btn btn-sm" disabled={!project || exporting || importProgress !== null}
-            title={'Import media into ' + activeBranch} onClick={() => setImportOpen(true)}>
+            title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
           {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
@@ -1001,7 +970,7 @@ export function App() {
         </div>
       </header>
 
-      {saveWarning && <div role="alert" style={{ color: 'var(--accent-danger)', padding: 8 }}>
+      {saveWarning && <div className="save-warning" role="alert">
         {saveWarning} <button type="button" className="btn btn-sm" onClick={() => setSaveWarning(null)}>Dismiss</button>
       </div>}
       {/* Upper 3-Column Studio Workspace */}
@@ -1010,14 +979,14 @@ export function App() {
         <section className="panel" aria-label="Media Library">
           <div className="panel-header">
             <h2 className="panel-title">Media Bin ({Object.keys(project?.assets ?? {}).length})</h2>
-            <button
+            {tab.demo && <button
               type="button"
               className="btn btn-sm"
               disabled={exporting || importProgress !== null}
               onClick={() => void resetDemo()}
             >
               Reset Demo
-            </button>
+            </button>}
           </div>
           <div className="panel-scroll">
             {project &&
@@ -1126,31 +1095,18 @@ export function App() {
           <div className="monitor-column" />
         )}
 
-        {/* Right: Inspector + Agent Review & History */}
-        <aside className="panel panel-right" aria-label="Inspector and Agent Review">
-          <div className="tab-bar" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              className="tab-btn"
-              aria-selected={rightTab === 'review'}
-              onClick={() => setRightTab('review')}
-            >
-              Agent Review {pendingCount > 0 ? `(${pendingCount})` : ''}
+        <aside className="panel panel-right" aria-label="Editing panels">
+          <div className="tab-bar edit-tabs" role="tablist" aria-label="Editing panels">
+            <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'review'} onClick={() => setRightTab('review')}>
+              Agent Review {pendingCount > 0 ? '(' + pendingCount + ')' : ''}
             </button>
-            <button
-              type="button"
-              role="tab"
-              className="tab-btn"
-              aria-selected={rightTab === 'inspector'}
-              onClick={() => setRightTab('inspector')}
-            >
-              Inspector
-            </button>
+            <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'inspector'} onClick={() => setRightTab('inspector')}>Inspector</button>
             {client.isTauri && <button type="button" className="tab-btn" role="tab" aria-selected={rightTab === 'motion'}
               onClick={()=>setRightTab('motion')}>Motion</button>}
+            <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
+            <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'history'} onClick={() => setRightTab('history')}>History</button>
           </div>
-          <div className="panel-scroll">
+          <div className="panel-scroll" key={rightTab}>
             {rightTab === 'motion' && project && sequence ? (
               <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}
                 onSelect={id=>{setSelectedClipId(id);setSelection([id])}} onSeek={setFrame}
@@ -1199,24 +1155,19 @@ export function App() {
                   ])
                 }
               />
-            ) : (
-              <AgentReviewPanel
-                onConnect={client.isTauri ? () => setPairOpen(true) : undefined}
-                currentRevision={project?.revision ?? 0}
-                proposals={proposals}
-                selectedProposalId={selectedProposalId}
-                review={review}
-                compareActive={Boolean(compareProposalId && compareProposalId === selectedProposalId)}
-                history={history}
-                branches={inspectInfo?.branches ?? ['main']}
-                activeBranch={activeBranch}
-                branchCompare={branchCompare}
-                onSimulateProposal={handleSimulateProposal}
-                onSelectProposal={handleSelectProposal}
-                onRefreshReview={handleSelectProposal}
-                onToggleCompare={(pid) => setCompareProposalId((c) => (c === pid ? null : pid))}
-                onApprove={handleApproveProposal}
-                onOpenReject={(pid) => setRejectTarget(pid)}
+            ) : rightTab === 'cuts' ? (
+              <CutsPanel branches={inspectInfo?.branches ?? ['main']} activeBranch={activeBranch}
+                comparison={branchCompare} merging={merging || changingCut} onSwitch={switchBranch}
+                onNew={() => setNewBranchOpen(true)} onMerge={stageMerge}
+                onCompare={async branch => {
+                  const generation = reviewGeneration.current;
+                  try {
+                    const cmp = await client.branchCompare(branch,'main');
+                    if (generation === reviewGeneration.current) setBranchCompare(cmp);
+                  } catch (e) { notify('err',messageFor(e)); }
+                }}/>
+            ) : rightTab === 'history' ? (
+              <HistoryPanel activeBranch={activeBranch} history={history} onRevertRun={handleRevertRun}
                 onRestoreRevision={async (targetRev) => {
                   if (!project || activeBranch !== "main") return;
                   try {
@@ -1227,18 +1178,24 @@ export function App() {
                     notify('err', String(e));
                   }
                 }}
+              />
+            ) : (
+              <AgentReviewPanel
+                onConnect={client.isTauri ? () => setPairOpen(true) : undefined}
+                currentRevision={project?.revision ?? 0}
+                proposals={proposals}
+                selectedProposalId={selectedProposalId}
+                review={review}
+                compareActive={Boolean(compareProposalId && compareProposalId === selectedProposalId)}
+                activeBranch={activeBranch}
+                onSimulateProposal={handleSimulateProposal}
+                onSelectProposal={handleSelectProposal}
+                onRefreshReview={handleSelectProposal}
+                onToggleCompare={(pid) => setCompareProposalId((c) => (c === pid ? null : pid))}
+                onApprove={handleApproveProposal}
+                onOpenReject={(pid) => setRejectTarget(pid)}
                 onRevertRun={handleRevertRun}
                 onSwitchBranch={switchBranch}
-                onStageMerge={client.isTauri ? stageMerge : undefined}
-                merging={merging}
-                onCompareBranch={async (b) => {
-                  const generation = reviewGeneration.current;
-                  try {
-                    const cmp = await client.branchCompare(b, 'main');
-                    if (generation === reviewGeneration.current) setBranchCompare(cmp);
-                  } catch (e) { notify('err', String(e)); }
-                }}
-                onOpenNewBranch={() => setNewBranchOpen(true)}
               />
             )}
           </div>
@@ -1248,6 +1205,8 @@ export function App() {
       {/* Bottom Timeline */}
       {sequence ? (
         <Timeline
+          cutLabel={cutName(activeBranch)}
+          tabView={view}
           offlineAssets={inspectInfo?.offlineAssets}
           sequence={sequence}
           frame={frame}
@@ -1327,10 +1286,12 @@ export function App() {
       </footer>
 
       {/* Native <dialog> Modals */}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {exportOpen && project && (
         <ExportDialog
           client={client}
           sequenceId={project.mainSequenceId}
+          format={project.sequences[project.mainSequenceId]}
           branch={activeBranch}
           onClose={failedPreflight => {
             setExportOpen(false);
@@ -1361,7 +1322,7 @@ export function App() {
           setImportOpen(false);
           try {
             await refreshState(activeBranch);
-            notify('ok', 'Media imported into ' + activeBranch);
+            notify('ok', 'Media imported into ' + cutName(activeBranch));
           } catch (error) { notify('err', 'Media imported. Could not refresh the bin. ' + String(error)); }
         }}
       />
@@ -1372,20 +1333,29 @@ export function App() {
         onChanged={() => refreshState(activeBranch)}
         notify={notify}
       />}
-      <NewBranchDialog
-        open={newBranchOpen}
+      {newBranchOpen && <NewCutDialog source={activeBranch} existing={inspectInfo?.branches ?? ['main']}
         onClose={() => setNewBranchOpen(false)}
-        onCreate={async (branchId) => {
-          try {
-            await client.branchCreate(branchId, activeBranch);
-            if (!await switchBranch(branchId)) return;
-            setNewBranchOpen(false);
-            notify('ok', `Created private branch ${branchId}`);
-          } catch (e) {
-            notify('err', String(e));
-          }
-        }}
-      />
+        onCreate={async id => {
+          await client.branchCreate(id,activeBranch);
+          if (!await switchBranch(id)) throw Error('Created the cut but couldn’t load it. Open it from Cuts.');
+          setNewBranchOpen(false);
+          setRightTab('cuts');
+          notify('ok','Created “' + cutName(id) + '”');
+        }}/>}
+      {settings && project && sequence && <ProjectSettings project={project} branch={activeBranch}
+        onClose={closeSettings} onApply={async format => {
+          const receipt = await client.commit({
+            apiVersion:project.schemaVersion, projectId:project.projectId, branchId:activeBranch,
+            baseRevision:project.revision,transactionId:'settings_' + crypto.getRandomValues(new Uint32Array(3)).join('_'),
+            description:'Change project settings',operations:[formatOperation(project,format)],
+          });
+          clearReview();
+          setBranchCompare(null);
+          setFrameData(null);
+          closeSettings();
+          notify('ok','Project settings updated · r' + receipt.revision);
+          await refreshState(activeBranch).catch(e => notify('err',messageFor(e)));
+        }}/>}
     </div>
   );
 }

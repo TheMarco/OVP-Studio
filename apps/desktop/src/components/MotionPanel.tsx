@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { useProjectInvoke } from '../projectIPC';
 import { clipFrame, keyframes, sampleCurve, setKeyframe } from '../keyframes';
 import { useEffect, useState } from 'react';
 import type { Project, Transaction } from '../types';
@@ -13,9 +13,6 @@ type Report = { wordCount?: number; onGrid?:boolean; effects?: Record<string, De
 type Props = {project: Project; branch: string; frame:number; selected:string|null; onSelect:(id:string)=>void;
   onSeek:(frame:number)=>void; commit:(description:string,ops:Dictionary[])=>Promise<boolean|undefined>;
   snap:string; setSnap:(value:string)=>void };
-const request = (branch:string, body:Dictionary) =>
-  invoke<{report:Report; transaction?: Transaction}>('studio_request',{branch,body});
-
 function Parameter({name,spec,value,frame,save,link}:{
   name:string;spec:Spec;value:unknown;frame:number;save:(value:unknown)=>void;link?:(source:string)=>void;
 }) {
@@ -55,6 +52,9 @@ function Parameter({name,spec,value,frame,save,link}:{
 }
 
 export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commit,snap,setSnap}:Props) {
+  const invoke = useProjectInvoke();
+  const request = (branch:string, body:Dictionary) =>
+    invoke<{report:Report; transaction?: Transaction}>('studio_request',{branch,body});
   const seq=project.sequences[project.mainSequenceId];
   const clip=selected?seq.clips[selected]:undefined;
   const [defs,setDefs]=useState<Record<string,Definition>>({});

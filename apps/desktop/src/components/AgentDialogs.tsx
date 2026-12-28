@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { useProjectInvoke } from '../projectIPC';
 import { useEffect, useState } from 'react';
 import { NativeModal } from './Dialogs';
 import type { Grant } from '../types';
@@ -23,16 +23,16 @@ function message(error: unknown) {
   catch { return String(error); }
 }
 
-function configure(client: string, install: boolean) {
-  return invoke<boolean>('agent_configure', { client, install });
-}
-
 export function AgentDialogs({ open, onClose, notify, onChanged }: {
   open: boolean;
   onClose: () => void;
   notify: (kind: 'ok' | 'err' | 'info', text: string) => void;
   onChanged: () => Promise<void>;
 }) {
+  const invoke = useProjectInvoke();
+  function configure(client: string, install: boolean) {
+    return invoke<boolean>('agent_configure', { client, install });
+  }
   const [request, setRequest] = useState<Request>();
   const [minutes, setMinutes] = useState(60);
   const [busy, setBusy] = useState(false);

@@ -1,7 +1,8 @@
 import { message } from '@tauri-apps/plugin-dialog';
-import { invoke } from '@tauri-apps/api/core';
+import { projectInvoke } from './projectIPC';
+import { applyPreviewFormat, displayRate, sameRate, type ProjectFormat } from './projectFormat';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { AUDIO_RATE, frameSample } from './timecode';
+import { AUDIO_RATE, conformFrame, frameSample } from './timecode';
 import type {
   AudioAnalysis,
   BranchCompare,
@@ -93,11 +94,11 @@ export async function choosePackageHistory(action: 'open' | 'collect'): Promise<
   const opening = action === 'open';
   // Keep sharing private drafts an explicit, non-default choice.
   const buttons = opening
-    ? { yes: 'Restore History', no: 'Current Cut Only', cancel: 'Cancel' }
-    : { yes: 'Current Cut Only', no: 'Include History', cancel: 'Cancel' };
+    ? { yes: 'Restore History', no: 'Original Cut Only', cancel: 'Cancel' }
+    : { yes: 'Original Cut Only', no: 'Include History', cancel: 'Cancel' };
   const choice = await message(opening
-    ? 'Restore the edit history and private branches in this package? Choosing Current Cut Only starts a new history for this copy.'
-    : 'Share only the current cut? Include History also copies earlier edits and all private branches.', {
+    ? 'Restore the edit history and alternate cuts in this package? Choosing Original Cut Only starts a new history for this copy.'
+    : 'Share only the Original Cut? Include History also copies earlier edits and all alternate cuts.', {
     title: opening ? 'Open Project' : 'Collect Project and Media',
     buttons,
   });
@@ -108,40 +109,42 @@ export async function choosePackageHistory(action: 'open' | 'collect'): Promise<
 
 class TauriOvpClient implements OvpClient {
   readonly isTauri = true;
+  private readonly invoke: ReturnType<typeof projectInvoke>;
+  constructor(private readonly session?: number) { this.invoke = projectInvoke(session); }
 
   inspectorRegistry() {
-    return invoke<InspectorRegistry>('inspector_registry');
+    return this.invoke<InspectorRegistry>('inspector_registry');
   }
   openDemo(reset = false) {
-    return invoke<OpenProjectResponse>('project_open_demo', { reset });
+    return this.invoke<OpenProjectResponse>('project_open_demo', { reset });
   }
   saveProject() {
-    return invoke<string>('project_save');
+    return this.invoke<string>('project_save');
   }
   async openProject(dir: string) {
-    if (await invoke<boolean>('project_package_history', { dir, restore: false })) {
+    if (await this.invoke<boolean>('project_package_history', { dir, restore: false })) {
       const restore = await choosePackageHistory('open');
       if (restore === null) return null;
-      if (restore && !await invoke<boolean>('project_package_history', { dir, restore: true })) {
+      if (restore && !await this.invoke<boolean>('project_package_history', { dir, restore: true })) {
         throw new Error('The package history is no longer available. Reopen the project to check again.');
       }
     }
-    return invoke<OpenProjectResponse>('project_open', { dir });
+    return this.invoke<OpenProjectResponse>('project_open', { dir });
   }
   snapshot(branch = 'main', revision?: number) {
-    return invoke<Project>('project_snapshot', { branch, revision: revision ?? null });
+    return this.invoke<Project>('project_snapshot', { branch, revision: revision ?? null });
   }
   inspect(branch = 'main') {
-    return invoke<InspectResponse>('project_inspect', { branch });
+    return this.invoke<InspectResponse>('project_inspect', { branch });
   }
   commit(transaction: Transaction) {
-    return invoke<Receipt>('project_commit', { transaction });
+    return this.invoke<Receipt>('project_commit', { transaction });
   }
   validate(transaction: Transaction) {
-    return invoke<Receipt>('project_validate', { transaction });
+    return this.invoke<Receipt>('project_validate', { transaction });
   }
   compileEdit(branch: string, baseRevision: number, transactionId: string, intent: Record<string, unknown>) {
-    return invoke<{ transaction: Transaction }>('edit_compile', {
+    return this.invoke<{ transaction: Transaction }>('edit_compile', {
       branch,
       baseRevision,
       transactionId,
@@ -149,48 +152,48 @@ class TauriOvpClient implements OvpClient {
     });
   }
   historyList(branch = 'main', limit = 50) {
-    return invoke<Receipt[]>('history_list', { branch, beforeRevision: null, limit });
+    return this.invoke<Receipt[]>('history_list', { branch, beforeRevision: null, limit });
   }
   projectDiff(branch: string, fromRevision: number, toRevision: number) {
-    return invoke<DiffEntry[]>('project_diff', { branch, fromRevision, toRevision });
+    return this.invoke<DiffEntry[]>('project_diff', { branch, fromRevision, toRevision });
   }
   historyStep(redo: boolean, expectedRevision: number, branch: string) {
-    return invoke<Receipt>('history_step', { redo, expectedRevision, branch });
+    return this.invoke<Receipt>('history_step', { redo, expectedRevision, branch });
   }
   appendAsset(branch: string, revision: number, assetId: string) {
-    return invoke<Receipt>('media_append', { branch, revision, assetId });
+    return this.invoke<Receipt>('media_append', { branch, revision, assetId });
   }
-  cancelExport() { return invoke<boolean>('job_cancel'); }
+  cancelExport() { return this.invoke<boolean>('job_cancel'); }
   transportPoll() {
-    return invoke<{playing: boolean; positionSamples: number}>('transport_poll');
+    return this.invoke<{playing: boolean; positionSamples: number}>('transport_poll');
   }
   historyRestore(targetRevision: number, expectedRevision: number, branch: string) {
-    return invoke<Receipt>('history_restore', { targetRevision, expectedRevision, branch });
+    return this.invoke<Receipt>('history_restore', { targetRevision, expectedRevision, branch });
   }
   branchCreate(branchId: string, fromBranch = 'main') {
-    return invoke<{ branchId: string; baseRevision: number; headRevision: number }>('branch_create', {
+    return this.invoke<{ branchId: string; baseRevision: number; headRevision: number }>('branch_create', {
       branchId,
       fromBranch,
       runId: null,
     });
   }
   branchCompare(branchId: string, targetBranch = 'main') {
-    return invoke<BranchCompare>('branch_compare', { branchId, targetBranch });
+    return this.invoke<BranchCompare>('branch_compare', { branchId, targetBranch });
   }
   proposalStageSimulated(actor: string, proposalId: string, runId: string, transaction: Transaction) {
-    return invoke<Proposal>('proposal_stage_simulated', { actor, proposalId, runId, transaction });
+    return this.invoke<Proposal>('proposal_stage_simulated', { actor, proposalId, runId, transaction });
   }
   proposalList(branch = 'main') {
-    return invoke<Proposal[]>('proposal_list', { branch });
+    return this.invoke<Proposal[]>('proposal_list', { branch });
   }
   proposalTransaction(proposalId: string, branch = 'main') {
-    return invoke<Transaction>('proposal_transaction', { proposalId, branch });
+    return this.invoke<Transaction>('proposal_transaction', { proposalId, branch });
   }
   proposalReview(proposalId: string) {
-    return invoke<ReviewResult>('proposal_review', { proposalId });
+    return this.invoke<ReviewResult>('proposal_review', { proposalId });
   }
   proposalDecide(proposalId: string, expectedRevision: number, reviewDigest: string, decision: 'accept' | 'reject', reason: string) {
-    return invoke<Proposal>('proposal_decide', {
+    return this.invoke<Proposal>('proposal_decide', {
       proposalId,
       expectedRevision,
       reviewDigest,
@@ -199,10 +202,10 @@ class TauriOvpClient implements OvpClient {
     });
   }
   runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string) {
-    return invoke<Receipt>('run_revert', { runId, expectedRevision, apply, branch, transactionId: null });
+    return this.invoke<Receipt>('run_revert', { runId, expectedRevision, apply, branch, transactionId: null });
   }
   mediaImport(mediaPath: string, assetId: string, copyIntoProject: boolean, branch = 'main') {
-    return invoke<{ assetId: string; receipt: Receipt }>('media_import', {
+    return this.invoke<{ assetId: string; receipt: Receipt }>('media_import', {
       mediaPath,
       assetId,
       copyIntoProject,
@@ -210,10 +213,10 @@ class TauriOvpClient implements OvpClient {
     });
   }
   waveformTiles(assetId: string, streamId: string, bins = 160, branch = 'main') {
-    return invoke<WaveformTile>('waveform_tiles', { assetId, streamId, bins, branch });
+    return this.invoke<WaveformTile>('waveform_tiles', { assetId, streamId, bins, branch });
   }
   audioSummary(sequenceId: string, startFrame: number, endFrame: number, branch = 'main') {
-    return invoke<AudioAnalysis>('audio_summary', {
+    return this.invoke<AudioAnalysis>('audio_summary', {
       sequenceId,
       startFrame,
       endFrame,
@@ -222,10 +225,10 @@ class TauriOvpClient implements OvpClient {
     });
   }
   previewConfigure(mode: HostMode, rect: ViewerRect) {
-    return invoke<ViewerTelemetry>('preview_configure', { mode, rect });
+    return this.invoke<ViewerTelemetry>('preview_configure', { mode, rect });
   }
   previewDetach() {
-    return invoke<void>('preview_detach');
+    return this.invoke<void>('preview_detach');
   }
   previewRenderFrame(args: {
     sequenceId: string;
@@ -236,7 +239,7 @@ class TauriOvpClient implements OvpClient {
     presentNative?: boolean;
     wipeFraction?: number;
   }) {
-    return invoke<RenderedFramePayload>('preview_render_frame', {
+    return this.invoke<RenderedFramePayload>('preview_render_frame', {
       sequenceId: args.sequenceId,
       frame: args.frame,
       branch: args.branch ?? 'main',
@@ -247,7 +250,7 @@ class TauriOvpClient implements OvpClient {
     });
   }
   transportSet(playing: boolean, frame: number, sequenceId: string, branch = 'main') {
-    return invoke<{ playing: boolean; positionSamples: number }>('transport_set', {
+    return this.invoke<{ playing: boolean; positionSamples: number }>('transport_set', {
       playing,
       frame,
       sequenceId,
@@ -255,10 +258,10 @@ class TauriOvpClient implements OvpClient {
     });
   }
   exportPreflight(sequenceId: string, branch = 'main') {
-    return invoke<PreflightResult>('export_preflight', { sequenceId, branch, revision: null });
+    return this.invoke<PreflightResult>('export_preflight', { sequenceId, branch, revision: null });
   }
   renderExport(sequenceId: string, preset: DesktopExportPreset, outPath: string, branch = 'main') {
-    return invoke<ExportReport>('job_submit', {
+    return this.invoke<ExportReport>('job_submit', {
       sequenceId,
       preset,
       outPath,
@@ -267,7 +270,7 @@ class TauriOvpClient implements OvpClient {
     });
   }
   interchangeExport(sequenceId: string, format: 'otio' | 'fcpxml' | 'edl' | 'aaf', outPath: string, branch = 'main') {
-    return invoke<{ outputPath: string; lossReport: { format: string; preservedClips: number; losses: unknown[] } }>('interchange_export', {
+    return this.invoke<{ outputPath: string; lossReport: { format: string; preservedClips: number; losses: unknown[] } }>('interchange_export', {
       sequenceId,
       format,
       outPath,
@@ -275,23 +278,29 @@ class TauriOvpClient implements OvpClient {
     });
   }
   branchStageMerge(branchId: string, proposalId: string) {
-    return invoke('branch_stage_merge', { branchId, proposalId });
+    return this.invoke('branch_stage_merge', { branchId, proposalId });
   }
   pairingListGrants() {
-    return invoke<Grant[]>('pairing_list_grants');
+    return this.invoke<Grant[]>('pairing_list_grants');
   }
   pairingCreateGrant(actor: string, ttlMinutes: number) {
-    return invoke<Grant>('pairing_create_grant', { actor, ttlMinutes, capabilities: null });
+    return this.invoke<Grant>('pairing_create_grant', { actor, ttlMinutes, capabilities: null });
   }
   pairingRevokeGrant(pairingId: string) {
-    return invoke<boolean>('pairing_revoke_grant', { pairingId });
+    return this.invoke<boolean>('pairing_revoke_grant', { pairingId });
   }
   async onEvents(cb: (event: string, payload: unknown) => void): Promise<UnlistenFn> {
     const subscriptions: UnlistenFn[] = [];
     const dispose = () => { for (const stop of subscriptions.splice(0)) stop(); };
     try {
       for (const topic of ['job-progress', 'session-warning', 'job-completed', 'project-changed', 'proposal-updated', 'media-progress']) {
-        subscriptions.push(await listen(topic, (e) => cb(topic, e.payload)));
+        subscriptions.push(await listen(topic, (e) => {
+          const event = e.payload as { projectSession?: number; message?: string; percent?: number } | null;
+          if (event?.projectSession !== this.session) return;
+          if (topic === 'session-warning') cb(topic, event?.message);
+          else if (topic === 'media-progress') cb(topic, event?.percent);
+          else cb(topic, e.payload);
+        }));
       }
       return dispose;
     } catch (error) {
@@ -547,21 +556,27 @@ function advanceSource(clip: Clip, seq: Sequence, offset: number) {
   clip.sourceIn = { n: Number(n / a), d: Number(d / a) };
 }
 
+function previewSize(seq: Sequence) {
+  const scale = 640 / Math.max(seq.width, seq.height);
+  return {width: Math.max(1, Math.round(seq.width * scale)), height: Math.max(1, Math.round(seq.height * scale))};
+}
+
 class BrowserPreviewOvpClient implements OvpClient {
   readonly isTauri = false;
   private branches = new Map<string, Project[]>();
   private history = new Map<string, Receipt[]>();
+  private draftEdits = new Map<string, Transaction[]>();
   private steps = new Map<number, boolean>();
   private proposals = new Map<string, { prop: Proposal; tx: Transaction; reviewDigest?: string; reviewRev?: number }>();
   private grants: Grant[] = [];
   private listeners: Array<(event: string, payload: unknown) => void> = [];
 
-  constructor() {
-    this.resetDemo();
+  constructor(initial?: Project) {
+    this.resetDemo(initial);
   }
 
-  private resetDemo() {
-    const p0 = buildInitialDemoProject();
+  private resetDemo(p0 = buildInitialDemoProject()) {
+    this.draftEdits.clear();
     this.branches.clear();
     this.history.clear();
     this.steps.clear();
@@ -605,6 +620,11 @@ class BrowserPreviewOvpClient implements OvpClient {
         }
       };
       switch (op.op) {
+        case 'sequence.settings':
+        case 'sequence.conform':
+          applyPreviewFormat(next,seq,op);
+          paths.push('/sequences/' + seqId);
+          break;
         case 'clip.link': {
           const clip = seq.clips[op.clipId];
           if (!clip || op.linkGroup === undefined) throw new Error('Invalid link');
@@ -762,11 +782,12 @@ class BrowserPreviewOvpClient implements OvpClient {
   private renderCanvasBase64(proj: Project, sequenceId: string, frame: number): string {
     const seq = proj.sequences[sequenceId];
     const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 360;
+    const {width, height} = previewSize(seq);
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#07090d';
-    ctx.fillRect(0, 0, 640, 360);
+    ctx.fillRect(0, 0, width, height);
 
     // Find active video clip or dissolve at frame
     let active: Clip | null = null;
@@ -815,44 +836,46 @@ class BrowserPreviewOvpClient implements OvpClient {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
       ctx.beginPath();
-      ctx.rect(cropL * 640, 0, (1 - cropL - cropR) * 640, 360);
+      ctx.rect(cropL * width, 0, (1 - cropL - cropR) * width, height);
       ctx.clip();
-      ctx.translate(320, 180);
+      ctx.translate(width / 2, height / 2);
       ctx.rotate((rot * Math.PI) / 180);
       ctx.scale(scale, scale);
-      ctx.translate(-320, -180);
+      ctx.translate(-width / 2, -height / 2);
 
-      const g = ctx.createLinearGradient(0, 0, 640, 360);
+      const g = ctx.createLinearGradient(0, 0, width, height);
       g.addColorStop(0, `rgb(${clamp(pal[0])},${clamp(pal[1])},${clamp(pal[2])})`);
       g.addColorStop(1, `rgb(${clamp(pal[3])},${clamp(pal[4])},${clamp(pal[5])})`);
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 640, 360);
+      ctx.fillRect(0, 0, width, height);
 
       // Subtle architectural grid + animated motion beacon showing exact frame motion
       ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       ctx.lineWidth = 1;
-      for (let x = 64; x < 640; x += 64) {
+      for (let x = 64; x < width; x += 64) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, 360);
+        ctx.lineTo(x, height);
         ctx.stroke();
       }
-      for (let y = 60; y < 360; y += 60) {
+      for (let y = 60; y < height; y += 60) {
         ctx.beginPath();
         ctx.moveTo(0, y);
-        ctx.lineTo(640, y);
+        ctx.lineTo(width, y);
         ctx.stroke();
       }
 
       const local = frame - active.start;
       const pct = local / Math.max(1, active.length - 1);
-      const bx = 90 + pct * 460;
+      const bx = width * (0.14 + pct * 0.72);
       ctx.fillStyle = 'rgba(118,224,195,0.88)';
       ctx.beginPath();
-      ctx.arc(bx, 180 + Math.sin(frame * 0.14) * 34, 14, 0, Math.PI * 2);
+      ctx.arc(bx, height / 2 + Math.sin(frame * 0.14) * 34, 14, 0, Math.PI * 2);
       ctx.fill();
 
-      // Clean studio slate label
+      // Keep the complete label on the vertical and square demo slates.
+      const labelScale = Math.min(1, width / 320);
+      ctx.scale(labelScale, labelScale);
       ctx.fillStyle = 'rgba(11,13,16,0.72)';
       ctx.fillRect(24, 24, 270, 62);
       ctx.strokeStyle = 'rgba(238,241,246,0.22)';
@@ -868,7 +891,7 @@ class BrowserPreviewOvpClient implements OvpClient {
       ctx.fillStyle = '#78849a';
       ctx.font = '13px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`BLACK / GAP — FRAME ${frame}`, 320, 184);
+      ctx.fillText(`BLACK / GAP — FRAME ${frame}`, width / 2, height / 2 + 4);
     }
 
     return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
@@ -945,6 +968,7 @@ class BrowserPreviewOvpClient implements OvpClient {
       branchId: tx.branchId,
     };
     (this.history.get(tx.branchId) ?? []).unshift(rc);
+    this.draftEdits.get(tx.branchId)?.push(structuredClone(tx));
     this.listeners.forEach((l) => l('project-changed', rc));
     return rc;
   }
@@ -1030,7 +1054,7 @@ class BrowserPreviewOvpClient implements OvpClient {
     return out;
   }
   async historyStep(redo: boolean, expectedRevision: number, branch: string) {
-    if (branch !== 'main') throw new Error('History changes require main');
+    if (branch !== 'main') throw new Error('History changes require the Original Cut');
     const past: number[] = [], future: number[] = [];
     for (const receipt of [...(this.history.get('main') ?? [])].reverse()) {
       const step = this.steps.get(receipt.revision);
@@ -1047,7 +1071,7 @@ class BrowserPreviewOvpClient implements OvpClient {
     return receipt;
   }
   async historyRestore(targetRevision: number, expectedRevision: number, branch: string): Promise<Receipt> {
-    if (branch !== 'main') throw new Error('History changes require main');
+    if (branch !== 'main') throw new Error('History changes require the Original Cut');
     const list = this.branches.get('main')!;
     const cur = list[list.length - 1];
     if (cur.revision !== expectedRevision) {
@@ -1073,7 +1097,9 @@ class BrowserPreviewOvpClient implements OvpClient {
     return rc;
   }
   async branchCreate(branchId: string, fromBranch = 'main') {
+    if (this.branches.has(branchId)) throw Error('That cut already exists.');
     const h = this.head(fromBranch);
+    this.draftEdits.set(branchId,[...(this.draftEdits.get(fromBranch) ?? [])]);
     this.branches.set(branchId, [structuredClone(h)]);
     this.history.set(branchId, []);
     return { branchId, baseRevision: h.revision, headRevision: h.revision };
@@ -1081,7 +1107,19 @@ class BrowserPreviewOvpClient implements OvpClient {
   async branchCompare(branchId: string, targetBranch = 'main'): Promise<BranchCompare> {
     const a = this.head(branchId);
     const b = this.head(targetBranch);
-    const same = JSON.stringify(a.sequences) === JSON.stringify(b.sequences);
+    const before = b.sequences[b.mainSequenceId];
+    const after = a.sequences[a.mainSequenceId];
+    const summary: string[] = [];
+    if (before.width !== after.width || before.height !== after.height)
+      summary.push(`Canvas · ${before.width} × ${before.height} → ${after.width} × ${after.height}`);
+    if (!sameRate(before.fps, after.fps))
+      summary.push(`Frame rate · ${displayRate(before.fps).replace(' fps', '')} → ${displayRate(after.fps)}`);
+    for (const [key, label] of [['clips','Clips'],['tracks','Tracks'],['transitions','Transitions'],['markers','Markers']] as const) {
+      if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) summary.push(label + ' changed');
+    }
+    if (JSON.stringify(a.assets) !== JSON.stringify(b.assets)) summary.push('Media changed');
+    if (!summary.length && JSON.stringify(a.sequences) !== JSON.stringify(b.sequences)) summary.push('Timeline changed');
+    const same = !summary.length;
     return {
       projectId: a.projectId,
       branchId,
@@ -1090,6 +1128,7 @@ class BrowserPreviewOvpClient implements OvpClient {
       branchHeadRevision: a.revision,
       targetHeadRevision: b.revision,
       pathCount: same ? 0 : 1,
+      summary,
       changes: same ? [] : [{ path: '/sequences', before: [b.sequences], after: [a.sequences] }],
     };
   }
@@ -1177,7 +1216,7 @@ class BrowserPreviewOvpClient implements OvpClient {
     return structuredClone(rec.prop);
   }
   async runRevert(runId: string, expectedRevision: number, apply: boolean, branch: string): Promise<Receipt> {
-    if (branch !== 'main') throw new Error('History changes require main');
+    if (branch !== 'main') throw new Error('History changes require the Original Cut');
     const list = this.branches.get('main')!;
     const h = list[list.length - 1];
     if (h.revision !== expectedRevision) {
@@ -1311,15 +1350,15 @@ class BrowserPreviewOvpClient implements OvpClient {
       if (rec) {
         try {
           const { next } = this.applyOps(proj, rec.tx);
-          afterPngBase64 = this.renderCanvasBase64(next, args.sequenceId, args.frame);
+          const at = conformFrame(args.frame, proj.sequences[args.sequenceId].fps, next.sequences[args.sequenceId].fps);
+          afterPngBase64 = this.renderCanvasBase64(next, args.sequenceId, at);
         } catch {
           afterPngBase64 = null;
         }
       }
     }
     return {
-      width: 640,
-      height: 360,
+      ...previewSize(proj.sequences[args.sequenceId]),
       frame: args.frame,
       revision: proj.revision,
       pngBase64,
@@ -1368,7 +1407,14 @@ class BrowserPreviewOvpClient implements OvpClient {
     return { outputPath: outPath, lossReport: { format, preservedClips: 3, losses: [] } };
   }
   async branchStageMerge(branchId: string, proposalId: string) {
-    return { branchId, proposalId };
+    const edits = this.draftEdits.get(branchId) ?? [];
+    if (!edits.length) throw Error('This cut has no edits to merge.');
+    const head = this.head('main');
+    if (head.revision !== edits[0].baseRevision) throw Error('The Original Cut changed. Use desktop Studio to review a rebase.');
+    return this.proposalStageSimulated('human',proposalId,'run_' + proposalId, {
+      ...edits[0], branchId:'main', transactionId:proposalId, description:'Merge an alternate cut',
+      operations:edits.flatMap(edit => edit.operations),
+    });
   }
   async pairingListGrants() {
     return structuredClone(this.grants);
@@ -1399,6 +1445,16 @@ class BrowserPreviewOvpClient implements OvpClient {
   }
 }
 
-export function createOvpClient(): OvpClient {
-  return isTauriEnv() ? new TauriOvpClient() : new BrowserPreviewOvpClient();
+export function createOvpClient(session?: number): OvpClient {
+  return isTauriEnv() ? new TauriOvpClient(session) : new BrowserPreviewOvpClient();
+}
+
+// Browser-only workspace for Vite previews. Each tab owns a separate journal.
+export function createPreviewProject(name: string, format: ProjectFormat): OvpClient {
+  const project = buildInitialDemoProject();
+  project.projectId = 'p_' + crypto.getRandomValues(new Uint32Array(3)).join('_');
+  project.name = name;
+  project.assets = {};
+  Object.assign(project.sequences.main,format,{clips:{},markers:{},transitions:{}});
+  return new BrowserPreviewOvpClient(project);
 }

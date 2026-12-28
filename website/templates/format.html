@@ -64,6 +64,10 @@
       <pre><code>{"op":"sequence.settings","sequenceId":"main",
  "fps":{"n":24,"d":1},"width":1920,"height":1080}</code></pre>
       <p>The sequence must be empty, unlocked and unused by other sequences. Clips, markers and transitions all count as content. MCP reduces fractions such as <code>0/24000</code> to <code>0/1</code> before review. Saved OVP files always use reduced fractions.</p>
+      <p>For an existing edit, <strong>Project Settings</strong> uses <code>sequence.conform</code>. Supply both dimensions and the desired frame rate. Keep the existing rate to resize only. The timeline must be unlocked and unused by other sequences.</p>
+      <pre><code>{"op":"sequence.conform","sequenceId":"main",
+ "fps":{"n":30000,"d":1001},"width":1080,"height":1920}</code></pre>
+      <p>Studio maps each picture boundary to the nearest frame at the new rate, rounding ties forward. Adjacent shots keep a shared edge. A 144-frame opening shot at 23.976 fps becomes 180 frames at 29.97 fps. Markers and keyframes follow the edit. Audio stays at the same sample positions. If a shot would vanish, keys would collide or a source would run out, the whole change is rejected.</p>
       <p>Picture and caption positions use whole frames. Audio positions use whole samples at 48 kHz. An interval includes its start and excludes its end. A shot ending at frame 72 displays frame 71 last.</p>
       <p>At a rate of N/D frames per second, the sample boundary of frame f is <code>floor(f × 48000 × D / N)</code>. Convert the two boundaries independently to avoid accumulating rounding errors.</p>
       <div class="calculator">
@@ -97,6 +101,7 @@
     </section>
     <section id="history">
       <h2>History and merge</h2>
+      <p>Each project tab represents an independent project folder. Within a project, Studio displays the <code>main</code> branch as <strong>Original Cut</strong>. Each alternate cut is a separate branch in that project’s history. Use the branch IDs returned by the engine when working with the format.</p>
       <p>Studio keeps a local SQLite journal so an editor can undo an operation without rewriting the footage. A collected snapshot carries the main cut by default. For a full transfer, include history, then choose <strong>Restore History</strong> on the receiving computer before making edits.</p>
       <p><strong>Including history shares every branch, including private drafts and the media they reference.</strong> It captures one moment in time. Collect a fresh copy to share subsequent edits.</p>
       <p>A semantic diff identifies changes by stable paths. A three-way merge compares two snapshots against a common base. A rename and an independent trim can combine. Two different names for the same shot produce a conflict. So does locking a track on one branch while editing its clips on the other. Ordered arrays and rational pairs are indivisible, and the combined result must pass timeline validation.</p>

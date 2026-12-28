@@ -2,6 +2,15 @@ import type { Clip, Sequence, WireRational } from './types';
 
 export const AUDIO_RATE = 48_000;
 
+/** Match sequence.conform. Use the nearest frame and round ties forward. */
+export function conformFrame(at: number, from: WireRational, to: WireRational): number {
+  const n = BigInt(at) * BigInt(to.n) * BigInt(from.d);
+  const d = BigInt(from.n) * BigInt(to.d);
+  const remainder = (n % d + d) % d;
+  const frame = (n - remainder) / d + (2n * remainder >= d ? 1n : 0n);
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(Number.MIN_SAFE_INTEGER, Number(frame)));
+}
+
 /** B(f) = floor(f * 48000 * fps.d / fps.n), including negative frames. */
 export function frameSample(frame: number, fps: WireRational): number {
   if (fps.n <= 0 || fps.d <= 0) return 0;
