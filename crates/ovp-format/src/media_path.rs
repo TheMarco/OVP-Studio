@@ -581,9 +581,60 @@ fn stamp(_: &fs::File) -> Option<Stamp> {
     None
 }
 
-pub fn content_hash(
+// Several writes can share a filesystem timestamp, even when that timestamp
+// includes fractional seconds. Don't cache a digest from inside that window.
+// Never delay the caller. Fresh files still get a full read and identity check.
+impl Stamp {
+    fn cache_ready(&self, now: std::time::SystemTime) -> bool {
+        let Ok(elapsed) = now.duration_since(std::time::UNIX_EPOCH) else {
+            return false;
+        };
+        let Some(latest) = self.latest_change_ns() else {
+            return false;
+        };
+        // Allow two seconds for whole-second filesystems (e.g. removable
+        // media) and 100 ms for subsecond timestamps on local volumes.
+        let guard = if latest.is_multiple_of(1_000_000_000) {
+            2_000_000_000
+        } else {
+            100_000_000
+        };
+        elapsed.as_nanos() >= latest + guard
+    }
+
+    #[cfg(unix)]
+    fn latest_change_ns(&self) -> Option<u128> {
+        let (seconds, nanos) = (self.3, self.4).max((self.5, self.6));
+        Some(u128::try_from(seconds).ok()? * 1_000_000_000 + u128::try_from(nanos).ok()?)
+    }
+
+    #[cfg(windows)]
+    fn latest_change_ns(&self) -> Option<u128> {
+        windows_change_ns(self.4, self.5)
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    fn latest_change_ns(&self) -> Option<u128> {
+        None
+    }
+}
+
+#[cfg(any(windows, test))]
+fn windows_change_ns(written: i64, changed: i64) -> Option<u128> {
+    // FILETIME counts 100 ns intervals since 1601.
+    const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+    let ticks = written.max(changed).checked_sub(UNIX_EPOCH_TICKS)?;
+    Some(u128::try_from(ticks).ok()? * 100)
+}
+
+pub fn content_hash(file: &Path, reuse: bool, progress: impl FnMut(u64, u64)) -> OvpResult<String> {
+    content_hash_at(file, reuse, std::time::SystemTime::now(), progress)
+}
+
+fn content_hash_at(
     file: &Path,
     reuse: bool,
+    started: std::time::SystemTime,
     mut progress: impl FnMut(u64, u64),
 ) -> OvpResult<String> {
     use std::io::Read;
@@ -593,7 +644,8 @@ pub fn content_hash(
     static CACHE: std::sync::LazyLock<std::sync::Mutex<HashCache>> =
         std::sync::LazyLock::new(Default::default);
     let initial = stamp(&stream);
-    if let Some(key) = initial.as_ref().filter(|_| reuse) {
+    let cacheable = initial.as_ref().is_some_and(|key| key.cache_ready(started));
+    if let Some(key) = initial.as_ref().filter(|_| reuse && cacheable) {
         if let Some(hit) = CACHE.lock().unwrap().get(key).cloned() {
             return Ok(hit);
         }
@@ -622,11 +674,13 @@ pub fn content_hash(
         {
             return Err(changed());
         }
-        let mut cache = CACHE.lock().unwrap();
-        if cache.len() >= 512 {
-            cache.pop_first();
+        if cacheable {
+            let mut cache = CACHE.lock().unwrap();
+            if cache.len() >= 512 {
+                cache.pop_first();
+            }
+            cache.insert(key, digest.clone());
         }
-        cache.insert(key, digest.clone());
     }
     Ok(digest)
 }
@@ -664,20 +718,61 @@ fn linked_local_media_roundtrips_with_a_grant() {
 }
 
 #[test]
+fn hash_cache_excludes_current_and_future_file_generations() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let current = 116_444_736_100_000_000;
+    assert_eq!(windows_change_ns(current, 0), Some(10_000_000_000));
+    assert_eq!(windows_change_ns(0, current + 1), Some(10_000_000_100));
+    assert_eq!(windows_change_ns(0, 0), None);
+    for (ms, guard) in [(0, 2000), (100, 100)] {
+        let time = UNIX_EPOCH + Duration::from_millis(10_000 + ms);
+        #[cfg(unix)]
+        let stamp = Stamp(0, 1, 4, 9, 0, 10, ms as i64 * 1_000_000);
+        #[cfg(windows)]
+        let stamp = Stamp(0, 1, 4, 0, current + ms as i64 * 10_000, current, 0);
+        #[cfg(any(unix, windows))]
+        {
+            assert!(!stamp.cache_ready(UNIX_EPOCH));
+            assert!(!stamp.cache_ready(time + Duration::from_millis(guard - 1)));
+            assert!(stamp.cache_ready(time + Duration::from_millis(guard)));
+        }
+    }
+}
+
+#[test]
+fn repeated_equal_size_writes_recheck_the_actual_bytes() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("take.wav");
+    for n in 0u8..32 {
+        let bytes = [n; 32];
+        fs::write(&file, bytes).unwrap();
+        assert_eq!(
+            content_hash(&file, true, |_, _| {}).unwrap(),
+            sha256_hex(&bytes)
+        );
+    }
+}
+
+#[test]
 fn cached_hash_observes_file_replacement() {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("test.cube");
     fs::write(&file, b"red").unwrap();
-    let first = content_hash(&file, true, |_, _| {}).unwrap();
+    // Exercise a warm cache hit without sleeping or delaying rapid rewrites.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let first = content_hash_at(&file, true, later, |_, _| {}).unwrap();
     let can_cache = stamp(&fs::File::open(&file).unwrap()).is_some();
     let mut read = false;
     assert_eq!(
         first,
-        content_hash(&file, true, |_, _| read = true).unwrap()
+        content_hash_at(&file, true, later, |_, _| read = true).unwrap()
     );
     assert_eq!(read, !can_cache);
     let replacement = temp.path().join("other.cube");
     fs::write(&replacement, b"new").unwrap();
     fs::rename(replacement, &file).unwrap();
-    assert_ne!(first, content_hash(&file, true, |_, _| {}).unwrap());
+    assert_ne!(
+        first,
+        content_hash_at(&file, true, later, |_, _| {}).unwrap()
+    );
 }
