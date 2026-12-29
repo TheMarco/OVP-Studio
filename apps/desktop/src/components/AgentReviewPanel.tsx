@@ -12,6 +12,7 @@ interface AgentReviewPanelProps {
   onSelectProposal: (proposalId: string) => void;
   onRefreshReview: (proposalId: string) => void;
   onToggleCompare: (proposalId: string) => void;
+  onPreviewCut?: (proposalId: string, review: ReviewResult) => void;
   onApprove: (proposalId: string, review: ReviewResult) => void;
   onOpenReject: (proposalId: string) => void;
   onRevertRun: (runId: string) => void;
@@ -30,6 +31,7 @@ export function AgentReviewPanel({
   onSelectProposal,
   onRefreshReview,
   onToggleCompare,
+  onPreviewCut,
   onApprove,
   onOpenReject,
   onRevertRun,
@@ -63,7 +65,7 @@ export function AgentReviewPanel({
           <span className="panel-title">Agent access</span>
           <button className="btn btn-sm" onClick={onConnect}>Connect Agent</button>
         </div>
-        <p>Review proposed edits here. Only you can apply them to the Original Cut.</p>
+        <p>Play agent edits on the timeline. For a proposed change, choose Preview on Timeline before deciding.</p>
       </div> : <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Stage Test Agent Proposal (MCP)</span>
@@ -176,6 +178,10 @@ export function AgentReviewPanel({
                           )}
                         </div>
 
+                        {onPreviewCut && <button type="button" className="btn btn-sm"
+                          title="Open a playable alternate without changing Original or accepting this proposal."
+                          disabled={!!review.conflict || review.expectedRevision !== currentRevision}
+                          onClick={() => onPreviewCut(p.proposalId, review)}>Preview on Timeline</button>}
                         <button
                           type="button"
                           className={`btn btn-sm ${compareActive ? 'btn-active' : ''}`}

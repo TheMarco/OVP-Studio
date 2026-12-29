@@ -98,8 +98,9 @@
       </div>
     </div>
     <div class="agent-copy">
+      <p class="kicker">New in 0.5.0 · Agent access modes</p>
       <h2 id="agents-heading">You get<br>the <span class="warm">final cut.</span></h2>
-      <p>Use Connect Agent to set up Claude Desktop (where supported), Claude Code, Cursor or Codex. Ask in your agent’s chat for a trim, a dissolve or a grade. Compare the proposed edit in Studio before you approve it.</p>
+      <p>Connect Claude Desktop (where supported), Claude Code, Cursor or Codex. Ask for a reel in your agent’s chat and play it on the timeline. Choose a separate cut, allow direct edits or request a proposal to review.</p>
       <p>Try the exposure comparison here. In Studio, you can also reject a proposal or undo an agent’s changes while keeping your own.</p>
       <div class="text-links"><a class="link" href="manual/index.html#review">Connect your agent {{arrow-right}}</a>
       <a class="link" href="assets/MCP-GUIDE.md">MCP guide {{book-2}}</a>
@@ -111,7 +112,7 @@
 <section class="shell block workflows" id="workflows" aria-labelledby="workflows-heading">
   <div class="lab">
     <div class="lab-copy">
-      <p class="kicker">New in 0.4.0 · Portrait cut</p>
+      <p class="kicker">Portrait cut</p>
       <h2 id="workflows-heading">Same film.<br><span class="cool">New frame.</span></h2>
       <p>Where does the traveler go when you turn a wide shot upright? Move the crop across the beach to find your frame.</p>
       <p>In Studio, create a 1080 × 1920 alternate cut, then refine each shot. Your landscape edit stays intact.</p>
@@ -168,9 +169,9 @@
     <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>Which build includes the new tools? {{plus}}</summary><p>The <a href="#workflows">new editing workflows</a> require the 0.4.0 preview or later. Check your version in About OVP Studio and compare it with the <a href="#get">download for your computer</a>. See the <a href="manual/index.html#upgrade">upgrade guide</a> before opening an existing project.</p></details>
+    <details><summary>Which build includes the new tools? {{plus}}</summary><p>Agent access modes and Preview on Timeline require 0.5.0 or later. The <a href="#workflows">editing workflows</a> are available from 0.4.0. Check your version in About OVP Studio and compare it with the <a href="#get">download for your computer</a>. See the <a href="manual/index.html#upgrade">upgrade guide</a> before opening an existing project.</p></details>
     <details><summary>Can I keep two versions of a film? {{plus}}</summary><p>Yes. Project tabs switch between separate folders. Open <a href="manual/index.html#cuts">Cuts</a> to create an alternate edit inside one project. You can compare it with the Original Cut and review a merge before accepting it.</p></details>
-    <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. Studio 0.4.0 adds <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
+    <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. Studio also exports <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
     <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>
   </div>
 </section>
@@ -180,7 +181,7 @@
   <h2 id="get-title">Get <span class="spectrum">OVP Studio.</span></h2>
   <p>@platforms@</p>
   <div class="downloads">@download@</div>
-  <div class="text-links"><a href="manual/index.html" class="link">{{book-2}} Read the manual</a><a href="manual/index.html#upgrade" class="link">Upgrade to 0.4.0 {{arrow-right}}</a>@availability@</div>
+  <div class="text-links"><a href="manual/index.html" class="link">{{book-2}} Read the manual</a><a href="manual/index.html#upgrade" class="link">Upgrade to 0.5.0 {{arrow-right}}</a>@availability@</div>
   <details id="source"><summary>Build from source {{chevron-down}}</summary>
     <p>To build the Mac app from source, use a Mac with Xcode and the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer and Homebrew. Run these commands at the root of the project.</p>
     <div class="snippet"><pre><code id="build-code">brew install ffmpeg pkg-config opencolorio

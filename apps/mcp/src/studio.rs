@@ -1,11 +1,15 @@
 //! Automatic discovery for the open desktop editor. Only static MCP metadata is
 //! served by the relay. The editor owns every project, approval and credential.
 use super::*;
+use ovp_session::AccessMode;
 use std::{
     io,
     sync::{Arc, Condvar, Weak},
     time::{Duration, Instant},
 };
+#[cfg(test)]
+mod access_tests;
+mod export;
 mod media;
 #[cfg_attr(windows, path = "studio/pipe.rs")]
 mod socket;
@@ -30,6 +34,15 @@ fn failure(req: &Value, code: &str, msg: &str) -> Value {
     let err = json!({"code":code,"message":msg});
     json!({"jsonrpc":"2.0","id":req["id"],"result":{"isError":true,"resultType":"complete",
         "structuredContent":err,"content":[{"type":"text","text":msg}]}})
+}
+fn tool_reply(req: &Value, result: OvpResult<Value>) -> Value {
+    match result {
+        Ok(data) => {
+            json!({"jsonrpc":"2.0","id":req["id"],"result":{"isError":false,"resultType":"complete",
+            "structuredContent":data,"content":[{"type":"text","text":data.to_string()}]}})
+        }
+        Err(err) => failure(req, err.code.as_str(), &err.message),
+    }
 }
 fn unavailable(req: &Value) -> Value {
     failure(
@@ -85,14 +98,24 @@ fn public_tools() -> Value {
     let mut catalog = McpServer::tools_for(&Grant::agent_default("discovery", "discovery", 5));
     for t in catalog["tools"].as_array_mut().unwrap() {
         if t["name"] == "project_inspect" {
-            t["description"] = json!("Start here. Call with {} to inspect the active project tab's Original Cut (main), revision and capabilities. Use the returned IDs. Reinspect after switching projects. The Projects screen has no active target.");
+            t["description"] = json!("Start with {}. Read access, revision and branch IDs. To create a playable edit, project_commit on main if access.canCommitOriginal is true. Otherwise use branch_create and project_commit on your alternate.");
             t["inputSchema"]["required"] = json!([]);
+        } else if t["name"] == "shader_submit" {
+            t["description"] = json!("Validate this shader package. Trusted and Autonomous install it automatically. Supervised queues it for review. Check report.installed.");
+        } else if t["name"] == "project_commit" {
+            t["description"] = json!("Put a validated edit on the timeline. Use main when access.canCommitOriginal is true, otherwise use your own alternate cut.");
+        } else if t["name"] == "proposal_stage" {
+            t["description"] = json!("Queue an edit for explicit review or for a protected change to Original. Staging alone leaves the timeline unchanged. Use project_commit to deliver a playable cut.");
         }
     }
     catalog["tools"]
         .as_array_mut()
         .unwrap()
         .extend(media::tools());
+    catalog["tools"]
+        .as_array_mut()
+        .unwrap()
+        .extend(export::tools());
     catalog
 }
 
@@ -121,7 +144,9 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                         });
                         // Never block client startup on a human decision.
                         let _ = socket::send(client, &Value::Null);
-                        result(McpServer::initialize(&req["params"]))
+                        let mut init = McpServer::initialize(&req["params"]);
+                        init["instructions"] = json!("Start with project_inspect {}. Read access and ovp://studio/guide. When asked to make a reel or edit, deliver a playable timeline with project_commit. Default to main when access.canCommitOriginal is true, otherwise branch_create a new alternate from main. Respect any explicit cut choice. Use the same branchId for media_import, editing and export_start. Reinspect after changes. Poll export_status for exports. Use proposal_stage only for requested review or a change specifically requested on a protected Original Cut.");
+                        result(init)
                     }
                     "ping" => result(json!({})),
                     method @ ("resources/list" | "resources/templates/list" | "resources/read") => {
@@ -190,6 +215,9 @@ struct Decisions {
     denied: BTreeMap<String, Instant>,
     approved: BTreeMap<String, String>,
     imports: Vec<media::Import>,
+    exports: Vec<export::Job>,
+    new_cuts: std::collections::BTreeSet<String>,
+    ready_cut: Option<String>,
 }
 impl Decisions {
     fn prune(&mut self) {
@@ -197,6 +225,7 @@ impl Decisions {
         self.waiting.retain(|p| p.deadline > now);
         self.denied.retain(|_, until| *until > now);
         self.imports.retain(|job| job.active_at(now));
+        self.exports.retain(|job| job.active_at(now));
     }
 }
 
@@ -218,6 +247,7 @@ impl ProjectAccess {
         d.closed = true;
         d.waiting.clear();
         d.imports.clear();
+        d.exports.clear();
         self.changed.notify_all();
     }
     fn requests(&self) -> Vec<Value> {
@@ -236,12 +266,26 @@ impl ProjectAccess {
                 })
             })
             .chain(d.imports.iter().filter_map(|job| job.prompt(&project)))
+            .chain(d.exports.iter().filter_map(|job| job.prompt(&project)))
             .collect()
     }
-    fn decide(&self, id: &str, allow: bool, minutes: i64) -> OvpResult<bool> {
+    fn decide(self: &Arc<Self>, id: &str, allow: bool, minutes: i64) -> OvpResult<bool> {
+        if id.starts_with("export_") {
+            return self.review_export(id, allow);
+        }
         if id.starts_with("import_") {
             return self.review_import(id, allow);
         }
+        self.decide_access(id, allow, minutes, AccessMode::Supervised, None)
+    }
+    fn decide_access(
+        &self,
+        id: &str,
+        allow: bool,
+        minutes: i64,
+        mode: AccessMode,
+        folder: Option<&Path>,
+    ) -> OvpResult<bool> {
         let stale = || {
             OvpError::new(
                 ErrorCode::PermissionDenied,
@@ -260,7 +304,7 @@ impl ProjectAccess {
         if allow {
             let key = host
                 .session
-                .approve_desktop_client(&client.actor(), &client.binding, minutes)
+                .approve_desktop_access(&client.actor(), &client.binding, minutes, mode, folder)
                 .inspect_err(|_| {
                     // The editor can display the local reason and retry this prompt.
                     // Unapproved callers only learn that saving failed.
@@ -276,7 +320,7 @@ impl ProjectAccess {
         self.changed.notify_all();
         Ok(true)
     }
-    fn request(&self, client: Client, req: &Value) -> Value {
+    fn request(self: &Arc<Self>, client: Client, req: &Value) -> Value {
         let Some(host) = self.host.upgrade() else {
             return unavailable(req);
         };
@@ -379,10 +423,16 @@ impl ProjectAccess {
             return denied();
         };
         drop(d);
-        if host.automatic_paused() && req["params"]["name"] != "media_import_status" {
+        if host.automatic_paused()
+            && req["params"]["name"] != "media_import_status"
+            && req["params"]["name"] != "export_status"
+        {
             return failure(req,"CUT_MISMATCH","Studio is viewing an alternate cut. Automatic edits target the Original Cut. Ask the editor to switch to Original or allow access to Original in Cuts, then inspect again.");
         }
         if let Some(reply) = self.media_tool(&host, &client, &id, &grant, req) {
+            return reply;
+        }
+        if let Some(reply) = self.export_tool(&host, &client, &id, &grant, req) {
             return reply;
         }
         let mut req = req.clone();
@@ -397,10 +447,47 @@ impl ProjectAccess {
                 args.entry("branchId").or_insert_with(|| json!("main"));
             }
         }
-        host.dispatch(&id, &grant, &req.to_string())
+        let reply = host
+            .dispatch(&id, &grant, &req.to_string())
             .ok()
             .flatten()
-            .unwrap_or_else(denied)
+            .unwrap_or_else(denied);
+        if reply["result"]["isError"] == false && grant.access_mode() != AccessMode::Supervised {
+            let args = &req["params"]["arguments"];
+            match req["params"]["name"].as_str() {
+                Some("branch_create") => {
+                    if let Some(cut) = args["branchId"].as_str() {
+                        self.decisions
+                            .lock()
+                            .unwrap()
+                            .new_cuts
+                            .insert(cut.to_owned());
+                    }
+                }
+                Some("project_commit") => {
+                    if let Some(cut) = args["transaction"]["branchId"]
+                        .as_str()
+                        .filter(|b| *b != "main")
+                    {
+                        // Only follow the first playable edit. Never reopen a
+                        // cut the editor has deliberately switched away from.
+                        if self.decisions.lock().unwrap().new_cuts.contains(cut)
+                            && host
+                                .session
+                                .preview_head(&grant, cut)
+                                .is_ok_and(|p| !p.sequences[&p.main_sequence_id].clips.is_empty())
+                        {
+                            let mut d = self.decisions.lock().unwrap();
+                            if d.new_cuts.remove(cut) {
+                                d.ready_cut = Some(cut.to_owned());
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        reply
     }
 }
 
@@ -444,11 +531,51 @@ impl Bridge {
             .map(|p| p.requests())
             .unwrap_or_default()
     }
+    /// Only the active editor consumes this signal. Never send UI navigation
+    /// requests to a different project or expose them as approval dialogs.
+    pub fn inbox(&self) -> Value {
+        let active = self.active.lock().unwrap();
+        let Some(project) = active.as_ref() else {
+            return json!({"requests":[]});
+        };
+        let requests = project.requests();
+        let draft = project.decisions.lock().unwrap().ready_cut.take();
+        json!({"requests":requests,"draft":draft})
+    }
     pub fn decide(&self, id: &str, allow: bool, minutes: i64) -> OvpResult<bool> {
         let project = self.active.lock().unwrap().clone();
         project
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Open a project first."))?
             .decide(id, allow, minutes)
+    }
+    pub fn allow(
+        &self,
+        id: &str,
+        minutes: i64,
+        mode: &str,
+        folder: Option<&str>,
+    ) -> OvpResult<bool> {
+        let mode = match mode {
+            "trusted" => AccessMode::Trusted,
+            "autonomous" => AccessMode::Autonomous,
+            "supervised" => AccessMode::Supervised,
+            _ => {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Choose a Studio access level.",
+                ))
+            }
+        };
+        let project = self.active.lock().unwrap().clone();
+        project
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Open a project first."))?
+            .decide_access(
+                id,
+                true,
+                minutes,
+                mode,
+                folder.filter(|s| !s.is_empty()).map(Path::new),
+            )
     }
 }
 impl Drop for Bridge {
@@ -474,7 +601,7 @@ mod tests {
             .unwrap();
         ipc::DesktopHost::start(dir, &db, &editor.session).unwrap()
     }
-    fn client(key: &str) -> Client {
+    pub(super) fn client(key: &str) -> Client {
         Client {
             name: "Claude Code".into(),
             launcher: "/test/claude".into(),
@@ -527,7 +654,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("Edit.ovp");
         let host = editor(&dir);
-        let project = ProjectAccess::new(&host);
+        let project = Arc::new(ProjectAccess::new(&host));
         let agent = client("importer");
         project.request(agent.clone(), &Value::Null);
         let request = project.requests().remove(0);
@@ -647,7 +774,7 @@ mod tests {
         // A failed save (here forced by an invalid duration) must release a
         // waiting call, disclose no local details and leave the prompt usable.
         let start = Instant::now();
-        assert!(project.decide(id, true, 0).is_err());
+        assert!(project.decide(id, true, -1).is_err());
         let failed = processing.join().unwrap();
         assert_eq!(
             failed["result"]["structuredContent"]["code"],
@@ -696,14 +823,14 @@ mod tests {
             "PERMISSION_DENIED"
         );
         let second = editor(&tmp.path().join("Other.ovp"));
-        let different = ProjectAccess::new(&second);
+        let different = Arc::new(ProjectAccess::new(&second));
         different.request(a.clone(), &Value::Null);
         let stale = different.requests().remove(0);
         different.close();
         assert!(different
             .decide(stale["id"].as_str().unwrap(), true, 5)
             .is_err());
-        let reopened = ProjectAccess::new(&first);
+        let reopened = Arc::new(ProjectAccess::new(&first));
         assert_eq!(
             reopened.request(a.clone(), &inspect)["result"]["isError"],
             false

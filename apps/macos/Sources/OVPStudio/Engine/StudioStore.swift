@@ -2550,6 +2550,20 @@ final class StudioStore {
         activeDraftOverlays = out
     }
 
+    func previewOnTimeline(_ pid: String) {
+        guard activeBranch == "main", let eng = engine, let rv = activeReview,
+              rv.proposalId == pid, selectedProposalId == pid else { return }
+        let raw = callFfiRaw { ovp_proposal_preview_cut_json(eng, pid, rv.expectedRevision, rv.reviewDigest) }
+        switch decodeFfi(raw, as: String.self) {
+        case .success(let cut):
+            if switchBranch(cut) {
+                seek(to: 0)
+                statusMessage = "Preview on timeline · Original Cut unchanged. Return to Original to review."
+            }
+        case .failure(let error): errorMessage = error.message
+        }
+    }
+
     func decideProposal(pid: String, decision: String, reason: String) {
         guard activeBranch == "main", let eng = engine, let rv = activeReview,
               rv.proposalId == pid, selectedProposalId == pid else {
@@ -2609,7 +2623,7 @@ final class StudioStore {
     /// Commit the selection only after the requested snapshot is available.
     /// A comparison and its decision always belong to the cut that was reviewed.
     @discardableResult
-    func switchBranch(_ branch: String) -> Bool {
+    func switchBranch(_ branch: String, followAgent: Bool = false) -> Bool {
         guard let eng = engine else { return false }
         let raw = callFfiRaw { ovp_snapshot_json(eng, branch) }
         let snapshot: ProjectModel
@@ -2646,7 +2660,7 @@ final class StudioStore {
         sourceViewer.close()
         sourceViewer.copied = []
         activeBranch = branch
-        setOriginalAgentAccess(branch == "main")
+        if !followAgent { setOriginalAgentAccess(branch == "main") }
         project = snapshot
         restorePlayhead(from: previous)
         currentFrame = min(currentFrame, max(0, totalFrames - 1))
@@ -2964,9 +2978,21 @@ final class StudioStore {
 
     private func pollAgentRequests() {
         guard let engine, bridgeError == nil else { return }
-        let raw = callFfiRaw { ovp_mcp_requests_json(engine) }
-        guard case .success(let requests) = decodeFfi(raw, as: [AgentRequest].self),
-              requests != agentRequests else { return }
+        struct Inbox: Decodable { let requests: [AgentRequest]; let draft: String? }
+        let raw = callFfiRaw { ovp_mcp_inbox_json(engine) }
+        guard case .success(let inbox) = decodeFfi(raw, as: Inbox.self) else { return }
+        if let draft = inbox.draft {
+            if activeBranch == "main", canLeaveProject, !playing, activeReview == nil,
+               !(NSApp.keyWindow?.firstResponder is NSTextView), switchBranch(draft, followAgent: true) {
+                seek(to: 0)
+                showCuts()
+                statusMessage = "Agent draft on timeline · Press Space to play. Original Cut unchanged."
+            } else {
+                statusMessage = "Agent draft ready in Cuts · \(CutName.display(draft))"
+            }
+        }
+        let requests = inbox.requests
+        guard requests != agentRequests else { return }
         let newRequest = requests.contains { req in !agentRequests.contains { $0.id == req.id } }
         // Keep the current decision in front if another client connects.
         let visible = agentRequests.first?.id
@@ -2983,20 +3009,31 @@ final class StudioStore {
         }
     }
 
-    func decideAgent(_ request: AgentRequest, allow: Bool, minutes: Int) {
+    func decideAgent(_ request: AgentRequest, allow: Bool, minutes: Int, mode: AgentAccessMode = .trusted, mediaFolder: String? = nil) {
         guard let engine, request.files == nil else { return }
         agentError = nil
-        let raw = callFfiRaw { ovp_mcp_decide_json(engine, request.id, allow, Int64(minutes)) }
+        let folder = mode == .supervised ? "" : mediaFolder ?? ""
+        let raw: String
+        if allow && request.exportCut == nil {
+            raw = callFfiRaw { ovp_mcp_allow_json(engine, request.id, Int64(minutes), mode.rawValue, folder) }
+        } else {
+            raw = callFfiRaw { ovp_mcp_decide_json(engine, request.id, allow, Int64(minutes)) }
+        }
         switch decodeFfi(raw, as: Bool.self) {
         case .success:
-            agentFeedback = allow
-                ? "\(request.name) can now work on \(agentProjectName). Ask for an edit in \(request.name), then review it here."
-                : "Access declined. \(request.name) can ask again in a minute."
+            if request.exportCut != nil {
+                agentFeedback = allow ? "Export requested. Your agent can check progress." : "Export declined."
+            } else {
+                agentFeedback = allow
+                    ? "\(request.name) can now work on \(agentProjectName) (\(mode.title)\(minutes == 0 ? ", until revoked" : "")). Ask for a reel in \(request.name) and play it on the timeline."
+                    : "Access declined. \(request.name) can ask again in a minute."
+            }
             statusMessage = agentFeedback ?? ""
             refreshGrants()
         case .failure(let error): agentError = agentSetupMessage(error)
         }
         pollAgentRequests()
+        if allow, agentError == nil, agentRequests.isEmpty { showPairingSheet = false }
     }
 
     func reviewMediaImport(_ request: AgentRequest, allow: Bool) {

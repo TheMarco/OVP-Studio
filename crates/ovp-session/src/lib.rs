@@ -40,6 +40,23 @@ pub enum Capability {
     JobRead,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccessMode {
+    Supervised,
+    Trusted,
+    Autonomous,
+}
+
+/// Stored in the device-bound grant. Never accepted from MCP arguments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopAccess {
+    pub mode: AccessMode,
+    pub media_folder: Option<PathBuf>,
+    pub until_revoked: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Grant {
@@ -48,6 +65,8 @@ pub struct Grant {
     /// Device-local identity derived from the launcher of Studio's bundled bridge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<DesktopAccess>,
     pub project_id: String,
     pub allowed_branches: Vec<String>,
     pub capabilities: BTreeSet<Capability>,
@@ -56,11 +75,19 @@ pub struct Grant {
 }
 
 impl Grant {
+    pub fn access_mode(&self) -> AccessMode {
+        match (&self.desktop_client, &self.access) {
+            (Some(_), Some(access)) => access.mode,
+            _ => AccessMode::Supervised,
+        }
+    }
+
     pub fn human_local(project_id: impl Into<String>) -> Self {
         Self {
             token: uuid::Uuid::new_v4().to_string(),
             actor: "human".into(),
             desktop_client: None,
+            access: None,
             project_id: project_id.into(),
             allowed_branches: vec!["*".into()],
             capabilities: [
@@ -91,6 +118,7 @@ impl Grant {
             token: format!("ovp_{}", uuid::Uuid::new_v4().simple()),
             actor: actor.into(),
             desktop_client: None,
+            access: None,
             project_id: project_id.into(),
             allowed_branches: vec!["main".into(), "*".into()],
             capabilities: [
@@ -743,13 +771,30 @@ impl SessionHost {
         tx: &Transaction,
         source: Option<&str>,
     ) -> OvpResult<Receipt> {
-        let cap = if tx.branch_id == "main" {
+        let autonomous = tx.branch_id == "main" && grant.access_mode() == AccessMode::Autonomous;
+        let cap = if autonomous {
+            Capability::Stage
+        } else if tx.branch_id == "main" {
             Capability::CommitMain
         } else {
             Capability::BranchWrite
         };
         grant.check(&tx.project_id, Some(&tx.branch_id), cap)?;
         self.verify_media(tx)?;
+        let pairing = if autonomous {
+            let id = ovp_format::sha256_hex(grant.token.as_bytes());
+            if !self.editor_owned()?
+                || self.paired_client(&id, grant.desktop_client.as_deref())? != *grant
+            {
+                return Err(OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "Autonomous access is no longer active.",
+                ));
+            }
+            Some(id)
+        } else {
+            None
+        };
         let rc = {
             let store = self.store.lock().unwrap();
             if let Some(pf) = &self.project_file {
@@ -757,6 +802,8 @@ impl SessionHost {
             }
             let rc = if let Some(from) = source {
                 store.branch_create_with_commit(from, tx, &grant.actor)?
+            } else if let Some(id) = pairing {
+                store.commit_desktop_edit(tx, &grant.actor, &id)?
             } else if tx.branch_id == "main" {
                 store.direct_commit(tx, &grant.actor)?
             } else {
@@ -906,6 +953,54 @@ impl SessionHost {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some("main"), Capability::Read)?;
         store.review_proposal(pid)
+    }
+
+    /// Let a local editor play a pending proposal, including new audio and any
+    /// duration changes. An alternate commit never changes the review on main.
+    pub fn preview_proposal_cut(
+        &self,
+        grant: &Grant,
+        pid: &str,
+        expected: i64,
+        digest: &str,
+    ) -> OvpResult<String> {
+        grant.check(&self.project_id(), Some("main"), Capability::ReviewDecide)?;
+        let review = self.review_proposal(grant, pid)?;
+        if review.review_digest != digest
+            || review.expected_revision != expected
+            || review.conflict.is_some()
+        {
+            return Err(OvpError::new(
+                ErrorCode::StaleReview,
+                "Refresh the proposal before previewing it.",
+            ));
+        }
+        let mut tx = self.get_proposal_transaction(grant, "main", pid)?;
+        tx.base_revision = expected;
+        let prefix = format!("Preview_{}", &review.review_digest[..10]);
+        let store = self.store.lock().unwrap();
+        let branches = store.branches()?;
+        for i in 0..=branches.len() {
+            let id = if i == 0 {
+                prefix.clone()
+            } else {
+                format!("{prefix}_{i}")
+            };
+            let Some(existing) = branches.iter().find(|b| b.branch_id == id) else {
+                tx.branch_id = id;
+                break;
+            };
+            if existing.status == "active" && existing.author == grant.actor {
+                let mut snapshot = store.snapshot(None, &id)?;
+                snapshot.revision = expected + 1;
+                if Some(ovp_format::digest_serialize(&snapshot)?) == review.result_digest {
+                    return Ok(id);
+                }
+            }
+        }
+        drop(store);
+        self.branch_create_with_commit(grant, "main", &tx)?;
+        Ok(tx.branch_id)
     }
 
     pub fn decide_proposal(

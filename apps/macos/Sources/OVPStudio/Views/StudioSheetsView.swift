@@ -202,21 +202,34 @@ struct ExportStudioSheetView: View {
 struct PairingSheetView: View {
     @Bindable var store: StudioStore
     @Environment(\.dismiss) private var dismiss
-    @State private var minutes = 60
+    @State private var minutes = 0
+    @State private var accessMode: AgentAccessMode = .trusted
+    @State private var mediaFolder: String? = nil
     @State private var copied = false
 
     private var firstPrompt: String {
-        "Use OVP Studio to check the media pool and timeline. If you need footage, ask me where it is and request an import. Make a short rough cut with the best shots and send it to Agent Review."
+        "Make a short reel from the best shots in OVP Studio. Put it on the timeline using Original Cut if you have Autonomous access, or a new alternate cut otherwise. Export a review movie when finished."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let request = store.agentRequests.first, let files = request.files {
                 mediaApproval(request, files: files).id(request.id)
+            } else if let request = store.agentRequests.first, let cut = request.exportCut {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Allow \(request.name) to export a movie?").font(.title2.bold())
+                    Text("\(store.agentProjectName) · \(cut) · r\(request.revision ?? 0) · \(request.preset ?? "master-sdr")")
+                    Text("Studio will save a new movie in the project’s Exports folder.")
+                    HStack {
+                        Spacer()
+                        Button("Decline") { store.decideAgent(request, allow: false, minutes: 0) }
+                        Button("Export") { store.decideAgent(request, allow: true, minutes: 0) }
+                    }
+                }.id(request.id)
             } else if let request = store.agentRequests.first {
                 approval(request)
                     .id(request.id)
-                    .onAppear { minutes = 60 }
+                    .onAppear { minutes = 0; accessMode = .trusted; mediaFolder = nil }
             } else {
                 setup
             }
@@ -280,39 +293,83 @@ struct PairingSheetView: View {
     }
 
     private func approval(_ request: AgentRequest) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "person.badge.key.fill")
-                .font(.system(size: 26))
-                .foregroundStyle(StudioTheme.studioCyan)
-            Text("Allow \(request.name) to access \(store.agentProjectName)?")
-                .font(.title2.bold())
-                .fixedSize(horizontal: false, vertical: true)
-            Text("It can preview your footage, suggest edits and work on a private copy of the timeline. You decide what goes into the Original Cut.")
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Only allow a connection you started.")
-                    .font(.callout.weight(.medium))
-                Text(request.launcher)
-                    .textSelection(.enabled)
-                    .font(.caption)
-                    .foregroundStyle(StudioTheme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(systemName: "person.badge.key.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(StudioTheme.studioCyan)
+                    Text("Allow \(request.name) to access \(store.agentProjectName)?")
+                        .font(.title2.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Every mode allows previews and editing on a separate cut.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Only allow a connection you started.")
+                            .font(.callout.weight(.medium))
+                        Text(request.launcher)
+                            .textSelection(.enabled)
+                            .font(.caption)
+                            .foregroundStyle(StudioTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Divider()
+                    Picker("Access mode", selection: $accessMode) {
+                        ForEach(AgentAccessMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(accessMode.blurb).font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if accessMode != .supervised {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Media folder (optional)").font(.system(size: 11, weight: .semibold)).foregroundStyle(StudioTheme.textSecondary)
+                            if let folder = mediaFolder {
+                                HStack {
+                                    Text(verbatim: folder).font(.caption.monospaced()).lineLimit(2).truncationMode(.middle)
+                                        .textSelection(.enabled)
+                                    Spacer()
+                                    Button("Clear") { mediaFolder = nil }.controlSize(.small)
+                                }
+                            } else {
+                                Button("Choose Media Folder…") {
+                                    let panel = NSOpenPanel()
+                                    panel.canChooseFiles = false
+                                    panel.canChooseDirectories = true
+                                    panel.allowsMultipleSelection = false
+                                    panel.canCreateDirectories = false
+                                    panel.prompt = "Allow"
+                                    panel.message = "Let the agent copy media automatically from this folder, including subfolders."
+                                    if panel.runModal() == .OK { mediaFolder = panel.url?.path }
+                                }.controlSize(.small)
+                            }
+                            Text(mediaFolder == nil
+                                ? "Choose a folder to import without stopping. Otherwise Studio asks about each batch."
+                                : "Imports from this folder and subfolders run automatically. Other locations still ask.")
+                                .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(10)
+                        .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             HStack {
                 Picker("Access for", selection: $minutes) {
+                    Text("Until revoked").tag(0)
                     Text("15 minutes").tag(15)
                     Text("1 hour").tag(60)
                     Text("4 hours").tag(240)
                     Text("24 hours").tag(1440)
                 }.fixedSize()
                 Spacer()
-                Button("Don’t Allow") { store.decideAgent(request, allow: false, minutes: minutes) }
+                Button("Don’t Allow") { store.decideAgent(request, allow: false, minutes: minutes, mode: accessMode, mediaFolder: mediaFolder) }
                     .keyboardShortcut(.cancelAction)
                 Button {
-                    store.decideAgent(request, allow: true, minutes: minutes)
+                    store.decideAgent(request, allow: true, minutes: minutes, mode: accessMode, mediaFolder: mediaFolder)
                 } label: {
-                    Text("Allow")
+                    Text(minutes == 0 ? "Allow & Remember" : "Allow")
                         .fontWeight(.semibold)
                         .foregroundStyle(StudioTheme.bgVoid)
                         .padding(.horizontal, 15)
@@ -322,6 +379,7 @@ struct PairingSheetView: View {
                 .buttonStyle(.plain)
             }
         }
+        .frame(height: 470)
     }
 
     private var setup: some View {
@@ -380,6 +438,9 @@ struct PairingSheetView: View {
                 if !store.grants.isEmpty {
                     Divider()
                     Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1)
+                    Text("To change settings, revoke access and reconnect — the next request will ask again.")
+                        .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     ScrollView {
                         VStack(spacing: 8) {
                             ForEach(store.grants) { grant in grantRow(grant) }
@@ -411,11 +472,17 @@ struct PairingSheetView: View {
 
     private func grantRow(_ grant: GrantModel) -> some View {
         HStack {
-            Text(grant.displayName).fontWeight(.medium).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(grant.displayName).fontWeight(.medium).lineLimit(1)
+                Text(grant.accessSummary).font(.caption).foregroundStyle(StudioTheme.textSecondary).lineLimit(1)
+                    .help(grant.effectiveFolder.map { "Media folder: " + $0 } ?? grant.effectiveMode.title)
+            }
             Spacer()
             TimelineView(.periodic(from: .now, by: 30)) { tick in
                 if grant.pending {
                     Text("Pending")
+                } else if grant.isUntilRevoked {
+                    Text("Until revoked")
                 } else if let end = grant.expiration {
                     if tick.date < end {
                         Text("Until \(end.formatted(date: .abbreviated, time: .shortened))")

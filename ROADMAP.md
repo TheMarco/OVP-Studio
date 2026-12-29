@@ -8,11 +8,11 @@ The most important test comes after the first cut.
 
 An editor should be able to make that request without describing the timeline from scratch, exporting a reference movie or surrendering their own changes.
 
-## Where we are in 0.4.0
+## Where we are in 0.5.0
 
-Studio connects to external agents through a local [Model Context Protocol bridge](OVP-Developer-Kit-v5/MCP-GUIDE.md). With permission, an agent can inspect a project, request media imports, inspect frames and contact sheets, and stage edits. The editor can review a proposal before applying it. Manual editing and local export work without an agent or a provider account.
+Studio connects to external agents through a local [Model Context Protocol bridge](OVP-Developer-Kit-v5/MCP-GUIDE.md). Trusted agents can import named files from a chosen folder, create a playable alternate cut, install validated shaders and export a review movie. Autonomous access also allows direct edits to Original. Proposals can be watched on a separate timeline before approval. Manual editing and local export work without an agent or a provider account.
 
-There are limits. The automatic desktop connection targets **Original Cut** and pauses on alternate cuts. Recording a take and writing final delivery files happen in Studio. Some analysis tools require optional local models. The [editor manual](https://themarco.github.io/OVP-Studio/manual/) describes what ships today. The sections below describe planned work, in priority order.
+There are limits. Manually switching to an alternate can pause the connection. Studio handles recording. Agents can export new movies only to the project’s Exports folder. Some analysis tools require optional local models. The [editor manual](https://themarco.github.io/OVP-Studio/manual/) describes what ships today. The sections below describe planned work, in priority order.
 
 ## Next milestone — finish a real film together
 

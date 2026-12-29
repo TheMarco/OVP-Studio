@@ -321,6 +321,14 @@ export interface ExportReport {
   elapsedMs: number;
 }
 
+export type AgentAccessMode = 'supervised' | 'trusted' | 'autonomous';
+
+export interface AgentAccess {
+  mode: AgentAccessMode;
+  mediaFolder?: string | null;
+  untilRevoked: boolean;
+}
+
 export interface Grant {
   pairingId: string;
   pending?: boolean;
@@ -331,6 +339,7 @@ export interface Grant {
   capabilities: string[];
   expiresAt: string;
   revoked: boolean;
+  access?: AgentAccess;
 }
 
 export type HostMode = 'underlay' | 'front-child' | 'detached' | 'offscreen-layer';

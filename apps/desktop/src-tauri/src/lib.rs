@@ -994,6 +994,19 @@ fn proposal_review(state: EditorState<'_>, proposal_id: String) -> Result<Review
 }
 
 #[tauri::command]
+fn proposal_preview_cut(
+    state: EditorState<'_>,
+    proposal_id: String,
+    expected_revision: i64,
+    review_digest: String,
+) -> Result<String, String> {
+    with_ws(&state, |ws| {
+        ws.host
+            .preview_proposal_cut(&ws.human, &proposal_id, expected_revision, &review_digest)
+    })
+}
+
+#[tauri::command]
 fn proposal_decide(
     state: EditorState<'_>,
     proposal_id: String,
@@ -1928,11 +1941,35 @@ async fn job_submit(
 }
 
 #[tauri::command]
-async fn agent_requests(state: EditorState<'_>) -> Result<Vec<Value>, String> {
+async fn agent_requests(state: EditorState<'_>) -> Result<Value, String> {
     let bridge = state.bridge.clone()?;
-    tauri::async_runtime::spawn_blocking(move || bridge.requests())
+    tauri::async_runtime::spawn_blocking(move || bridge.inbox())
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn agent_media_folder(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Choose a media folder for this agent")
+            .blocking_pick_folder()
+            .map(|folder| {
+                folder
+                    .into_path()
+                    .map_err(|err| err.to_string())
+                    .and_then(|path| {
+                        path.into_os_string()
+                            .into_string()
+                            .map_err(|_| "Choose a folder with a Unicode name.".to_owned())
+                    })
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1941,13 +1978,26 @@ async fn agent_decide(
     id: String,
     allow: bool,
     minutes: i64,
+    mode: Option<String>,
+    media_folder: Option<String>,
 ) -> Result<bool, String> {
     let bridge = state.bridge.clone()?;
     // Probing and copying a media batch must never block the webview thread.
-    tauri::async_runtime::spawn_blocking(move || bridge.decide(&id, allow, minutes))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(err_str)
+    tauri::async_runtime::spawn_blocking(move || {
+        if allow && !id.starts_with("import_") {
+            bridge.allow(
+                &id,
+                minutes,
+                mode.as_deref().unwrap_or("supervised"),
+                media_folder.as_deref(),
+            )
+        } else {
+            bridge.decide(&id, allow, minutes)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(err_str)
 }
 
 #[tauri::command]
@@ -2160,6 +2210,7 @@ pub fn run() {
             proposal_transaction,
             proposal_review,
             proposal_decide,
+            proposal_preview_cut,
             run_revert,
             history_storage,
             recover_folder,
@@ -2190,6 +2241,7 @@ pub fn run() {
             handoff_export,
             agent_requests,
             agent_decide,
+            agent_media_folder,
             agent_configure,
             pairing_list_grants,
             pairing_create_grant,

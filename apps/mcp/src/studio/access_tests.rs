@@ -1,0 +1,306 @@
+use super::tests::client;
+use super::*;
+
+struct Studio {
+    _tmp: tempfile::TempDir,
+    host: Arc<ipc::DesktopHost>,
+    project: Arc<ProjectAccess>,
+    agent: Client,
+    source: PathBuf,
+    pairing: String,
+    clip: Value,
+}
+impl Studio {
+    fn new(mode: AccessMode) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Reel.ovp");
+        fs::create_dir_all(&dir).unwrap();
+        let mut p: Value = serde_json::from_str(include_str!(
+            "../../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let clip = p["sequences"]["main"]["clips"]["opening"].take();
+        p["assets"] = json!({});
+        p["sequences"]["main"]["clips"] = json!({});
+        p["sequences"]["main"]["markers"] = json!({});
+        fs::write(dir.join("project.json"), p.to_string()).unwrap();
+        let folder = tmp.path().join("Footage");
+        let source = folder.join("Camera A/take 1.mov");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../OVP-Developer-Kit-v5/examples/media/numbered.mov"),
+            &source,
+        )
+        .unwrap();
+        let db = dir.join("test.sqlite");
+        let mut server = McpServer::open(&dir, &db, None).unwrap();
+        Arc::get_mut(&mut server.session)
+            .unwrap()
+            .enable_editor()
+            .unwrap();
+        let host = ipc::DesktopHost::start(&dir, &db, &server.session).unwrap();
+        let project = Arc::new(ProjectAccess::new(&host));
+        let agent = client("unattended");
+        project.request(agent.clone(), &Value::Null);
+        let request = project.requests().remove(0);
+        let chosen = (mode != AccessMode::Supervised).then_some(folder.as_path());
+        project
+            .decide_access(request["id"].as_str().unwrap(), true, 0, mode, chosen)
+            .unwrap();
+        let info = host.session.pairing_list().unwrap().remove(0);
+        assert_eq!(info["access"]["mode"], json!(mode));
+        assert_eq!(info["access"]["untilRevoked"], true);
+        let pairing = info["pairingId"].as_str().unwrap().to_owned();
+        Self {
+            _tmp: tmp,
+            host,
+            project,
+            agent,
+            source,
+            pairing,
+            clip,
+        }
+    }
+    fn call(&self, name: &str, args: Value) -> Value {
+        let reply=self.project.request(self.agent.clone(),&json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":name,"arguments":args}}));
+        if reply["result"]["isError"] == true && reply["result"]["structuredContent"].is_null() {
+            return serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        }
+        assert!(reply["result"]["structuredContent"].is_object(), "{reply}");
+        reply["result"]["structuredContent"].clone()
+    }
+    fn import(&self, branch: &str) -> Value {
+        let queued = self.call(
+            "media_import",
+            json!({"projectId":"film","branchId":branch,"files":[self.source]}),
+        );
+        assert_eq!(queued["status"], "importing", "{queued}");
+        assert!(self.project.requests().is_empty());
+        let result = self.call(
+            "media_import_status",
+            json!({"requestId":queued["requestId"]}),
+        );
+        assert_eq!(result["status"], "complete", "{result}");
+        assert_eq!(result["added"], 1);
+        result
+    }
+    fn edit(&self, asset: &Value, branch: &str, base: i64) -> Value {
+        let mut clip = self.clip.clone();
+        clip["source"]["assetId"] = asset.clone();
+        clip["length"] = json!(8);
+        json!({"transaction":{"apiVersion":ovp_format::V5_SCHEMA_VERSION,"projectId":"film","branchId":branch,
+            "baseRevision":base,"transactionId":"reel_edit","description":"Reel",
+            "operations":[{"op":"clip.insert","sequenceId":"main","clipId":"shot","mode":"place","clip":clip}]}})
+    }
+}
+impl Drop for Studio {
+    fn drop(&mut self) {
+        let _ = self.host.session.unpair_id(&self.pairing);
+    }
+}
+
+#[test]
+fn trusted_rough_cut_import_commit_export_without_review() {
+    let mut s = Studio::new(AccessMode::Trusted);
+    // A new relay after reopen reuses the same local grant.
+    s.project = Arc::new(ProjectAccess::new(&s.host));
+    let inspect = s.call("project_inspect", json!({}));
+    assert_eq!(inspect["access"]["mode"], "trusted", "{inspect}");
+    let create = s.call(
+        "branch_create",
+        json!({"projectId":"film","branchId":"rough","fromBranchId":"main"}),
+    );
+    assert_eq!(create["branchId"], "rough", "{create}");
+    let imported = s.import("rough");
+    let tx = s.edit(&imported["assets"][0]["assetId"], "rough", 1);
+    let committed = s.call("project_commit", tx.clone());
+    assert_eq!(committed["revision"], 2, "{committed}");
+    assert_eq!(
+        s.project
+            .decisions
+            .lock()
+            .unwrap()
+            .ready_cut
+            .take()
+            .as_deref(),
+        Some("rough")
+    );
+    assert_eq!(s.call("project_commit", tx)["revision"], 2);
+    assert!(s.project.decisions.lock().unwrap().ready_cut.is_none());
+    assert_eq!(s.call("project_inspect", json!({}))["revision"], 0);
+    assert_eq!(s.call("media_list", json!({}))["total"], 0);
+    assert_eq!(
+        s.call("media_list", json!({"branchId":"rough"}))["total"],
+        1
+    );
+    let forbidden = s.call(
+        "project_commit",
+        s.edit(&imported["assets"][0]["assetId"], "main", 0),
+    );
+    assert_eq!(forbidden["code"], "PERMISSION_DENIED", "{forbidden}");
+    let mut args =
+        json!({"projectId":"film","branchId":"rough","revision":2,"preset":"review-720"});
+    args["path"] = json!(s.source);
+    assert_eq!(
+        s.call("export_start", args.clone())["code"],
+        "INVALID_INPUT"
+    );
+    args.as_object_mut().unwrap().remove("path");
+    let job = s.call("export_start", args);
+    assert_eq!(job["status"], "rendering", "{job}");
+    let mut result = job.clone();
+    for _ in 0..10 {
+        result = s.call("export_status", json!({"jobId":job["jobId"]}));
+        if result["status"] != "rendering" {
+            break;
+        }
+    }
+    assert_eq!(result["status"], "complete", "{result}");
+    let out = Path::new(result["outputPath"].as_str().unwrap());
+    assert_eq!(
+        out.parent().unwrap(),
+        s.host.dir.canonicalize().unwrap().join("Exports")
+    );
+    assert!(out.is_file());
+    assert_eq!(result["verifiedDecodedFrames"], 8, "{result}");
+    assert!(s.project.requests().is_empty());
+    assert!(s.source.is_file());
+    let sibling = s._tmp.path().join("Footage-elsewhere/outside.mov");
+    let outside = s.call(
+        "media_import",
+        json!({"projectId":"film","files":[s.source,sibling]}),
+    );
+    assert_eq!(outside["status"], "awaitingApproval", "{outside}");
+    s.project
+        .decide(outside["requestId"].as_str().unwrap(), false, 0)
+        .unwrap();
+    #[cfg(unix)]
+    {
+        let alias = s.source.with_file_name("link.mov");
+        std::os::unix::fs::symlink(&s.source, &alias).unwrap();
+        let bad = s.call("media_import", json!({"projectId":"film","files":[alias]}));
+        let status = s.call("media_import_status", json!({"requestId":bad["requestId"]}));
+        assert_eq!(status["status"], "failed", "{status}");
+    }
+}
+
+#[test]
+fn autonomous_commits_are_visible_attributed_undoable_and_revocable() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let imported = s.import("main");
+    let edit = s.edit(&imported["assets"][0]["assetId"], "main", 1);
+    let rc = s.call("project_commit", edit.clone());
+    assert_eq!(rc["revision"], 2, "{rc}");
+    assert_eq!(rc["actor"], s.agent.actor());
+    let user = s.host.session.local_reviewer();
+    let snapshot = || s.host.session.snapshot(&user, None, "main").unwrap();
+    assert!(snapshot().sequences["main"].clips.contains_key("shot"));
+    assert!(s
+        .host
+        .session
+        .list_proposals(&user, "main")
+        .unwrap()
+        .is_empty());
+    assert!(s.project.requests().is_empty());
+    s.host
+        .session
+        .step_history(&user, "main", false, 2)
+        .unwrap();
+    assert!(snapshot().sequences["main"].clips.is_empty());
+    let old = s
+        .host
+        .session
+        .paired_client(&s.pairing, Some(&s.agent.binding))
+        .unwrap();
+    s.host.session.unpair_id(&s.pairing).unwrap();
+    let tx = transaction::parse(&edit).unwrap();
+    assert!(s.host.session.commit_tx(&old, &tx).is_err());
+    s.project.request(s.agent.clone(), &Value::Null);
+    assert_eq!(s.project.requests().len(), 1);
+}
+
+#[test]
+fn supervised_export_requires_a_local_decision() {
+    let s = Studio::new(AccessMode::Supervised);
+    let args = json!({"projectId":"film","branchId":"main","revision":0});
+    let job = s.call("export_start", args.clone());
+    assert_eq!(job["status"], "awaitingApproval", "{job}");
+    assert_eq!(s.call("export_start", args), job);
+    assert_eq!(s.project.requests()[0]["exportCut"], "main");
+    s.project
+        .decide(job["jobId"].as_str().unwrap(), false, 0)
+        .unwrap();
+    let status = s.call("export_status", json!({"jobId":job["jobId"]}));
+    assert_eq!(status["status"], "denied");
+    assert!(!s.host.dir.join("Exports").exists());
+}
+
+#[test]
+fn previewing_a_pending_reel_does_not_approve_it_or_change_original() {
+    let s = Studio::new(AccessMode::Trusted);
+    let media = s.import("main");
+    let mut args = s.edit(&media["assets"][0]["assetId"], "main", 1);
+    args["proposalId"] = json!("reel");
+    args["runId"] = json!("edit_run");
+    let pending = s.call("proposal_stage", args);
+    assert_eq!(pending["status"], "pending", "{pending}");
+    let session = &s.host.session;
+    let human = session.local_reviewer();
+    let review = session.review_proposal(&human, "reel").unwrap();
+    let preview = || session.preview_proposal_cut(&human, "reel", 1, &review.review_digest);
+    assert!(session
+        .preview_proposal_cut(&human, "reel", 1, "wrong")
+        .is_err());
+    let cut = preview().unwrap();
+    assert_eq!(preview().unwrap(), cut);
+    let copy = session.snapshot(&human, None, &cut).unwrap();
+    assert_eq!(copy.sequences["main"].clips["shot"].length, 8);
+    assert!(
+        session.snapshot(&human, None, "main").unwrap().sequences["main"]
+            .clips
+            .is_empty()
+    );
+    assert_eq!(
+        session
+            .review_proposal(&human, "reel")
+            .unwrap()
+            .review_digest,
+        review.review_digest
+    );
+    session
+        .decide_proposal(
+            &human,
+            "reel",
+            1,
+            &review.review_digest,
+            "accept",
+            "Watched preview",
+        )
+        .unwrap();
+    assert!(preview().is_err());
+    assert!(
+        session.snapshot(&human, None, "main").unwrap().sequences["main"]
+            .clips
+            .contains_key("shot")
+    );
+}
+
+#[test]
+fn trusted_shader_submit_installs_only_validated_shaders() {
+    let s = Studio::new(AccessMode::Trusted);
+    let catalog = s.call("shader_list", json!({"projectId":"film","branchId":"main"}));
+    let builtin = catalog["report"]["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["builtin"] == true)
+        .unwrap();
+    let mut args = json!({"projectId":"film","branchId":"main","package":{"manifest":builtin["manifest"],"source":builtin["source"]}});
+    let result = s.call("shader_submit", args.clone());
+    assert_eq!(result["report"]["installed"], true, "{result}");
+    args["package"]["source"] = json!("invalid source");
+    let bad = s.call("shader_submit", args);
+    assert!(bad["code"].is_string(), "{bad}");
+}

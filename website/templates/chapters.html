@@ -1,6 +1,6 @@
 <section id="start">
 <h2>Start a project</h2>
-<p>This manual covers OVP Studio 0.4.0. Source editing, voiceover and caption correction require this preview or later. If a control is missing, check your build under <strong>About OVP Studio</strong>. The V5 label describes the project format.</p>
+<p>This manual covers OVP Studio 0.5.0. Agent access modes and Preview on Timeline require this preview or later. If a control is missing, check your build under <strong>About OVP Studio</strong>. The V5 label describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
@@ -9,9 +9,10 @@
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./@linux_deb@</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="upgrade">Upgrade to 0.4.0</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Once you make large edits in 0.4.0, use this version or later on every computer that needs to replay that history.</p>
+<h3 id="upgrade">Upgrade to 0.5.0</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. For large edits made in 0.4.0 or later, use a compatible version on every computer that needs to replay that history.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
+<p>Existing agent connections stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
 <ol>
 <li>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> and open the <strong>North Atlantic.ovp</strong> folder. It has three shots and a soundtrack at 24 frames per second.</li>
@@ -57,7 +58,7 @@
 <li>Choose <strong>Compare Cuts</strong> to see what changed. <strong>Merge into Original Cut</strong> opens a proposal in Agent Review. The Original Cut stays unchanged until you approve.</li>
 <li>If you switch away while comparing edits, choose <strong>Review on Original Cut</strong> and inspect the proposal again. Once approved, you can undo the whole merge in one step. Open <strong>History</strong> to see earlier revisions and restore an earlier edit of the Original Cut.</li>
 </ol>
-<p>Undo and redo apply to the active cut. The automatic agent connection pauses on an alternate. Check the viewing and agent targets in <strong>Cuts</strong> before allowing work on Original. <a href="#review">Learn how agent access works</a>.</p>
+<p>Undo and redo apply to the active cut. Manually switching to an alternate pauses the agent connection. When Studio opens a new agent cut automatically, the agent can finish editing and exporting it. Check the viewing and agent targets in <strong>Cuts</strong> before allowing work on Original. <a href="#review">Learn how agent access works</a>.</p>
 <p>When moving to another computer, <a href="#collect">include history</a> to bring alternate cuts with you. That also shares private drafts and their media.</p>
 </section>
 <section id="media">
@@ -302,7 +303,7 @@
 <p>Use the diamond beside a slider to set a keyframe at the playhead. Move the playhead, open the shader again and update the next value. Disable bypasses the effect. Remove takes it off the clip. Removing an effect from a generated layer leaves the layer itself in place.</p>
 <p>Choose <strong>New</strong> or load an example in the editor. Validate the function, preview a frame and install it to keep the new version. A draft preview uses a demo scene. Check the applied effect with your own footage and soundtrack. Rendering needs a compatible Metal, Vulkan or Direct3D 12 adapter.</p>
 <p>Export a <code>.ovpshader</code> file to send with a project. On another machine, import the file, review its source and install it. Use the exact package. Editing the source creates a different version even when its name stays the same. Preview skips a missing effect and shows a warning. To export, restore the package, disable the effect or remove it. If a file in your shader library is damaged, import the original package and choose <strong>Install</strong>. Studio keeps the damaged file as a backup.</p>
-<p>An agent can submit a package for review. Open Shader Studio, review the waiting package and choose whether to install it. The agent can then propose a timeline edit for approval in Agent Review. Download the <a href="../files/OVP-Shader-SDK.zip">Shader SDK</a> for the authoring guide, package schema and ten editable examples.</p>
+<p>With Supervised access, review a submitted package in Shader Studio and choose whether to install it. Trusted and Autonomous access let the agent install validated packages automatically. Once installed, a shader can be used in an editable timeline effect. Download the <a href="../files/OVP-Shader-SDK.zip">Shader SDK</a> for the authoring guide, package schema and ten editable examples.</p>
 <h3 id="beats">Follow the music</h3>
 <ol>
 <li>Import your footage and soundtrack first.</li>
@@ -341,17 +342,18 @@
 </section>
 <section id="review">
 <h2>Work with an agent</h2>
-<p>Use your agent’s chat to describe the cut. Your agent can read the <a href="../assets/MCP-GUIDE.md">MCP editing guide</a> directly at <code>ovp://studio/guide</code>. It can inspect the timeline, request media, analyze the mix, measure loudness, silence and speech over a short range, and propose editable layers. You decide what goes into the cut.</p>
-<p>In Studio, open the project you want to edit and keep Studio open. You can start with an empty timeline. The automatic connection edits the Original Cut through proposals. When you switch to an alternate, it pauses unless you explicitly allow work on Original in <a href="#cuts">Cuts</a>.</p>
+<p>Ask in your agent’s chat for a finished reel, a change to the current cut or a proposal to review. Your agent can read the <a href="../assets/MCP-GUIDE.md">MCP editing guide</a> at <code>ovp://studio/guide</code>. Keep the project open in Studio. You can start with an empty timeline.</p>
+<p>For a first reel, choose <strong>Trusted</strong>. Your agent builds a separate cut that you can watch and edit. Your Original Cut stays intact.</p>
 <ol>
 <li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop (Mac and Windows), Claude Code, Cursor or Codex. You only need to do this once per app.</li>
-<li>Restart your agent or start a fresh session. Click <strong>Copy Prompt</strong> in Studio and paste it into your agent’s chat. Or try “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”</li>
-<li>Studio asks for permission to access the open project. Check the project and agent names, choose a duration and click <strong>Allow</strong>. Decline any connection you didn’t start.</li>
-<li>For new footage, tell your agent where to look and which files to use. Try “Use the MP4s in my Clips folder, skip the mattes and reuse any clips already in this project.” Check the list in Studio and click <strong>Import</strong> once for the batch. Studio copies only the approved files into the media pool. Your original files and timeline stay unchanged.</li>
-<li>Open <strong>Agent Review</strong> to compare the proposed edit with your original. Accept or reject it. Only you can approve changes to the main cut.</li>
+<li>Restart your agent or start a fresh session. Try “Make a 20-second reel from my Clips folder. Put it on the timeline and export a review movie.”</li>
+<li>Check the agent and project names. Choose <strong>Trusted</strong>, select the media folder and click <strong>Allow &amp; Remember</strong> for ongoing access. You can also choose a time limit. Decline connections you didn’t start.</li>
+<li>Studio opens the new cut when the first playable edit arrives and Original is idle. Press <strong>Space</strong> to watch. If you’re busy, find the reel in <a href="#cuts">Cuts</a>. Keep working there or use <strong>Merge into Original Cut</strong> when you want to bring the changes back.</li>
 </ol>
 <img class="guide-shot" src="../assets/review.webp" width="2368" height="1472" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
-<p>Open <strong>Connect Agent</strong> to see who has access and when it expires. Choose <strong>Revoke</strong> to stop access immediately. Your agent follows the open project and asks for permission again when needed.</p>
+<p>Choose <strong>Autonomous</strong> if you want the agent to edit Original directly. You can undo changes in History. Both Trusted and Autonomous allow imports from your selected folder and its subfolders, validated shader installation and new movies in the project’s Exports folder. Studio asks about imports from other locations. <strong>Supervised</strong> asks about every import batch, shader installation and export. Your chat app may ask for its own permissions.</p>
+<p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
+<p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
 <h3 id="agent-first-cut">Try Agent Review with North Atlantic</h3>
 <p>Open a fresh copy of <a href="#first-pass">North Atlantic</a>. Connect your agent and try this request in its chat.</p>

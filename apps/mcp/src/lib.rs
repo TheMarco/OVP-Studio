@@ -494,8 +494,28 @@ impl McpServer {
                 }
             }
         }
-        let result = self.call_tool(grant, name, args)?;
+        let desktop = name == "project_inspect" && grant.desktop_client.is_some();
+        let access = if desktop {
+            let mode = grant.access_mode();
+            let automatic = mode != ovp_session::AccessMode::Supervised;
+            Some(json!({
+                "mode": mode,
+                "mediaFolder": grant.access.as_ref().and_then(|a| a.media_folder.as_deref()),
+                "untilRevoked": grant.access.as_ref().is_some_and(|a| a.until_revoked),
+                "canCommitOriginal": mode == ovp_session::AccessMode::Autonomous,
+                "automaticShaders": automatic, "automaticExports": automatic,
+                "exportFolder":"Exports", "alternateEditing":true
+            }))
+        } else {
+            None
+        };
+        let mut result = self.call_tool(grant, name, args)?;
         contract::validate(name, &result, true)?;
+        // The desktop transport extends the versioned headless result, as
+        // it does the catalog for media imports and movie exports.
+        if let Some(access) = access {
+            result["access"] = access;
+        }
         Ok(result)
     }
 
@@ -584,6 +604,11 @@ impl McpServer {
                     grant.check(pid, Some(br), Capability::PreviewRead)?;
                 }
                 match name {
+                    "shader_submit"
+                        if grant.access_mode() != ovp_session::AccessMode::Supervised =>
+                    {
+                        body["action"] = json!("shader_install");
+                    }
                     "shader_list" | "shader_validate" | "shader_submit" | "shader_preview"
                     | "shader_apply" | "shader_remove" => body["action"] = json!(name),
                     "motion_catalog" => body["action"] = json!("catalog"),
@@ -749,6 +774,13 @@ impl McpServer {
             }
             "project_commit" => {
                 let tx = transaction::parse(args)?;
+                if grant.desktop_client.is_some()
+                    && tx.branch_id == "main"
+                    && grant.access_mode() != ovp_session::AccessMode::Autonomous
+                {
+                    return Err(OvpError::new(ErrorCode::PermissionDenied,
+                        "Original Cut is protected. Create an alternate with branch_create and commit there, or use proposal_stage to request review."));
+                }
                 Ok(serde_json::to_value(self.session.commit_tx(&grant, &tx)?).unwrap())
             }
             "proposal_stage" => {

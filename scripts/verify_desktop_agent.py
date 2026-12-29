@@ -90,7 +90,8 @@ def check(folder, tmp):
         tools = {item["name"] for item in catalog["tools"]}
         assert {"media_list", "media_import", "media_import_status", "proposal_stage",
                 "shader_list", "shader_validate", "shader_preview", "shader_submit",
-                "shader_apply", "shader_remove"} <= tools
+                "shader_apply", "shader_remove", "branch_create", "project_commit",
+                "export_start", "export_status"} <= tools
         assert tools.isdisjoint({"proposal_decide", "shader_install", "shader_reject"})
         keyboard = threading.Thread(target=dismiss, daemon=True)
         keyboard.start()

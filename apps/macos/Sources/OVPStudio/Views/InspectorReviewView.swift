@@ -453,9 +453,9 @@ struct InspectorReviewView: View {
                                 if let agent {
                                     Label("\(agent.displayName) has access", systemImage: "checkmark.circle.fill")
                                         .foregroundStyle(StudioTheme.studioCyan)
-                                    Text("Ask your agent for an edit. Its suggestions will appear here for review.")
+                                    Text("Play agent edits on the timeline. For a proposed change, choose Preview on Timeline before deciding.")
                                 } else {
-                                    Text("Connect Claude, Cursor or Codex, then ask it to edit this project. You can review its suggestions here.")
+                                    Text("Connect Claude, Cursor or Codex and ask for a reel. You can play the result on the timeline.")
                                 }
                                 Button(agent == nil ? "Connect Agent" : "Manage Access") {
                                     store.showPairingSheet = true
@@ -566,6 +566,14 @@ struct InspectorReviewView: View {
                         .tint(isStale ? StudioTheme.pendingAmber : nil)
                         .controlSize(.small)
                     }
+
+                    Button {
+                        store.previewOnTimeline(prop.proposalId)
+                    } label: {
+                        Label("Preview on Timeline", systemImage: "play.rectangle")
+                    }
+                    .disabled(isStale || rv.conflict != nil)
+                    .help("Open a playable alternate. Keep the Original Cut and proposal unchanged.")
 
                     HStack(spacing: 6) {
                         Button("Approve & Commit") {

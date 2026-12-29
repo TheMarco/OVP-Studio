@@ -64,6 +64,7 @@ char *ovp_proposal_stage_json(OvpEngine *eng, const char *actor, const char *pro
 char *ovp_proposal_list_json(OvpEngine *eng, const char *branch);
 char *ovp_proposal_tx_json(OvpEngine *eng, const char *proposal_id, const char *branch);
 char *ovp_proposal_review_json(OvpEngine *eng, const char *proposal_id);
+char *ovp_proposal_preview_cut_json(OvpEngine *eng, const char *proposal_id, int64_t expected_rev, const char *review_digest);
 char *ovp_proposal_decide_json(OvpEngine *eng, const char *proposal_id, int64_t expected_rev, const char *review_digest, const char *decision, const char *reason);
 char *ovp_run_revert_json(OvpEngine *eng, const char *run_id, int64_t expected_rev, bool apply);
 char *ovp_run_revert_on_branch_json(OvpEngine *eng, const char *branch, const char *run_id, int64_t expected_rev, bool apply);
@@ -73,7 +74,9 @@ char *ovp_mcp_start_json(OvpEngine *eng);
 // Move the app listener to the foreground tab. A blank engine represents Home.
 char *ovp_mcp_focus_json(OvpEngine *eng, OvpEngine *previous);
 char *ovp_mcp_requests_json(OvpEngine *eng);
+char *ovp_mcp_inbox_json(OvpEngine *eng);
 char *ovp_mcp_decide_json(OvpEngine *eng, const char *request_id, bool allow, int64_t minutes);
+char *ovp_mcp_allow_json(OvpEngine *eng, const char *request_id, int64_t minutes, const char *mode, const char *media_folder);
 char *ovp_mcp_configure_json(const char *client, bool install);
 #endif
 char *ovp_pairing_create_json(OvpEngine *eng, const char *actor, int64_t ttl_minutes);

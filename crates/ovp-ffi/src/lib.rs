@@ -1381,6 +1381,28 @@ pub unsafe extern "C" fn ovp_proposal_review_json(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_proposal_preview_cut_json(
+    eng: *mut OvpEngine,
+    proposal_id: *const c_char,
+    expected_rev: i64,
+    review_digest: *const c_char,
+) -> *mut c_char {
+    guard_json(|| {
+        let Some(engine) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
+        wrap_result(engine.with_ws(|ws| {
+            ws.host.preview_proposal_cut(
+                &ws.human,
+                &cstr_or(proposal_id, ""),
+                expected_rev,
+                &cstr_or(review_digest, ""),
+            )
+        }))
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_proposal_decide_json(
     eng: *mut OvpEngine,
     proposal_id: *const c_char,
@@ -1505,6 +1527,49 @@ pub unsafe extern "C" fn ovp_mcp_requests_json(eng: *mut OvpEngine) -> *mut c_ch
             .as_ref()
             .map(|b| b.requests())
             .unwrap_or_default()))
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_inbox_json(eng: *mut OvpEngine) -> *mut c_char {
+    guard_json(|| {
+        let Some(engine) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
+        let bridge = engine.bridge.lock().unwrap();
+        wrap_result(Ok(bridge
+            .as_ref()
+            .map(|b| b.inbox())
+            .unwrap_or_else(|| json!({"requests":[]}))))
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_allow_json(
+    eng: *mut OvpEngine,
+    request_id: *const c_char,
+    minutes: i64,
+    mode: *const c_char,
+    media_folder: *const c_char,
+) -> *mut c_char {
+    guard_json(|| {
+        let bridge = eng
+            .as_ref()
+            .and_then(|engine| engine.bridge.lock().unwrap().clone());
+        wrap_result(
+            bridge
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Studio connection unavailable"))
+                .and_then(|b| {
+                    b.allow(
+                        &cstr_or(request_id, ""),
+                        minutes,
+                        &cstr_or(mode, ""),
+                        Some(&cstr_or(media_folder, "")),
+                    )
+                }),
+        )
     })
 }
 

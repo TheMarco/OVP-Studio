@@ -95,7 +95,7 @@ Send this object to `motion_compile`. Use `action: "title"` with `clipId` and `t
 
 ## Installed shaders
 
-Start with the [Shader SDK](../OVP-Shader-SDK/README.md), [schema](../OVP-Shader-SDK/package.schema.json) and [ten editable examples](../OVP-Shader-SDK/examples). Use `ovp shader validate` on a package and `ovp shader preview` for a GPU check. The standalone domain library can preserve unavailable effect references. Validating an installed `shader.plugin` requires the host to register its approved manifest. Studio owns compilation and rendering. The [MCP guide](MCP-GUIDE.md) covers draft review and staging.
+Start with the [Shader SDK](../OVP-Shader-SDK/README.md), [schema](../OVP-Shader-SDK/package.schema.json) and [ten editable examples](../OVP-Shader-SDK/examples). Use `ovp shader validate` on a package and `ovp shader preview` for a GPU check. The standalone domain library can preserve unavailable effect references. Validating an installed `shader.plugin` requires the host to register its approved manifest. Studio owns compilation and rendering. The [MCP guide](MCP-GUIDE.md) covers desktop access modes, playable edits, proposals and exports.
 
 ## Versioned contracts
 

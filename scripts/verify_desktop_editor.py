@@ -295,7 +295,7 @@ def relay_edit(ui):
                 # actual dialog, not a delay, and answer it exactly once.
                 dialog = ui.named("Allow project access?", "dialog")
                 wait_for("requesting agent", lambda: has_text(dialog, "OVP test editor wants to work on"), 6)
-                ui.click("Allow", dialog)
+                ui.click("Allow & Remember", dialog)
             assert select.select([relay.stdout], [], [], 50)[0], "Relay did not respond to " + method
             response = json.loads(relay.stdout.readline())
             assert response.get("id") == serial and "result" in response, str(response)[:200]
@@ -311,6 +311,7 @@ def relay_edit(ui):
         first = rpc("tools/call", dict(name="project_inspect", arguments={}), approve=True)
         assert not first.get("isError"), str(first)[:260]
         before = first["structuredContent"]
+        assert before["access"]["mode"] == "trusted" and before["access"]["untilRevoked"]
         doc = ui.snapshot()
         assert (before["revision"], before["projectId"]) == (doc["revision"], doc["projectId"])
 

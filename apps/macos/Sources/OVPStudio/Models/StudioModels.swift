@@ -675,6 +675,41 @@ struct AgentRequest: Decodable, Equatable, Identifiable {
     // Absent on the initial connection prompt.
     var files: [String]?
     var imported: Int?
+    var exportCut: String?
+    var revision: Int?
+    var preset: String?
+}
+
+enum AgentAccessMode: String, Codable, CaseIterable, Identifiable {
+    case supervised
+    case trusted
+    case autonomous
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .supervised: return "Supervised"
+        case .trusted: return "Trusted"
+        case .autonomous: return "Autonomous"
+        }
+    }
+
+    var blurb: String {
+        switch self {
+        case .supervised:
+            return "Review each import, shader installation, export and edit to Original."
+        case .trusted:
+            return "Install validated shaders and export new movies to Exports. New edits open as a playable alternate cut. You choose what goes into the Original Cut."
+        case .autonomous:
+            return "Install validated shaders, export new movies to Exports and edit the Original Cut directly. You can undo edits in History."
+        }
+    }
+}
+
+struct GrantAccess: Codable, Equatable {
+    var mode: AgentAccessMode
+    var mediaFolder: String?
+    var untilRevoked: Bool?
 }
 
 struct GrantModel: Codable, Identifiable, Equatable {
@@ -687,6 +722,7 @@ struct GrantModel: Codable, Identifiable, Equatable {
     let capabilities: [String]
     let expiresAt: String
     let revoked: Bool
+    var access: GrantAccess?
 
     var id: String { pairingId }
     var displayName: String {
@@ -700,6 +736,18 @@ struct GrantModel: Codable, Identifiable, Equatable {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.date(from: expiresAt) ?? ISO8601DateFormatter().date(from: expiresAt)
+    }
+    /// Grants saved before access metadata shipped predate unattended editing: treat them as Supervised.
+    var effectiveMode: AgentAccessMode { access?.mode ?? .supervised }
+    var effectiveFolder: String? {
+        guard let folder = access?.mediaFolder, !folder.isEmpty else { return nil }
+        return folder
+    }
+    var isUntilRevoked: Bool { access?.untilRevoked ?? false }
+    var accessSummary: String {
+        var parts = [effectiveMode.title]
+        if let folder = effectiveFolder { parts.append(URL(fileURLWithPath: folder).lastPathComponent) }
+        return parts.joined(separator: " · ")
     }
 }
 

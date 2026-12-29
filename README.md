@@ -1,12 +1,14 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.4.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.4.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.5.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.5.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[What’s new in 0.4.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.4.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[What’s new in 0.5.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.5.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+
+New in 0.5.0, [Connect Agent](#pair-an-agent) lets you ask for a reel and play it on the timeline. Use **Trusted** for a separate cut or **Autonomous** for direct editing. Earlier connections stay **Supervised** until you revoke and reconnect.
 
 On Mac, Control-click a movie, recording or image and choose **Open With → OVP Studio**. Studio copies it into the current project and adds it to the timeline. On the Projects screen, choose where to create a new project first. Double-click an `.ovp` package to open it in a tab.
 
@@ -14,13 +16,13 @@ Studio opens on **Recent Projects**. Keep multiple projects open in tabs, try al
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
-Back up important projects before using a preview. Older versions may be unable to replay history created by 0.4.0, including large edits using `sequence.editMany`. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use these layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
+Back up important projects before using a preview. Older versions may be unable to replay history created by 0.4.0 or later, including large edits using `sequence.editMany`. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use these layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
 
 | System | Installation |
 | --- | --- |
 | macOS 14 or later, Apple silicon | Open the signed and notarized DMG and drag OVP Studio to Applications. |
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
-| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.4.0-1_amd64.deb`. Open OVP Studio from Applications. |
+| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.5.0-1_amd64.deb`. Open OVP Studio from Applications. |
 
 The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
@@ -46,7 +48,7 @@ For a history transfer, add `--history` to the package command. On the receiving
 
 ## AI and agent scope
 
-Use an external agent such as Claude Code or Codex for AI-assisted editing. [Pair the agent over MCP](#pair-an-agent) to inspect a project and stage edits for human review in Studio. The agent handles model selection, provider credentials, external generation and billing. Studio can import the resulting media and preserve its provenance.
+Use an external agent such as Claude Code or Codex for AI-assisted editing. [Pair the agent over MCP](#pair-an-agent) to create playable edits in Studio or request a proposal for review. The agent handles model selection, provider credentials, external generation and billing. Studio can import the resulting media and preserve its provenance.
 
 Studio excludes direct AI provider connections, in-app provider accounts and spending controls from its product requirements and release checks. This is an intentional scope difference from the V4 reference kit’s [external provider client](OVP-Developer-Kit-v4/docs/agents.md#63-external-provider-client) and [external job requirements](OVP-Developer-Kit-v4/docs/runtime.md#92-job-lifecycle). MCP permissions, human approval, media validation and local analysis remain in scope.
 
@@ -66,7 +68,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.4.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.5.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Playback acceleration
@@ -86,7 +88,7 @@ On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Py
 
 ## Editing a rough cut
 
-The 0.4.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
+The 0.5.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
 
 Import files to **Media**, search by name, bin or tag and open a take in **Source**. Use J, K and L to skim, I and O to mark a range, then Insert or Overwrite. Choose picture only to leave a locked song alone. Press F on a timeline shot to return to the source frame. **Preview edits before applying** shows both edges for supported edits. Undo and redo work independently in each cut.
 
@@ -98,7 +100,7 @@ For a multicam edit, select two to four takes in **Tools** and record a pass wit
 
 In a scene review, split or mark up to 450 candidates together. A delayed microphone follows the shot containing its first sample. Insert and Overwrite preserve that link on the surviving tail. In SRT, each timing line starts a new caption even if its blank separator is missing.
 
-**Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Automated desktop agent access pauses on alternates. **Cuts** shows the target and lets you explicitly allow work on Original. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
+**Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Manually switching to an alternate pauses desktop agent access. **Cuts** shows the target and lets you explicitly allow work on Original. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
 
 ## Editing with the Mac app
 
@@ -141,12 +143,15 @@ When a file changes outside Studio, use **File → Review Project File…**. Ins
 In Studio, open your project and keep Studio open. You can start with an empty timeline.
 
 1. Choose **Connect Agent** in the toolbar. Click **Install** beside Claude Code, Cursor, Codex or, on Mac and Windows, Claude Desktop. Do this once per app.
-2. Restart the agent or start a fresh session. Use **Copy Prompt** in Studio and paste it into the agent’s chat. You can also ask for a specific edit, such as “Use OVP Studio to shorten the first shot by half a second and send the edit to Agent Review.”
-3. When Studio asks, check the agent and project, choose how long to allow access and click **Allow**. Decline any connection you didn’t start.
-4. If you need new footage, tell your agent where to find it. For example, “Use the MP4 files in my Clips folder, skip the mattes and reuse anything already in the project.” Check the filenames and locations in Studio and click **Import** once for the batch. Studio copies the approved files into the media pool and leaves your timeline alone.
-5. Open **Agent Review** to compare the proposal with your current cut and accept or reject it. The agent can read and preview the project, stage proposals and edit private branches. You approve changes to the main cut.
+2. Restart your agent. Ask in its chat, “Make a 20-second reel from the best shots in this project. Put it on the timeline and export a review movie.”
+3. Confirm the project and agent names. Choose **Trusted** to let the agent build a playable alternate cut. Pick a media folder and **Allow & Remember** to work unattended. Only connect agents you recognize.
+4. Press **Space** to watch. Studio opens the new alternate when the Original Cut is idle. If you were busy, open the reel from **Cuts**. Keep editing it there or choose **Merge into Original Cut** when you want to bring it back. New movies go into the project’s **Exports** folder.
 
-**Connect Agent** shows which apps are set up and who has access to this project. Choose **Revoke** to end access. An expired grant or a different project needs a fresh approval. If you move Studio, open the new copy, choose **Reinstall** beside your agent and restart the agent. If you started the agent before Studio, ask it to inspect the open project again.
+**Autonomous** lets the agent edit Original directly. You can undo edits in History. Both Trusted and Autonomous can import from your chosen folder and its subfolders, install validated shaders and export new movies. Other import locations still ask. **Supervised** prompts for imports, shaders and exports. The agent client may have its own prompts.
+
+To request a proposal, ask explicitly for a review. Choose **Agent Review → Preview on Timeline** to watch it in a separate cut before deciding. Approving applies the proposal to Original.
+
+Use **Connect Agent → Revoke** to end access or reconnect with different settings. Existing grants without a mode stay Supervised. A different project requires a separate grant. If you move Studio, choose **Reinstall** beside your agent and restart the agent.
 
 ### How the desktop connection works
 
@@ -154,9 +159,9 @@ The MCP handshake includes a short editing workflow. Clients supporting resource
 
 The [installer](apps/mcp/src/install.rs) adds an `ovp-studio` entry to the agent’s user settings. The fixed command is the app’s bundled `ovp-mcp --stdio`. Settings contain no project path, pairing ID or credential. The bridge advertises the agent tool catalog even before Studio opens. On this transport, `project_inspect` accepts an empty object to discover the current project and main branch. Explicit IDs still have to match.
 
-Call `media_list` to find existing asset IDs, streams and the main sequence settings. Follow `nextOffset` for more results. For missing media, call `media_import` with the returned `projectId` and a `files` array of 1–128 absolute local file paths. The agent must identify individual files. Studio grants no folder access. Poll `media_import_status` with the returned `requestId` while the status is `awaitingApproval` or `importing`. On `complete`, use the returned revision and assets in input order to stage the edit. A declined or failed batch adds no assets.
+Call `media_list` to find existing asset IDs, streams and the main sequence settings. Follow `nextOffset` for more results. For missing media, call `media_import` with the returned `projectId` and a `files` array of 1–128 absolute local file paths. Use the same explicit `branchId` for media, timeline and export calls. The agent must identify individual files. An approved folder permits automatic imports, without exposing a directory listing. Poll `media_import_status` with the returned `requestId` while the status is `awaitingApproval` or `importing`. On `complete`, use the returned revision and assets in input order to compile the edit. A declined or failed batch adds no assets.
 
-On an empty V5 timeline, put `sequence.settings` before the first `clip.insert` in the same proposal to set frame rate and canvas size. For a populated timeline, validate and stage `sequence.conform` with the requested FPS, width and height. MCP simplifies timing fractions when validating, staging and committing. For example, `0/24000` becomes `0/1`. See the [V5 specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the operation and its limits.
+On an empty V5 timeline, put `sequence.settings` before the first `clip.insert` in the same transaction to set frame rate and canvas size. For a populated timeline, validate and submit `sequence.conform` with the requested FPS, width and height. MCP simplifies timing fractions when validating, staging and committing. For example, `0/24000` becomes `0/1`. See the [V5 specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the operation and its limits.
 
 The [local bridge](apps/mcp/src/studio.rs) uses a private Unix socket on Mac and Linux or a local named pipe on Windows and checks the app and helper executable paths and user. Studio binds access to the client launcher and reported name in the open project’s local history. Shared launchers can require new approval after restarting. An app update can also change the launcher identity. The display name alone is insufficient to identify a client. The journal keeps display information and pairing IDs. Opening the access list never reads credentials. Studio stores credentials in the OS credential store and keeps the approved grant in memory while the project is open. On reconnect, it retrieves only the matching active grant. Each tool call still checks the client, project, expiry and revocation. Connections from earlier builds without display information need fresh in-app approval and remain available to revoke. Changing projects cancels unanswered requests. Keep untrusted software isolated from your account and credential vault.
 

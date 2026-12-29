@@ -54,7 +54,7 @@ deps="$(cd "$stage" && dpkg-shlibdeps -O root/usr/bin/* | sed -n 's/^shlibs:Depe
 test -n "$deps"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: ovp-studio
-Version: 0.4.0-1
+Version: 0.5.0-1
 Architecture: $arch
 Section: video
 Priority: optional
@@ -64,4 +64,4 @@ Recommends: libvulkan1, vulkan-icd
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.
 CONTROL
-dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.4.0-1_${arch}.deb"
+dpkg-deb --root-owner-group --build "$root" "$out/ovp-studio_0.5.0-1_${arch}.deb"

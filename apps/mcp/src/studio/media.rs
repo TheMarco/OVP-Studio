@@ -1,5 +1,4 @@
-//! Agent requests contain only a proposed list. Source files are opened by
-//! the editor's local review action, never by JSON-RPC dispatch.
+//! Each batch needs either a local decision or a folder the editor approved.
 use super::*;
 use ovp_format::{media_path, Asset, Operation};
 use std::{collections::BTreeSet, path::Component};
@@ -16,14 +15,15 @@ pub(super) fn tools() -> [Value; 3] {
     [
         json!({
             "name":"media_list",
-            "description":"List the open project's main media pool, including files not on the timeline. Returns asset IDs, stream IDs and timing, main sequence FPS and dimensions. Check this before importing or staging an edit. Pass nextOffset as offset for more.",
-            "inputSchema":{"type":"object","properties":{"offset":{"type":"integer","minimum":0}},"additionalProperties":false}
+            "description":"List media on main or an alternate you own. Pass nextOffset as offset for more.",
+            "inputSchema":{"type":"object","properties":{"branchId":{"type":"string"},"offset":{"type":"integer","minimum":0}},"additionalProperties":false}
         }),
         json!({
             "name":"media_import",
-            "description":"Request a single in-Studio approval to copy local video, audio or image files into the main media pool. Supply exact absolute file paths, not folders or globs. The user approves the entire list once. Poll media_import_status with the returned requestId. No timeline changes. Use the returned asset IDs and revision to stage edits.",
+            "description":"Copy individual absolute media paths into the selected cut (default main). Use your alternate branchId to keep Original untouched. Files under the approved media folder import automatically. Otherwise Studio asks once per batch. Poll media_import_status with requestId.",
             "inputSchema":{"type":"object","required":["projectId","files"],"properties":{
                 "projectId":{"type":"string","description":"From project_inspect or media_list."},
+                "branchId":{"type":"string"},
                 "files":{"type":"array","minItems":1,"maxItems":MAX_FILES,"uniqueItems":true,"items":{"type":"string","maxLength":4096}}
             },"additionalProperties":false}
         }),
@@ -52,11 +52,18 @@ fn io_error(e: io::Error) -> OvpError {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Batch {
     project_id: String,
+    #[serde(default = "original")]
+    branch_id: String,
     files: Vec<String>,
 }
+fn original() -> String {
+    "main".into()
+}
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct List {
+    #[serde(default = "original")]
+    branch_id: String,
     #[serde(default)]
     offset: usize,
 }
@@ -112,6 +119,8 @@ pub(super) struct Import {
     id: String,
     pairing: String,
     client: Client,
+    branch: String,
+    automatic: bool,
     files: Vec<String>,
     deadline: Instant,
     state: State,
@@ -121,6 +130,9 @@ impl Import {
         self.deadline > now || matches!(self.state, State::Importing(_))
     }
     pub(super) fn prompt(&self, project: &str) -> Option<Value> {
+        if self.automatic {
+            return None;
+        }
         let progress = match self.state {
             State::Waiting => None,
             State::Importing(n) => Some(n),
@@ -128,7 +140,7 @@ impl Import {
         };
         Some(
             json!({"id":self.id,"name":self.client.name,"launcher":self.client.launcher,
-            "project":project,"files":self.files,"imported":progress}),
+            "project":if self.branch == "main" { project.to_owned() } else { format!("{project} · {}",self.branch) },"files":self.files,"imported":progress}),
         )
     }
     fn status(&self) -> Value {
@@ -155,7 +167,7 @@ fn entry(id: &str, asset: &Asset) -> Value {
 
 impl ProjectAccess {
     pub(super) fn media_tool(
-        &self,
+        self: &Arc<Self>,
         host: &ipc::DesktopHost,
         client: &Client,
         pairing: &str,
@@ -180,9 +192,10 @@ impl ProjectAccess {
                 return Err(stale());
             }
             if name == "media_list" {
-                let List { offset } = serde_json::from_value(args)
+                let List { offset, branch_id } = serde_json::from_value(args)
                     .map_err(|_| invalid("Expected an optional nonnegative offset."))?;
-                let p = host.session.preview_head(&current, "main")?;
+                host.session.authorize_branch(&current, &branch_id)?;
+                let p = host.session.preview_head(&current, &branch_id)?;
                 let seq = &p.sequences[&p.main_sequence_id];
                 let assets: Vec<_> = p
                     .assets
@@ -193,7 +206,7 @@ impl ProjectAccess {
                     .collect();
                 let next = offset.saturating_add(assets.len());
                 return Ok(
-                    json!({"projectId":p.project_id,"schemaVersion":p.schema_version,"revision":p.revision,"branchId":"main",
+                    json!({"projectId":p.project_id,"schemaVersion":p.schema_version,"revision":p.revision,"branchId":branch_id,
                     "sequenceId":p.main_sequence_id,"fps":seq.fps,"width":seq.width,"height":seq.height,
                     "assets":assets,"total":p.assets.len(),"nextOffset":(next<p.assets.len()).then_some(next)}),
                 );
@@ -228,12 +241,13 @@ impl ProjectAccess {
                 return Err(stale());
             }
             validate_files(&batch.files)?;
+            host.session.authorize_branch(&current, &batch.branch_id)?;
             if let Some(job) = d
                 .imports
                 .iter()
                 .find(|j| j.pairing == pairing && !matches!(j.state, State::Finished(_)))
             {
-                return if job.files == batch.files {
+                return if job.files == batch.files && job.branch == batch.branch_id {
                     Ok(job.status())
                 } else {
                     Err(invalid(
@@ -249,25 +263,39 @@ impl ProjectAccess {
                     .ok_or_else(|| invalid("Too many pending imports."))?;
                 d.imports.remove(pos);
             }
+            let automatic = approved_files(&current, &batch.files);
             let job = Import {
                 id: format!("import_{}", uuid::Uuid::new_v4().simple()),
                 pairing: pairing.into(),
                 client: client.clone(),
+                branch: batch.branch_id,
+                automatic,
                 files: batch.files,
                 deadline: Instant::now() + Duration::from_secs(300),
-                state: State::Waiting,
+                state: if automatic {
+                    State::Importing(0)
+                } else {
+                    State::Waiting
+                },
             };
             let reply = job.status();
+            let id = job.id.clone();
             d.imports.push(job);
+            if automatic {
+                let project = self.clone();
+                if let Err(error) = std::thread::Builder::new()
+                    .name("ovp-agent-import".into())
+                    .spawn(move || {
+                        let _ = project.process_import(&id);
+                    })
+                {
+                    d.imports.pop();
+                    return Err(io_error(error));
+                }
+            }
             Ok(reply)
         })();
-        Some(match result {
-            Ok(data) => {
-                json!({"jsonrpc":"2.0","id":req["id"],"result":{"isError":false,"resultType":"complete",
-                "structuredContent":data,"content":[{"type":"text","text":data.to_string()}]}})
-            }
-            Err(err) => failure(req, err.code.as_str(), &err.message),
-        })
+        Some(tool_reply(req, result))
     }
 
     /// Only reached from the native editor's local Import / Decline buttons.
@@ -276,7 +304,7 @@ impl ProjectAccess {
         if allow && host.automatic_paused() {
             return Err(stale());
         }
-        let (files, pairing, binding) = {
+        {
             let mut d = self.decisions.lock().unwrap();
             d.prune();
             let job = d
@@ -290,13 +318,13 @@ impl ProjectAccess {
                 return Ok(true);
             }
             job.state = State::Importing(0);
-            (
-                job.files.clone(),
-                job.pairing.clone(),
-                job.client.binding.clone(),
-            )
-        };
-        let result = self.import_files(&host, id, &pairing, &binding, &files);
+        }
+        self.process_import(id)
+    }
+
+    fn process_import(&self, id: &str) -> OvpResult<bool> {
+        let host = self.host.upgrade().ok_or_else(stale)?;
+        let result = self.import_files(&host, id);
         let mut d = self.decisions.lock().unwrap();
         if let Some(job) = d.imports.iter_mut().find(|j| j.id == id) {
             job.finish(match &result {
@@ -310,16 +338,46 @@ impl ProjectAccess {
         result.map(|_| true)
     }
 }
+
+fn approved_files(grant: &Grant, files: &[String]) -> bool {
+    if grant.access_mode() == AccessMode::Supervised {
+        return false;
+    }
+    let Some(folder) = grant
+        .access
+        .as_ref()
+        .and_then(|a| a.media_folder.as_deref())
+    else {
+        return false;
+    };
+    files.iter().all(|file| {
+        let path = Path::new(file);
+        // The OS picker and shell may spell the same path differently. Never
+        // resolve client-provided symlinks. open_source rejects linked components.
+        #[cfg(target_os = "macos")]
+        let alias = darwin_path(path);
+        #[cfg(target_os = "macos")]
+        let path = alias.as_path();
+        !folder.as_os_str().is_empty()
+            && path.starts_with(folder)
+            && path != folder
+            && !path.components().any(|c| matches!(c, Component::ParentDir))
+    })
+}
 // Don't follow client-specified links or consume devices/pipes. Darwin's /tmp
 // and /var are system aliases, so use their real locations when opening them.
 #[cfg(target_os = "macos")]
-fn open_source(source: &Path) -> io::Result<fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let real = if source.starts_with("/tmp") || source.starts_with("/var") {
+fn darwin_path(source: &Path) -> PathBuf {
+    if source.starts_with("/tmp") || source.starts_with("/var") {
         Path::new("/private").join(source.strip_prefix("/").unwrap())
     } else {
         source.to_owned()
-    };
+    }
+}
+#[cfg(target_os = "macos")]
+fn open_source(source: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let real = darwin_path(source);
     fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
@@ -402,14 +460,16 @@ fn copy_source(source: &Path, dest: &Path) -> OvpResult<()> {
     output.sync_all().map_err(io_error)
 }
 
-fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
+pub(super) fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
     let dir = root.join(name);
     match fs::create_dir(&dir) {
         Ok(()) => (),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
         Err(e) => return Err(io_error(e)),
     }
-    if !dir.symlink_metadata().map_err(io_error)?.is_dir() {
+    if !dir.symlink_metadata().map_err(io_error)?.is_dir()
+        || dir.canonicalize().map_err(io_error)? != dir
+    {
         return Err(invalid(
             "Project media and timing folders must be real directories.",
         ));
@@ -418,20 +478,28 @@ fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
 }
 
 impl ProjectAccess {
-    fn import_files(
-        &self,
-        host: &ipc::DesktopHost,
-        id: &str,
-        pairing: &str,
-        binding: &str,
-        files: &[String],
-    ) -> OvpResult<Value> {
+    fn import_files(&self, host: &ipc::DesktopHost, id: &str) -> OvpResult<Value> {
+        let (pairing, binding, branch, files, automatic) = {
+            let d = self.decisions.lock().unwrap();
+            let job = d.imports.iter().find(|j| j.id == id).ok_or_else(stale)?;
+            (
+                job.pairing.clone(),
+                job.client.binding.clone(),
+                job.branch.clone(),
+                job.files.clone(),
+                job.automatic,
+            )
+        };
         let grant = host
             .session
-            .paired_client(pairing, Some(binding))
+            .paired_client(&pairing, Some(&binding))
             .map_err(|_| stale())?;
         grant.check(&host.session.project_id(), Some("main"), Capability::Stage)?;
-        let head = host.session.preview_head(&grant, "main")?;
+        host.session.authorize_branch(&grant, &branch)?;
+        if automatic && !approved_files(&grant, &files) {
+            return Err(stale());
+        }
+        let head = host.session.preview_head(&grant, &branch)?;
         let root = host.dir.canonicalize().map_err(io_error)?;
         let media = local_folder(&root, "media")?;
         // One private directory owns only new copies. Dropping it rolls back
@@ -513,34 +581,37 @@ impl ProjectAccess {
             ovp_suite::media_import::publish_index(&root, &hash, &index)?;
         }
         let d = self.decisions.lock().unwrap();
-        if d.closed || !d.imports.iter().any(|j| j.id == id) {
+        if d.closed || host.automatic_paused() || !d.imports.iter().any(|j| j.id == id) {
             return Err(stale());
         }
         host.session
-            .paired_client(pairing, Some(binding))
+            .paired_client(&pairing, Some(&binding))
             .map_err(|_| stale())?;
         let revision = if added == 0 {
             head.revision
         } else {
-            // The local approval authorizes exactly these generated AssetAdd
+            // Approval authorizes exactly these generated AssetAdd
             // operations. No caller-supplied transaction or clip edit is run.
             let tx = Transaction {
                 api_version: head.schema_version.clone(),
                 project_id: head.project_id.clone(),
-                branch_id: "main".into(),
+                branch_id: branch.clone(),
                 base_revision: head.revision,
                 transaction_id: id.into(),
                 description: format!("Import {added} media files from an agent request"),
                 operations,
             };
-            let receipt = host
-                .session
-                .commit_tx(&host.session.local_reviewer(), &tx)?;
+            let receipt = if branch == "main" {
+                host.session
+                    .commit_tx(&host.session.local_reviewer(), &tx)?
+            } else {
+                host.session.commit_tx(&grant, &tx)?
+            };
             let _ = batch.keep();
             receipt.revision
         };
         Ok(
-            json!({"status":"complete","projectId":head.project_id,"revision":revision,"branchId":"main","added":added,"assets":assets}),
+            json!({"status":"complete","projectId":head.project_id,"revision":revision,"branchId":branch,"added":added,"assets":assets}),
         )
     }
 }

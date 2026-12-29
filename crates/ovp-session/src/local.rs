@@ -617,8 +617,19 @@ impl SessionHost {
         binding: &str,
         minutes: i64,
     ) -> OvpResult<String> {
+        self.approve_desktop_access(actor, binding, minutes, AccessMode::Supervised, None)
+    }
+
+    pub fn approve_desktop_access(
+        &self,
+        actor: &str,
+        binding: &str,
+        minutes: i64,
+        mode: AccessMode,
+        folder: Option<&Path>,
+    ) -> OvpResult<String> {
         if !ovp_format::is_valid_hash(binding)
-            || !(5..=1440).contains(&minutes)
+            || (minutes != 0 && !(5..=1440).contains(&minutes))
             || !self.editor_owned()?
         {
             return Err(OvpError::new(
@@ -626,7 +637,47 @@ impl SessionHost {
                 "Invalid Studio approval",
             ));
         }
+        let media_folder = match folder {
+            None => None,
+            Some(path) if mode != AccessMode::Supervised && path.is_absolute() && path.is_dir() => {
+                let folder = path.canonicalize().map_err(io)?;
+                // Return the same local drive syntax that media_import accepts.
+                // Windows canonicalization adds a verbatim (extended path) prefix.
+                #[cfg(windows)]
+                let folder = {
+                    let value = folder.to_str().unwrap_or_default();
+                    let local = Path::new(value.strip_prefix(r"\\?\").unwrap_or(value));
+                    if !local.is_absolute()
+                        || !matches!(local.components().next(),
+                        Some(std::path::Component::Prefix(prefix))
+                            if matches!(prefix.kind(), std::path::Prefix::Disk(_)))
+                    {
+                        return Err(OvpError::new(
+                            ErrorCode::InvalidInput,
+                            "Choose a media folder on a local drive.",
+                        ));
+                    }
+                    local.to_owned()
+                };
+                Some(folder)
+            }
+            Some(_) => {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Choose an available media folder for Trusted or Autonomous access.",
+                ))
+            }
+        };
         let mut grant = Grant::agent_default(actor, self.project_id(), minutes);
+        if minutes == 0 {
+            // Keep the existing expiry checks and an interoperable RFC 3339 timestamp.
+            grant.expires_at = DateTime::from_timestamp(253402300799, 0).unwrap();
+        }
+        grant.access = Some(DesktopAccess {
+            mode,
+            media_folder,
+            until_revoked: minutes == 0,
+        });
         grant.desktop_client = Some(binding.to_owned());
         let (grant, id, entry) = self.store_grant(grant)?;
         let label = Self::pairing_info(&grant, false);
@@ -649,6 +700,12 @@ impl SessionHost {
     }
 
     pub fn begin_pairing(&self, grant: Grant) -> OvpResult<serde_json::Value> {
+        if grant.desktop_client.is_some() || grant.access.is_some() {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Desktop access requires approval in Studio.",
+            ));
+        }
         let (grant, id, entry) = self.store_grant(grant)?;
         let challenge = uuid::Uuid::new_v4().simple().to_string()[..12].to_owned();
         let digest = sha256_hex(format!("{id}:{challenge}").as_bytes());

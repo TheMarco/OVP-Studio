@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.4.0}"
+VERSION="${OVP_VERSION:-0.5.0}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -29,7 +29,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
-OVP Studio 0.4.0 · Quick start
+OVP Studio 0.5.0 · Quick start
 
 1. Drag "OVP Studio.app" into the Applications folder.
 2. Choose New Project, Open Project or Open Demo. Use Project Settings to change
@@ -40,7 +40,8 @@ OVP Studio 0.4.0 · Quick start
 3. Try Motion with the Afterglow sample or import your own footage and music.
    Choose Analyze mix and Mark beats. Create a title and choose Time words to beats.
 4. Use Connect Agent to set up your assistant. Restart it after upgrading.
-   Ask it to inspect the open project and stage a proposal for review.
+   Choose Trusted and a media folder for a separate playable cut, or Autonomous
+   for direct edits. Revoke and reconnect to change an existing permission.
 5. Linked AAF uses local Python 3.9+. New vision analysis needs optional setup.
    The manual explains how to install it. Saved motion edits play without the models.
 EOF

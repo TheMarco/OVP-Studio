@@ -232,7 +232,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setAgentAccess(enabled);
   }
 
-  async function switchBranch(branch: string) {
+  async function switchBranch(branch: string, followAgent = false) {
     const previous = activeBranch;
     setChangingCut(true);
     requestedBranch.current = branch;
@@ -244,7 +244,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setInFrame(null);
     setOutFrame(null);
     try {
-      if(branch!=='main')await allowOriginal(false);
+      if(branch!=='main' && !followAgent)await allowOriginal(false);
       await refreshState(branch, true);
       if(branch==='main'&&requestedBranch.current===branch)await allowOriginal(true);
       return requestedBranch.current === branch && generation === reviewGeneration.current;
@@ -1236,6 +1236,18 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
                 onRefreshReview={handleSelectProposal}
                 onToggleCompare={(pid) => setCompareProposalId((c) => (c === pid ? null : pid))}
                 onApprove={handleApproveProposal}
+                onPreviewCut={client.isTauri ? async (proposalId, shown) => {
+                  const ticket = reviewGeneration.current;
+                  try {
+                    const cut = await invoke<string>('proposal_preview_cut', {
+                      proposalId, expectedRevision: shown.expectedRevision, reviewDigest: shown.reviewDigest,
+                    });
+                    if (ticket === reviewGeneration.current && await switchBranch(cut)) {
+                      setFrame(0);
+                      notify('ok', 'Preview on timeline. Return to Original to review. Your proposal is still pending.');
+                    }
+                  } catch (error) { notify('err', messageFor(error)); }
+                } : undefined}
                 onOpenReject={(pid) => setRejectTarget(pid)}
                 onRevertRun={handleRevertRun}
                 onSwitchBranch={switchBranch}
@@ -1396,6 +1408,19 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         key={project.projectId}
         open={pairOpen}
         onClose={() => setPairOpen(false)}
+        onDraft={branch => {
+          if (activeBranch !== 'main' || requestedBranch.current !== 'main' || playing || changingCut || merging ||
+              exporting || importProgress !== null || review || document.querySelector('dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus')) {
+            notify('info', 'Agent draft ready in Cuts · ' + cutName(branch));
+            return;
+          }
+          void switchBranch(branch, true).then(switched => {
+            if (!switched) return;
+            setFrame(0);
+            setRightTab('cuts');
+            notify('ok', 'Agent draft on timeline. Press Space to play. Original Cut unchanged.');
+          });
+        }}
         onChanged={() => refreshState(activeBranch)}
         notify={notify}
       />}

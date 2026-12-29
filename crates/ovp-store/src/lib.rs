@@ -504,6 +504,7 @@ impl WorkspaceStore {
         for key in [
             "actor",
             "desktopClient",
+            "access",
             "projectId",
             "allowedBranches",
             "capabilities",
@@ -1681,6 +1682,26 @@ impl WorkspaceStore {
                 "direct main commits require human grant",
             ));
         }
+        self.commit_original(tx, actor, None)
+    }
+
+    /// SessionHost has authenticated the desktop policy. Check revocation
+    /// inside the journal write and keep the real actor on the undo receipt.
+    pub fn commit_desktop_edit(
+        &self,
+        tx: &Transaction,
+        actor: &str,
+        pairing: &str,
+    ) -> OvpResult<Receipt> {
+        self.commit_original(tx, actor, Some(pairing))
+    }
+
+    fn commit_original(
+        &self,
+        tx: &Transaction,
+        actor: &str,
+        pairing: Option<&str>,
+    ) -> OvpResult<Receipt> {
         if tx.branch_id != "main" || tx.project_id != self.initial.project_id {
             return Err(OvpError::new(
                 ErrorCode::Scope,
@@ -1689,6 +1710,29 @@ impl WorkspaceStore {
         }
         let req_canon = canonical_serialize(tx)?;
         self.with_writer(|s| {
+            if let Some(id) = pairing {
+                let label = s
+                    .pairing_labels()?
+                    .into_iter()
+                    .find(|(active, pending, _)| !pending && active == id)
+                    .and_then(|(_, _, value)| value)
+                    .and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
+                if !label.is_some_and(|g| {
+                    g["actor"] == actor
+                        && g["desktopClient"].is_string()
+                        && g["access"]["mode"] == "autonomous"
+                        && g["revoked"] == false
+                        && g["expiresAt"]
+                            .as_str()
+                            .and_then(|v| v.parse::<chrono::DateTime<Utc>>().ok())
+                            .is_some_and(|expires| expires > Utc::now())
+                }) {
+                    return Err(OvpError::new(
+                        ErrorCode::PermissionDenied,
+                        "Agent access was revoked.",
+                    ));
+                }
+            }
             if let Some(replay) =
                 s.lookup_existing_request(actor, "main", &tx.transaction_id, &req_canon)?
             {
