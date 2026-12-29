@@ -1120,6 +1120,17 @@ fn creator_media_workflow_real_movie_and_sound() {
         "Flow must hold a hard cut, got {flow}"
     );
     let still = d.join("frame.png");
+    std::fs::write(&still, b"previous still").unwrap();
+    let mut checks = 0;
+    let blocked = crate::print_output(&slow, d, &still, "still", "", 47, || {
+        checks += 1;
+        if checks == 2 {
+            return Err(OvpError::new(ErrorCode::InvalidInput, "export cancelled"));
+        }
+        Ok(())
+    });
+    assert_eq!(blocked.unwrap_err().message, "export cancelled");
+    assert_eq!(std::fs::read(&still).unwrap(), b"previous still");
     crate::print_output(&slow, d, &still, "still", "", 47, || Ok(())).unwrap();
     assert!(std::fs::read(still).unwrap().starts_with(b"\x89PNG"));
     let cuts = apply(

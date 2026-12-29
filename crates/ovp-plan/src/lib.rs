@@ -2309,6 +2309,27 @@ impl SceneRenderer {
         out_png: &Path,
         max_width: u32,
     ) -> OvpResult<Vec<String>> {
+        let (file, warnings) = self.stage_preview_png(
+            project,
+            sequence_id,
+            frames,
+            project_dir,
+            out_png,
+            max_width,
+        )?;
+        publish_png(file, out_png)?;
+        Ok(warnings)
+    }
+
+    fn stage_preview_png(
+        &mut self,
+        project: &Project,
+        sequence_id: &str,
+        frames: &[i64],
+        project_dir: &Path,
+        out_png: &Path,
+        max_width: u32,
+    ) -> OvpResult<(tempfile::NamedTempFile, Vec<String>)> {
         if frames.is_empty() || frames.len() > 24 {
             return Err(OvpError::new(
                 ErrorCode::InvalidInput,
@@ -2341,8 +2362,7 @@ impl SceneRenderer {
         let tag_srgb = matches!(project.color, ColorConfig::Sdr { .. });
         if frames.len() == 1 && sw == fw {
             let (rgba, warnings) = render(frames[0])?;
-            write_png(out_png, sw, sh, &rgba, tag_srgb)?;
-            return Ok(warnings);
+            return Ok((stage_png(out_png, sw, sh, &rgba, tag_srgb)?, warnings));
         }
         let mut sheet = vec![0u8; (cw as usize) * (ch as usize) * 4];
         let mut warnings = Vec::new();
@@ -2363,8 +2383,7 @@ impl SceneRenderer {
                 }
             }
         }
-        write_png(out_png, cw, ch, &sheet, tag_srgb)?;
-        Ok(warnings)
+        Ok((stage_png(out_png, cw, ch, &sheet, tag_srgb)?, warnings))
     }
 
     pub fn audio_summary(
@@ -3187,32 +3206,34 @@ pub fn print_output(
             "Move the playhead inside the timeline.",
         ));
     }
-    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
-    let stage = tempfile::Builder::new()
-        .suffix(".png")
-        .tempfile_in(output.parent().unwrap_or(Path::new(".")))
-        .map_err(io)?;
     let mut renderer = SceneRenderer::new(true)?;
     renderer.set_use_proxies(false);
-    let warnings =
-        renderer.write_preview_png(p, sid, &[at], dir, stage.path(), seq.width as u32)?;
-    stage.as_file().sync_all().map_err(io)?;
+    // Keep the encoder's synced file until the final checks. Replacing an
+    // intermediate file while its handle is open fails on Windows.
+    let (stage, warnings) =
+        renderer.stage_preview_png(p, sid, &[at], dir, output, seq.width as u32)?;
     protect()?;
     ovp_format::media_path::check_output(dir, p, output)?;
-    stage.persist(output).map_err(|e| io(e.error))?;
+    publish_png(stage, output)?;
     Ok(serde_json::json!({"frame":at,"warnings":warnings}))
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
-    write_png(path, width, height, rgba, false)
+    publish_png(stage_png(path, width, height, rgba, false)?, path)
 }
 
 /// Only tag pixels that the compositor explicitly encoded with the sRGB transfer.
 pub fn write_srgb_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
-    write_png(path, width, height, rgba, true)
+    publish_png(stage_png(path, width, height, rgba, true)?, path)
 }
 
-fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8], srgb: bool) -> OvpResult<()> {
+fn stage_png(
+    path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    srgb: bool,
+) -> OvpResult<tempfile::NamedTempFile> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -3238,7 +3259,12 @@ fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8], srgb: bool) -> O
     writer.write_image_data(rgba).map_err(png)?;
     writer.finish().map_err(png)?;
     file.as_file().sync_all().map_err(io)?;
-    file.persist(path).map_err(|e| io(e.error))?;
+    Ok(file)
+}
+
+fn publish_png(file: tempfile::NamedTempFile, path: &Path) -> OvpResult<()> {
+    file.persist(path)
+        .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.error.to_string()))?;
     Ok(())
 }
 
