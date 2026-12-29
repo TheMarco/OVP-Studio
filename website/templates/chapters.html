@@ -9,6 +9,9 @@
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./@linux_deb@</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
+<h3 id="upgrade">Upgrade to 0.4.0</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Once you make large edits in 0.4.0, use this version or later on every computer that needs to replay that history.</p>
+<p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
 <ol>
 <li>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> and open the <strong>North Atlantic.ovp</strong> folder. It has three shots and a soundtrack at 24 frames per second.</li>
@@ -350,6 +353,10 @@
 <img class="guide-shot" src="../assets/review.webp" width="2368" height="1472" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
 <p>Open <strong>Connect Agent</strong> to see who has access and when it expires. Choose <strong>Revoke</strong> to stop access immediately. Your agent follows the open project and asks for permission again when needed.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
+<h3 id="agent-first-cut">Try Agent Review with North Atlantic</h3>
+<p>Open a fresh copy of <a href="#first-pass">North Atlantic</a>. Connect your agent and try this request in its chat.</p>
+<p><em>“Find the first picture cut. Propose a note called ‘Check transition’ exactly on that cut. Keep all clips and audio untouched and wait for my review.”</em></p>
+<p>In <strong>Agent Review</strong>, check that the proposal adds just one note. Approve it and look for the note at frame 96, four seconds into the movie. Undo should remove the note and leave the shots in place.</p>
 <h3 id="agent-prompt">Try a specific request</h3>
 <p>Give your agent a goal, a source and a stopping point. If you have a subtitle file timed to an interview, try this in the agent’s chat.</p>
 <p><em>“Inspect the open cut. Find the line about the storm in the interview SRT I attached. Show me the source range. Propose a cutaway over that line on a free picture track, keep the interview audio intact and stop for review.”</em></p>
