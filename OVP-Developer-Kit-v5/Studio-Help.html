@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVP Studio 0.3.1 · Editor manual</title>
+<title>OVP Studio 0.4.0 · Editor manual</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
 body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
@@ -15,7 +15,7 @@ p,li{overflow-wrap:anywhere}
 #manual-search [role=status]:not(:empty){margin:.6em 0}
 @media print{html,body,h2,a{background:white;color:black}#manual-search{display:none}}
 </style>
-<h1>OVP Studio 0.3.1</h1><p>Editor manual · Available offline</p>
+<h1>OVP Studio 0.4.0</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
 <a href="#cuts">Projects and alternate cuts</a>
@@ -37,14 +37,14 @@ p,li{overflow-wrap:anywhere}
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
 <h2>Start a project</h2>
-<p>This manual covers the current source build. The 0.3.0 and 0.3.1 previews predate the new Source, Tools and Captions workflows. If a control is missing, check your build under <strong>About OVP Studio</strong>. The V5 label describes the project format.</p>
+<p>This manual covers OVP Studio 0.4.0. Source editing, voiceover and caption correction require this preview or later. If a control is missing, check your build under <strong>About OVP Studio</strong>. The V5 label describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
-<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.3.1-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.4.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
 <ol>
@@ -54,7 +54,7 @@ p,li{overflow-wrap:anywhere}
 <li>Try the <a href="#practice-captions">three-caption exercise</a> or <a href="#portrait">make a vertical version</a>. The wide shot is useful for spotting a subject that falls outside a centered crop.</li>
 </ol>
 <h3 id="finder">Open files from Finder on Mac</h3>
-<p>In 0.3.1, double-click an <code>.ovp</code> package to open it in a tab. For a movie, recording or image, choose <strong>Open With → OVP Studio</strong>. Studio copies the file into the active project and adds it to the timeline. If the Projects screen is showing, choose a name and location for a new project first.</p>
+<p>Double-click an <code>.ovp</code> package to open it in a tab. For a movie, recording or image, choose <strong>Open With → OVP Studio</strong>. Studio copies the file into the active project and adds it to the timeline. If the Projects screen is showing, choose a name and location for a new project first.</p>
 <p>Open an AAF, OTIO or FCPXML timeline to create a separate project. For editable subtitles, open the project and use <a href="#captions">CC → Import…</a>. To search a single take, use <a href="#source-dialogue">Source</a>. Select a clip before opening a <code>.cube</code> lookup table. Shader packages open for review before installation.</p>
 <p>The screenshots show the Mac editor. On Windows and Ubuntu, look for project and import actions in the toolbar. The three editions share the V5 format and Connect Agent.</p>
 <h3 id="playback">Check playback on Windows and Linux</h3>
