@@ -230,10 +230,12 @@ jobs:
           cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested overlay_track_survives
       - name: Verify decoder timing, software compositing and HD playback
         shell: msys2 {0}
+        timeout-minutes: 12
         run: |
           set -e
           cargo test --release --locked -p ovp-metal --features wgpu-gpu -- sdr_single minification
-          cargo test --release --locked -p ovp-media --lib
+          # Avoid competing FFmpeg processes during the Windows still-image probes.
+          cargo test --release --locked -p ovp-media --lib -- --test-threads=1
           cargo build --release --locked -p ovp-plan --example playback_probe
           python scripts/verify_playback.py
       - name: Check the extracted editor, agent permission, private take, approval and undo

@@ -36,7 +36,9 @@ function Find-EditorControl([string]$Name, [ControlType]$Type, [bool]$Enabled = 
     } while ([DateTime]::UtcNow -lt $until)
     $buttons = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::Button)
     $names = $window.FindAll($descendants, $buttons) | ForEach-Object { $_.Current.Name }
-    throw "Expected $Name (enabled=$Enabled). Visible buttons included $($names -join ', ')"
+    $text = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::Text)
+    $footer = $window.FindAll($descendants, $text) | Select-Object -Last 6 | ForEach-Object { $_.Current.Name }
+    throw "Expected $Name (enabled=$Enabled). Editor status: $($footer -join ' '). Buttons: $($names -join ', ')"
 }
 
 function Invoke-EditorButton([string]$Name) {
@@ -71,10 +73,23 @@ function Set-EditorText([string]$Name, [string]$Value) {
 }
 
 function Read-EditorProject {
-    return (Get-Content -LiteralPath $ProjectFile -Raw -Encoding UTF8 | ConvertFrom-Json)
+    # The editor publishes by atomic replacement. A polling reader must allow
+    # deletion of the old file even while this handle is reading its contents.
+    $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+    $stream = [IO.File]::Open($ProjectFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+    try {
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
+        try { $json = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally { $stream.Dispose() }
+    return ($json | ConvertFrom-Json)
 }
 
-function Wait-EditorSave([int]$Revision, [int]$ExpectedTakes) {
+function Wait-EditorSave([int]$Revision, [int]$ExpectedTakes, [int]$ParentRevision = -1) {
+    if ($ParentRevision -ge 0) {
+        # Observe a new commit in the Original Cut before checking the deferred save.
+        $null = Find-EditorControl "Restore r$ParentRevision" ([ControlType]::Button)
+        Write-Output "History shows a commit after r$ParentRevision."
+    }
     $until = [DateTime]::UtcNow.AddSeconds(25)
     do {
         $doc = Read-EditorProject
@@ -121,11 +136,12 @@ Invoke-EditorButton 'Merge into Original Cut'
 $null = Find-EditorControl 'Approve & Commit' ([ControlType]::Button)
 Wait-EditorSave 0 0
 Invoke-EditorButton 'Approve & Commit'
-Wait-EditorSave 3 1
+Select-EditorTab 'History'
+Wait-EditorSave 3 1 0
 Invoke-EditorButton 'Undo'
-Wait-EditorSave 4 0
+Wait-EditorSave 4 0 3
 Invoke-EditorButton 'Redo'
-Wait-EditorSave 5 1
+Wait-EditorSave 5 1 4
 # Windows uses the bundled numbered clip. Only the VideoToolbox demo is HD.
 $canvas = $original.sequences.main
 if ($canvas.width -le $canvas.height -or $canvas.height -le 0) {
@@ -134,13 +150,13 @@ if ($canvas.width -le $canvas.height -or $canvas.height -le 0) {
 Invoke-EditorButton 'Project Settings'
 Invoke-EditorButton 'Swap width and height'
 Invoke-EditorButton 'Apply Settings'
-Wait-EditorSave 6 1
+Wait-EditorSave 6 1 5
 $vertical = (Read-EditorProject).sequences.main
 if ($vertical.width -ne $canvas.height -or $vertical.height -ne $canvas.width) {
     throw "Expected $($canvas.height)x$($canvas.width) after swapping. Got $($vertical.width)x$($vertical.height)."
 }
 Invoke-EditorButton 'Undo'
-Wait-EditorSave 7 1
+Wait-EditorSave 7 1 6
 $originalSize = (Read-EditorProject).sequences.main
 if ($originalSize.width -ne $canvas.width -or $originalSize.height -ne $canvas.height) {
     throw "Expected $($canvas.width)x$($canvas.height) after undo. Got $($originalSize.width)x$($originalSize.height)."
