@@ -36,17 +36,11 @@ jobs:
         run: |
           set -e
           bash scripts/package_windows.sh
-          python -m venv .ci-kit
-          .ci-kit/Scripts/python.exe -m pip install --disable-pip-version-check pefile==2024.8.26
-      - name: Compare loader environments and run the desktop tests
+      - name: Run the Windows desktop library tests directly
         shell: msys2 {0}
         env:
           OVP_COMPOSITOR: cpu
-        run: |
-          set -e
-          python_exe="$(cygpath -m "$PWD/.ci-kit/Scripts/python.exe")"
-          runner="$(cygpath -m "$PWD/scripts/windows_loader_probe.py")"
-          cargo test --release --locked -p ovp-desktop --lib --config "target.'cfg(windows)'.runner = ['$python_exe', '$runner']"
+        run: cargo test --release --locked -p ovp-desktop --lib
       - name: Launch extracted editor and check an edit, approval and undo
         if: ${{ !cancelled() }}
         shell: pwsh

@@ -3256,6 +3256,7 @@ name = "ovp-desktop"
 version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
+ "embed-resource",
  "gtk",
  "ovp-audio",
  "ovp-domain",

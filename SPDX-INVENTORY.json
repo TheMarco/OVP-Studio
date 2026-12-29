@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "OVP-Studio-0.4.0",
-  "documentNamespace": "https://ovp.studio/spdx/eed43785e4e67dcd46c42a7855a996a9dd69f0b9e40a34fea84ded66195d451b",
+  "documentNamespace": "https://ovp.studio/spdx/bd6e2f3b2b4e7871292d1e046f121da3fe1144d54c7f67ec7830595bb52dd16c",
   "creationInfo": {
-    "created": "2026-12-29T02:42:20Z",
+    "created": "2026-12-29T03:40:55Z",
     "creators": [
       "Tool: ovp-inventory-1"
     ]
@@ -13836,6 +13836,11 @@
       "spdxElementId": "SPDXRef-Cargo-4299ba6affa48e8ed54f8bb0",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-def40a920a30cc4f2dedfb29"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-4299ba6affa48e8ed54f8bb0",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-eb98152bd980e69c4f570596"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-42c16e94e93585af78cb3fce",
