@@ -1,5 +1,6 @@
 """Build the offline editor manual from the same chapters as GitHub Pages."""
 import argparse
+from base64 import b64encode
 import re
 from pathlib import Path
 
@@ -14,6 +15,10 @@ def manual():
     # Keep the bundled document self-contained. Only explicit download links go online.
     source = re.sub(r'<img [^>]+>', '', source)
     source = source.replace('../assets/MCP-GUIDE.md', 'MCP-GUIDE.md')
+    practice = (GUIDE.parent / "examples/north-atlantic.srt").read_bytes()
+    source = source.replace('../spec/examples/north-atlantic.srt',
+                            'data:application/x-subrip;base64,' + b64encode(practice).decode('ascii'))
+    search = (ROOT / "website/manual-search.js").read_text(encoding="utf-8")
     source = source.replace('../assets/', 'https://themarco.github.io/OVP-Studio/assets/')
     source = source.replace('../files/', 'https://themarco.github.io/OVP-Studio/files/')
     chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', source)
@@ -29,12 +34,21 @@ body{{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:
 a,h2{{color:#56e9ca}}a{{text-underline-offset:3px}}h1,h2,h3{{line-height:1.15}}
 nav{{display:flex;flex-wrap:wrap;gap:.5em 1.25em}}section{{border-top:1px solid #435062;padding:1em 0;margin-top:2em}}
 code,kbd{{background:#283040;padding:.1em .3em;overflow-wrap:anywhere}}li{{margin:.45em 0}}
-@media print{{html,body,h2,a{{background:white;color:black}}}}
+[hidden]{{display:none!important}}
+p,li{{overflow-wrap:anywhere}}
+#manual-search{{margin:1.5em 0}}
+#manual-search label{{font-weight:bold;display:block;margin-bottom:.45em}}
+#manual-query{{font:inherit;background:#202832;color:inherit;width:min(100%,30em);padding:.45em .8em;border:1px solid #65919a;border-radius:8px}}
+#manual-search [role=status]:not(:empty){{margin:.6em 0}}
+@media print{{html,body,h2,a{{background:white;color:black}}#manual-search{{display:none}}}}
 </style>
 <h1>OVP Studio {version}</h1><p>Editor manual · Available offline</p>
-<nav>{nav}</nav>
-<p>Downloads require a connection. <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
-<main>{source}</main></html>
+<div id="manual-search" hidden></div>
+<nav id="manual-topics" aria-label="Manual chapters">{nav}</nav>
+<p>The practice SRT is included. Sample movies and tool downloads require a connection.
+<a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
+<main>{source}</main>
+<script>{search}</script></html>
 """
 
 

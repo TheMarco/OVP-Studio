@@ -187,11 +187,50 @@ fn valid_maps(v: &Value) -> bool {
     }
     true
 }
+// 0.3.0 / 0.3.1 used identical definitions for these effects. Keep their
+// recorded identity. A newly introduced effect cannot claim that identity.
+const ORIGINAL_CATALOG: &str = "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889";
 pub fn validate(fx: &Effect, track: TrackKind) -> OvpResult<()> {
+    let original = fx.package_hash.as_deref() == Some(ORIGINAL_CATALOG)
+        && matches!(
+            fx.effect_type.as_str(),
+            "motion.blend"
+                | "motion.mask"
+                | "motion.adjustment"
+                | "motion.finish"
+                | "motion.camera"
+                | "motion.trail"
+                | "motion.transition"
+                | "motion.depth"
+                | "motion.pin"
+                | "motion.type"
+                | "motion.graphic"
+                | "motion.background"
+                | "motion.shader"
+                | "motion.link"
+        );
+    let quad_catalog = fx.package_hash.as_deref()
+        == Some("ac5aa15a9c2e2f99ec5cedd127d755455c663a1e9c049bbb45c58e60fd27f541")
+        && (fx.effect_type != "motion.window"
+            || fx.params.keys().all(|key| {
+                !matches!(key.as_str(), "count" | "shape")
+                    && !key
+                        .strip_prefix(['x', 'y'])
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .is_some_and(|i| i >= 4)
+            }));
+    if fx.effect_type == "motion.window"
+        && fx
+            .params
+            .get("count")
+            .is_some_and(|v| !v.as_f64().is_some_and(|n| n.fract() == 0.0))
+    {
+        return Err(error("Mask vertex count must be a whole number"));
+    }
     if track == TrackKind::Audio
         || (track == TrackKind::Caption && fx.effect_type == "motion.blend")
         || fx.version != "1.0.0"
-        || fx.package_hash.as_deref() != Some(package_hash())
+        || (!original && !quad_catalog && fx.package_hash.as_deref() != Some(package_hash()))
     {
         return Err(error(
             "motion effects require a picture track, v1.0.0 and the registered packageHash",

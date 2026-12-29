@@ -93,7 +93,7 @@ pub fn generate_prores_proxy(
         .tempfile_in(parent)
         .map_err(io)?
         .into_temp_path();
-    let run_encode = |encoder_args: &[&str]| -> OvpResult<bool> {
+    let encode = |encoder_args: &[&str], time_base: &str| {
         let mut cmd = ovp_media::media_tool("ffmpeg");
         cmd.args(["-nostdin", "-xerror", "-y", "-v", "error", "-i"])
             .arg(asset_path);
@@ -109,13 +109,22 @@ pub fn generate_prores_proxy(
             "-fps_mode:v",
             "passthrough",
             "-enc_time_base:v",
-            "demux",
+            time_base,
         ]);
         cmd.args(encoder_args);
         cmd.arg("-an").arg(&tmp);
-        let out = cmd.output().map_err(|e| {
-            OvpError::new(ErrorCode::WorkerCrash, format!("ffmpeg proxy launch: {e}"))
-        })?;
+        cmd.output()
+            .map_err(|e| OvpError::new(ErrorCode::WorkerCrash, format!("ffmpeg proxy launch: {e}")))
+    };
+    let run_encode = |encoder_args: &[&str]| -> OvpResult<bool> {
+        let mut out = encode(encoder_args, "demux")?;
+        // FFmpeg 5 uses -1 for the input stream's time base. Retry only a
+        // rejected option, never a failed encode or a broken source.
+        if !out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Invalid time base: demux")
+        {
+            out = encode(encoder_args, "-1")?;
+        }
         Ok(out.status.success()
             && indices.iter().all(|&index| {
                 VideoDecoder::open_proxy(&tmp, &proxy_track(asset_sha256, index), false).is_ok()

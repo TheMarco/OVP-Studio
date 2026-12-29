@@ -64,6 +64,7 @@ jobs:
           python3 website/build.py --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG" --windows-url "$RELEASE_WINDOWS" --linux-url "$RELEASE_LINUX"
           python3 website/check.py
           node --check website/app.js
+          node --check website/manual-search.js
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
         with:

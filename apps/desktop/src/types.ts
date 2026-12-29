@@ -47,7 +47,10 @@ export interface Provenance {
 }
 
 export interface Asset {
-  extensions?: { "ovp.probe"?: { assumedColor?: boolean } };
+  extensions?: {
+    "ovp.probe"?: { assumedColor?: boolean };
+    "ovp.library"?: { bin?: string; tags?: string; favorites?: Array<{label: string; start: WireRational; end: WireRational}> };
+  };
   name: string;
   uri: string;
   sha256: string;
@@ -107,7 +110,7 @@ export interface Clip {
 }
 
 export interface Transition {
-  kind: 'dissolve' | 'equalPower' | { envelope: { id: string; version: 1; weights: number[] } };
+  kind: 'dissolve' | 'equalPower' | { spatial: 'dip'|'wipe'|'push'|'zoom' } | { envelope: { id: string; version: 1; weights: number[] } };
   left: string;
   right: string;
   before: number;
@@ -305,7 +308,7 @@ export interface PreflightResult {
 
 export interface ExportReport {
   outputPath: string;
-  preset: 'lossless-png-mov' | 'prores-mezzanine' | 'master-sdr' | 'master-hdr-pq10' | 'master-hdr-hlg10';
+  preset: 'lossless-png-mov' | 'prores-mezzanine' | 'master-sdr' | 'review-720' | 'share-1080' | 'master-hdr-pq10' | 'master-hdr-hlg10';
   projectRevision: number;
   renderDigest: string;
   sequenceId: string;

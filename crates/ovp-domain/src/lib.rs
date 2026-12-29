@@ -9,6 +9,7 @@ pub mod reducer;
 pub mod routing;
 pub mod semantic;
 pub mod shader;
+pub mod subtitles;
 pub mod validate;
 
 pub use diff::{changed_paths, json_equal, json_patches, read_pointer, write_pointer, PatchEntry};
@@ -26,6 +27,27 @@ mod tests {
     use ovp_time::{Rational, WireRational};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
+
+    #[test]
+    fn sample_curve_preserves_hold_and_incoming_keys() {
+        let keys: Vec<_> = (0..2048)
+            .map(|i| Keyframe {
+                at: 10 * i,
+                value: i as f64,
+                generated: false,
+                to_next: if i % 2 == 0 {
+                    Interpolation::Hold
+                } else {
+                    Interpolation::Linear
+                },
+            })
+            .collect();
+        assert_eq!(sample_curve(&keys, -1), (0.0, Interpolation::Hold));
+        assert_eq!(sample_curve(&keys, 10009), (1000.0, Interpolation::Hold));
+        assert_eq!(sample_curve(&keys, 10010), (1001.0, Interpolation::Linear));
+        assert_eq!(sample_curve(&keys, 10015), (1001.5, Interpolation::Linear));
+        assert_eq!(sample_curve(&keys, 20471), (2047.0, Interpolation::Hold));
+    }
 
     fn kit_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
@@ -439,6 +461,77 @@ mod tests {
         line.length = 16016;
         s.clips.insert("line".into(), line);
         p
+    }
+
+    #[test]
+    fn timeline_batches_reject_locked_malformed_and_nested_edits_atomically() {
+        let mut p = linked_interview();
+        let mut picture = p.sequences["main"].clips["opening"].clone();
+        let mut sound = p.sequences["main"].clips["line"].clone();
+        picture.start = 10;
+        sound.start = 16016;
+        let place = TimelineEdit::Place {
+            clip_id: "more_pic".into(),
+            clip: Box::new(picture),
+        };
+        let audio = TimelineEdit::Place {
+            clip_id: "more_snd".into(),
+            clip: Box::new(sound),
+        };
+        let lift = |id: &str| TimelineEdit::Lift { clip_id: id.into() };
+        let batch = |entries| Operation::SequenceEditMany {
+            sequence_id: "main".into(),
+            entries,
+        };
+        let mut plan = tx("batch", 0, vec![batch(vec![place.clone(), audio.clone()])]);
+        assert!(validate_transaction_header(&plan).is_err());
+        assert_eq!(
+            apply_operation(&mut p, &plan.operations[0])
+                .unwrap_err()
+                .code,
+            ErrorCode::UnsupportedFeature
+        );
+        p.schema_version = V5_SCHEMA_VERSION.into();
+        plan.api_version = V5_SCHEMA_VERSION.into();
+        validate_transaction_header(&plan).unwrap();
+        p.sequences
+            .get_mut("main")
+            .unwrap()
+            .tracks
+            .get_mut("a")
+            .unwrap()
+            .locked = true;
+        let mut reducer = ProjectReducer::new(p.clone(), "main").unwrap();
+        for (entries, expected) in [
+            (vec![place.clone(), audio], ErrorCode::TrackLocked),
+            (vec![lift("opening"), lift("line")], ErrorCode::TrackLocked),
+            (vec![place.clone(), place], ErrorCode::IdReuse),
+            (vec![lift("opening"), lift("opening")], ErrorCode::NotFound),
+            (vec![], ErrorCode::SchemaInvalid),
+            (vec![lift("opening"); 501], ErrorCode::SchemaInvalid),
+        ] {
+            plan.operations = vec![batch(entries)];
+            assert_eq!(
+                reducer
+                    .submit(&plan, "human", false, None)
+                    .unwrap_err()
+                    .code,
+                expected
+            );
+            assert_eq!(reducer.project, p);
+        }
+        plan.operations = vec![batch(vec![lift("opening")])];
+        let mut raw = serde_json::to_value(plan).unwrap();
+        for invalid in [
+            serde_json::json!({"op":"sequence.editMany","sequenceId":"main","entries":[]}),
+            serde_json::json!({"op":"track.lock","trackId":"a","locked":false}),
+            serde_json::json!({"op":"clip.lift","clipId":"line","sequenceId":"other"}),
+            serde_json::json!({"op":"clip.lift","clipId":"opening","mode":"ripple"}),
+        ] {
+            raw["operations"][0]["entries"][0] = invalid;
+            assert!(reducer::validate_transaction_value(&raw).is_err());
+            assert!(serde_json::from_value::<Transaction>(raw.clone()).is_err());
+        }
     }
 
     #[test]

@@ -38,6 +38,7 @@ tauri-plugin-dialog.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 png.workspace = true
+base64 = "0.22"
 tempfile.workspace = true
 uuid.workspace = true
 
@@ -45,4 +46,6 @@ uuid.workspace = true
 softbuffer = { version = "0.4.8", default-features = false }
 
 [target.'cfg(target_os="linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }

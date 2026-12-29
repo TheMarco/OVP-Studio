@@ -40,6 +40,13 @@ pub(super) fn parse(args: &Value) -> OvpResult<Transaction> {
                 reduce(speed)?;
             }
             Operation::ClipInsert { clip, .. } => clip_times(clip)?,
+            Operation::SequenceEditMany { entries, .. } => {
+                for entry in entries {
+                    if let ovp_format::TimelineEdit::Place { clip, .. } = entry {
+                        clip_times(clip)?;
+                    }
+                }
+            }
             Operation::SequenceSettings { fps, .. } | Operation::SequenceConform { fps, .. } => {
                 reduce(fps)?
             }

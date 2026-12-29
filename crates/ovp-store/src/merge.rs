@@ -19,6 +19,7 @@ pub(super) fn append_commands(
             let records = serde_json::from_str::<Vec<Value>>(raw).unwrap_or_default();
             let imported = matches!(records.as_slice(), [one] if
                 (one["op"] == "history.import" && one["revision"] == rev) ||
+                (one["op"] == "history.restore" && one["targetRevision"].is_i64()) ||
                 (one["op"] == "external.import" && one["digest"].is_string()));
             if !imported {
                 return Err(OvpError::new(
@@ -111,6 +112,18 @@ pub(super) fn commands_for(old: &Project, new: &Project) -> OvpResult<Vec<Operat
             _ => {}
         }
     }
+    for (id, asset) in &new.assets {
+        if let Some(prior) = old.assets.get(id) {
+            let before = prior.extensions.as_ref().and_then(|e| e.get("ovp.library"));
+            let after = asset.extensions.as_ref().and_then(|e| e.get("ovp.library"));
+            if before != after {
+                ops.push(Operation::AssetOrganize {
+                    asset_id: id.clone(),
+                    library: after.cloned().unwrap_or_default(),
+                });
+            }
+        }
+    }
     for (id, style) in &new.styles {
         if old.styles.get(id) != Some(style) {
             ops.push(Operation::StylePut {
@@ -161,6 +174,7 @@ pub(super) fn commands_for(old: &Project, new: &Project) -> OvpResult<Vec<Operat
             asset_id: id.clone(),
         });
     }
+    ovp_domain::reducer::pack_timeline_edits(old, &mut ops);
     Ok(ops)
 }
 

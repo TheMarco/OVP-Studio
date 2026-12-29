@@ -5,7 +5,8 @@ use crate::validate::{clip_end, clip_handle, validate_snapshot};
 use ovp_format::{
     digest_serialize, is_valid_id, now_utc_iso, Clip, ClipFades, ClipSource, EditEdge, EditMode,
     ErrorCode, Operation, OvpError, OvpResult, ParamValue, Project, Receipt, ReceiptStatus,
-    RemoveMode, Sequence, Stream, TimeMode, TrackKind, TrackMix, Transaction, SCHEMA_VERSION,
+    RemoveMode, Sequence, Stream, TimeMode, TimelineEdit, TrackKind, TrackMix, Transaction,
+    SCHEMA_VERSION,
 };
 use ovp_time::{frame_sample, Rational, MAX_SAFE_INT};
 use serde_json::Value;
@@ -51,6 +52,7 @@ fn mirror_active_ramp(clip: &mut Clip) -> OvpResult<()> {
             curve.keys.push(Keyframe {
                 at,
                 value: b.value,
+                generated: b.generated,
                 to_next: a.map_or(Interpolation::Hold, |k| k.to_next),
             });
             // A hold jumps at the right key, so its reflection jumps one
@@ -63,6 +65,7 @@ fn mirror_active_ramp(clip: &mut Clip) -> OvpResult<()> {
                     curve.keys.push(Keyframe {
                         at: at + 1,
                         value: prev.value,
+                        generated: false,
                         to_next: Interpolation::Hold,
                     });
                 }
@@ -210,6 +213,29 @@ fn advance_source_in(p: &Project, seq: &Sequence, clip: &mut Clip, offset: i64) 
     Ok(())
 }
 
+/// Collapse [start,end) on the marker clock, including range endpoints.
+/// The caller has already validated the frame interval.
+pub fn extract_markers(markers: &mut BTreeMap<String, ovp_format::Marker>, start: i64, end: i64) {
+    let map = |f: i64| {
+        if f < start {
+            f
+        } else {
+            f.max(end) - (end - start)
+        }
+    };
+    markers.retain(|_, marker| {
+        let out = marker.frame.saturating_add(marker.length);
+        if (start..end).contains(&marker.frame) && out <= end {
+            return false;
+        }
+        if marker.frame >= end || out > start {
+            marker.frame = map(marker.frame);
+            marker.length = map(out) - marker.frame;
+        }
+        true
+    });
+}
+
 fn apply_sequence_time(
     seq: &mut Sequence,
     mode: TimeMode,
@@ -304,6 +330,9 @@ fn apply_sequence_time(
         }
         clip.start = moved as i64;
     }
+    if mode == TimeMode::Extract {
+        extract_markers(&mut seq.markers, at_frame, b);
+    }
     Ok(())
 }
 
@@ -341,6 +370,248 @@ fn check_format_change(p: &Project, id: &str, empty: bool) -> OvpResult<()> {
     Ok(())
 }
 
+pub const MAX_OPERATIONS: usize = 1000;
+const MAX_BATCH: usize = 500;
+
+/// Pack only adjacent, non-rippling edits on the same sequence. Never cross
+/// a lock, track edit, split or other operation that could change semantics.
+/// This is for locally compiled plans, never for rewriting submitted wire data.
+pub fn pack_timeline_edits(project: &Project, ops: &mut Vec<Operation>) {
+    if project.schema_version != ovp_format::V5_SCHEMA_VERSION || ops.len() <= MAX_OPERATIONS {
+        return;
+    }
+    for op in std::mem::take(ops) {
+        let (sequence_id, entry) = match op {
+            Operation::ClipInsert {
+                sequence_id,
+                clip_id,
+                clip,
+                mode: EditMode::Place,
+            } => (
+                sequence_id,
+                TimelineEdit::Place {
+                    clip_id,
+                    clip: Box::new(clip),
+                },
+            ),
+            Operation::ClipRemove {
+                sequence_id,
+                clip_id,
+                mode: RemoveMode::Lift,
+            } => (sequence_id, TimelineEdit::Lift { clip_id }),
+            Operation::TransitionPut {
+                sequence_id,
+                transition_id,
+                transition,
+            } => (
+                sequence_id,
+                TimelineEdit::TransitionPut {
+                    transition_id,
+                    transition,
+                },
+            ),
+            Operation::TransitionRemove {
+                sequence_id,
+                transition_id,
+            } => (
+                sequence_id,
+                TimelineEdit::TransitionRemove { transition_id },
+            ),
+            Operation::MarkerPut {
+                sequence_id,
+                marker_id,
+                marker,
+            } => (sequence_id, TimelineEdit::MarkerPut { marker_id, marker }),
+            Operation::MarkerRemove {
+                sequence_id,
+                marker_id,
+            } => (sequence_id, TimelineEdit::MarkerRemove { marker_id }),
+            other => {
+                ops.push(other);
+                continue;
+            }
+        };
+        match ops.last_mut() {
+            Some(Operation::SequenceEditMany {
+                sequence_id: sid,
+                entries,
+            }) if *sid == sequence_id && entries.len() < MAX_BATCH => entries.push(entry),
+            _ => ops.push(Operation::SequenceEditMany {
+                sequence_id,
+                entries: vec![entry],
+            }),
+        }
+    }
+}
+
+/// Expand a single entry through the regular reducer. The transaction works
+/// on a private snapshot and publishes only after the last entry validates.
+fn timeline_operation(sid: &str, entry: &TimelineEdit) -> Operation {
+    let sequence_id = sid.to_owned();
+    match entry.clone() {
+        TimelineEdit::Place { clip_id, clip } => Operation::ClipInsert {
+            sequence_id,
+            clip_id,
+            clip: *clip,
+            mode: EditMode::Place,
+        },
+        TimelineEdit::Lift { clip_id } => Operation::ClipRemove {
+            sequence_id,
+            clip_id,
+            mode: RemoveMode::Lift,
+        },
+        TimelineEdit::TransitionPut {
+            transition_id,
+            transition,
+        } => Operation::TransitionPut {
+            sequence_id,
+            transition_id,
+            transition,
+        },
+        TimelineEdit::TransitionRemove { transition_id } => Operation::TransitionRemove {
+            sequence_id,
+            transition_id,
+        },
+        TimelineEdit::MarkerPut { marker_id, marker } => Operation::MarkerPut {
+            sequence_id,
+            marker_id,
+            marker,
+        },
+        TimelineEdit::MarkerRemove { marker_id } => Operation::MarkerRemove {
+            sequence_id,
+            marker_id,
+        },
+    }
+}
+
+fn check_batch(p: &Project, len: usize) -> OvpResult<()> {
+    if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+        return Err(OvpError::new(
+            ErrorCode::UnsupportedFeature,
+            "Edit batches require V5",
+        ));
+    }
+    if !(1..=MAX_BATCH).contains(&len) {
+        return Err(OvpError::new(
+            ErrorCode::SchemaInvalid,
+            "An edit batch must contain 1–500 entries",
+        ));
+    }
+    Ok(())
+}
+
+fn split_clip(
+    p: &mut Project,
+    sequence_id: &str,
+    clip_id: &str,
+    at: i64,
+    right_id: &str,
+    right_link_group: Option<&str>,
+) -> OvpResult<()> {
+    if !is_valid_id(right_id) {
+        return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid rightId"));
+    }
+    let seq_ro = p
+        .sequences
+        .get(sequence_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+    let orig = seq_ro
+        .clips
+        .get(clip_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
+    ensure_unlocked(seq_ro, &orig.track_id)?;
+    let n = at
+        .checked_sub(orig.start)
+        .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "invalid split frame"))?;
+    if n <= 0 || n >= orig.length {
+        return Err(OvpError::new(
+            ErrorCode::EmptyClip,
+            "split point outside clip interior",
+        ));
+    }
+    if seq_ro
+        .transitions
+        .values()
+        .any(|x| x.left == clip_id || x.right == clip_id)
+    {
+        return Err(OvpError::new(
+            ErrorCode::DetachTransition,
+            "detach transitions before splitting clip",
+        ));
+    }
+    if seq_ro.clips.contains_key(right_id) {
+        return Err(OvpError::new(
+            ErrorCode::IdReuse,
+            format!("rightId {right_id} already exists"),
+        ));
+    }
+
+    let mut left = orig.clone();
+    let mut right = orig.clone();
+    left.fades = left.fades.and_then(|f| {
+        f.head.map(|h| ClipFades {
+            head: Some(h),
+            tail: None,
+        })
+    });
+    right.fades = right.fades.and_then(|f| {
+        f.tail.map(|t| ClipFades {
+            head: None,
+            tail: Some(t),
+        })
+    });
+    advance_source_in(p, seq_ro, &mut right, n)?;
+    right.start = at;
+    if let Some(group) = right_link_group {
+        if !is_valid_id(group) {
+            return Err(OvpError::new(
+                ErrorCode::SchemaInvalid,
+                "invalid rightLinkGroup",
+            ));
+        }
+        right.link_group = Some(group.to_owned());
+    }
+    window_clip(&mut right, n, orig.length - n)?;
+    window_clip(&mut left, 0, n)?;
+
+    let seq = p.sequences.get_mut(sequence_id).unwrap();
+    seq.clips.insert(clip_id.to_owned(), left);
+    seq.clips.insert(right_id.to_owned(), right);
+    Ok(())
+}
+
+fn put_effect(
+    p: &mut Project,
+    sequence_id: &str,
+    clip_id: &str,
+    effect_id: &str,
+    effect: &ovp_format::Effect,
+    index: i64,
+) -> OvpResult<()> {
+    let seq = p
+        .sequences
+        .get_mut(sequence_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+    let lane = seq
+        .clips
+        .get(clip_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?
+        .track_id
+        .clone();
+    ensure_unlocked(seq, &lane)?;
+    let c = seq.clips.get_mut(clip_id).unwrap();
+    c.effect_order.retain(|id| id != effect_id);
+    if index < 0 || (index as usize) > c.effect_order.len() {
+        return Err(OvpError::new(
+            ErrorCode::InvalidOrder,
+            "effect index out of bounds",
+        ));
+    }
+    c.effects.insert(effect_id.to_owned(), effect.clone());
+    c.effect_order.insert(index as usize, effect_id.to_owned());
+    Ok(())
+}
+
 pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
     match op {
         Operation::ProjectRename { name } => {
@@ -364,6 +635,56 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
                 ));
             }
             p.assets.insert(asset_id.clone(), asset.clone());
+            Ok(())
+        }
+        Operation::AssetOrganize { asset_id, library } => {
+            let asset = p
+                .assets
+                .get_mut(asset_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, asset_id))?;
+            let invalid = || {
+                OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Invalid media organization or source range",
+                )
+            };
+            for (name, value) in library {
+                match name.as_str() {
+                    "bin" | "tags" if value.as_str().is_some_and(|s| s.len() <= 1024) => {}
+                    "favorites" => {
+                        let favorites = value
+                            .as_array()
+                            .filter(|a| a.len() <= 256)
+                            .ok_or_else(invalid)?;
+                        for range in favorites {
+                            let parse = |key: &str| -> OvpResult<Rational> {
+                                Ok(Rational::from_wire_nonneg(
+                                    serde_json::from_value(range[key].clone())
+                                        .map_err(|_| invalid())?,
+                                )?)
+                            };
+                            if !range["label"]
+                                .as_str()
+                                .is_some_and(|s| !s.is_empty() && s.len() <= 256)
+                                || parse("start")? >= parse("end")?
+                                || range.as_object().map(|o| o.len()) != Some(3)
+                            {
+                                return Err(invalid());
+                            }
+                        }
+                    }
+                    _ => return Err(invalid()),
+                }
+            }
+            let ext = asset.extensions.get_or_insert_with(Default::default);
+            if library.is_empty() {
+                ext.remove("ovp.library");
+                if ext.is_empty() {
+                    asset.extensions = None;
+                }
+            } else {
+                ext.insert("ovp.library".into(), library.clone());
+            }
             Ok(())
         }
         Operation::AssetRelink {
@@ -608,6 +929,12 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             at_frame,
             frame_count,
         } => {
+            if *mode == TimeMode::Extract && p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+                return Err(OvpError::new(
+                    ErrorCode::UnsupportedFeature,
+                    "extract requires V5",
+                ));
+            }
             let seq = p.sequences.get_mut(sequence_id).ok_or_else(|| {
                 OvpError::new(
                     ErrorCode::NotFound,
@@ -840,6 +1167,63 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             seq.transitions.remove(transition_id);
             Ok(())
         }
+        Operation::CaptionStyle {
+            sequence_id,
+            track_id,
+            mode,
+            accent,
+        } => {
+            let seq = p
+                .sequences
+                .get_mut(sequence_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            if ensure_unlocked(seq, track_id)? != TrackKind::Caption {
+                return Err(OvpError::new(
+                    ErrorCode::TrackKind,
+                    "Choose a caption track",
+                ));
+            }
+            crate::subtitles::apply_style(seq, track_id, mode, accent)
+        }
+        Operation::CaptionInsert {
+            sequence_id,
+            track_id,
+            style_id,
+            cues,
+        } => {
+            let seq = p
+                .sequences
+                .get_mut(sequence_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            if ensure_unlocked(seq, track_id)? != TrackKind::Caption {
+                return Err(OvpError::new(
+                    ErrorCode::TrackKind,
+                    "Requires a caption track",
+                ));
+            }
+            if !(1..=500).contains(&cues.len()) {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Expected 1–500 caption cues",
+                ));
+            }
+            for cue in cues {
+                if seq.clips.contains_key(&cue.clip_id) {
+                    return Err(OvpError::new(
+                        ErrorCode::IdReuse,
+                        format!("clip {} already exists", cue.clip_id),
+                    ));
+                }
+                if cue.text.trim().is_empty() {
+                    return Err(OvpError::new(ErrorCode::InvalidInput, "Empty caption text"));
+                }
+                seq.clips.insert(
+                    cue.clip_id.clone(),
+                    crate::subtitles::cue_clip(track_id, style_id, cue),
+                );
+            }
+            Ok(())
+        }
         Operation::ClipInsert {
             sequence_id,
             clip_id,
@@ -868,6 +1252,75 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
                 shift_clips(seq, &clip.track_id, clip.start, clip.length, clip_id)?;
             }
             seq.clips.insert(clip_id.clone(), clip.clone());
+            Ok(())
+        }
+        Operation::SequenceEditMany {
+            sequence_id,
+            entries,
+        } => {
+            check_batch(p, entries.len())?;
+            for (index, entry) in entries.iter().enumerate() {
+                apply_operation(p, &timeline_operation(sequence_id, entry)).map_err(
+                    |mut error| {
+                        error.message = format!("Timeline entry {index}: {}", error.message);
+                        error
+                    },
+                )?;
+            }
+            Ok(())
+        }
+        Operation::ClipShift {
+            sequence_id,
+            track_id,
+            clip_ids,
+            delta,
+        } => {
+            if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+                return Err(OvpError::new(
+                    ErrorCode::UnsupportedFeature,
+                    "clip.shift requires V5",
+                ));
+            }
+            if !(1..=500).contains(&clip_ids.len())
+                || *delta == 0
+                || delta.unsigned_abs() > MAX_SAFE_INT as u64
+            {
+                return Err(OvpError::new(
+                    ErrorCode::SchemaInvalid,
+                    "Shift 1–500 clips by a nonzero amount",
+                ));
+            }
+            let seq = p
+                .sequences
+                .get_mut(sequence_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            ensure_unlocked(seq, track_id)?;
+            let mut seen = BTreeSet::new();
+            for id in clip_ids {
+                let clip = seq
+                    .clips
+                    .get(id)
+                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+                if !seen.insert(id) || &clip.track_id != track_id {
+                    return Err(OvpError::new(
+                        ErrorCode::InvalidInput,
+                        "Choose distinct clips on the specified track",
+                    ));
+                }
+                if !clip
+                    .start
+                    .checked_add(*delta)
+                    .is_some_and(|n| (0..=MAX_SAFE_INT).contains(&n))
+                {
+                    return Err(OvpError::new(
+                        ErrorCode::NumberRange,
+                        "Shift outside timeline",
+                    ));
+                }
+            }
+            for id in clip_ids {
+                seq.clips.get_mut(id).unwrap().start += delta;
+            }
             Ok(())
         }
         Operation::ClipMove {
@@ -1018,6 +1471,41 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             seq.clips.get_mut(clip_id).unwrap().link_group = link_group.clone();
             Ok(())
         }
+        Operation::ClipInterpolation {
+            sequence_id,
+            clip_id,
+            mode,
+        } => {
+            let seq = p
+                .sequences
+                .get_mut(sequence_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
+            let lane = seq
+                .clips
+                .get(clip_id)
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?
+                .track_id
+                .clone();
+            if ensure_unlocked(seq, &lane)? != TrackKind::Video {
+                return Err(OvpError::new(
+                    ErrorCode::InvalidInput,
+                    "Frame interpolation requires picture.",
+                ));
+            }
+            let c = seq.clips.get_mut(clip_id).unwrap();
+            if *mode != ovp_format::FrameInterpolation::Sample {
+                c.extensions.get_or_insert_with(Default::default).insert(
+                    "ovp.interpolation".into(),
+                    BTreeMap::from([("mode".into(), serde_json::json!(mode))]),
+                );
+            } else if let Some(e) = c.extensions.as_mut() {
+                e.remove("ovp.interpolation");
+                if e.is_empty() {
+                    c.extensions = None;
+                }
+            }
+            Ok(())
+        }
         Operation::ClipFade {
             sequence_id,
             clip_id,
@@ -1155,66 +1643,22 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             clip_id,
             at,
             right_id,
+        } => split_clip(p, sequence_id, clip_id, *at, right_id, None),
+        Operation::ClipSplitMany {
+            sequence_id,
+            splits,
         } => {
-            if !is_valid_id(right_id) {
-                return Err(OvpError::new(ErrorCode::SchemaInvalid, "invalid rightId"));
+            check_batch(p, splits.len())?;
+            for cut in splits {
+                split_clip(
+                    p,
+                    sequence_id,
+                    &cut.clip_id,
+                    cut.at,
+                    &cut.right_id,
+                    cut.right_link_group.as_deref(),
+                )?;
             }
-            let seq_ro = p
-                .sequences
-                .get(sequence_id)
-                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?
-                .clone();
-            let orig = seq_ro
-                .clips
-                .get(clip_id)
-                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?;
-            ensure_unlocked(&seq_ro, &orig.track_id)?;
-            let n = *at - orig.start;
-            if n <= 0 || n >= orig.length {
-                return Err(OvpError::new(
-                    ErrorCode::EmptyClip,
-                    "split point outside clip interior",
-                ));
-            }
-            if seq_ro
-                .transitions
-                .values()
-                .any(|x| x.left == *clip_id || x.right == *clip_id)
-            {
-                return Err(OvpError::new(
-                    ErrorCode::DetachTransition,
-                    "detach transitions before splitting clip",
-                ));
-            }
-            if seq_ro.clips.contains_key(right_id) {
-                return Err(OvpError::new(
-                    ErrorCode::IdReuse,
-                    format!("rightId {right_id} already exists"),
-                ));
-            }
-
-            let mut left = orig.clone();
-            let mut right = orig.clone();
-            left.fades = left.fades.and_then(|f| {
-                f.head.map(|h| ClipFades {
-                    head: Some(h),
-                    tail: None,
-                })
-            });
-            right.fades = right.fades.and_then(|f| {
-                f.tail.map(|t| ClipFades {
-                    head: None,
-                    tail: Some(t),
-                })
-            });
-            advance_source_in(p, &seq_ro, &mut right, n)?;
-            right.start = *at;
-            window_clip(&mut right, n, orig.length - n)?;
-            window_clip(&mut left, 0, n)?;
-
-            let seq = p.sequences.get_mut(sequence_id).unwrap();
-            seq.clips.insert(clip_id.clone(), left);
-            seq.clips.insert(right_id.clone(), right);
             Ok(())
         }
         Operation::ClipRemove {
@@ -1246,28 +1690,22 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             effect_id,
             effect,
             index,
+        } => put_effect(p, sequence_id, clip_id, effect_id, effect, *index),
+        Operation::EffectPutMany {
+            sequence_id,
+            entries,
         } => {
-            let seq = p
-                .sequences
-                .get_mut(sequence_id)
-                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-            let lane = seq
-                .clips
-                .get(clip_id)
-                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))?
-                .track_id
-                .clone();
-            ensure_unlocked(seq, &lane)?;
-            let c = seq.clips.get_mut(clip_id).unwrap();
-            c.effect_order.retain(|id| id != effect_id);
-            if *index < 0 || (*index as usize) > c.effect_order.len() {
-                return Err(OvpError::new(
-                    ErrorCode::InvalidOrder,
-                    "effect index out of bounds",
-                ));
+            check_batch(p, entries.len())?;
+            for entry in entries {
+                put_effect(
+                    p,
+                    sequence_id,
+                    &entry.clip_id,
+                    &entry.effect_id,
+                    &entry.effect,
+                    entry.index,
+                )?;
             }
-            c.effects.insert(effect_id.clone(), effect.clone());
-            c.effect_order.insert(*index as usize, effect_id.clone());
             Ok(())
         }
         Operation::EffectRemove {
@@ -1475,7 +1913,7 @@ pub fn validate_transaction_header(tx: &Transaction) -> OvpResult<()> {
             "description must be 1..500 chars",
         ));
     }
-    if tx.operations.is_empty() || tx.operations.len() > 1000 {
+    if tx.operations.is_empty() || tx.operations.len() > MAX_OPERATIONS {
         return Err(OvpError::new(
             ErrorCode::SchemaInvalid,
             "operations must have 1..1000 items",

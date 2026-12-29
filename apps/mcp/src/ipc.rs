@@ -80,8 +80,17 @@ pub struct DesktopHost {
     pub(crate) session: Arc<SessionHost>,
     clients: Mutex<BTreeMap<String, Arc<McpServer>>>,
     active: AtomicUsize,
+    paused: std::sync::atomic::AtomicBool,
 }
 impl DesktopHost {
+    /// The automatic bridge can target Original only. Client grants are unchanged.
+    pub fn set_automatic_access(&self, enabled: bool) {
+        self.paused.store(!enabled, Ordering::Release);
+    }
+    pub(crate) fn automatic_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
+    }
+
     pub fn start(dir: &Path, db: &Path, session: &Arc<SessionHost>) -> OvpResult<Arc<Self>> {
         let failure = |e: io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(failure)?;
@@ -94,6 +103,7 @@ impl DesktopHost {
             session: session.clone(),
             clients: Mutex::new(BTreeMap::new()),
             active: AtomicUsize::new(0),
+            paused: std::sync::atomic::AtomicBool::new(false),
         });
         let mut tmp =
             tempfile::NamedTempFile::new_in(db.parent().ok_or_else(|| failure(denied()))?)

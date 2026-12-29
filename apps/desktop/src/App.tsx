@@ -1,4 +1,7 @@
+import {queueKey} from './deliveryQueue';
 import { open, message, save } from '@tauri-apps/plugin-dialog';
+import { suggestAssetId, mediaMessage, importSummary } from './mediaFile';
+import { commandFor } from './shortcuts';
 import { useProjectInvoke } from './projectIPC';
 import { cutName, formatOperation, messageFor, sameRate } from './projectFormat';
 import { ProjectWorkspace, type EditorProps, type Panel } from './components/ProjectWorkspace';
@@ -15,6 +18,7 @@ import {
   NewCutDialog,
   RejectDialog,
 } from './components/Dialogs';
+import { EditDesk } from './components/EditDesk';
 import { MotionPanel } from './components/MotionPanel';
 import { Inspector } from './components/Inspector';
 import { ProgramMonitor } from './components/ProgramMonitor';
@@ -57,6 +61,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   const [importProgress, setImportProgress] = useState<number | null>(null);
   const [inspectInfo, setInspectInfo] = useState<InspectResponse | null>(opened.inspect);
   const [registry, setRegistry] = useState<InspectorRegistry>({});
+  const [agentAccess,setAgentAccess]=useState(initialCut==='main');
   const [activeBranch, setActiveBranch] = useState<string>(initialCut);
   const [frame, setFrame] = useState<number>(view.frame ?? 0);
   const [playing, setPlaying] = useState<boolean>(false);
@@ -222,6 +227,11 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     [client, notify]
   );
 
+  async function allowOriginal(enabled:boolean) {
+    if(client.isTauri) await invoke("agent_original_access",{enabled});
+    setAgentAccess(enabled);
+  }
+
   async function switchBranch(branch: string) {
     const previous = activeBranch;
     setChangingCut(true);
@@ -234,11 +244,14 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setInFrame(null);
     setOutFrame(null);
     try {
+      if(branch!=='main')await allowOriginal(false);
       await refreshState(branch, true);
+      if(branch==='main'&&requestedBranch.current===branch)await allowOriginal(true);
       return requestedBranch.current === branch && generation === reviewGeneration.current;
     } catch (e) {
       if (generation === reviewGeneration.current) {
         requestedBranch.current = previous;
+        await allowOriginal(previous==="main").catch(e=>notify("err",String(e)));
         notify('err', String(e));
       }
       return false;
@@ -253,6 +266,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     let alive = true;
     void client.inspectorRegistry().then(reg => { if (alive) setRegistry(reg); })
       .catch(e => { if (alive) notify('err',messageFor(e)); });
+    void allowOriginal(initialCut==="main").catch(e=>notify("err",String(e)));
     void refreshState(initialCut).catch(e => {
       if (alive) notify('err',messageFor(e));
     });
@@ -472,7 +486,6 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
 
   const handleUndo = useCallback(async (redo = false) => {
     if (!project || history.length === 0) return;
-    if (activeBranch !== "main") return;
     try {
       const rc = await client.historyStep(redo, project.revision, activeBranch);
       await refreshState(activeBranch);
@@ -818,7 +831,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if ((e.target as HTMLElement | null)?.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && client.saveProject) {
         e.preventDefault();
         void client.saveProject().then(() => notify('ok', 'Project file saved')).catch(e => notify('err', String(e)));
@@ -830,7 +843,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      switch (e.key) {
+      switch (commandFor(e.key)) {
         case ' ':
           e.preventDefault();
           handleTogglePlay();
@@ -883,6 +896,87 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   const selectedClip = sequence && selectedClipId ? sequence.clips[selectedClipId] ?? null : null;
   const isUnderlay = client.isTauri && hostMode === 'underlay';
 
+  const library = (matches:(id:string)=>boolean,openSource:(id:string)=>void) => <>
+          <div className="panel-header">
+            <h2 className="panel-title">Media Bin ({Object.keys(project?.assets ?? {}).length})</h2>
+            {tab.demo && <button
+              type="button"
+              className="btn btn-sm"
+              disabled={exporting || importProgress !== null}
+              onClick={() => void resetDemo()}
+            >
+              Reset Demo
+            </button>}
+          </div>
+          <div className="panel-scroll">
+            {project &&
+              Object.entries(project.assets).filter(([aid])=>matches(aid)).map(([aid, asset]) => {
+                const streams = Object.entries(asset.streams);
+                return (
+                  <article key={aid} className="card">
+                    <div className="card-title-row asset-title">
+                      <strong>{asset.name}</strong>
+                      <span className="pill">{asset.provenance.origin}</span>
+                      {asset.extensions?.["ovp.probe"]?.assumedColor && <span className="pill pill-pending">Assumed color</span>}
+                    </div>
+                    <div className="meta-grid">
+                      <span className="meta-label">ID</span>
+                      <span className="meta-val">{aid}</span>
+                      <span className="meta-label">SHA-256</span>
+                      <span className="meta-val">{asset.sha256.slice(0, 14)}…</span>
+                      {streams.map(([sid, st]) => (
+                        <div key={sid} style={{ display: 'contents' }}>
+                          <span className="meta-label">Stream {sid}</span>
+                          <span className="meta-val">
+                            {st.kind === 'still'
+                              ? `${st.width}×${st.height} ${st.color} (Still)`
+                              : st.kind === 'video'
+                                ? `${st.width}×${st.height} ${st.color} (${st.cadence.toUpperCase()})`
+                                : `${st.sampleRate} Hz ${st.layout}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    {client.isTauri && <button className="btn btn-sm" type="button" onClick={()=>openSource(aid)}>Source</button>}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`Append ${asset.name} (${aid}) to timeline`}
+                      onClick={() => void handlePlaceAsset(aid)}
+                    >
+                      + Append to Timeline
+                    </button>
+                  </article>
+                );
+              })}
+
+            {audioAnalysis && (
+              <div className="card">
+                <div className="card-title-row">
+                  <span className="panel-title">Audio Loudness (BS.1770-4)</span>
+                  <span className="pill pill-audio">48 kHz</span>
+                </div>
+                <div className="meta-grid">
+                  <span className="meta-label">Integrated</span>
+                  <span className="meta-val">
+                    {audioAnalysis.integratedLufs !== null
+                      ? `${audioAnalysis.integratedLufs.toFixed(1)} LUFS`
+                      : 'Silence'}
+                  </span>
+                  <span className="meta-label">True Peak</span>
+                  <span className="meta-val">
+                    {audioAnalysis.truePeakDbtp !== null
+                      ? `${audioAnalysis.truePeakDbtp.toFixed(1)} dBTP`
+                      : '—'}
+                  </span>
+                  <span className="meta-label">Silence Spans</span>
+                  <span className="meta-val">{audioAnalysis.silence.length} detected (&ge;250 ms)</span>
+                </div>
+              </div>
+            )}
+          </div>
+  </>;
+
   return (
     <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''}`}>
       {/* Header Top Bar */}
@@ -925,13 +1019,13 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           <button
             type="button"
             className="btn btn-sm"
-            disabled={history.length === 0 || activeBranch !== 'main'}
+            disabled={history.length === 0}
             onClick={() => void handleUndo()}
             aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
           >
             ↶ Undo
           </button>
-          <button type="button" className="btn btn-sm" disabled={!history.length || activeBranch !== 'main'}
+          <button type="button" className="btn btn-sm" disabled={!history.length}
             onClick={() => void handleUndo(true)} aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
           <button
             type="button"
@@ -977,83 +1071,32 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       <main className="workspace-upper">
         {/* Left: Media Library & BS.1770 Loudness */}
         <section className="panel" aria-label="Media Library">
-          <div className="panel-header">
-            <h2 className="panel-title">Media Bin ({Object.keys(project?.assets ?? {}).length})</h2>
-            {tab.demo && <button
-              type="button"
-              className="btn btn-sm"
-              disabled={exporting || importProgress !== null}
-              onClick={() => void resetDemo()}
-            >
-              Reset Demo
-            </button>}
-          </div>
-          <div className="panel-scroll">
-            {project &&
-              Object.entries(project.assets).map(([aid, asset]) => {
-                const streams = Object.entries(asset.streams);
-                return (
-                  <article key={aid} className="card">
-                    <div className="card-title-row asset-title">
-                      <strong>{asset.name}</strong>
-                      <span className="pill">{asset.provenance.origin}</span>
-                      {asset.extensions?.["ovp.probe"]?.assumedColor && <span className="pill pill-pending">Assumed color</span>}
-                    </div>
-                    <div className="meta-grid">
-                      <span className="meta-label">ID</span>
-                      <span className="meta-val">{aid}</span>
-                      <span className="meta-label">SHA-256</span>
-                      <span className="meta-val">{asset.sha256.slice(0, 14)}…</span>
-                      {streams.map(([sid, st]) => (
-                        <div key={sid} style={{ display: 'contents' }}>
-                          <span className="meta-label">Stream {sid}</span>
-                          <span className="meta-val">
-                            {st.kind === 'still'
-                              ? `${st.width}×${st.height} ${st.color} (Still)`
-                              : st.kind === 'video'
-                                ? `${st.width}×${st.height} ${st.color} (${st.cadence.toUpperCase()})`
-                                : `${st.sampleRate} Hz ${st.layout}`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      aria-label={`Append ${asset.name} (${aid}) to timeline`}
-                      onClick={() => void handlePlaceAsset(aid)}
-                    >
-                      + Append to Timeline
-                    </button>
-                  </article>
+          {project && client.isTauri ? <EditDesk directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
+            project={project} branch={activeBranch} frame={frame} out={outFrame} selected={selectedClipId} selection={selection}
+            portrait={async follow=>{
+              try {
+                if(requestedBranch.current!==activeBranch || changingCut || merging)return;
+                const r=await invoke<{branchId:string;tracked:number;centered:number;kept:number;warnings:string[]}>(
+                  'portrait_alternate',{branch:activeBranch,revision:project.revision,follow}
                 );
-              })}
-
-            {audioAnalysis && (
-              <div className="card">
-                <div className="card-title-row">
-                  <span className="panel-title">Audio Loudness (BS.1770-4)</span>
-                  <span className="pill pill-audio">48 kHz</span>
-                </div>
-                <div className="meta-grid">
-                  <span className="meta-label">Integrated</span>
-                  <span className="meta-val">
-                    {audioAnalysis.integratedLufs !== null
-                      ? `${audioAnalysis.integratedLufs.toFixed(1)} LUFS`
-                      : 'Silence'}
-                  </span>
-                  <span className="meta-label">True Peak</span>
-                  <span className="meta-val">
-                    {audioAnalysis.truePeakDbtp !== null
-                      ? `${audioAnalysis.truePeakDbtp.toFixed(1)} dBTP`
-                      : '—'}
-                  </span>
-                  <span className="meta-label">Silence Spans</span>
-                  <span className="meta-val">{audioAnalysis.silence.length} detected (&ge;250 ms)</span>
-                </div>
-              </div>
-            )}
-          </div>
+                if(requestedBranch.current!==activeBranch || !await switchBranch(r.branchId))return;
+                notify('ok',`Portrait · ${r.tracked} tracked · ${r.centered} centered · ${r.kept} preserved. ${r.warnings.slice(0,3).join(' · ')}`);
+              }catch(e){notify('err',messageFor(e))}
+            }}
+            playing={playing} play={()=>{setRate(1);setPlaying(true)}} seek={setFrame} refresh={()=>refreshState(activeBranch)} pause={()=>setPlaying(false)} commit={async (tx,id)=>{
+              if(requestedBranch.current!==activeBranch || tx.branchId!==activeBranch || tx.projectId!==project.projectId) throw Error('The cut changed. Try again.');
+              await client.commit(tx);
+              if(requestedBranch.current!==activeBranch)return;
+              clearReview();
+              // The transaction is durable. A display refresh failure must
+              // never invite another submission of an already placed take.
+              try { await refreshState(activeBranch); }
+              catch (error) {
+                notify('err','Edit saved. Could not refresh the timeline. ' + messageFor(error));
+                return;
+              }
+              if(id && requestedBranch.current===activeBranch){setSelectedClipId(id);setSelection([id])}
+            }}>{library}</EditDesk> : library(()=>true,()=>{})}
         </section>
 
         {/* Center: Program Monitor */}
@@ -1156,7 +1199,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
                 }
               />
             ) : rightTab === 'cuts' ? (
-              <CutsPanel branches={inspectInfo?.branches ?? ['main']} activeBranch={activeBranch}
+              <CutsPanel agentAccess={agentAccess} toggleAgent={()=>void allowOriginal(!agentAccess).catch(e=>notify("err",String(e)))} branches={inspectInfo?.branches ?? ['main']} activeBranch={activeBranch}
                 comparison={branchCompare} merging={merging || changingCut} onSwitch={switchBranch}
                 onNew={() => setNewBranchOpen(true)} onMerge={stageMerge}
                 onCompare={async branch => {
@@ -1247,6 +1290,14 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           }}
           onTrimClip={handleTrimClip}
           onDeleteClip={handleDeleteClip}
+          onCloseGap={client.isTauri&&project ? async id=>{
+            try {
+              const res=await invoke<{transaction:Transaction}>('studio_request',{branch:activeBranch,body:{action:'closeGap',clipId:id}});
+              if(requestedBranch.current!==activeBranch||res.transaction.baseRevision!==project.revision)throw Error('The cut changed. Try again.');
+              await client.commit(res.transaction);
+              if(requestedBranch.current===activeBranch){clearReview();await refreshState(activeBranch)}
+            } catch(e) {notify('err',messageFor(e))}
+          }:undefined}
           onToggleTrackState={(tid, field) => {
             const tr = sequence.tracks[tid];
             if (!tr || !project) return;
@@ -1289,6 +1340,10 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {exportOpen && project && (
         <ExportDialog
+          sequence={project.sequences[project.mainSequenceId]}
+          key={queueKey(project.projectId,projectDir)}
+          storageKey={client.isTauri?queueKey(project.projectId,projectDir):undefined}
+          revision={project.revision} marks={inFrame!==null && outFrame!==null && inFrame<=outFrame ? [inFrame,outFrame+1] : undefined}
           client={client}
           sequenceId={project.mainSequenceId}
           format={project.sequences[project.mainSequenceId]}
@@ -1314,16 +1369,27 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         progress={importProgress}
         onClose={() => setImportOpen(false)}
         assets={project?.assets ?? {}}
-        onImport={async (mediaPath, assetId, copy) => {
+        onImport={async (mediaPath, assetId, copy, rest) => {
           setImportProgress(-1);
+          const reserved: Record<string, unknown> = { ...project?.assets };
+          const errors: string[] = [];
+          let count = 0;
           try {
-            await client.mediaImport(mediaPath, assetId, copy, activeBranch);
+            for (const [i,path] of [mediaPath,...rest].entries()) {
+              const id = i ? suggestAssetId(path,reserved) : assetId;
+              reserved[id] = true;
+              try { await client.mediaImport(path,id,copy,activeBranch); count++; }
+              catch (error) { errors.push(path + ' · ' + mediaMessage(error)); }
+            }
+            if (!count) throw Error(errors.join('\n'));
+            setImportOpen(false);
+            const { title, warning } = await importSummary(count, cutName(activeBranch), errors, () => refreshState(activeBranch));
+            notify('ok', title);
+            if (warning) {
+              try { await message(warning, {title, kind:'warning'}); }
+              catch { notify('err', title + '\n' + warning); }
+            }
           } finally { setImportProgress(null); }
-          setImportOpen(false);
-          try {
-            await refreshState(activeBranch);
-            notify('ok', 'Media imported into ' + cutName(activeBranch));
-          } catch (error) { notify('err', 'Media imported. Could not refresh the bin. ' + String(error)); }
         }}
       />
       {client.isTauri && project && <AgentDialogs

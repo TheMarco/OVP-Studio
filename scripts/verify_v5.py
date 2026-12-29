@@ -37,6 +37,51 @@ def frame(project, n):
     return output.read_bytes()
 
 
+def verify_large_merge(tmp, lib, call):
+    """Round-trip a branch through the editor ABI, including its transition and beat maps."""
+    source = ROOT / "OVP-Developer-Kit-v5/examples"
+    doc = tmp / "Long edit.ovp"
+    doc.mkdir()
+    shutil.copytree(source / "media", doc / "media")
+    base = json.loads((source / "project.json").read_text())
+    seq = base["sequences"]["main"]
+    shot = seq["clips"].pop("opening")
+    for i in range(1000):
+        seq["clips"][f"v{i}"] = dict(shot, start=24 * (i + 1), length=24)
+        if i:
+            seq["transitions"][f"t{i}"] = dict(kind="dissolve", left=f"v{i-1}",
+                                                 right=f"v{i}", before=0, after=3)
+    for i in range(2100):
+        seq["markers"][f"music_beat_{i}"] = dict(kind="note", label="Beat", frame=10*i, length=0)
+    save(doc / "project.json", base)
+    call(lib.ovp_open_project_json, bytes(doc))
+    call(lib.ovp_branch_create_json, b"draft", b"main")
+
+    def edit(action, **fields):
+        body = json.dumps(dict(action=action, **fields)).encode()
+        compiled = call(lib.ovp_studio_request_json, body, b"draft")
+        return call(lib.ovp_commit_tx_json, json.dumps(compiled["transaction"]).encode())
+
+    edit("duplicate", clipIds=[f"v{i}" for i in range(500)])
+    edit("extractRange", start=0, end=24)
+    desired = call(lib.ovp_snapshot_json, b"draft")["sequences"]
+    assert len(desired["main"]["clips"]) == 1500
+    assert len(desired["main"]["transitions"]) == 1498
+    assert desired["main"]["markers"]["music_beat_4"]["frame"] == 16
+    unwanted = edit("marker", label="Discard", at=3, kind="note")
+    call(lib.ovp_history_step_on_branch_json, b"draft", c.c_bool(False), c.c_int64(unwanted["revision"]))
+    proposal = call(lib.ovp_branch_stage_merge_json, b"draft", b"main", b"long_review", b"test_run")
+    assert 0 < proposal["operationCount"] <= 1000
+    review = call(lib.ovp_proposal_review_json, b"long_review")
+    assert call(lib.ovp_snapshot_json, b"main")["sequences"] == base["sequences"]
+    call(lib.ovp_proposal_decide_json, b"long_review", c.c_int64(review["expectedRevision"]),
+         review["reviewDigest"].encode(), b"accept", b"Reviewed")
+    merged = call(lib.ovp_snapshot_json, b"main")
+    assert merged["sequences"] == desired
+    call(lib.ovp_history_step_on_branch_json, b"main", c.c_bool(False), c.c_int64(merged["revision"]))
+    assert call(lib.ovp_snapshot_json, b"main")["sequences"] == base["sequences"]
+
+
 def verify_native_document(tmp):
     """Use the same create, save and reopen calls as the Mac editor."""
     lib = c.CDLL(str(Path(APP) / "Contents/Frameworks/libovp_engine.dylib"))
@@ -85,6 +130,11 @@ def verify_native_document(tmp):
         assert clip["effects"]["fx_1"]["params"]["words"] == [[0,12],[12,24]]
         collected = tmp / "Native collected.ovp"
         assert call(lib.ovp_collect_project_json, bytes(collected), c.c_bool(True))
+    finally:
+        lib.ovp_engine_destroy(engine)
+    engine = lib.ovp_engine_create()
+    try:
+        verify_large_merge(tmp, lib, call)
     finally:
         lib.ovp_engine_destroy(engine)
     run("ovp-check", "validate", doc)
@@ -141,6 +191,14 @@ def verify(tmp):
     run("ovp-check", "validate", moved)
     assert run("ovp-check", "validate", "--package", moved, expect=1)["error"]["code"] == "HASH_MISMATCH"
     chunk.write_bytes(original_chunk)
+    swapped = tmp / "swapped.json"
+    batch = kit / "examples/clip-batches.json"
+    jsonschema.validate(json.loads(batch.read_text()), json.loads((kit / "schemas/transaction.schema.json").read_text()))
+    run("ovp-check", "apply", moved, batch, swapped)
+    clips = json.loads(swapped.read_text())["sequences"]["main"]["clips"]
+    assert set(clips) == {"earlier", "later"}
+    assert clips["later"]["start"] == 0 and clips["later"]["sourceIn"] == {"n":4003, "d":1000}
+    assert clips["earlier"]["start"] == 72 and clips["earlier"]["sourceIn"] == {"n":1, "d":1}
     ramped = tmp / "ramped.json"
     run("ovp-check", "apply", moved, kit / "examples/timewarp.json", ramped)
     assert "core.timewarp" in json.loads(ramped.read_text())["requiredFeatures"]

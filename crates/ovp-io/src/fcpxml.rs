@@ -8,7 +8,7 @@ use ovp_domain::validate::{mapped_source_time, parse_param_value, track_rate};
 use ovp_format::{
     BlendSpace, Clip, ClipSource, ColorConfig, ErrorCode, Marker, MarkerKind, OvpError, OvpResult,
     ParamValue, PlaceholderKind, Project, SdrView, Sequence, Track, TrackKind, TrackMix,
-    V5_SCHEMA_VERSION,
+    TransitionKind, V5_SCHEMA_VERSION,
 };
 use ovp_time::{Rational, WireRational, AUDIO_RATE};
 use std::collections::BTreeMap;
@@ -518,6 +518,13 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
         report.preserved_markers += 1;
     }
 
+    let mut by_left = BTreeMap::new();
+    for (id, transition) in &seq.transitions {
+        by_left
+            .entry(&transition.left)
+            .or_insert_with(Vec::new)
+            .push((id, transition));
+    }
     if let Some(v_tid) = video_tracks.first() {
         report.preserved_tracks += 1;
         let mut spine_clips: Vec<(&String, &Clip)> = seq
@@ -702,18 +709,46 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                 .checked_add(clip.length)
                 .ok_or_else(|| overflow("spine clip end"))?;
 
-            for (tr_id, trn) in &seq.transitions {
-                if trn.left == *cid {
-                    xml.push_str(&format!(
-                        "            <transition name=\"{}\" offset=\"{}\" duration=\"{}\"/>\n",
-                        xml_escape(tr_id),
-                        frames_to_fcpxml_time(cursor - trn.before, seq.fps),
-                        frames_to_fcpxml_time(trn.before + trn.after, seq.fps)
-                    ));
-                    report.preserved_transitions += 1;
+            for (tr_id, trn) in by_left.remove(cid).into_iter().flatten() {
+                xml.push_str(&format!(
+                    "            <transition name=\"{}\" offset=\"{}\" duration=\"{}\"/>\n",
+                    xml_escape(tr_id),
+                    frames_to_fcpxml_time(cursor - trn.before, seq.fps),
+                    frames_to_fcpxml_time(trn.before + trn.after, seq.fps)
+                ));
+                let path = format!("/sequences/{sequence_id}/transitions/{tr_id}");
+                match &trn.kind {
+                    TransitionKind::Dissolve => report.preserved_transitions += 1,
+                    TransitionKind::Spatial(kind) => report.add_loss(
+                        "warning", path, "transition.spatial",
+                        format!("FCPXML keeps the timing as a generic transition. Recreate the {kind:?} effect in Final Cut."),
+                    ),
+                    TransitionKind::Envelope(_) => report.add_loss(
+                        "warning", path, "transition.envelope",
+                        "FCPXML keeps the timing as a generic transition. Recreate the custom mix curve in Final Cut.",
+                    ),
+                    TransitionKind::EqualPower => report.add_loss(
+                        "warning", path, "transition.equalPower",
+                        "FCPXML keeps the timing as a generic transition. Recreate the equal-power crossfade in Final Cut.",
+                    ),
                 }
             }
         }
+    }
+    // FCPXML transitions are only emitted on the primary storyline.
+    for (id, tr) in by_left.into_values().flatten() {
+        let (feature, name) = match &tr.kind {
+            TransitionKind::Spatial(kind) => ("transition.spatial", format!("{kind:?}")),
+            TransitionKind::Envelope(_) => ("transition.envelope", "Custom mix".into()),
+            TransitionKind::EqualPower => ("transition.equalPower", "Equal-power".into()),
+            TransitionKind::Dissolve => ("transition.dissolve", "Dissolve".into()),
+        };
+        report.add_loss(
+            "dropped",
+            format!("/sequences/{sequence_id}/transitions/{id}"),
+            feature,
+            format!("{name} transition omitted outside the primary storyline."),
+        );
     }
     // Anything not nested above (no primary spine asset, or a parent the
     // spine pass did not emit) gets a covering TimelineBase gap so children

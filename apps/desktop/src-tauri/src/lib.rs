@@ -8,6 +8,8 @@
 #![recursion_limit = "256"]
 
 // Compile the portable surface on Mac too, to keep the shared path checked.
+#[cfg(target_os = "linux")]
+mod linux_microphone;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod monitor;
 
@@ -19,7 +21,9 @@ use ovp_format::{
 };
 use ovp_io::{export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio};
 use ovp_media::probe_media_asset;
-use ovp_plan::{preflight_export, ExportPreset, ExportReport, PreflightResult, SceneRenderer};
+use ovp_plan::{
+    preflight_export, proxy_path_for, ExportPreset, ExportReport, PreflightResult, SceneRenderer,
+};
 use ovp_session::{
     Capability, Grant, InspectResponse, SessionEvent, SessionHost, TimelineQueryResponse,
 };
@@ -608,6 +612,14 @@ async fn project_open_demo(
 }
 
 #[tauri::command]
+fn agent_original_access(state: EditorState<'_>, enabled: bool) -> Result<(), String> {
+    with_ws(&state, |ws| {
+        ws.agent.set_automatic_access(enabled);
+        Ok(())
+    })
+}
+
+#[tauri::command]
 fn project_snapshot(
     state: EditorState<'_>,
     branch: Option<String>,
@@ -792,6 +804,66 @@ fn project_diff(
 }
 
 #[tauri::command]
+async fn proxy_generate(
+    state: EditorState<'_>,
+    branch: String,
+    revision: i64,
+    asset_id: String,
+) -> Result<Value, String> {
+    projects::workspace_worker(&state, move |host, human, dir| {
+        let info = ovp_suite::media_import::generate_asset_proxy(
+            &host,
+            &human,
+            &dir,
+            &branch,
+            Some(revision),
+            &asset_id,
+        )?;
+        Ok(serde_json::to_value(info).unwrap())
+    })
+    .await
+}
+
+#[tauri::command]
+fn proxy_status(state: EditorState<'_>, branch: String) -> Result<Value, String> {
+    let use_proxies = state
+        .state
+        .renderer
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|r| r.use_proxies())
+        .unwrap_or(false);
+    with_ws(&state, |ws| {
+        let proj = ws.host.snapshot(&ws.human, None, &branch)?;
+        let mut ready = BTreeMap::new();
+        for (aid, asset) in &proj.assets {
+            if asset
+                .streams
+                .values()
+                .any(|s| matches!(s, ovp_format::Stream::Video { .. }))
+            {
+                ready.insert(
+                    aid.clone(),
+                    proxy_path_for(&ws.dir, &asset.sha256).is_file(),
+                );
+            }
+        }
+        Ok(json!({ "useProxies": use_proxies, "ready": ready }))
+    })
+}
+
+#[tauri::command]
+fn proxy_mode(state: EditorState<'_>, enabled: bool) -> Result<bool, String> {
+    let mut guard = state.renderer.lock().unwrap();
+    state.check()?;
+    ensure_renderer(&mut guard)
+        .map_err(err_str)?
+        .set_use_proxies(enabled);
+    Ok(enabled)
+}
+
+#[tauri::command]
 fn media_append(
     state: EditorState<'_>,
     branch: String,
@@ -828,6 +900,19 @@ fn history_restore(
         ws.host
             .restore_revision(&ws.human, &branch, target_revision, expected_revision)
     })
+}
+
+#[tauri::command]
+async fn portrait_alternate(
+    state: EditorState<'_>,
+    branch: String,
+    revision: i64,
+    follow: bool,
+) -> Result<Value, String> {
+    projects::workspace_worker(&state, move |host, human, dir| {
+        ovp_suite::portrait::create_alternate(&host, &human, &dir, &branch, revision, follow)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1012,6 +1097,57 @@ async fn media_import(
 }
 
 #[tauri::command]
+async fn voiceover_import(
+    state: EditorState<'_>,
+    branch: String,
+    revision: i64,
+    wav: String,
+) -> Result<Value, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Write;
+    if wav.len() > 77_000_000 {
+        return Err("Take exceeds ten minutes".into());
+    }
+    let bytes = STANDARD.decode(wav).map_err(|e| e.to_string())?;
+    if bytes.len() <= 44
+        || bytes.len() % 2 != 0
+        || &bytes[..4] != b"RIFF"
+        || &bytes[8..16] != b"WAVEfmt "
+        || &bytes[20..24] != [1, 0, 1, 0]
+        || bytes[24..28] != 48000u32.to_le_bytes()
+        || &bytes[34..40] != b"\x10\0data"
+        || bytes[40..44] != ((bytes.len() - 44) as u32).to_le_bytes()
+    {
+        return Err("Invalid voice recording".into());
+    }
+    let id = format!("voice_{}", uuid::Uuid::new_v4().simple());
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let path = dir.path().join(format!("{id}.wav"));
+    std::fs::File::create(&path)
+        .and_then(|mut f| f.write_all(&bytes))
+        .map_err(|e| e.to_string())?;
+    with_ws(&state, |ws| {
+        let p = ws.host.snapshot(&ws.human, None, &branch)?;
+        if p.revision != revision {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "The timeline changed. Retry to add this take.",
+            ));
+        }
+        ovp_suite::media_import::import_media_on_branch(
+            &ws.host,
+            &ws.human,
+            &branch,
+            &ws.dir,
+            &path,
+            &id,
+            true,
+            |_| {},
+        )
+    })
+}
+
+#[tauri::command]
 async fn waveform_tiles(
     state: EditorState<'_>,
     asset_id: String,
@@ -1048,17 +1184,207 @@ async fn waveform_tiles(
     .map_err(err_str)
 }
 
+/// Only write to a destination chosen in the native save dialog.
+// The native save dialog has already confirmed replacement. Publish only a
+// fully written file, keeping the previous export on write or sync failure.
+fn save_confirmed_file(path: &std::path::Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Missing destination folder"))?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(data.as_ref())?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+#[test]
+fn sidecar_replace_existing_captions_and_shortcuts() {
+    let dir = tempfile::tempdir().unwrap();
+    for ext in ["srt", "vtt", "json"] {
+        let path = dir.path().join(format!("timeline.{ext}"));
+        save_confirmed_file(&path, "previous longer contents").unwrap();
+        save_confirmed_file(&path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+    }
+    assert!(save_confirmed_file(dir.path(), "bad destination").is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+}
+
+// MediaRecorder output may be recoverable by another decoder. Preserve the
+// exact bytes, including the container, even when Web Audio rejects the take.
+fn original_take(url: &str) -> Result<(&'static str, Vec<u8>), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let (mime, payload) = url
+        .strip_prefix("data:")
+        .and_then(|v| v.rsplit_once(";base64,"))
+        .ok_or("Invalid recording data")?;
+    if payload.is_empty() || payload.len() > 256 * 1024 * 1024 {
+        return Err("Unsupported recording size".into());
+    }
+    let ext = match mime
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "audio/webm" | "video/webm" => "webm",
+        "audio/ogg" | "application/ogg" => "ogg",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "video/mp4" => "mp4",
+        "audio/mpeg" => "mp3",
+        "audio/aac" => "aac",
+        "audio/flac" | "audio/x-flac" => "flac",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        _ => "bin",
+    };
+    Ok((ext, STANDARD.decode(payload).map_err(|e| e.to_string())?))
+}
+
+#[test]
+fn original_take_preserves_undecodable_recorder_bytes() {
+    let (ext, bytes) = original_take("data:audio/webm;codecs=opus;base64,AP9XPg==").unwrap();
+    assert_eq!(ext, "webm");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(format!("take.{ext}"));
+    save_confirmed_file(&path, bytes).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), [0, 255, 87, 62]);
+    assert_eq!(
+        original_take("data:audio/mp4;codecs=mp4a.40.2;base64,AA==")
+            .unwrap()
+            .0,
+        "m4a"
+    );
+    assert_eq!(
+        original_take("data:audio/unknown;base64,AA==").unwrap().0,
+        "bin"
+    );
+    for invalid in ["", "data:audio/webm;base64,", "data:audio/webm;base64,!"] {
+        assert!(original_take(invalid).is_err());
+    }
+}
+
+#[tauri::command]
+async fn save_original_take(
+    app: AppHandle,
+    state: EditorState<'_>,
+    data_url: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (host, dir) = with_ws(&state, |ws| Ok((ws.host.clone(), ws.dir.clone())))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (ext, bytes) = original_take(&data_url)?;
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("Original recording", &[ext])
+            .set_file_name(format!("voiceover.{ext}"))
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        if !path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+        {
+            return Err(format!("Choose a .{ext} file"));
+        }
+        host.protect_retained_inputs(&dir, &path).map_err(err_str)?;
+        save_confirmed_file(&path, &bytes).map_err(|e| e.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_sidecar(app: AppHandle, text: String, format: String) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+    if !matches!(format.as_str(), "srt" | "vtt" | "txt" | "json") || text.len() > 16 * 1024 * 1024 {
+        return Err("Unsupported sidecar type or size".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = app
+            .dialog()
+            .file()
+            .add_filter("Sidecar", &[&format])
+            .set_file_name(format!("timeline.{format}"))
+            .blocking_save_file()
+            .ok_or_else(|| "Save cancelled".to_string())?
+            .into_path()
+            .map_err(|e| e.to_string())?;
+        if path.extension().and_then(|s| s.to_str()) != Some(&format) {
+            return Err(format!("Choose a .{format} file"));
+        }
+        save_confirmed_file(&path, &text).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn print_output(
+    app: AppHandle,
+    state: EditorState<'_>,
+    branch: String,
+    revision: i64,
+    kind: String,
+    id: String,
+    at: i64,
+) -> Result<Value, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (p, dir, host) = with_ws(&state, |ws| {
+        Ok((
+            ws.host.snapshot(&ws.human, Some(revision), &branch)?,
+            ws.dir.clone(),
+            ws.host.clone(),
+        ))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let ext = if kind == "still" { "png" } else { "wav" };
+        let file = app
+            .dialog()
+            .file()
+            .add_filter("Output", &[ext])
+            .set_file_name(format!("{kind}-r{revision}.{ext}"))
+            .blocking_save_file()
+            .ok_or_else(|| "Save cancelled".to_string())?
+            .into_path()
+            .map_err(|e| e.to_string())?;
+        ovp_plan::print_output(&p, &dir, &file, &kind, &id, at, || {
+            host.protect_retained_inputs(&dir, &file)
+        })
+        .map_err(err_str)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn studio_request(
     state: EditorState<'_>,
     body: Value,
     branch: String,
 ) -> Result<Value, String> {
-    let (proj, dir) = with_ws(&state, |ws| {
-        Ok((ws.host.snapshot(&ws.human, None, &branch)?, ws.dir.clone()))
+    let (proj, dir, copy) = with_ws(&state, |ws| {
+        let copy = body["copyRevision"]
+            .as_i64()
+            .map(|r| ws.host.snapshot(&ws.human, Some(r), &branch))
+            .transpose()?;
+        Ok((
+            ws.host.snapshot(&ws.human, None, &branch)?,
+            ws.dir.clone(),
+            copy,
+        ))
     })?;
     tauri::async_runtime::spawn_blocking(move || {
-        ovp_plan::studio::request(&proj, &dir, &branch, &body).map_err(err_str)
+        ovp_plan::studio::request_with_clipboard(&proj, &dir, &branch, &body, copy.as_ref())
+            .map_err(err_str)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1443,6 +1769,31 @@ fn transport_set(
     Ok(json!({ "playing": playing, "positionSamples": start_sample, "hardwareActive": false }))
 }
 
+// The queued path may have acquired a new master after the original
+// save dialog. Recheck the directory entry, including dangling symlinks.
+fn occupied_destination(path: &std::path::Path) -> Result<bool, String> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("Could not check the export destination. {e}")),
+    }
+}
+
+#[tauri::command]
+fn delivery_output_occupied(_state: EditorState<'_>, path: String) -> Result<bool, String> {
+    occupied_destination(std::path::Path::new(&path))
+}
+
+#[test]
+fn queued_path_can_acquire_a_new_master_before_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("master.mov");
+    assert!(!occupied_destination(&out).unwrap());
+    std::fs::write(&out, "newer render").unwrap();
+    assert!(occupied_destination(&out).unwrap());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "newer render");
+}
+
 #[tauri::command]
 fn export_preflight(
     state: EditorState<'_>,
@@ -1468,6 +1819,47 @@ fn job_cancel(state: EditorState<'_>) -> bool {
 }
 
 #[tauri::command]
+async fn job_audio(
+    state: EditorState<'_>,
+    branch: String,
+    revision: i64,
+    kind: String,
+    id: String,
+    out_path: String,
+) -> Result<Value, String> {
+    use std::sync::atomic::Ordering::SeqCst;
+    if !matches!(kind.as_str(), "bus" | "mix" | "track" | "musicEffects") {
+        return Err("Unknown WAV delivery".into());
+    }
+    let (project, dir, host) = with_ws(&state, |ws| {
+        ws.host.flush_pending()?;
+        Ok((
+            ws.host.snapshot(&ws.human, Some(revision), &branch)?,
+            ws.dir.clone(),
+            ws.host.clone(),
+        ))
+    })?;
+    let control = state.export.clone();
+    control
+        .compare_exchange(-1, 0, SeqCst, SeqCst)
+        .map_err(|_| "An export is already running".to_string())?;
+    let progress = control.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let file = Path::new(&out_path);
+        ovp_plan::print_output(&project, &dir, file, &kind, &id, 0, || {
+            if control.load(SeqCst) < 0 {
+                return Err(OvpError::new(ErrorCode::Cancelled, "Export cancelled"));
+            }
+            host.protect_retained_inputs(&dir, file)
+        })
+        .map_err(err_str)
+    })
+    .await;
+    progress.store(-1, SeqCst);
+    result.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn job_submit(
     app: AppHandle,
     state: EditorState<'_>,
@@ -1476,6 +1868,7 @@ async fn job_submit(
     out_path: String,
     branch: Option<String>,
     revision: Option<i64>,
+    range: Option<(i64, i64)>,
 ) -> Result<ExportReport, String> {
     let (proj, dir, host) = with_ws(&state, |ws| {
         ws.host.flush_pending()?;
@@ -1495,12 +1888,13 @@ async fn job_submit(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut renderer = SceneRenderer::new(true).map_err(err_str)?;
         renderer
-            .export_controlled(
+            .export_range(
                 &proj,
                 &sequence_id,
                 &dir,
                 Path::new(&out_path),
                 preset,
+                range,
                 |done, total| {
                     if done == total {
                         host.protect_retained_inputs(&dir, Path::new(&out_path))?;
@@ -1726,7 +2120,12 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let _ = app.get_webview_window("main");
+            #[cfg(target_os = "linux")]
+            if let Some(main) = app.get_webview_window("main") {
+                main.with_webview(|webview| linux_microphone::install(&webview.inner()))?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = app;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1736,6 +2135,7 @@ pub fn run() {
             project_open,
             project_create,
             project_open_demo,
+            agent_original_access,
             project_snapshot,
             project_save,
             project_collect,
@@ -1752,6 +2152,7 @@ pub fn run() {
             media_append,
             history_step,
             branch_create,
+            portrait_alternate,
             branch_compare,
             branch_stage_merge,
             proposal_stage_simulated,
@@ -1762,8 +2163,15 @@ pub fn run() {
             run_revert,
             history_storage,
             recover_folder,
+            proxy_generate,
+            proxy_mode,
+            proxy_status,
             media_import,
+            voiceover_import,
+            save_original_take,
             waveform_tiles,
+            print_output,
+            save_sidecar,
             studio_request,
             audio_summary,
             preview_configure,
@@ -1774,7 +2182,9 @@ pub fn run() {
             transport_poll,
             transport_set,
             export_preflight,
+            delivery_output_occupied,
             job_submit,
+            job_audio,
             job_cancel,
             interchange_export,
             handoff_export,

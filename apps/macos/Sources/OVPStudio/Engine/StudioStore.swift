@@ -76,7 +76,13 @@ private struct MixInputs: Equatable {
 final class StudioStore {
     // Engine opaque handle
     private var engine: OpaquePointer?
-    init(engine: OpaquePointer? = nil) { self.engine = engine }
+    init(engine: OpaquePointer? = nil,
+         proxyQueue: DispatchQueue = DispatchQueue(label: "org.ovp.studio.media.proxies", qos: .utility),
+         portraitQueue: DispatchQueue = DispatchQueue(label: "org.ovp.studio.media.portrait", qos: .utility)) {
+        self.engine = engine
+        self.proxyQueue = proxyQueue
+        self.portraitQueue = portraitQueue
+    }
     private var loadingAudio = Set<String>()
     private var mediaSources: [String: AssetModel] = [:]
     private let mediaTickets = RenderTicketCoalescer()
@@ -89,6 +95,8 @@ final class StudioStore {
 
     // Dedicated high-priority background Metal render queue (never stalls SwiftUI MainActor!)
     private let metalRenderQueue = DispatchQueue(label: "org.ovp.studio.metal.render", qos: .userInteractive)
+    private let proxyQueue: DispatchQueue
+    private let portraitQueue: DispatchQueue
     private let derivativeQueue = DispatchQueue(label: "org.ovp.studio.media.derivatives", qos: .utility)
     private let fileQueue = DispatchQueue(label: "org.ovp.studio.files", qos: .userInitiated)
     private let exportQueue = DispatchQueue(label: "org.ovp.studio.export", qos: .userInitiated)
@@ -112,6 +120,12 @@ final class StudioStore {
     }
     var inspect: InspectModel?
     private(set) var activeBranch = "main"
+    private(set) var originalAgentAccess = true
+
+    func setOriginalAgentAccess(_ enabled: Bool) {
+        guard let eng = engine, ovp_agent_original_access(eng,enabled) else {return}
+        originalAgentAccess = enabled
+    }
     var registry: [String: InspectorEffectSpec] = [:]
     var history: [ReceiptModel] = []
     var proposals: [ProposalModel] = []
@@ -429,7 +443,10 @@ final class StudioStore {
     // UI Workspace Controls
     var workspaceMode: WorkspaceMode = .edit
     var activeTool: EditTool = .select
-    var activeSidebarTab: SidebarTab = .media
+    let sourceViewer = SourceViewer()
+    var activeSidebarTab: SidebarTab = .media {
+        didSet { if activeSidebarTab != .media { sourceViewer.stop() } }
+    }
     var activeRightTab: RightPanelTab = .review
     var monitorOverlayMode: MonitorOverlayMode = .none
     var timeFormat: TimeDisplayFormat = .smpte
@@ -464,6 +481,12 @@ final class StudioStore {
                 var report = result["report"] as? [String: Any] ?? [:]
                 if let tx = result["transaction"] as? [String: Any],
                    let ops = tx["operations"] as? [[String: Any]] {
+                    if let preview=result["preview"] as? [String:Any] {
+                        guard self.confirmEdit(preview) else {done(["cancelled":true]);return}
+                        guard self.activeBranch==branch,self.projectDir==directory,self.project?.revision==revision else {
+                            done(["error":"The cut changed while previewing. Try again."]);return
+                        }
+                    }
                     if !self.commitOperations(description:tx["description"] as? String ?? "Motion", operations:ops) {
                         done(["error":self.errorMessage ?? "Unable to apply changes."]); return
                     }
@@ -519,7 +542,10 @@ final class StudioStore {
     var activeScopeMode: ScopeMode = .parade
     var useProxies: Bool = false
     var proxyReadyByAsset: [String: Bool] = [:]
-    var generatingProxyAssets: Set<String> = []
+    private(set) var generatingProxyAssets: Set<String> = []
+    private(set) var pendingProxies: [(id: String, source: String)] = []
+    private(set) var proxyFailures: [String: String] = [:]
+    private(set) var proxyMessage = ""
     var showAddTitleSheet: Bool = false
     var lastLossReport: LossReportModel?
     var showLossReportSheet: Bool = false
@@ -641,6 +667,8 @@ final class StudioStore {
             exportQueue.sync {}
             _ = mediaTickets.issue()
             derivativeQueue.sync {}
+            proxyQueue.sync {}
+            portraitQueue.sync {}
             summaryQueue.sync {}
             ovp_engine_destroy(eng)
             engine = nil
@@ -915,6 +943,10 @@ final class StudioStore {
         projectDir = directory
         project = snapshot
         inspect = details
+        restoreDeliveries(for: snapshot.projectId, directory: directory)
+        originalAgentAccess = true
+        sourceViewer.close()
+        sourceViewer.copied = []
         activeBranch = "main"
         clearMediaPreviews()
         _ = audioSummaryTicket.issue()
@@ -1139,6 +1171,9 @@ final class StudioStore {
         filmstrips.removeAll()
         loadingFilmstrips.removeAll()
         loadingAudio.removeAll()
+        proxyMessage = pendingProxies.isEmpty ? "" : "The cut changed. Remaining proxies were cancelled."
+        pendingProxies.removeAll()
+        proxyFailures.removeAll()
         generatingProxyAssets.removeAll()
         proxyReadyByAsset.removeAll()
     }
@@ -1159,7 +1194,7 @@ final class StudioStore {
                 loadingAudio.remove(key)
                 loadingFilmstrips.remove(key)
             }
-            generatingProxyAssets.remove(aid)
+            proxyFailures[aid] = nil
         }
         mediaSources = proj.assets
         for (aid, asset) in proj.assets {
@@ -1342,31 +1377,68 @@ final class StudioStore {
     }
 
     func generateProxy(assetId: String) {
-        guard let eng = engine else { return }
-        guard let source = project?.assets[assetId]?.sha256, generatingProxyAssets.insert(assetId).inserted else { return }
+        enqueueProxies([assetId])
+    }
+
+    func enqueueProxies(_ ids: [String]) {
+        var reserved = Set(pendingProxies.map(\.id)).union(generatingProxyAssets)
+        proxyMessage = ""
+        for id in ids {
+            guard let source = project?.assets[id]?.sha256, proxyReadyByAsset[id] != true,
+                  reserved.insert(id).inserted else { continue }
+            proxyFailures[id] = nil
+            pendingProxies.append((id, source))
+        }
+        runNextProxy()
+    }
+
+    func cancelPendingProxies() {
+        pendingProxies.removeAll()
+        proxyMessage = "Cancelled remaining proxies. The current proxy will finish."
+    }
+
+    private func runNextProxy() {
+        guard let eng = engine, generatingProxyAssets.isEmpty else { return }
+        while let next = pendingProxies.first {
+            pendingProxies.removeFirst()
+            guard next.source == project?.assets[next.id]?.sha256 else {
+                proxyMessage = "Skipped media that changed during the batch."
+                continue
+            }
+            if proxyReadyByAsset[next.id] == true { continue }
+            startProxy(eng, assetId: next.id, source: next.source)
+            return
+        }
+    }
+
+    private func startProxy(_ eng: OpaquePointer, assetId: String, source: String) {
+        generatingProxyAssets.insert(assetId)
         let branch = activeBranch, tickets = mediaTickets, ticket = mediaTicket
         statusMessage = "Generating VideoToolbox Apple ProRes 422 Proxy for \(assetId)…"
         let engAddr = UInt(bitPattern: eng)
 
-        derivativeQueue.async { [weak self] in
+        proxyQueue.async { [weak self] in
             guard tickets.isCurrent(ticket) else { return }
             let engPtr = OpaquePointer(bitPattern: engAddr)
             let raw = Self.takeCString(ovp_generate_proxy_on_branch_json(engPtr, branch, assetId))
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                guard tickets.isCurrent(ticket), self.project?.assets[assetId]?.sha256 == source else {
-                    if self.engine != nil { self.refreshProxyStatus() }
+                guard let self, tickets.isCurrent(ticket), self.engine != nil else { return }
+                self.generatingProxyAssets.remove(assetId)
+                defer { self.runNextProxy() }
+                guard self.project?.assets[assetId]?.sha256 == source else {
+                    self.proxyMessage = "Skipped media that changed during the batch."
+                    self.refreshProxyStatus()
                     return
                 }
-                self.generatingProxyAssets.remove(assetId)
                 switch self.decodeFfi(raw, as: ProxyInfoPayload.self) {
                 case .success(let info):
                     self.proxyReadyByAsset[assetId] = true
-                    self.errorMessage = nil
+                    self.proxyFailures[assetId] = nil
                     let mb = Double(info.sizeBytes) / (1024.0 * 1024.0)
                     self.statusMessage = String(format: "ProRes Proxy ready (%@, %.1f MB in %llu ms)", info.codec, mb, info.elapsedMs)
                     if self.useProxies { self.presentCurrentFrame() }
                 case .failure(let err):
+                    self.proxyFailures[assetId] = err.message
                     self.errorMessage = err.message
                 }
             }
@@ -2113,7 +2185,7 @@ final class StudioStore {
             if keys.isEmpty {
                 wireVal = currentVal
             } else {
-                wireVal = ["keys": keys.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+                wireVal = keyframeWire(keys)
             }
         } else {
             wireVal = settingKeyframe(keys, at: localF, value: currentVal)
@@ -2168,7 +2240,7 @@ final class StudioStore {
     }
 
     func undoLast(redo: Bool = false) {
-        guard activeBranch == "main", let eng = engine, let proj = project else { return }
+        guard let eng = engine, let proj = project else { return }
         let raw = callFfiRaw { ovp_history_step_on_branch_json(eng, activeBranch, redo, proj.revision) }
         switch decodeFfi(raw, as: ReceiptModel.self) {
         case .success(let rc):
@@ -2270,6 +2342,7 @@ final class StudioStore {
     private struct MediaImport: Decodable { let receipt: ReceiptModel }
     private var importTimer: Timer?
     private var importCount = 0
+    private var importFailures = [String]()
 
     func importMediaPanel() {
         let panel = NSOpenPanel()
@@ -2279,15 +2352,72 @@ final class StudioStore {
         panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .wav, .aiff, .mp3, .image]
         let copy = NSButton(checkboxWithTitle: "Copy media into the project", target: nil, action: nil)
         copy.state = .on
-        panel.accessoryView = copy
+        let append = NSButton(checkboxWithTitle: "Also append to the timeline", target: nil, action: nil)
+        append.state = .off
+        let options = NSStackView(views: [copy, append])
+        options.orientation = .vertical
+        options.alignment = .leading
+        panel.accessoryView = options
         panel.isAccessoryViewDisclosed = true
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
-            importMediaURL(url, autoAppend: true, copy: copy.state == .on)
+        for url in panel.urls.sorted(by: { $0.path.localizedStandardCompare($1.path) == .orderedAscending }) {
+            importMediaURL(url, autoAppend: append.state == .on, copy: copy.state == .on)
         }
     }
 
-    func importMediaURL(_ url: URL, autoAppend: Bool, copy: Bool = true) {
+    private(set) var voiceoverTakes: [VoiceoverTake] = []
+
+    func keepVoiceover(_ take: VoiceoverTake, place: Bool) {
+        guard !voiceoverTakes.contains(where: { $0.id == take.id }) else { return }
+        voiceoverTakes.append(take)
+        if place && take.belongs(to: self) {
+            acceptVoiceover(take.id, recordedAt: take.revision)
+        }
+    }
+
+    func discardVoiceover(_ id: URL) throws {
+        guard let index = voiceoverTakes.firstIndex(where: { $0.id == id }),
+              voiceoverTakes[index].placement != .placing else { return }
+        try FileManager.default.removeItem(at: id)
+        voiceoverTakes.remove(at: index)
+    }
+
+    func acceptVoiceover(_ id: URL, recordedAt revision: Int64? = nil) {
+        guard let index = voiceoverTakes.firstIndex(where: { $0.id == id }),
+              voiceoverTakes[index].placement == .ready else { return }
+        let take = voiceoverTakes[index]
+        guard engine != nil, let project, take.belongs(to: self),
+              revision == nil || project.revision == revision else {
+            errorMessage = "The cut changed while recording. Your take is in " + id.path
+            return
+        }
+        // Claim the live row before launching any work. A stale button or a
+        // second Stop cannot start another import or placement.
+        voiceoverTakes[index].placement = .placing
+        if let aid = take.importedAsset, project.assets[aid] != nil {
+            placeVoiceover(take, asset: aid)
+        } else {
+            importMediaURL(id, autoAppend: false, copy: true, voice: take)
+        }
+    }
+
+    private func finishVoiceover(_ take: VoiceoverTake, failure: String? = nil) {
+        guard let index = voiceoverTakes.firstIndex(where: { $0.id == take.id }) else { return }
+        voiceoverTakes[index].placement = failure == nil ? .placed : .ready
+        if let failure {
+            let notice = "Voiceover \(take.url.lastPathComponent) was saved in Media in \(CutName.display(take.branch)). It was not placed on the timeline. "
+            errorMessage = notice + failure
+        }
+    }
+
+    private func placeVoiceover(_ take: VoiceoverTake, asset: String) {
+        motionRequest(["action": "voicePlace", "assetId": asset, "at": take.start]) { [weak self] report in
+            let failure = report["error"] as? String ?? "Retry from Takes."
+            self?.finishVoiceover(take, failure: report["applied"] as? Bool == true ? nil : failure)
+        }
+    }
+
+    func importMediaURL(_ url: URL, autoAppend: Bool, copy: Bool = true, voice: VoiceoverTake? = nil) {
         guard let eng = engine else { return }
         let base = url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
@@ -2295,6 +2425,7 @@ final class StudioStore {
         let address = UInt(bitPattern: eng)
         fileTasks += 1
         statusMessage = "Importing and verifying \(url.lastPathComponent)…"
+        if importCount == 0 {importFailures.removeAll()}
         importCount += 1
         if importTimer == nil {
             importTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
@@ -2306,7 +2437,7 @@ final class StudioStore {
                 }
             }
         }
-        let branch = activeBranch
+        let branch = activeBranch, originalRevision = project?.revision
         fileQueue.async { [weak self] in
             let engine = OpaquePointer(bitPattern: address)
             let raw = Self.takeCString(ovp_media_import_on_branch_json(engine, branch, url.path, aid, copy))
@@ -2329,7 +2460,11 @@ final class StudioStore {
                     self.importTimer = nil
                 }
                 if case .failure(let error) = result {
-                    self.errorMessage = "Import failed. " + error.message
+                    if let voice, let index = self.voiceoverTakes.firstIndex(where: { $0.id == voice.id }) {
+                        self.voiceoverTakes[index].placement = .ready
+                    }
+                    self.importFailures.append(url.lastPathComponent + " · " + error.message)
+                    self.errorMessage=self.importFailures.joined(separator:"\n")
                     return
                 }
                 if self.activeBranch == branch {
@@ -2337,11 +2472,20 @@ final class StudioStore {
                     if case .success = placement { self.presentCurrentFrame() }
                 }
                 if case .failure(let error) = placement {
-                    self.errorMessage = "Imported \(url.lastPathComponent) into \(CutName.display(branch)), but couldn't add it to the timeline. " + error.message
-                } else {
-                    self.errorMessage = nil
+                    self.importFailures.append("Imported \(url.lastPathComponent) into \(CutName.display(branch)), but couldn't add it to the timeline. " + error.message)
                 }
+                self.errorMessage = self.importFailures.isEmpty ? nil : self.importFailures.joined(separator:"\n")
                 self.statusMessage = "Imported \(url.lastPathComponent) into \(CutName.display(branch))"
+                if let voice, case .success(let imported) = result,
+                   let index = self.voiceoverTakes.firstIndex(where: { $0.id == voice.id }) {
+                    self.voiceoverTakes[index].importedAsset = aid
+                    if voice.belongs(to: self), originalRevision == imported.receipt.previousRevision,
+                       self.project?.revision == imported.receipt.revision {
+                        self.placeVoiceover(voice, asset: aid)
+                    } else {
+                        self.finishVoiceover(voice, failure: "The cut changed during import. Retry from Takes.")
+                    }
+                }
             }
         }
     }
@@ -2499,7 +2643,10 @@ final class StudioStore {
             transcriptSearch = ""
         }
         let previous = sequence?.fps
+        sourceViewer.close()
+        sourceViewer.copied = []
         activeBranch = branch
+        setOriginalAgentAccess(branch == "main")
         project = snapshot
         restorePlayhead(from: previous)
         currentFrame = min(currentFrame, max(0, totalFrames - 1))
@@ -2523,6 +2670,44 @@ final class StudioStore {
         case .failure(let error):
             errorMessage = error.message
             return false
+        }
+    }
+
+    private(set) var creatingPortrait = false
+
+    func createPortraitAlternate(follow: Bool, completed: @escaping ([String]) -> Void = { _ in }) {
+        guard !creatingPortrait, let eng = engine, let revision = project?.revision else { return }
+        struct PortraitResult: Decodable {
+            let branchId: String
+            let tracked, centered, kept: Int
+            let warnings: [String]
+        }
+        let address = Int(bitPattern: eng), source = activeBranch, directory = projectDir
+        creatingPortrait = true
+        portraitQueue.async { [weak self] in
+            let raw = Self.takeCString(ovp_portrait_alternate_json(
+                OpaquePointer(bitPattern: address), source, revision, follow))
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.creatingPortrait = false
+                guard let engine = self.engine, self.projectDir == directory else { return }
+                switch self.decodeFfi(raw, as: PortraitResult.self) {
+                case .failure(let error):
+                    self.errorMessage = error.message
+                case .success(let result):
+                    // Never steal focus if the editor moved on during face analysis.
+                    guard self.activeBranch == source, self.project?.revision == revision else {
+                        self.refreshPanels(engine)
+                        self.statusMessage = "Portrait alternate ready in Cuts"
+                        return
+                    }
+                    guard self.switchBranch(result.branchId) else { return }
+                    self.showCuts()
+                    self.showSafeGuides = true
+                    self.statusMessage = "\(result.tracked) tracked · \(result.centered) centered · \(result.kept) preserved"
+                    completed(result.warnings)
+                }
+            }
         }
     }
 
@@ -3092,15 +3277,180 @@ final class StudioStore {
         }
     }
 
+    func printOutput(_ kind: String, id: String = "") {
+        guard let engine, let proj = project else { return }
+        let dialog = NSSavePanel()
+        dialog.allowedContentTypes = kind == "still" ? [.png] : [.wav]
+        dialog.nameFieldStringValue = kind + "-r" + String(proj.revision) + (kind == "still" ? ".png" : ".wav")
+        guard dialog.runModal() == .OK, let file=dialog.url else {return}
+        let br=activeBranch, revision=proj.revision, at=currentFrame
+        let address=UInt(bitPattern:engine)
+        fileTasks += 1
+        statusMessage = "Rendering " + file.lastPathComponent
+        fileQueue.async { [weak self] in
+            let raw=Self.takeCString(ovp_print_output_json(OpaquePointer(bitPattern:address),br,revision,file.path,kind,id,at))
+            Task { @MainActor [weak self] in
+                guard let self else {return}
+                self.fileTasks -= 1
+                switch self.decodeFfi(raw,as:AnyCodable.self) {
+                case .failure(let err): self.errorMessage=err.message
+                case .success: self.statusMessage="Saved " + file.lastPathComponent
+                }
+            }
+        }
+    }
+
     func cancelExport() {
+        drainingDeliveries = false
         if let engine { _ = ovp_export_progress(engine, true) }
     }
 
-    func runExport(preset: String, outPath: String) {
-        guard let eng = engine, let proj = project else { return }
+    struct Delivery: Identifiable, Codable {
+        var id = UUID()
+        var restored = false
+        var audioKind:String?
+        var audioTarget:String?
+        let revision: Int64
+        let branch: String
+        let sequence: String
+        let path: String
+        let preset: String
+        let start: Int64
+        let end: Int64
+        var status = "Queued"
+    }
+    private var deliveryKey: String?
+    var deliveries: [Delivery] = [] {
+        didSet {
+            guard let key = deliveryKey else { return }
+            if deliveries.isEmpty {
+                UserDefaults.standard.removeObject(forKey: key)
+            } else if let data = try? JSONEncoder().encode(deliveries) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+    }
+    private func restoreDeliveries(for projectID: String, directory: String) {
+        deliveryKey = nil
+        deliveries = []
+        drainingDeliveries = false
+        let key = "ovp.deliveries.v1." + projectID + ":" + URL(fileURLWithPath: directory).standardizedFileURL.path
+        guard let data = UserDefaults.standard.data(forKey: key) else { deliveryKey = key; return }
+        guard var jobs = try? JSONDecoder().decode([Delivery].self, from: data) else {
+            errorMessage = "The saved delivery queue is unreadable. New jobs will only last for this session."
+            return
+        }
+        for index in jobs.indices {
+            jobs[index].restored = true
+            if jobs[index].status == "Rendering" { jobs[index].status = "Interrupted. Check the output and retry." }
+        }
+        deliveryKey = key
+        deliveries = jobs
+    }
+    private var drainingDeliveries = false
+
+    private func deliveryConflict(_ path: String, except: UUID? = nil) -> Bool {
+        let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+        let sensitive = (try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
+        return deliveries.contains { other in
+            guard other.id != except, ["Queued","Rendering"].contains(other.status) else { return false }
+            let candidate = URL(fileURLWithPath: other.path).standardizedFileURL.resolvingSymlinksInPath()
+            return sensitive ? url.path == candidate.path : url.path.caseInsensitiveCompare(candidate.path) == .orderedSame
+        }
+    }
+
+    func queueAudio(_ kind:String, id:String="") {
+        guard let project, !isExporting else {return}
+        let picker=NSSavePanel()
+        picker.allowedContentTypes=[.wav]
+        picker.nameFieldStringValue=(id.isEmpty ? kind : id)+"-r"+String(project.revision)+".wav"
+        guard picker.runModal() == .OK, let path=picker.url?.standardizedFileURL.path else {return}
+        if deliveryConflict(path) {
+            errorMessage="Choose a unique file for this delivery."
+            return
+        }
+        deliveries.append(Delivery(audioKind:kind,audioTarget:id,revision:project.revision,branch:activeBranch,sequence:project.mainSequenceId,path:path,preset:"wav",start:-1,end:-1))
+    }
+
+    func runExport(preset: String, outPath: String, marked: Bool = false, queueOnly: Bool = false,
+                   confirm: ((Delivery, Bool) -> Bool)? = nil) {
+        guard let proj = project else { return }
+        var start: Int64 = -1, end: Int64 = -1
+        if marked {
+            guard let lo = inFrame, let hi = outFrame, lo <= hi else {
+                errorMessage = "Mark In and Out before rendering a range."
+                return
+            }
+            start = lo
+            end = hi + 1
+        }
+        let path = URL(fileURLWithPath: outPath).standardizedFileURL.path
+        if deliveryConflict(path) {
+            errorMessage = "A delivery already uses this output. Choose another file."
+            return
+        }
+        let item = Delivery(revision: proj.revision, branch: activeBranch, sequence: proj.mainSequenceId,
+                            path: path, preset: preset, start: start, end: end)
+        if queueOnly {
+            deliveries.append(item)
+        } else {
+            // A direct export isn't a saved job until the user approves it.
+            dispatchDelivery(item, index: nil, drain: false, confirm: confirm)
+        }
+    }
+
+    // Check at dispatch, including retries. A destination may have acquired
+    // a newer export after the job was first added or after a failed render.
+    func startDeliveries(only: UUID? = nil, retry: Bool = false,
+                         confirm: ((Delivery, Bool) -> Bool)? = nil) {
+        guard let index = deliveries.firstIndex(where: { job in
+            if retry { return job.id == only && !["Verified","Saved","Queued","Rendering"].contains(job.status) }
+            return job.status == "Queued" && (only == nil || job.id == only)
+        }) else { return }
+        dispatchDelivery(deliveries[index], index: index, drain: only == nil, confirm: confirm)
+    }
+
+    private func dispatchDelivery(_ item: Delivery, index: Int?, drain: Bool,
+                                  confirm: ((Delivery, Bool) -> Bool)?) {
+        guard !isExporting, let eng = engine else { return }
+        let key = deliveryKey
+        drainingDeliveries = false
+        guard !deliveryConflict(item.path, except: item.id) else {
+            errorMessage = "Another delivery uses this output. Choose a different file."
+            return
+        }
+        let exists = FileManager.default.fileExists(atPath: item.path)
+        if item.restored || exists {
+            let allowed: Bool
+            if let confirm { allowed = confirm(item, exists) }
+            else {
+                let alert = NSAlert()
+                alert.messageText = exists ? "Replace " + URL(fileURLWithPath: item.path).lastPathComponent + "?" : "Resume this saved delivery?"
+                alert.informativeText = "Render " + CutName.display(item.branch) + " r" + String(item.revision) + " to " + item.path
+                alert.addButton(withTitle: exists ? "Replace" : "Resume")
+                alert.addButton(withTitle: "Cancel")
+                allowed = alert.runModal() == .alertFirstButtonReturn
+            }
+            guard !isExporting, engine == eng, deliveryKey == key else { return }
+            if let index {
+                guard deliveries.indices.contains(index), deliveries[index].id == item.id,
+                      deliveries[index].status == item.status else { return }
+                if !allowed && exists && item.status == "Queued" {
+                    deliveries[index].status = "Cancelled"
+                }
+            }
+            guard allowed, !deliveryConflict(item.path, except: item.id) else { return }
+        }
+        drainingDeliveries = drain
+        var approved = item
+        approved.restored = false
+        approved.status = "Rendering"
+        let job = approved
+        if let index { deliveries[index] = job }
+        else { deliveries.append(job) }
         isExporting = true
-        let seqId = proj.mainSequenceId
-        let br = activeBranch
+        let seqId = job.sequence
+        let br = job.branch
         let engAddr = UInt(bitPattern: eng)
         exportProgress = 0
         exportTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
@@ -3112,17 +3462,38 @@ final class StudioStore {
         }
         exportQueue.async { [weak self] in
             let engPtr = OpaquePointer(bitPattern: engAddr)
-            let raw = Self.takeCString(ovp_render_export_json(engPtr, seqId, preset, outPath, br))
+            let raw: String
+            if let kind=job.audioKind {
+                raw=Self.takeCString(ovp_print_output_json(engPtr,br,job.revision,job.path,kind,job.audioTarget ?? "",0))
+            } else {
+                raw=Self.takeCString(ovp_render_range_json(engPtr, seqId, job.preset, job.path, br, job.revision, job.start, job.end))
+            }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.exportTimer?.invalidate()
                 self.isExporting = false
+                guard let index = self.deliveries.firstIndex(where: { $0.id == job.id }) else { return }
+                defer { if self.drainingDeliveries { self.startDeliveries() } }
+                if job.audioKind != nil {
+                    switch self.decodeFfi(raw,as:AnyCodable.self) {
+                    case .success:
+                        self.deliveries[index].status="Saved"
+                        self.statusMessage="Saved WAV → "+job.path
+                        self.errorMessage=nil
+                    case .failure(let error):
+                        self.deliveries[index].status=error.message
+                        self.errorMessage=error.message
+                    }
+                    return
+                }
                 switch self.decodeFfi(raw, as: ExportReportModel.self) {
                 case .success(let rep):
+                    self.deliveries[index].status = "Verified"
                     self.exportReport = rep
                     self.errorMessage = nil
                     self.statusMessage = "Verified export (\(rep.verifiedDecodedFrames) frames) → \(rep.outputPath)"
                 case .failure(let err):
+                    self.deliveries[index].status = err.message
                     self.errorMessage = err.message
                 }
             }

@@ -84,6 +84,22 @@ python3 scripts/verify_playback.py
 
 On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Python command to require both accelerated decoding and GPU composition. The probe reports 1080p and embedded preview timings, missed frame budgets and seek latency for a generated H.264 clip. It includes CPU readback and excludes audio, window presentation and UI overhead.
 
+## Editing a rough cut
+
+The following tools are in the current source build. The Mac 0.3.1 and Windows and Ubuntu 0.3.0 downloads predate these workflows. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
+
+Import files to **Media**, search by name, bin or tag and open a take in **Source**. Use J, K and L to skim, I and O to mark a range, then Insert or Overwrite. Choose picture only to leave a locked song alone. Press F on a timeline shot to return to the source frame. **Preview edits before applying** shows both edges for supported edits. Undo and redo work independently in each cut.
+
+Use **Tools** for linked trims, copied attributes, scene detection, proxy batches, a beat edit, camera choices, masks, titles, voiceover, mixing and review notes. **Captions** reads and writes SRT and WebVTT. **Preview passage removal** cuts the selected time from all tracks after confirmation. Correcting cue text leaves the underlying video alone.
+
+For a multicam edit, select two to four takes in **Tools** and record a pass with keys 1–4. Preview tiles follow playback. Applying the pass writes ordinary picture clips in one undo step. **Source** also lets you find visually similar shots by color and layout. In **Tools**, try Optical flow on a slow shot or draw and track a freeform polygon or spline.
+
+**Buses and outputs** routes sound through subgroups and the master. Audition cleaned speech and check channel peaks. In Export you can queue movies and full-length mix, track or bus WAV files together. The queue stays on this device after closing Studio. Restored jobs wait for confirmation.
+
+In a scene review, split or mark up to 450 candidates together. A delayed microphone follows the shot containing its first sample. Insert and Overwrite preserve that link on the surviving tail. In SRT, each timing line starts a new caption even if its blank separator is missing.
+
+**Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Automated desktop agent access pauses on alternates. **Cuts** shows the target and lets you explicitly allow work on Original. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
+
 ## Editing with the Mac app
 
 Use Command-Z and Shift-Command-Z for history. Command-click adds or removes clips from a selection. Delete removes the selection in one edit, including linked members when link selection is enabled. Option-drag suppresses snapping. Escape cancels the current drag. Command-Option-L opens the keyboard clip list. Choose **Sequence → Editing Shortcuts** to reassign single-letter commands. **Sequence → Appearance** offers dark, light and system modes.
@@ -94,7 +110,7 @@ Studio supports reverse and freeze for picture, variable picture speed, mixed-ra
 
 At 1 GiB the editor warns about growing history. At 2 GiB it pauses new commits until the owner chooses **Keep here** or **Archive a copy**. The second choice writes and verifies a separate SQLite archive beside the local journal. Both keep the complete working history. **Inspect only** leaves the decision pending.
 
-The export picker offers H.264 SDR and ProRes 422 HQ. The two experimental HDR encoders remain available to the command-line test tools. When transferring a timeline, review the loss report. FCPXML carries speed maps. Dense ramps can require a point per frame, and the exporter refuses a ramp that would exceed its one-million-point budget. EDL lists the sampled source interval and requires manual retiming. OTIO stores custom transition envelopes in OVP metadata.
+The export picker includes H.264 Review, Share and Master SDR profiles, ProRes 422 HQ and lossless PNG in MOV. The two experimental HDR encoders remain available to the command-line test tools. When transferring a timeline, review the loss report. FCPXML carries speed maps. Dense ramps can require a point per frame, and the exporter refuses a ramp that would exceed its one-million-point budget. EDL lists the sampled source interval and requires manual retiming. OTIO stores custom transition envelopes in OVP metadata.
 
 ## Projects, cuts and settings
 

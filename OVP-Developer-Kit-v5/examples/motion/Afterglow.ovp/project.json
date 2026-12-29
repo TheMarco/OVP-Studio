@@ -103,7 +103,7 @@
               "type": "motion.background",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "kind": "plasma",
                 "color": "#090820FF",
@@ -116,7 +116,7 @@
               "type": "motion.shader",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "program": "rgb 0.72 0.052 0.022 vec3 y x 4 mul time add sin 0.23 mul add 0.53 sub abs 3.6 mul invert saturate a mul mix",
                 "a": 0.96
@@ -126,7 +126,7 @@
               "type": "motion.camera",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "shockwave": 0.95,
                 "radius": {
@@ -183,7 +183,7 @@
               "type": "motion.graphic",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "kind": "particles",
                 "width": 1,
@@ -198,7 +198,7 @@
               "type": "motion.blend",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "mode": "screen",
                 "mix": 0.48
@@ -233,7 +233,7 @@
               "type": "motion.type",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "mode": "plain",
                 "tracking": 38,
@@ -269,7 +269,7 @@
               "type": "motion.type",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "mode": "rise",
                 "tracking": {
@@ -333,7 +333,7 @@
               "type": "motion.background",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "color": "#0D0A25DE"
               }
@@ -342,7 +342,7 @@
               "type": "motion.mask",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "shape": "rectangle",
                 "width": 0.338,
@@ -380,7 +380,7 @@
               "type": "motion.type",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "mode": "karaoke",
                 "words": [
@@ -434,14 +434,14 @@
               "type": "motion.adjustment",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {}
             },
             "film": {
               "type": "motion.finish",
               "version": "1.0.0",
               "enabled": true,
-              "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+              "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
               "params": {
                 "bloom": 0.07,
                 "vignette": 0.68,

@@ -33,6 +33,7 @@ char *ovp_open_project_json(OvpEngine *eng, const char *dir);
 char *ovp_create_project_json(OvpEngine *eng, const char *dir, const char *name, int64_t fps_num, int64_t fps_den, int64_t width, int64_t height);
 
 // Project queries & history
+bool ovp_agent_original_access(OvpEngine *eng, bool enabled);
 char *ovp_snapshot_json(OvpEngine *eng, const char *branch);
 // Returns null data if a complete main-sequence clip patch is unavailable.
 char *ovp_clip_updates_json(OvpEngine *eng, const char *branch, int64_t previous_revision, int64_t revision);
@@ -54,6 +55,7 @@ char *ovp_history_step_on_branch_json(OvpEngine *eng, const char *branch, bool r
 char *ovp_history_step_json(OvpEngine *eng, bool redo, int64_t expected_rev);
 char *ovp_restore_revision_json(OvpEngine *eng, int64_t target_rev, int64_t expected_rev);
 char *ovp_restore_revision_on_branch_json(OvpEngine *eng, const char *branch, int64_t target_rev, int64_t expected_rev);
+char *ovp_portrait_alternate_json(OvpEngine *eng, const char *branch, int64_t revision, bool follow);
 char *ovp_branch_create_json(OvpEngine *eng, const char *branch_id, const char *from_branch);
 char *ovp_branch_compare_json(OvpEngine *eng, const char *branch_id, const char *target_branch);
 
@@ -86,6 +88,7 @@ int32_t ovp_import_progress(OvpEngine *eng);
 char *ovp_history_storage_json(OvpEngine *eng, bool archive);
 char *ovp_recover_folder_json(OvpEngine *eng, const char *branch, const char *folder, int64_t revision);
 int32_t ovp_export_progress(OvpEngine *eng, bool cancel);
+char *ovp_render_range_json(OvpEngine *eng, const char *seq_id, const char *preset, const char *out_path, const char *branch, int64_t revision, int64_t start, int64_t end);
 char *ovp_render_export_json(OvpEngine *eng, const char *seq_id, const char *preset, const char *out_path, const char *branch);
 
 // Zero-copy live Metal presentation directly onto a native CAMetalLayer*
@@ -129,6 +132,7 @@ char *ovp_resolve_external_json(OvpEngine *eng, const char *action, const char *
 char *ovp_poll_external_changes_json(OvpEngine *eng, const char *branch);
 
 // Bounce exact 48 kHz post-mix sequence audio to WAV for on-device speech recognition
+char *ovp_print_output_json(OvpEngine *eng, const char *branch, int64_t revision, const char *output, const char *kind, const char *id, int64_t at);
 char *ovp_bounce_audio_wav_json(OvpEngine *eng, const char *seq_id, int64_t start_frame, int64_t end_frame, const char *out_wav_path, const char *branch);
 
 // Track #3: Real-time Metal GPU Video Scopes (Luma Waveform, RGB Parade, Vectorscope)

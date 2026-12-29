@@ -688,6 +688,8 @@ pub fn analyze_sequence_controlled(
     Ok(meter.finish())
 }
 
+pub mod print_audio;
+
 /// Publish only a complete bounce. The caller receives the peak over all windows.
 pub fn bounce_sequence(
     project: &Project,
@@ -878,6 +880,103 @@ fn parse_ffprobe_rat(s: &str) -> OvpResult<WireRational> {
         .parse()
         .map_err(|_| OvpError::new(ErrorCode::InvalidInput, format!("bad den {s}")))?;
     Ok(Rational::new(n, d)?.to_wire_nonneg()?)
+}
+
+// Treat timecode as metadata. Unrecognized rates, labels and missing clocks
+// leave the asset importable and allow waveform or manual alignment instead.
+fn camera_clock(meta: &serde_json::Value) -> Option<ovp_format::SourceTimecode> {
+    let stream = meta["streams"]
+        .as_array()?
+        .iter()
+        .find(|s| s["codec_type"] == "video" && s["disposition"]["attached_pic"] != 1)?;
+    let text = stream["tags"]["timecode"]
+        .as_str()
+        .or_else(|| meta["format"]["tags"]["timecode"].as_str())?;
+    let rate = parse_ffprobe_rat(stream["r_frame_rate"].as_str()?).ok()?;
+    let nominal = match (rate.n, rate.d) {
+        (n @ 1..=120, 1) => n,
+        (24000 | 30000 | 60000, 1001) => rate.n / 1000,
+        _ => return None,
+    };
+    let b = text.as_bytes();
+    if b.len() != 11 || b[2] != b':' || b[5] != b':' || !matches!(b[8], b':' | b';') {
+        return None;
+    }
+    let pair = |i: usize| -> Option<i64> {
+        let digits = &b[i..i + 2];
+        if !digits.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        Some(i64::from(digits[0] - b'0') * 10 + i64::from(digits[1] - b'0'))
+    };
+    let (hh, mm, ss, ff) = (pair(0)?, pair(3)?, pair(6)?, pair(9)?);
+    if hh >= 24 || mm >= 60 || ss >= 60 || ff >= nominal {
+        return None;
+    }
+    let minutes = hh * 60 + mm;
+    let drop_frame = b[8] == b';';
+    let mut start_frame = (minutes * 60 + ss) * nominal + ff;
+    if drop_frame {
+        let skip = match (rate.n, rate.d) {
+            (30000, 1001) => 2,
+            (60000, 1001) => 4,
+            _ => return None,
+        };
+        if minutes % 10 != 0 && ss == 0 && ff < skip {
+            return None;
+        }
+        start_frame -= skip * (minutes - minutes / 10);
+    }
+    Some(ovp_format::SourceTimecode {
+        start_frame,
+        rate,
+        drop_frame,
+    })
+}
+
+// Broadcast WAV stores the sample count since midnight at the recorded rate.
+// Keep it exact rather than rounding a sample clock onto a video timebase.
+fn recorder_clock(meta: &serde_json::Value) -> Option<WireRational> {
+    if meta["format"]["format_name"] != "wav" {
+        return None;
+    }
+    let sample = meta["format"]["tags"]["time_reference"]
+        .as_str()?
+        .parse::<u64>()
+        .ok()?;
+    let stream = meta["streams"]
+        .as_array()?
+        .iter()
+        .find(|s| s["codec_type"] == "audio")?;
+    let rate = stream["sample_rate"].as_str()?.parse::<u32>().ok()?;
+    if rate == 0 || sample >= 86_400 * u64::from(rate) {
+        return None;
+    }
+    Rational::new(sample.into(), rate.into())
+        .ok()?
+        .to_wire_nonneg()
+        .ok()
+}
+
+#[test]
+fn recording_clocks_reject_invalid_labels_and_preserve_drop_frame_and_samples() {
+    use serde_json::json;
+    let tc = |v: &str| {
+        camera_clock(
+            &json!({"streams":[{"codec_type":"video","tags":{"timecode":v},"r_frame_rate":"30000/1001"}]}),
+        )
+    };
+    assert_eq!(tc("01:00:00;00").unwrap().start_frame, 107892);
+    assert_eq!(tc("00:01:00;02").unwrap().start_frame, 1800);
+    assert_eq!(tc("00:01:00:00").unwrap().start_frame, 1800);
+    for bad in ["00:01:00;01", "00:00:00:30", "bad", "25:00:00:00"] {
+        assert!(tc(bad).is_none())
+    }
+    let wav = json!({"streams":[{"codec_type":"audio","sample_rate":"44100"}],"format":{"format_name":"wav","tags":{"time_reference":"44101"}}});
+    assert_eq!(
+        recorder_clock(&wav),
+        Some(WireRational { n: 44101, d: 44100 })
+    );
 }
 
 #[derive(Debug, Clone)]
@@ -1672,6 +1771,9 @@ pub fn probe_media_asset_with_progress(
             }
         }
     }
+    if let Some(clock) = recorder_clock(&meta) {
+        probe_meta.insert("sampleClock".into(), serde_json::json!(clock));
+    }
     let extensions = Some(BTreeMap::from([("ovp.probe".to_string(), probe_meta)]));
 
     let asset = Asset {
@@ -1689,7 +1791,7 @@ pub fn probe_media_asset_with_progress(
         },
         extensions,
         reel: None,
-        source_timecode: None,
+        source_timecode: camera_clock(&meta),
         fingerprint: Some(fp),
         essence_hash: None,
     };

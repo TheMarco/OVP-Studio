@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:04,000
+A traveler crosses the black sand.
+
+2
+00:00:04,000 --> 00:00:07,000
+The wind catches an orange hood.
+
+3
+00:00:07,000 --> 00:00:12,000
+The last light slips behind the cliffs.

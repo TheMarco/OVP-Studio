@@ -49,7 +49,7 @@ struct TopToolbarView: View {
 
             toolbarDivider
 
-            // 2. NLE Tool Palette (Select V, Trim B, Razor C, Slip Y)
+            // 2. NLE Tool Palette (Select V, Trim T, Razor C, Slip Y)
             HStack(spacing: 2) {
                 ForEach(EditTool.allCases) { tool in
                     let active = store.activeTool == tool

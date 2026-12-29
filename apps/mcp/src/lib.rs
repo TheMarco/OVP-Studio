@@ -568,9 +568,10 @@ impl McpServer {
                     "pathCount": count, "changes": all
                 }), "changes", 128)
             }
-            "motion_catalog" | "motion_compile" | "music_analyze" | "visual_qc"
-            | "music_video_import" | "vision_compile" | "shader_list" | "shader_validate"
-            | "shader_submit" | "shader_preview" | "shader_apply" | "shader_remove" => {
+            "editor_compile" | "motion_catalog" | "motion_compile" | "music_analyze"
+            | "visual_qc" | "music_video_import" | "vision_compile" | "shader_list"
+            | "shader_validate" | "shader_submit" | "shader_preview" | "shader_apply"
+            | "shader_remove" => {
                 let br = Self::req_str(args, "branchId")?;
                 let pid = Self::req_str(args, "projectId")?;
                 grant.check(pid, Some(br), Capability::Read)?;
@@ -579,6 +580,9 @@ impl McpServer {
                 }
                 let project = self.session.preview_head(&grant, br)?;
                 let mut body = args.clone();
+                if body["previewEdit"] == true {
+                    grant.check(pid, Some(br), Capability::PreviewRead)?;
+                }
                 match name {
                     "shader_list" | "shader_validate" | "shader_submit" | "shader_preview"
                     | "shader_apply" | "shader_remove" => body["action"] = json!(name),
@@ -586,17 +590,100 @@ impl McpServer {
                     "music_analyze" => body["action"] = json!("music"),
                     "visual_qc" => body["action"] = json!("qc"),
                     "music_video_import" => body["action"] = json!("import"),
-                    // Local install and file commands must never dispatch through MCP.
-                    _ if body["action"]
-                        .as_str()
-                        .is_some_and(|a| a.starts_with("shader_")) =>
-                    {
+                    "editor_compile" => {
+                        grant.check(pid, Some(br), Capability::Compile)?;
+                        let action = Self::req_str(args, "action")?;
+                        if !matches!(
+                            action,
+                            "sourceEdit"
+                                | "matchFrame"
+                                | "organize"
+                                | "pasteClips"
+                                | "duplicate"
+                                | "pasteAttributes"
+                                | "slip"
+                                | "roll"
+                                | "slide"
+                                | "closeGap"
+                                | "marker"
+                                | "captions"
+                                | "importCaptions"
+                                | "editCaption"
+                                | "splitCaption"
+                                | "mergeCaption"
+                                | "exportCaptions"
+                                | "captionVisibility"
+                                | "captionStyle"
+                                | "extractRange"
+                                | "detectScenes"
+                                | "stabilize"
+                                | "syncAudio"
+                                | "duckMusic"
+                                | "reviewImport"
+                                | "reviewExport"
+                                | "exportChapters"
+                                | "resolveNote"
+                                | "transcriptSearch"
+                                | "template"
+                                | "ease"
+                                | "animationInfo"
+                                | "beatCut"
+                                | "angleCut"
+                                | "angleTake"
+                                | "visualSearch"
+                                | "routeAudio"
+                                | "audioMeter"
+                                | "editCompound"
+                                | "compound"
+                                | "unpack"
+                                | "interpolation"
+                                | "mixTrack"
+                                | "interchangeCheck"
+                                | "portrait"
+                                | "transition"
+                        ) {
+                            return Err(OvpError::new(
+                                ErrorCode::PermissionDenied,
+                                "Unsupported editor action",
+                            ));
+                        }
+                        if matches!(
+                            action,
+                            "detectScenes"
+                                | "stabilize"
+                                | "syncAudio"
+                                | "duckMusic"
+                                | "portrait"
+                                | "visualSearch"
+                                | "audioMeter"
+                        ) {
+                            grant.check(pid, Some(br), Capability::PreviewRead)?;
+                        }
+                    }
+                    "motion_compile"
+                        if matches!(
+                            body["action"].as_str(),
+                            Some(
+                                "layer"
+                                    | "title"
+                                    | "karaoke"
+                                    | "effect"
+                                    | "remove"
+                                    | "link"
+                                    | "markers"
+                            )
+                        ) => {}
+                    "vision_compile"
+                        if matches!(
+                            body["action"].as_str(),
+                            Some("track" | "reframe" | "avoid" | "segment" | "depth")
+                        ) => {}
+                    _ => {
                         return Err(OvpError::new(
                             ErrorCode::PermissionDenied,
-                            "Use the dedicated shader tools",
+                            "Use a supported action for this tool",
                         ))
                     }
-                    _ => {}
                 }
                 let mut result = ovp_plan::studio::request(&project, &self.project_dir, br, &body)?;
                 if name == "shader_list" {
@@ -1093,8 +1180,37 @@ mod tests {
             let (example, _) = rest.split_once("```").expect("missing end of JSON example");
             serde_json::from_str(example).expect("invalid MCP guide example")
         }
-        let args = example_args(GUIDE);
-        assert_eq!(args, example_args(&GUIDE.replace('\n', "\r\n")));
+        // Each guide section has its own tool and input schema.
+        let section = |heading: &str| {
+            GUIDE
+                .split_once(heading)
+                .unwrap()
+                .1
+                .split("\n## ")
+                .next()
+                .unwrap()
+        };
+        let examples = section("## Editor commands")
+            .split("```json")
+            .skip(1)
+            .collect::<Vec<_>>();
+        assert!(examples.len() >= 2);
+        for example in examples {
+            let body: Value = serde_json::from_str(example.split_once("```").unwrap().0).unwrap();
+            let result = server
+                .execute(
+                    Grant::agent_default("editor", "film", 5),
+                    "editor_compile",
+                    &body,
+                )
+                .unwrap();
+            assert!(result["transaction"]["operations"]
+                .as_array()
+                .is_some_and(|ops| !ops.is_empty()));
+        }
+        let motion = section("## Motion, sound and analysis");
+        let args = example_args(motion);
+        assert_eq!(args, example_args(&motion.replace('\n', "\r\n")));
         let result = server
             .execute(
                 Grant::agent_default("editor", "film", 5),
@@ -1220,6 +1336,20 @@ mod tests {
             json!({"projectId":"film","branchId":"main","family":"Missing OVP Test Family 947"})
         )
         .is_err());
+        for tool in ["motion_compile", "editor_compile", "vision_compile"] {
+            assert!(call(tool, json!({"projectId":"film","branchId":"main","action":"sourcePreview","assetId":"source","frame":0})).is_err());
+        }
+        let note = call("editor_compile", json!({"projectId":"film","branchId":"main","action":"marker","label":"Chorus","at":32})).unwrap();
+        assert_eq!(note["transaction"]["operations"][0]["op"], "marker.put");
+        let bus=call("editor_compile",json!({"projectId":"film","branchId":"main","action":"routeAudio","busId":"music","gainDb":-3})).unwrap();
+        assert_eq!(
+            bus["transaction"]["operations"][0]["op"],
+            "sequence.routing"
+        );
+        let pass=call("editor_compile",json!({"projectId":"film","branchId":"main","action":"angleTake","at":0,"end":20,"switches":[{"at":0,"assetId":"roll","sourceIn":5},{"at":10,"assetId":"roll","sourceIn":30}]})).unwrap();
+        assert!(pass["transaction"]["operations"].as_array().unwrap().len() > 2);
+        let flow=call("editor_compile",json!({"projectId":"film","branchId":"main","action":"interpolation","clipId":"opening","mode":"flow"})).unwrap();
+        assert_eq!(flow["transaction"]["operations"][0]["mode"], "flow");
         let result=call("motion_compile",json!({"projectId":"film","branchId":"main","action":"layer","text":"Title","length":48,"effects":[{"type":"motion.type","params":{"mode":"wave"}}]})).unwrap();
         call(
             "proposal_stage",
@@ -1269,6 +1399,10 @@ mod tests {
             ErrorCode::NoncanonicalRational
         );
         call("project_validate", json!({"transaction":tx})).unwrap();
+        let mut batched = tx.clone();
+        batched["operations"] = json!([{"op":"sequence.editMany","sequenceId":"main",
+            "entries":[{"op":"clip.place","clipId":"shot","clip":clip}]}]);
+        call("project_validate", json!({"transaction":batched})).unwrap();
         tx["operations"].as_array_mut().unwrap().insert(
             0,
             json!({

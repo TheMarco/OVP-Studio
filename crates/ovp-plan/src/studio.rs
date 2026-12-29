@@ -6,7 +6,14 @@ use ovp_format::*;
 use ovp_time::{frame_sample, Rational, WireRational};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
+mod design;
+mod dialogue;
+mod editor;
+mod finish;
+pub(crate) mod interpolation;
+mod review;
 mod shader;
+mod shots;
 mod skill;
 mod vision;
 pub(crate) use vision::map_frame;
@@ -333,6 +340,18 @@ fn inspect(
 
 /// Execute analysis or compile an ordinary V5 transaction for the caller's existing review path.
 pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Value> {
+    request_with_clipboard(p, dir, branch, a, None)
+}
+
+/// The UI resolves its clipboard against the saved revision of this cut.
+/// No pasted project data is taken from untrusted tool arguments.
+pub fn request_with_clipboard(
+    p: &Project,
+    dir: &Path,
+    branch: &str,
+    a: &Value,
+    clipboard: Option<&Project>,
+) -> OvpResult<Value> {
     let action = string(a, "action")?;
     if action == "catalog" {
         let family = a["family"].as_str().unwrap_or("OVP Manrope");
@@ -644,13 +663,28 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
         "track" | "reframe" | "avoid" | "segment" | "depth" => {
             vision::compile(p, dir, sid, seq, a, &mut ops)?
         }
-        _ => return Err(err("unknown studio action")),
+        "interchangeCheck" => finish::interchange(p, sid, a)?,
+        "portrait" => finish::portrait(p, dir, sid, branch, a, &mut ops)?,
+        "transition" => finish::transition(seq, sid, a, &mut ops)?,
+        "detectScenes" | "stabilize" => shots::compile(p, dir, sid, a, &mut ops)?,
+        "template" | "exportTemplate" | "importTemplate" | "ease" | "animationInfo" => {
+            design::compile(p, sid, a, &mut ops)?
+        }
+        "reviewExport" | "reviewImport" | "resolveNote" | "exportChapters" | "transcriptSearch" => {
+            let (edits, report) = review::compile(p, a)?;
+            ops.extend(edits);
+            report
+        }
+        "syncAudio" | "duckMusic" => dialogue::compile(p, dir, sid, a, &mut ops)?,
+        "interpolation" => interpolation::compile(p, dir, sid, a, &mut ops)?,
+        _ => editor::compile(p, dir, sid, branch, a, &mut ops, clipboard)?,
     };
     let mut result = json!({"report":report,"revision":p.revision});
     if !ops.is_empty() {
-        if ops.len() > 1000 {
+        ovp_domain::reducer::pack_timeline_edits(p, &mut ops);
+        if ops.len() > ovp_domain::reducer::MAX_OPERATIONS {
             return Err(err(
-                "over 1000 operations. Select a shorter range or use bars only",
+                "This edit exceeds 1,000 operations. Select a shorter range.",
             ));
         }
         let hash = digest_json(a)?;
@@ -672,7 +706,19 @@ pub fn request(p: &Project, dir: &Path, branch: &str, a: &Value) -> OvpResult<Va
             description: format!("Studio • {action}"),
             operations: ops,
         };
-        ovp_domain::ProjectReducer::reduce_snapshot(p, branch, &tx, "studio", true, None)?;
+        let (after, _) =
+            ovp_domain::ProjectReducer::reduce_snapshot(p, branch, &tx, "studio", true, None)?;
+        if a["previewEdit"] == true {
+            result["preview"] = editor::preview_edge(
+                p,
+                &after,
+                dir,
+                sid,
+                a,
+                &result["report"],
+                tx.operations.len(),
+            )?;
+        }
         result["transaction"] = json!(tx);
     }
     Ok(result)

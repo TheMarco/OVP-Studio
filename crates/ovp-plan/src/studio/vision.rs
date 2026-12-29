@@ -230,6 +230,18 @@ pub(super) fn compile(
     let mut id = fresh(&c.effects, "analysis");
     let mut gaps = vec![];
     let saved = matches!(action, "segment" | "depth") && a["assetId"].is_string();
+    let window = action == "track" && a["window"] == true;
+    if action == "track" {
+        if let Some(points) = a.get("points") {
+            let list = points.as_array().ok_or_else(|| err("Expected points"))?;
+            if !(3..=24).contains(&list.len()) || (!window && list.len() != 4) {
+                return Err(err("Use 3–24 mask points or 4 screen corners"));
+            }
+            for point in list {
+                coords::<2>(point)?;
+            }
+        }
+    }
     let rows = if saved {
         vec![]
     } else if let Some(v) = a
@@ -267,16 +279,28 @@ pub(super) fn compile(
             }
         }
         "track" => {
-            let mut paths: [Vec<(i64, f64)>; 8] = Default::default();
+            let count = if window {
+                rows.iter()
+                    .find_map(|v| v.as_array().map(Vec::len))
+                    .unwrap_or(4)
+            } else {
+                4
+            };
+            if !(3..=24).contains(&count) {
+                return Err(err("Use 3–24 mask points"));
+            }
+            let mut paths = vec![Vec::new(); count * 2];
             for (at, row) in measurements() {
                 if row.is_null() {
                     gaps.push(at);
                     continue;
                 }
-                if row.as_array().map(Vec::len) != Some(4) {
-                    return Err(err("each quad needs four [x,y] corners"));
+                if row.as_array().map(Vec::len) != Some(count) {
+                    return Err(err(format!(
+                        "each measured frame needs {count} [x,y] points"
+                    )));
                 }
-                for j in 0..4 {
+                for j in 0..count {
                     let [x, y] = coords(&row[j])?;
                     paths[2 * j].push((at, x));
                     paths[2 * j + 1].push((at, y));
@@ -289,7 +313,29 @@ pub(super) fn compile(
             for (i, path) in paths.iter().enumerate() {
                 params[format!("{}{}", if i % 2 == 0 { "x" } else { "y" }, i / 2)] = curve(path)
             }
-            motion::effect("motion.pin", params)?
+            if window {
+                params["count"] = json!(count);
+                // The tracker owns geometry. Pass the remaining controls
+                // through the same catalog validation as a static window.
+                if let Some(overrides) = a.get("params") {
+                    let controls = overrides
+                        .as_object()
+                        .ok_or_else(|| err("Expected mask parameters"))?;
+                    for (key, value) in controls {
+                        if key == "count"
+                            || key
+                                .strip_prefix(['x', 'y'])
+                                .is_some_and(|n| n.parse::<usize>().is_ok())
+                        {
+                            continue;
+                        }
+                        params[key] = value.clone();
+                    }
+                }
+                motion::effect("motion.window", params)?
+            } else {
+                motion::effect("motion.pin", params)?
+            }
         }
         _ => {
             let scale = a["scale"].as_f64().unwrap_or(1.4).clamp(1., 8.);

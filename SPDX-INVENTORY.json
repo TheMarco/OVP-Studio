@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "OVP-Studio-0.3.1",
-  "documentNamespace": "https://ovp.studio/spdx/1f7e78bb8cf806b8eee99e9c82b87e267588eacb9f6034b3e862d0f9468c6355",
+  "documentNamespace": "https://ovp.studio/spdx/919101f101afbcdef01322374328db9954aa3174c3ad93c962378d3e13162f74",
   "creationInfo": {
-    "created": "2026-12-28T19:04:21Z",
+    "created": "2026-12-29T00:22:19Z",
     "creators": [
       "Tool: ovp-inventory-1"
     ]
@@ -11030,6 +11030,11 @@
     {
       "spdxElementId": "SPDXRef-Cargo-02b16ec0d146d9f36ee7fd4a",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-bb26e4798fac27f500fecf70"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-02b16ec0d146d9f36ee7fd4a",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-def40a920a30cc4f2dedfb29"
     },
     {
@@ -11581,6 +11586,11 @@
       "spdxElementId": "SPDXRef-Cargo-1425f781f64366e3dfe6db96",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-e44ec7417d8bd0492de7e498"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-1441f51e6508153b97e7c97c",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-02b16ec0d146d9f36ee7fd4a"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-1441f51e6508153b97e7c97c",
@@ -12721,6 +12731,11 @@
       "spdxElementId": "SPDXRef-Cargo-2b67f52c94905580e804407d",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-02b16ec0d146d9f36ee7fd4a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-2b67f52c94905580e804407d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-06b86db3e22999c1b39dfd67"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-2b67f52c94905580e804407d",
@@ -15125,6 +15140,11 @@
     {
       "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-233ea13f96b5da63c4089f86"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-2b67f52c94905580e804407d"
     },
     {
@@ -15191,6 +15211,16 @@
       "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-b170de50f3b513dac298fab8"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-bd375f3bde2aed7715073d09"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-c81cff1a9722231dbdd7dbec"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-5e6dd23b3c4c3c987ff943d0",

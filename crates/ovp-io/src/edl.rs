@@ -346,8 +346,28 @@ pub fn export_cmx3600_edl(project: &Project, sequence_id: &str) -> OvpResult<(St
         use ovp_time::Rational;
         let rate = Rational::from_wire_positive(seq.fps)?;
         let source_rate = Rational::new(src_rate_n as i128, src_rate_d as i128)?;
+        // The selected stream's start offset shifts every sample once:
+        // container time minus offset is stream-local media time.
+        let stream_offset = match &clip.source {
+            ClipSource::Asset {
+                asset_id,
+                stream_id,
+            } => project
+                .assets
+                .get(asset_id)
+                .and_then(|a| a.streams.get(stream_id))
+                .and_then(|s| match s {
+                    ovp_format::Stream::Video { start_offset, .. }
+                    | ovp_format::Stream::Audio { start_offset, .. } => *start_offset,
+                    _ => None,
+                })
+                .map(Rational::from_wire_nonneg)
+                .transpose()?
+                .unwrap_or(Rational::ZERO),
+            _ => Rational::ZERO,
+        };
         let source_frame = |offset: i64| -> OvpResult<i64> {
-            let t = mapped_source_time(clip, offset, rate)?;
+            let t = mapped_source_time(clip, offset, rate)?.checked_sub(stream_offset)?;
             let frames = t.checked_mul(source_rate)?.floor_i64()?;
             tc_start
                 .checked_add(frames)
@@ -628,6 +648,52 @@ mod tests {
         assert!(
             line.contains("01:00:00:23 01:00:06:23"),
             "source timecode offset applied, got: {line}"
+        );
+    }
+
+    #[test]
+    fn stream_start_offset_shifts_source_in_out_once_with_timecode() {
+        let tc = SourceTimecode {
+            start_frame: 86400,
+            rate: WireRational::from_reduced(FPS_N, FPS_D),
+            drop_frame: false,
+        };
+        let (id, mut asset_entry) = asset("roll", Some("REEL01"), Some(tc));
+        if let Some(Stream::Video { start_offset, .. }) = asset_entry.streams.get_mut("picture") {
+            *start_offset = Some(WireRational::from_reduced(1, 1));
+        }
+        // Decoy: an unselected stream offset must not leak into the export.
+        asset_entry.streams.insert(
+            "other".to_string(),
+            Stream::Video {
+                index: 1,
+                time_base: WireRational::from_reduced(1001, 24000),
+                duration: WireRational::from_reduced(100, 1),
+                width: 320,
+                height: 180,
+                nominal_fps: WireRational::from_reduced(FPS_N, FPS_D),
+                cadence: ovp_format::Cadence::Cfr,
+                color: "bt709/rgb/full".to_string(),
+                start_offset: Some(WireRational::from_reduced(5, 1)),
+                index_hash: None,
+                conform: None,
+            },
+        );
+        let proj = project(
+            vec![(id, asset_entry)],
+            vec![("v1".to_string(), track("Picture", TrackKind::Video))],
+            vec![(
+                "opening".to_string(),
+                clip("Opening", "v1", asset_src("roll"), 0, 144, (1, 1), (1, 1)),
+            )],
+            vec![],
+            vec![],
+        );
+        let (edl, _) = export_cmx3600_edl(&proj, "main").unwrap();
+        let line = edl.lines().find(|l| l.starts_with("001 ")).unwrap();
+        assert!(
+            line.contains("01:00:00:00 01:00:06:00 00:00:00:00 00:00:06:00"),
+            "selected 1 s stream offset applied once with timecode, got: {line}"
         );
     }
 

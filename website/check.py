@@ -1,4 +1,5 @@
 """Catch missing page assets, broken anchors and inconsistencies in the sample."""
+from base64 import b64decode
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
@@ -11,12 +12,13 @@ SITE = Path(__file__).resolve().parent / "dist"
 
 
 class Document(HTMLParser):
-    def __init__(self, path):
+    def __init__(self, path, source=None):
         super().__init__()
         self.ids = set()
         self.urls = []
         self.path = path
-        source = path.read_text()
+        if source is None:
+            source = path.read_text()
         assert not re.search(r"@[a-z_]+@|\{\{[a-z0-9-]+\}\}", source), path
         self.feed(source)
 
@@ -30,6 +32,9 @@ class Document(HTMLParser):
                 self.urls.append(data[attr])
         if tag == "img":
             assert "alt" in data, data
+            # Reserve the screenshots before a reader jumps to a late chapter.
+            if "guide-shot" in data.get("class", "").split():
+                assert int(data.get("width", 0)) > 0 and int(data.get("height", 0)) > 0, data
         if tag == "meta" and data.get("property") == "og:image":
             assert data["content"].startswith("https://"), data
             self.urls.append(data["content"])
@@ -75,9 +80,29 @@ def check():
         for path in manifests:
             language = json.loads(z.read(path)).get("language", "glsl")
             assert b"effect(" in z.read(path.replace("manifest.json", f"shader.{language}"))
+    manual = SITE / "manual/index.html"
+    assert "<h3>" not in manual.read_text(), "Each searchable heading needs its own anchor"
+    topics = re.findall(r'<section id="([\w-]+)">', manual.read_text())
+    practice = (SITE / "spec/examples/north-atlantic.srt").read_bytes()
     with ZipFile(SITE / "files/Studio-Help.zip") as z:
         assert guide == z.read("MCP-GUIDE.md")
-        assert b'id="motion"' in z.read("Studio-Help.html")
+        assert practice == z.read("north-atlantic.srt")
+        source = z.read("Studio-Help.html").decode()
+        offline = Document("Studio-Help.html", source)
+        assert (SITE / "manual-search.js").read_text() in source
+        assert re.findall(r'<section id="([\w-]+)">', source) == topics
+        for url in offline.urls:
+            if url.startswith("#"):
+                assert url[1:] in offline.ids, url
+            elif url.startswith("data:application/x-subrip;base64,"):
+                assert b64decode(url.split(",", 1)[1], validate=True) == practice
+            else:
+                assert url.startswith("https://") or url in z.namelist(), url
+        assert any(url.startswith("data:application/x-subrip;base64,") for url in offline.urls)
+    for doc in (offline, docs[manual]):
+        assert "manual-search" in doc.ids and "manual-topics" in doc.ids
+        assert all("#" + key in doc.urls for key in topics)
+    assert {"captions", "sound", "motion", "export", "portrait"} <= set(topics)
     with ZipFile(SITE / "assets/Afterglow.zip") as z:
         check_segments(z, "Afterglow.ovp/")
         study = json.loads(z.read("Afterglow.ovp/project.json"))
@@ -95,6 +120,10 @@ def check():
         assert seq["fps"] == {"n": 24, "d": 1}
         assert [(seq["clips"][key]["start"], seq["clips"][key]["length"])
                 for key in ("c1", "c2", "c3")] == [(0, 96), (96, 72), (168, 120)]
+        timings = re.findall(rb"^00:00:(\d\d),000 --> 00:00:(\d\d),000$", practice.replace(b"\r\n", b"\n"), re.M)
+        assert [(24 * int(a), 24 * (int(b) - int(a))) for a, b in timings] == [
+            (seq["clips"][key]["start"], seq["clips"][key]["length"]) for key in ("c1", "c2", "c3")
+        ]
         edit = json.loads((SITE / "files/trim.json").read_text())
         assert edit["projectId"] == p["projectId"] and edit["baseRevision"] == p["revision"]
     print(f"Checked {len(docs)} pages, local links, fragments, assets and sample media.")

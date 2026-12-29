@@ -379,6 +379,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -461,6 +464,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -543,6 +549,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -625,6 +634,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -677,6 +689,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -729,6 +744,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -781,6 +799,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -866,6 +887,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -918,6 +942,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -970,6 +997,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -1022,6 +1052,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -1152,6 +1185,9 @@
                                   "hold",
                                   "linear"
                                 ]
+                              },
+                              "generated": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -2257,6 +2293,23 @@
               "required": [
                 "envelope"
               ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "spatial"
+              ],
+              "properties": {
+                "spatial": {
+                  "enum": [
+                    "dip",
+                    "wipe",
+                    "push",
+                    "zoom"
+                  ]
+                }
+              },
               "additionalProperties": false
             }
           ]

@@ -7,6 +7,7 @@ are never read here.
 """
 import json
 import re
+import runpy
 import sys
 from pathlib import Path
 
@@ -57,12 +58,14 @@ def main():
 
     build = (ROOT / "website/build.py").read_text()
     fallback = re.search(r'ovp-studio_([\d.]+)-\d+_[A-Za-z0-9_.+-]+\.deb', build)
-    label = re.search(r'Version ([\d.]+) \u00b7', build)
-    if not fallback or not label:
-        failures.append("website/build.py carries no .deb fallback or Version label")
-    else:
-        check("website .deb fallback", fallback[1], "website/build.py")
-        check("website Version label", label[1], "website/build.py")
+    check("website .deb fallback", fallback[1] if fallback else None, "website/build.py")
+    # Each card describes its own installer. Released builds can differ by platform.
+    version_label = runpy.run_path(str(ROOT / "website/build.py"))["package_version"]
+    for filename in (deb, win):
+        if filename:
+            check("website package label", version_label(filename[0]).removeprefix(" · "), "website/build.py")
+    if version_label("https://example.org/releases/download/v1.2.3/OVP.dmg") != " · 1.2.3":
+        failures.append("website/build.py should use the linked release tag for its installer label")
 
     if failures:
         print("\n".join(failures), file=sys.stderr)

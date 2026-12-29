@@ -15,6 +15,11 @@ struct TimelineIndex {
     }
     private var lanes: [String: [Span]] = [:]
     private var edges: [Edge] = []
+    private(set) var gapBefore: [String:Int64] = [:]
+    private var linkedStarts: [String:Int64] = [:]
+    func linkedOffset(_ group:String, start:Int64)->Int64 {
+        start - (linkedStarts[group] ?? start)
+    }
     private(set) var duration: Int64 = 1
 
     init(_ sequence: SequenceModel?) {
@@ -25,12 +30,18 @@ struct TimelineIndex {
             let last = sequence.tracks[clip.trackId]?.kind == "audio"
                 ? audioEndFrame(clip.start + clip.length, fps: sequence.fps) : end
             duration = max(duration, last)
+            if let group=clip.linkGroup {linkedStarts[group]=min(linkedStarts[group] ?? start,start)}
             lanes[clip.trackId, default: []].append(Span(id: id, start: start, end: end))
             edges.append(Edge(frame: start, id: id, group: clip.linkGroup))
             edges.append(Edge(frame: end, id: id, group: clip.linkGroup))
         }
         for track in Array(lanes.keys) {
             lanes[track]?.sort { ($0.start, $0.end, $0.id) < ($1.start, $1.end, $1.id) }
+            var previous:Int64=0
+            for span in lanes[track] ?? [] {
+                if span.start>previous {gapBefore[span.id]=span.start-previous}
+                previous=span.end
+            }
         }
         edges.sort { $0.frame < $1.frame }
     }

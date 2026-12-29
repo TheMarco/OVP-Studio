@@ -22,11 +22,15 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::process::Command;
 use std::process::Stdio;
+mod chroma;
+mod flow;
 mod graphics;
 mod motion;
 pub mod ocio;
 pub mod plugins;
 mod proxy;
+mod spatial;
+mod window;
 use proxy::ProxyStamp;
 pub use proxy::{generate_prores_proxy, proxy_path_for, ProxyInfo};
 pub mod shaders;
@@ -155,6 +159,10 @@ pub enum ExportPreset {
     ProresMezzanine,
     /// Widely playable SDR H.264 (.mp4/.mov) with Rec.709 1-1-1 tags and 48 kHz audio.
     MasterSdr,
+    #[serde(rename = "review-720")]
+    Review720,
+    #[serde(rename = "share-1080")]
+    Share1080,
     /// P5 IO-001: HDR10 PQ (SMPTE ST 2084, HEVC 10-bit Main10, BT.2020) + 48 kHz AAC (.mov/.mp4).
     MasterHdrPq10,
     /// P5 IO-001: HDR HLG (ARIB STD-B67, HEVC 10-bit Main10, BT.2020) + 48 kHz AAC (.mov/.mp4).
@@ -162,11 +170,23 @@ pub enum ExportPreset {
 }
 
 impl ExportPreset {
+    fn dimensions(self, w: u32, h: u32) -> (u32, u32) {
+        let (long, short) = match self {
+            Self::Review720 => (1280., 720.),
+            Self::Share1080 => (1920., 1080.),
+            _ => return (w, h),
+        };
+        let scale = (long / w.max(h) as f64)
+            .min(short / w.min(h) as f64)
+            .min(1.);
+        let even = |n: u32| (((n as f64 * scale / 2.).round() as u32) * 2).max(2);
+        (even(w), even(h))
+    }
     /// The 4:2:0 encoders cannot represent an odd-sized canvas. Keep the
     /// requested dimensions intact for formats that can represent them.
     fn check_dimensions(self, width: i64, height: i64) -> OvpResult<()> {
         let codec = match self {
-            Self::MasterSdr => "H.264",
+            Self::MasterSdr | Self::Review720 | Self::Share1080 => "H.264",
             Self::MasterHdrPq10 | Self::MasterHdrHlg10 => "HEVC",
             Self::LosslessPngMov | Self::ProresMezzanine => return Ok(()),
         };
@@ -258,15 +278,18 @@ pub fn render_dependency_digest(project: &Project, sequence_id: &str) -> OvpResu
     }
     let mut clips_proj = BTreeMap::new();
     for (cid, c) in &seq.clips {
-        clips_proj.insert(
-            cid.clone(),
-            serde_json::json!({
-                "trackId": c.track_id, "source": c.source, "start": c.start,
-                "length": c.length, "sourceIn": c.source_in, "speed": c.speed,
-                "enabled": c.enabled, "effects": c.effects, "effectOrder": c.effect_order,
-                "fades": c.fades,
-            }),
-        );
+        let mut state = serde_json::json!({
+            "trackId": c.track_id, "source": c.source, "start": c.start,
+            "length": c.length, "sourceIn": c.source_in, "speed": c.speed,
+            "enabled": c.enabled, "effects": c.effects, "effectOrder": c.effect_order,
+            "fades": c.fades,
+        });
+        if studio::interpolation::mode(c) == "flow" {
+            state["opticalFlow"] = serde_json::Value::Bool(true);
+        } else if studio::interpolation::blend_enabled(c) {
+            state["frameBlending"] = serde_json::Value::Bool(true);
+        }
+        clips_proj.insert(cid.clone(), state);
     }
     let mut asset_hashes = BTreeMap::new();
     for (aid, a) in &project.assets {
@@ -507,6 +530,12 @@ impl SceneItem {
 /// One video track's ordered contribution: a single covering clip, or a dissolve
 /// pair evaluated in place on that track.
 enum Contribution {
+    Spatial {
+        a: SceneItem,
+        b: SceneItem,
+        weight: f32,
+        kind: ovp_format::SpatialTransition,
+    },
     Single {
         clip: Clip,
         item: SceneItem,
@@ -619,6 +648,93 @@ struct ClipParams {
 /// supporting both exact V4 constant rational speed AND P5 keyframed `core.timewarp` variable speed ramps!
 fn eval_clip_source_seconds(clip: &Clip, local_frame: i64, fps: Rational) -> OvpResult<Rational> {
     ovp_domain::validate::mapped_source_time(clip, local_frame, fps)
+}
+
+/// Blend axis for retimed picture: exact tick position plus the next frame.
+/// CFR carries the integer frame step; VFR carries the next table entry.
+enum BlendAxis {
+    Cfr { x: Rational, step: i64 },
+    Vfr { tick: Rational, next: i64 },
+}
+
+/// Decode the bracketing pair around `pts_a` and mix them. Any unverifiable
+/// step (misaligned grid, missing partner, short stream) falls back to the
+/// single floor frame, never to a wrong blend.
+fn decode_blended(
+    dec: &mut VideoDecoder,
+    duration: Rational,
+    pts_a: i64,
+    axis: BlendAxis,
+    flow: bool,
+    warnings: &mut Vec<String>,
+) -> OvpResult<DecodedVideoFrame> {
+    use crate::studio::interpolation::mix_rgba8;
+    let (sw, sh) = (dec.width(), dec.height());
+    let (a, actual_a) = dec.decode_rgba_at_pts(pts_a)?;
+    let single = move |a: Vec<u8>| DecodedVideoFrame::CpuRgba {
+        pixels: a,
+        width: sw,
+        height: sh,
+        actual_pts: actual_a,
+    };
+    let tb = dec.time_base();
+    let start = dec.start_pts();
+    let in_range = |pts: i64| {
+        pts.checked_sub(start)
+            .and_then(|rel| Rational::from_i64(rel).checked_mul(tb).ok())
+            .map(|begin| begin < duration)
+            .unwrap_or(false)
+    };
+    // Exact weight of the later frame, or `None` for a single frame.
+    let later: Option<(i64, f32)> = match axis {
+        BlendAxis::Cfr { x, step } => match actual_a.checked_add(step) {
+            Some(next) if in_range(next) && next > actual_a => {
+                let w = x
+                    .checked_sub(Rational::from_i64(actual_a))
+                    .and_then(|d| d.checked_div(Rational::from_i64(step)))
+                    .map(|r| r.to_f64() as f32);
+                w.ok().map(|weight| (next, weight))
+            }
+            _ => None,
+        },
+        BlendAxis::Vfr { tick, next } => {
+            if actual_a != pts_a || next <= actual_a || !in_range(next) {
+                None
+            } else {
+                let w = tick
+                    .checked_sub(Rational::from_i64(actual_a))
+                    .and_then(|d| d.checked_div(Rational::from_i64(next - actual_a)))
+                    .map(|r| r.to_f64() as f32);
+                w.ok().map(|weight| (next, weight))
+            }
+        }
+    };
+    let (next, w) = match later {
+        Some((next, w)) if w > 0. && w < 1. => (next, w),
+        _ => return Ok(single(a)),
+    };
+    let b = match dec.decode_rgba_at_pts(next) {
+        Ok((pixels, actual)) if actual == next && pixels.len() == a.len() => pixels,
+        _ => {
+            warnings.push("frame blend partner unavailable; sampled".into());
+            return Ok(single(a));
+        }
+    };
+    let pixels = if flow {
+        warnings.push("optical flow runs on CPU".into());
+        flow::interpolate(&a, &b, sw, sh, w).ok_or_else(|| {
+            OvpError::new(ErrorCode::InvalidInput, "Invalid frame for optical flow")
+        })?
+    } else {
+        warnings.push("frame blending decodes on CPU".into());
+        mix_rgba8(&a, &b, w)?
+    };
+    Ok(DecodedVideoFrame::CpuRgba {
+        pixels,
+        width: sw,
+        height: sh,
+        actual_pts: actual_a,
+    })
 }
 
 fn eval_clip_video_params(clip: &Clip, local_frame: i64) -> ClipParams {
@@ -1283,13 +1399,17 @@ impl SceneRenderer {
                     ));
                 }
                 let dec = &mut entry.decoder;
-                let target_pts = match asset.streams.get(stream_id) {
-                    Some(Stream::Still { .. }) => 0,
+                let (target_pts, blend_axis): (i64, Option<BlendAxis>) = match asset
+                    .streams
+                    .get(stream_id)
+                {
+                    Some(Stream::Still { .. }) => (0, None),
                     Some(Stream::Video {
                         cadence,
                         start_offset,
                         index_hash,
                         time_base,
+                        nominal_fps,
                         ..
                     }) => {
                         let offset = start_offset
@@ -1297,11 +1417,20 @@ impl SceneRenderer {
                             .transpose()?
                             .unwrap_or(Rational::ZERO);
                         let t = eval_clip_source_seconds(clip, local, fps)?.checked_sub(offset)?;
+                        let step = Rational::from_wire_positive(*nominal_fps)
+                            .ok()
+                            .and_then(|f| {
+                                crate::studio::interpolation::frame_step_ticks(f, dec.time_base())
+                            });
                         if entry.using_proxy {
                             let ticks = t.checked_div(dec.time_base())?.floor_i64()?;
-                            dec.start_pts().checked_add(ticks).ok_or_else(|| {
+                            let pts = dec.start_pts().checked_add(ticks).ok_or_else(|| {
                                 OvpError::new(ErrorCode::NumberRange, "Proxy timestamp overflow")
-                            })?
+                            })?;
+                            let x = t
+                                .checked_div(dec.time_base())?
+                                .checked_add(Rational::from_i64(dec.start_pts()))?;
+                            (pts, step.map(|d| BlendAxis::Cfr { x, step: d }))
                         } else if *cadence == ovp_format::Cadence::Vfr {
                             let digest = index_hash.as_ref().ok_or_else(|| {
                                 OvpError::new(ErrorCode::MissingIndex, "Missing VFR index")
@@ -1323,12 +1452,24 @@ impl SceneRenderer {
                                 }
                                 self.timing.insert(path.clone(), index);
                             }
-                            ovp_media::vfr_frame_pts(
+                            let pts_a = ovp_media::vfr_frame_pts(
                                 &self.timing[&path],
                                 &asset.sha256,
                                 stream_id,
                                 t,
-                            )?
+                            )?;
+                            let blend = (|| {
+                                let index = &self.timing[&path];
+                                let pos =
+                                    index.lookup_verified(&asset.sha256, stream_id, t).ok()?;
+                                let next = *index.pts.get(pos + 1)?;
+                                let itb = Rational::from_wire_positive(index.time_base).ok()?;
+                                let tick = Rational::from_i64(index.origin)
+                                    .checked_add(t.checked_div(itb).ok()?)
+                                    .ok()?;
+                                Some(BlendAxis::Vfr { tick, next })
+                            })();
+                            (pts_a, blend)
                         } else {
                             let tb = dec.time_base();
                             let origin = probe
@@ -1340,7 +1481,8 @@ impl SceneRenderer {
                                     .checked_mul(Rational::from_wire_positive(*time_base)?)?,
                                 None => offset,
                             };
-                            t.checked_add(first)?.checked_div(tb)?.floor_i64()?
+                            let x = t.checked_add(first)?.checked_div(tb)?;
+                            (x.floor_i64()?, step.map(|d| BlendAxis::Cfr { x, step: d }))
                         }
                     }
                     _ => {
@@ -1351,7 +1493,27 @@ impl SceneRenderer {
                     }
                 };
                 {
-                    let decoded = dec.decode_hw_or_rgba_at_pts(target_pts)?;
+                    let decoded = match blend_axis
+                        .filter(|_| crate::studio::interpolation::blend_enabled(clip))
+                    {
+                        Some(axis) => {
+                            let duration = match asset.streams.get(stream_id) {
+                                Some(Stream::Video { duration, .. }) => {
+                                    Rational::from_wire_positive(*duration)?
+                                }
+                                _ => Rational::ZERO,
+                            };
+                            decode_blended(
+                                dec,
+                                duration,
+                                target_pts,
+                                axis,
+                                studio::interpolation::mode(clip) == "flow",
+                                warnings,
+                            )?
+                        }
+                        None => dec.decode_hw_or_rgba_at_pts(target_pts)?,
+                    };
                     let backend = dec
                         .telemetry()
                         .hardware_backend
@@ -1600,7 +1762,8 @@ impl SceneRenderer {
             if tr.kind != TrackKind::Video {
                 continue;
             }
-            let mut matched: Option<(Clip, Clip, f32)> = None;
+            let mut matched: Option<(Clip, Clip, f32, Option<ovp_format::SpatialTransition>)> =
+                None;
             for trn in seq.transitions.values() {
                 if trn.kind == TransitionKind::EqualPower {
                     continue;
@@ -1622,11 +1785,19 @@ impl SceneRenderer {
                     let weight = trn.kind.video_weight(weight).ok_or_else(|| {
                         OvpError::new(ErrorCode::InvalidTransition, "invalid video mix envelope")
                     })?;
-                    matched = Some((left.clone(), right.clone(), weight));
+                    matched = Some((
+                        left.clone(),
+                        right.clone(),
+                        weight,
+                        match trn.kind {
+                            TransitionKind::Spatial(k) => Some(k),
+                            _ => None,
+                        },
+                    ));
                     break;
                 }
             }
-            if let Some((left, right, weight)) = matched {
+            if let Some((left, right, weight, spatial)) = matched {
                 // A disabled dissolve input contributes black-transparent picture.
                 let a = if left.enabled {
                     self.decode_item(
@@ -1660,7 +1831,11 @@ impl SceneRenderer {
                 } else {
                     SceneItem::transparent(cw, ch)
                 };
-                contributions.push(Contribution::Dissolve { a, b, weight });
+                contributions.push(if let Some(kind) = spatial {
+                    Contribution::Spatial { a, b, weight, kind }
+                } else {
+                    Contribution::Dissolve { a, b, weight }
+                });
                 continue;
             }
             if let Some(clip) = current {
@@ -1739,7 +1914,35 @@ impl SceneRenderer {
         let mut dissolve = None;
         let lone = plan.contributions.len() == 1 && plan.captions.is_empty();
         for c in &plan.contributions {
-            if let Contribution::Dissolve { a, b, weight } = c {
+            if let Contribution::Spatial { a, b, weight, kind } = c {
+                let mut outgoing = self.gpu.composite_encoded(
+                    cw,
+                    ch,
+                    &[build_layer(a, false)],
+                    None,
+                    TransferMode::Linear,
+                    false,
+                    true,
+                )?;
+                let incoming = self.gpu.composite_encoded(
+                    cw,
+                    ch,
+                    &[build_layer(b, false)],
+                    None,
+                    TransferMode::Linear,
+                    false,
+                    true,
+                )?;
+                spatial::apply(
+                    &mut outgoing,
+                    &incoming,
+                    cw as usize,
+                    ch as usize,
+                    *kind,
+                    *weight,
+                );
+                mixed.push(outgoing);
+            } else if let Contribution::Dissolve { a, b, weight } = c {
                 if !lone {
                     mixed.push(self.gpu.composite_encoded(
                         cw,
@@ -1764,12 +1967,9 @@ impl SceneRenderer {
                     layers.push(build_layer(b, false));
                     dissolve = Some(*weight);
                 }
-                Contribution::Dissolve { .. } => layers.push(MetalLayer::from_rgba(
-                    cw,
-                    ch,
-                    buffers.next().unwrap(),
-                    TransferMode::Linear,
-                )),
+                Contribution::Spatial { .. } | Contribution::Dissolve { .. } => layers.push(
+                    MetalLayer::from_rgba(cw, ch, buffers.next().unwrap(), TransferMode::Linear),
+                ),
             }
         }
         layers.extend(plan.captions.iter().map(|item| build_layer(item, false)));
@@ -2194,6 +2394,27 @@ impl SceneRenderer {
         preset: ExportPreset,
         progress: impl FnMut(i64, i64) -> OvpResult<()>,
     ) -> OvpResult<ExportReport> {
+        self.export_range(
+            project,
+            sequence_id,
+            project_dir,
+            out_path,
+            preset,
+            None,
+            progress,
+        )
+    }
+
+    pub fn export_range(
+        &mut self,
+        project: &Project,
+        sequence_id: &str,
+        project_dir: &Path,
+        out_path: &Path,
+        preset: ExportPreset,
+        range: Option<(i64, i64)>,
+        progress: impl FnMut(i64, i64) -> OvpResult<()>,
+    ) -> OvpResult<ExportReport> {
         let start = std::time::Instant::now();
         let previous = self.use_proxies;
         self.set_use_proxies(false);
@@ -2204,6 +2425,7 @@ impl SceneRenderer {
             out_path,
             preset,
             false,
+            range,
             start,
             progress,
         );
@@ -2235,6 +2457,7 @@ impl SceneRenderer {
             out_path,
             preset,
             keep_alpha,
+            None,
             t0,
             |_, _| Ok(()),
         );
@@ -2252,6 +2475,7 @@ impl SceneRenderer {
         out_path: &Path,
         preset: ExportPreset,
         keep_alpha: bool,
+        range: Option<(i64, i64)>,
         t0: std::time::Instant,
         mut progress: impl FnMut(i64, i64) -> OvpResult<()>,
     ) -> OvpResult<ExportReport> {
@@ -2260,7 +2484,23 @@ impl SceneRenderer {
         if let Some(seq) = project.sequences.get(sequence_id) {
             preset.check_dimensions(seq.width, seq.height)?;
         }
-        let preflight = preflight_export(project, sequence_id, project_dir)?;
+        let mut preflight = preflight_export(project, sequence_id, project_dir)?;
+        let (first, end) = range.unwrap_or((0, preflight.total_frames));
+        if first < 0 || first >= end || end > preflight.total_frames {
+            return Err(OvpError::new(
+                ErrorCode::InvalidInput,
+                "Select a nonempty range within the timeline",
+            ));
+        }
+        let fps = Rational::from_wire_positive(project.sequences[sequence_id].fps)?;
+        let sample_start = frame_sample(first, fps)?;
+        let sample_end = frame_sample(end, fps)?;
+        if first != 0 || end != preflight.total_frames {
+            preflight.render_digest =
+                digest_json(&serde_json::json!([preflight.render_digest, first, end]))?;
+            preflight.total_frames = end - first;
+            preflight.total_audio_samples = sample_end - sample_start;
+        }
         self.timing.clear();
         let total = preflight.total_frames;
         progress(0, total)?;
@@ -2304,8 +2544,8 @@ impl SceneRenderer {
             ovp_media::bounce_checked(
                 project,
                 sequence_id,
-                0,
-                preflight.total_audio_samples,
+                sample_start,
+                sample_end,
                 project_dir,
                 &tmp_wav,
                 || progress(0, total),
@@ -2429,14 +2669,24 @@ impl SceneRenderer {
                     cmd.args(["-c:a", "pcm_s24le"]);
                 }
             }
-            ExportPreset::MasterSdr => {
+            ExportPreset::MasterSdr | ExportPreset::Review720 | ExportPreset::Share1080 => {
+                if preset == ExportPreset::MasterSdr {
+                    cmd.args(["-crf", "16", "-preset", "medium"]);
+                } else {
+                    cmd.args([
+                        "-b:v",
+                        if preset == ExportPreset::Review720 {
+                            "3000k"
+                        } else {
+                            "8000k"
+                        },
+                        "-preset",
+                        "fast",
+                    ]);
+                }
                 cmd.args([
                     "-c:v",
                     "libx264",
-                    "-crf",
-                    "16",
-                    "-preset",
-                    "medium",
                     "-pix_fmt",
                     "yuv420p",
                     "-r",
@@ -2534,7 +2784,13 @@ impl SceneRenderer {
                 }
                 _ => ("bt709", "yuv420p", "bt709", "bt709", "bt709"),
             };
-            let filter = format!("scale=out_color_matrix={matrix}:out_range=tv,format={pix},setparams=range=limited:color_primaries={primaries}:color_trc={transfer}:colorspace={space}");
+            let (ow, oh) = preset.dimensions(w, h);
+            let resize = if (w, h) == (ow, oh) {
+                String::new()
+            } else {
+                format!("w={ow}:h={oh}:flags=lanczos:")
+            };
+            let filter = format!("scale={resize}out_color_matrix={matrix}:out_range=tv,format={pix},setsar=1,setparams=range=limited:color_primaries={primaries}:color_trc={transfer}:colorspace={space}");
             cmd.args([
                 "-vf",
                 &filter,
@@ -2566,7 +2822,10 @@ impl SceneRenderer {
             Some(TransferMode::Hlg)
         } else if matches!(
             preset,
-            ExportPreset::MasterSdr | ExportPreset::ProresMezzanine
+            ExportPreset::MasterSdr
+                | ExportPreset::Review720
+                | ExportPreset::Share1080
+                | ExportPreset::ProresMezzanine
         ) {
             Some(TransferMode::Rec709Scene)
         } else if is_srgb_view {
@@ -2585,8 +2844,14 @@ impl SceneRenderer {
             for f in 0..preflight.total_frames {
                 progress(f, total)?;
                 let mut visited = vec![sequence_id.to_owned()];
-                let (plan, warnings) =
-                    self.plan_scene(project, sequence_id, f, project_dir, 0, &mut visited)?;
+                let (plan, warnings) = self.plan_scene(
+                    project,
+                    sequence_id,
+                    first + f,
+                    project_dir,
+                    0,
+                    &mut visited,
+                )?;
                 if let Some(reason) = warnings
                     .into_iter()
                     .find(|s| s.starts_with("Effect unavailable"))
@@ -2659,7 +2924,7 @@ impl SceneRenderer {
                 "error",
                 "-count_frames",
                 "-show_entries",
-                "stream=codec_type,codec_name,nb_read_frames,pix_fmt,color_transfer,color_primaries,color_space,sample_rate,time_base,duration_ts,channels",
+                "stream=codec_type,codec_name,width,height,nb_read_frames,pix_fmt,color_transfer,color_primaries,color_space,sample_rate,time_base,duration_ts,channels",
                 "-of",
                 "json",
                 tmp_out.to_str().unwrap(),
@@ -2722,7 +2987,10 @@ impl SceneRenderer {
                     && stream["color_transfer"] == trc_tag
                     && stream["color_space"] == "gbr"
             }
-            ExportPreset::ProresMezzanine | ExportPreset::MasterSdr => {
+            ExportPreset::ProresMezzanine
+            | ExportPreset::MasterSdr
+            | ExportPreset::Review720
+            | ExportPreset::Share1080 => {
                 stream["color_transfer"] == "bt709"
                     && stream["color_primaries"] == "bt709"
                     && stream["color_space"] == "bt709"
@@ -2745,6 +3013,13 @@ impl SceneRenderer {
                         }
             }
         };
+        let (ow, oh) = preset.dimensions(w, h);
+        if stream["width"] != ow || stream["height"] != oh {
+            return Err(OvpError::new(
+                ErrorCode::WorkerCrash,
+                format!("Expected {ow} × {oh} output. Encoded video metadata: {stream}"),
+            ));
+        }
         if !probe.status.success() || !valid_encoding {
             let _ = fs::remove_file(&tmp_out);
             return Err(OvpError::new(
@@ -2802,8 +3077,8 @@ impl SceneRenderer {
             project_revision: project.revision,
             render_digest: preflight.render_digest,
             sequence_id: sequence_id.into(),
-            width: w,
-            height: h,
+            width: ow,
+            height: oh,
             frames: preflight.total_frames,
             audio_samples: if preflight.has_audio {
                 preflight.total_audio_samples
@@ -2871,6 +3146,61 @@ fn compare_wipe_fits_smaller_and_larger_canvases() {
         );
     }
     assert!(fit_rgba_to_canvas(vec![], 1, 1, 4, 4).is_err());
+}
+
+/// Still and audio deliveries share the same snapshot and output protection.
+pub fn print_output(
+    p: &Project,
+    dir: &Path,
+    output: &Path,
+    kind: &str,
+    id: &str,
+    at: i64,
+    mut protect: impl FnMut() -> OvpResult<()>,
+) -> OvpResult<serde_json::Value> {
+    let sid = &p.main_sequence_id;
+    let extension = if kind == "still" { "png" } else { "wav" };
+    if !output
+        .extension()
+        .and_then(|v| v.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case(extension))
+    {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            format!("Choose a .{extension} file"),
+        ));
+    }
+    if kind != "still" {
+        return ovp_media::print_audio::bounce(p, sid, dir, output, kind, id, protect);
+    }
+    protect()?;
+    ovp_format::media_path::check_output(dir, p, output)?;
+    let seq = &p.sequences[sid];
+    if at < 0
+        || at
+            >= sequence_duration(seq)?
+                .checked_mul(Rational::from_wire_positive(seq.fps)?)?
+                .ceil_i64()?
+    {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Move the playhead inside the timeline.",
+        ));
+    }
+    let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
+    let stage = tempfile::Builder::new()
+        .suffix(".png")
+        .tempfile_in(output.parent().unwrap_or(Path::new(".")))
+        .map_err(io)?;
+    let mut renderer = SceneRenderer::new(true)?;
+    renderer.set_use_proxies(false);
+    let warnings =
+        renderer.write_preview_png(p, sid, &[at], dir, stage.path(), seq.width as u32)?;
+    stage.as_file().sync_all().map_err(io)?;
+    protect()?;
+    ovp_format::media_path::check_output(dir, p, output)?;
+    stage.persist(output).map_err(|e| io(e.error))?;
+    Ok(serde_json::json!({"frame":at,"warnings":warnings}))
 }
 
 pub fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> OvpResult<()> {
@@ -3376,6 +3706,75 @@ mod tests {
         assert!(scopes.luma_wave.iter().any(|&v| v > 100));
         assert!(scopes.rgb_parade.iter().any(|&v| v > 100));
         assert!(scopes.vectorscope.iter().any(|&v| v > 100));
+    }
+
+    #[test]
+    fn review_size_preserves_portrait_and_checks_encoded_dimensions() {
+        assert_eq!(ExportPreset::Review720.dimensions(1080, 1920), (720, 1280));
+        assert_eq!(ExportPreset::Share1080.dimensions(3840, 2160), (1920, 1080));
+        assert_eq!(ExportPreset::Review720.dimensions(320, 180), (320, 180));
+        let dir = kit_root().join("fixture");
+        let mut p: Project =
+            parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
+        let seq = p.sequences.get_mut("main").unwrap();
+        seq.width = 1080;
+        seq.height = 1920;
+        let temp = TempDir::new().unwrap();
+        let rep = SceneRenderer::new(false)
+            .unwrap()
+            .export_range(
+                &p,
+                "main",
+                &dir,
+                &temp.path().join("portrait.mp4"),
+                ExportPreset::Review720,
+                Some((0, 4)),
+                |_, _| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(
+            (rep.width, rep.height, rep.verified_decoded_frames),
+            (720, 1280, 4)
+        );
+    }
+    #[test]
+    fn checked_range_preserves_frame_origin_and_duration() {
+        let dir = kit_root().join("fixture");
+        let p: Project = parse_dto(&fs::read_to_string(dir.join("project.json")).unwrap()).unwrap();
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("review.mov");
+        let mut r = SceneRenderer::new(true).unwrap();
+        r.set_use_proxies(true);
+        let rep = r
+            .export_range(
+                &p,
+                "main",
+                &dir,
+                &path,
+                ExportPreset::LosslessPngMov,
+                Some((17, 25)),
+                |_, _| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(rep.verified_decoded_frames, 8);
+        assert!(r.use_proxies());
+        assert_ne!(
+            rep.render_digest,
+            render_dependency_digest(&p, "main").unwrap()
+        );
+        let data = fs::read(&path).unwrap();
+        assert!(r
+            .export_range(
+                &p,
+                "main",
+                &dir,
+                &path,
+                ExportPreset::LosslessPngMov,
+                Some((8, 8)),
+                |_, _| Ok(())
+            )
+            .is_err());
+        assert_eq!(data, fs::read(path).unwrap());
     }
 
     #[test]

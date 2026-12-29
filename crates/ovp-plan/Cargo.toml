@@ -5,6 +5,7 @@ edition.workspace = true
 license = "GPL-3.0-or-later"
 
 [dependencies]
+ovp-io = { path = "../ovp-io" }
 ovp-time = { path = "../ovp-time" }
 ovp-format = { path = "../ovp-format" }
 ovp-domain = { path = "../ovp-domain" }

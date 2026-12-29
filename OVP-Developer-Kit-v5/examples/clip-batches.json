@@ -1,0 +1,72 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "swap_halves",
+  "description": "Swap the two 72-frame halves without shifting neighbours",
+  "operations": [
+    {
+      "op": "sequence.editMany",
+      "sequenceId": "main",
+      "entries": [
+        {
+          "op": "clip.lift",
+          "clipId": "opening"
+        },
+        {
+          "op": "clip.place",
+          "clipId": "later",
+          "clip": {
+            "name": "Opening",
+            "trackId": "v1",
+            "source": {
+              "kind": "asset",
+              "assetId": "roll",
+              "streamId": "picture"
+            },
+            "start": 0,
+            "length": 72,
+            "sourceIn": {
+              "n": 4003,
+              "d": 1000
+            },
+            "speed": {
+              "n": 1,
+              "d": 1
+            },
+            "enabled": true,
+            "effects": {},
+            "effectOrder": []
+          }
+        },
+        {
+          "op": "clip.place",
+          "clipId": "earlier",
+          "clip": {
+            "name": "Opening",
+            "trackId": "v1",
+            "source": {
+              "kind": "asset",
+              "assetId": "roll",
+              "streamId": "picture"
+            },
+            "start": 72,
+            "length": 72,
+            "sourceIn": {
+              "n": 1,
+              "d": 1
+            },
+            "speed": {
+              "n": 1,
+              "d": 1
+            },
+            "enabled": true,
+            "effects": {},
+            "effectOrder": []
+          }
+        }
+      ]
+    }
+  ]
+}

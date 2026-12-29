@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::ipc::{CommandArg, CommandItem, InvokeBody, InvokeError};
 
 pub(super) struct ActiveWorkspace {
-    agent: Arc<ovp_mcp::ipc::DesktopHost>,
+    pub(super) agent: Arc<ovp_mcp::ipc::DesktopHost>,
     pub dir: PathBuf,
     db: PathBuf,
     pub host: Arc<SessionHost>,
@@ -73,6 +73,21 @@ pub(super) fn with_ws<T>(
         .and_then(|key| guard.tabs.get(key))
         .ok_or(CHANGED)?;
     f(ws).map_err(err_str)
+}
+
+/// Resolve the active session once. A slow checksum or encoder must not
+/// hold the tab mutex, run on the async command thread, or follow a tab switch.
+pub(super) async fn workspace_worker<T: Send + 'static>(
+    state: &EditorState<'_>,
+    run: impl FnOnce(Arc<SessionHost>, Grant, PathBuf) -> OvpResult<T> + Send + 'static,
+) -> Result<T, String> {
+    let (host, human, dir) = with_ws(state, |ws| {
+        Ok((ws.host.clone(), ws.human.clone(), ws.dir.clone()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || run(host, human, dir))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err_str)
 }
 
 #[derive(Debug, Serialize)]
@@ -288,6 +303,124 @@ pub(super) fn launch_demo() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proxy_worker_releases_editor_during_file_checks() {
+        let root = tempfile::tempdir().unwrap();
+        let app = Arc::new(AppState::with_bridge(Err("no discovery in tests".into())));
+        let dir = root.path().join("cut");
+        fs::create_dir(&dir).unwrap();
+        let project = empty_project("Cut".into(), 24, 1, 1920, 1080).unwrap();
+        let ws = open_workspace(
+            dir.clone(),
+            root.path().join("test.sqlite"),
+            Some(&project),
+            false,
+        )
+        .unwrap();
+        let project_session = app
+            .workspace
+            .lock()
+            .unwrap()
+            .focus(
+                || panic!("unexpected viewer"),
+                &app,
+                Some("cut".into()),
+                None,
+                Some(ws),
+            )
+            .unwrap()
+            .unwrap()
+            .project_session;
+        let state = EditorState {
+            state: &app,
+            session: project_session,
+        };
+        let caller = std::thread::current().id();
+        let editor = app.clone();
+        tauri::async_runtime::block_on(workspace_worker(&state, move |host, human, folder| {
+            assert_ne!(caller, std::thread::current().id());
+            assert_eq!(folder, dir);
+            assert!(editor.workspace.try_lock().is_ok());
+            let other = EditorState {
+                state: &editor,
+                session: project_session,
+            };
+            assert_eq!(
+                with_ws(&other, |ws| ws.host.snapshot(&ws.human, None, "main"))
+                    .unwrap()
+                    .project_id,
+                project.project_id
+            );
+            let stale = ovp_suite::media_import::generate_asset_proxy(
+                &host,
+                &human,
+                &folder,
+                "main",
+                Some(9),
+                "absent",
+            )
+            .unwrap_err();
+            assert_eq!(stale.code, ErrorCode::RevisionConflict);
+            Ok(())
+        }))
+        .unwrap();
+        // Exercise the command itself, including source verification and
+        // publication. A changed source must leave a completed proxy alone.
+        let original = root.path().join("numbered.mov");
+        fs::write(
+            &original,
+            include_bytes!("../../../../OVP-Developer-Kit-v4/fixture/media/numbered.mov"),
+        )
+        .unwrap();
+        let (revision, source, proxy) = with_ws(&state, |ws| {
+            ovp_suite::media_import::import_media(
+                &ws.host,
+                &ws.human,
+                &ws.dir,
+                &original,
+                "shot",
+                true,
+                |_| {},
+            )?;
+            let p = ws.host.snapshot(&ws.human, None, "main")?;
+            let asset = &p.assets["shot"];
+            Ok((
+                p.revision,
+                ovp_format::media_path::resolve(&ws.dir, &asset.uri, Some(&asset.sha256))?,
+                proxy_path_for(&ws.dir, &asset.sha256),
+            ))
+        })
+        .unwrap();
+        let run = || {
+            tauri::async_runtime::block_on(proxy_generate(
+                EditorState {
+                    state: &app,
+                    session: project_session,
+                },
+                "main".into(),
+                revision,
+                "shot".into(),
+            ))
+        };
+        let info = run().unwrap();
+        let encoded = fs::read(&proxy).unwrap();
+        assert!(!encoded.is_empty());
+        assert_eq!(info["sizeBytes"], encoded.len());
+        fs::write(source, b"changed source").unwrap();
+        let error: Value = serde_json::from_str(&run().unwrap_err()).unwrap();
+        assert_eq!(error["code"], "HASH_MISMATCH");
+        assert_eq!(fs::read(proxy).unwrap(), encoded);
+        let stale = EditorState {
+            state: &app,
+            session: project_session + 1,
+        };
+        assert!(tauri::async_runtime::block_on(workspace_worker(
+            &stale,
+            |_, _, _| -> OvpResult<()> { panic!("stale worker started") }
+        ))
+        .is_err());
+    }
 
     #[test]
     fn stale_commits_cannot_cross_copies_or_reactivated_tabs() {

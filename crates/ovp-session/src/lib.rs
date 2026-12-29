@@ -158,7 +158,7 @@ impl Grant {
                     && self.capabilities.contains(&Capability::Stage)
             }
             "shader_apply" | "shader_remove" | "shader_validate" | "motion_compile"
-            | "music_video_import" | "vision_compile" => {
+            | "music_video_import" | "vision_compile" | "editor_compile" => {
                 return self.capabilities.contains(&Capability::Read)
                     && self.capabilities.contains(&Capability::Compile)
                     && (tool_name != "vision_compile"
@@ -724,6 +724,25 @@ impl SessionHost {
     }
 
     pub fn commit_tx(&self, grant: &Grant, tx: &Transaction) -> OvpResult<Receipt> {
+        self.commit_edit(grant, tx, None)
+    }
+
+    pub fn branch_create_with_commit(
+        &self,
+        grant: &Grant,
+        from_branch: &str,
+        tx: &Transaction,
+    ) -> OvpResult<Receipt> {
+        grant.check(&tx.project_id, Some(from_branch), Capability::BranchWrite)?;
+        self.commit_edit(grant, tx, Some(from_branch))
+    }
+
+    fn commit_edit(
+        &self,
+        grant: &Grant,
+        tx: &Transaction,
+        source: Option<&str>,
+    ) -> OvpResult<Receipt> {
         let cap = if tx.branch_id == "main" {
             Capability::CommitMain
         } else {
@@ -736,7 +755,9 @@ impl SessionHost {
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
-            let rc = if tx.branch_id == "main" {
+            let rc = if let Some(from) = source {
+                store.branch_create_with_commit(from, tx, &grant.actor)?
+            } else if tx.branch_id == "main" {
                 store.direct_commit(tx, &grant.actor)?
             } else {
                 store.branch_commit(&tx.branch_id, tx, &grant.actor)?
@@ -769,7 +790,7 @@ impl SessionHost {
         if branch != "main" {
             return Err(OvpError::new(ErrorCode::Scope, "Restore requires main"));
         }
-        self.restore(grant, Some(target_rev), false, expected_rev)
+        self.restore(grant, branch, Some(target_rev), false, expected_rev)
     }
 
     pub fn choose_storage(&self, grant: &Grant, archive: bool) -> OvpResult<Option<String>> {
@@ -793,41 +814,46 @@ impl SessionHost {
         redo: bool,
         expected_rev: i64,
     ) -> OvpResult<Receipt> {
-        if branch != "main" {
-            return Err(OvpError::new(
-                ErrorCode::Scope,
-                "Undo and redo require main",
-            ));
-        }
-        self.restore(grant, None, redo, expected_rev)
+        self.restore(grant, branch, None, redo, expected_rev)
     }
 
     fn restore(
         &self,
         grant: &Grant,
+        branch: &str,
         target: Option<i64>,
         redo: bool,
         expected_rev: i64,
     ) -> OvpResult<Receipt> {
         let rc = {
             let store = self.store.lock().unwrap();
-            grant.check(store.project_id(), Some("main"), Capability::CommitMain)?;
+            grant.check(
+                store.project_id(),
+                Some(branch),
+                if branch == "main" {
+                    Capability::CommitMain
+                } else {
+                    Capability::BranchWrite
+                },
+            )?;
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
             let rc = match target {
                 Some(rev) => store.restore_to_revision(rev, expected_rev, &grant.actor)?,
-                None => store.step_history(redo, expected_rev, &grant.actor)?,
+                None => store.step_branch_history(branch, redo, expected_rev, &grant.actor)?,
             };
-            if let Some(ref pf) = self.project_file {
-                self.save_committed(&store, pf);
+            if branch == "main" {
+                if let Some(ref pf) = self.project_file {
+                    self.save_committed(&store, pf);
+                }
             }
             rc
         };
         self.emit(SessionEvent::ProjectChanged {
             parent_revision: rc.previous_revision,
             revision: rc.revision,
-            branch: "main".into(),
+            branch: branch.into(),
             paths: rc.paths.clone(),
         });
         Ok(rc)

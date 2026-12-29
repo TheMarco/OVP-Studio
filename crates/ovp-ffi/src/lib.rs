@@ -13,9 +13,7 @@ use ovp_io::{
     export_aaf_manifest, export_cmx3600_edl, export_fcpxml, export_otio, import_fcpxml, import_otio,
 };
 use ovp_media::{probe_media_asset, VideoDecoder};
-use ovp_plan::{
-    generate_prores_proxy, preflight_export, proxy_path_for, ExportPreset, SceneRenderer,
-};
+use ovp_plan::{preflight_export, proxy_path_for, ExportPreset, SceneRenderer};
 use ovp_session::{Capability, Grant, SessionHost};
 use ovp_store::BranchMergeMode;
 use ovp_suite::{
@@ -788,6 +786,19 @@ pub unsafe extern "C" fn ovp_create_project_json(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_agent_original_access(eng: *mut OvpEngine, enabled: bool) -> bool {
+    if eng.is_null() {
+        return false;
+    }
+    (*eng)
+        .with_ws(|ws| {
+            ws._agent_host.set_automatic_access(enabled);
+            Ok(())
+        })
+        .is_ok()
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_snapshot_json(
     eng: *mut OvpEngine,
     branch: *const c_char,
@@ -1039,9 +1050,18 @@ pub unsafe extern "C" fn ovp_studio_request_json(
         let br = cstr_or(branch, "main");
         let res = (|| {
             let args: serde_json::Value = parse_dto(&cstr_or(body, ""))?;
-            let (p, dir) = (&*eng)
-                .with_ws(|ws| Ok((ws.host.snapshot(&ws.human, None, &br)?, ws.dir.clone())))?;
-            ovp_plan::studio::request(&p, &dir, &br, &args)
+            let (p, dir, copy) = (&*eng).with_ws(|ws| {
+                let copy = args["copyRevision"]
+                    .as_i64()
+                    .map(|r| ws.host.snapshot(&ws.human, Some(r), &br))
+                    .transpose()?;
+                Ok((
+                    ws.host.snapshot(&ws.human, None, &br)?,
+                    ws.dir.clone(),
+                    copy,
+                ))
+            })?;
+            ovp_plan::studio::request_with_clipboard(&p, &dir, &br, &args, copy.as_ref())
         })();
         wrap_result(res)
     })
@@ -1226,6 +1246,25 @@ pub unsafe extern "C" fn ovp_restore_revision_on_branch_json(
         wrap_result(eng.with_ws(|ws| {
             ws.host
                 .restore_revision(&ws.human, &cstr_or(branch, ""), target_rev, expected_rev)
+        }))
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_portrait_alternate_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    revision: i64,
+    follow: bool,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let source = cstr_or(branch, "main");
+        let input = (&*eng).with_ws(|ws| Ok((ws.host.clone(), ws.human.clone(), ws.dir.clone())));
+        wrap_result(input.and_then(|(host, human, dir)| {
+            ovp_suite::portrait::create_alternate(&host, &human, &dir, &source, revision, follow)
         }))
     })
 }
@@ -1720,6 +1759,20 @@ pub unsafe extern "C" fn ovp_render_export_json(
     out_path: *const c_char,
     branch: *const c_char,
 ) -> *mut c_char {
+    ovp_render_range_json(eng, seq_id, preset, out_path, branch, -1, -1, -1)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_render_range_json(
+    eng: *mut OvpEngine,
+    seq_id: *const c_char,
+    preset: *const c_char,
+    out_path: *const c_char,
+    branch: *const c_char,
+    revision: i64,
+    start: i64,
+    end: i64,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -1739,6 +1792,8 @@ pub unsafe extern "C" fn ovp_render_export_json(
                 "master-hdr-pq10" => ExportPreset::MasterHdrPq10,
                 "master-hdr-hlg10" => ExportPreset::MasterHdrHlg10,
                 "master-sdr" => ExportPreset::MasterSdr,
+                "review-720" => ExportPreset::Review720,
+                "share-1080" => ExportPreset::Share1080,
                 _ => {
                     return Err(OvpError::new(
                         ErrorCode::InvalidInput,
@@ -1748,7 +1803,8 @@ pub unsafe extern "C" fn ovp_render_export_json(
             };
             let (proj, dir, host) = eng.with_ws(|ws| {
                 Ok((
-                    ws.host.snapshot(&ws.human, None, &br)?,
+                    ws.host
+                        .snapshot(&ws.human, (revision >= 0).then_some(revision), &br)?,
                     ws.dir.clone(),
                     ws.host.clone(),
                 ))
@@ -1761,20 +1817,28 @@ pub unsafe extern "C" fn ovp_render_export_json(
                 })?;
             let _reset = ExportReset(&eng.export_progress);
             SceneRenderer::new(true).and_then(|mut renderer| {
-                renderer.export_controlled(&proj, &sid, &dir, Path::new(&out), ep, |done, total| {
-                    if done == total {
-                        host.protect_retained_inputs(&dir, Path::new(&out))?;
-                    }
-                    let percent = if total == 0 {
-                        0
-                    } else {
-                        (100 * done / total) as i32
-                    };
-                    eng.export_progress
-                        .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
-                        .map(|_| ())
-                        .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))
-                })
+                renderer.export_range(
+                    &proj,
+                    &sid,
+                    &dir,
+                    Path::new(&out),
+                    ep,
+                    ((start, end) != (-1, -1)).then_some((start, end)),
+                    |done, total| {
+                        if done == total {
+                            host.protect_retained_inputs(&dir, Path::new(&out))?;
+                        }
+                        let percent = if total == 0 {
+                            0
+                        } else {
+                            (100 * done / total) as i32
+                        };
+                        eng.export_progress
+                            .fetch_update(SeqCst, SeqCst, |n| (n >= 0).then_some(percent))
+                            .map(|_| ())
+                            .map_err(|_| OvpError::new(ErrorCode::Cancelled, "Export cancelled"))
+                    },
+                )
             })
         })();
         wrap_result(res)
@@ -2266,6 +2330,55 @@ pub unsafe extern "C" fn ovp_resolve_external_json(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_print_output_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    revision: i64,
+    output: *const c_char,
+    kind: *const c_char,
+    id: *const c_char,
+    at: i64,
+) -> *mut c_char {
+    guard_json(|| {
+        let Some(eng) = eng.as_ref() else {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        };
+        wrap_result((|| -> OvpResult<Value> {
+            let br = cstr_or(branch, "main");
+            let file = PathBuf::from(cstr_or(output, ""));
+            let (p, dir, host) = eng.with_ws(|ws| {
+                Ok((
+                    ws.host.snapshot(&ws.human, Some(revision), &br)?,
+                    ws.dir.clone(),
+                    ws.host.clone(),
+                ))
+            })?;
+            use std::sync::atomic::Ordering::SeqCst;
+            eng.export_progress
+                .compare_exchange(-1, 0, SeqCst, SeqCst)
+                .map_err(|_| {
+                    OvpError::new(ErrorCode::InvalidInput, "An export is already running")
+                })?;
+            let _reset = ExportReset(&eng.export_progress);
+            ovp_plan::print_output(
+                &p,
+                &dir,
+                &file,
+                &cstr_or(kind, ""),
+                &cstr_or(id, ""),
+                at,
+                || {
+                    if eng.export_progress.load(SeqCst) < 0 {
+                        return Err(OvpError::new(ErrorCode::Cancelled, "Export cancelled"));
+                    }
+                    host.protect_retained_inputs(&dir, &file)
+                },
+            )
+        })())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_bounce_audio_wav_json(
     eng: *mut OvpEngine,
     seq_id: *const c_char,
@@ -2403,24 +2516,16 @@ pub unsafe extern "C" fn ovp_generate_proxy_on_branch_json(
         let eng = &*eng;
         let aid = cstr_or(asset_id, "");
         let res = (|| -> OvpResult<Value> {
-            let (dir, asset_path, sha) = eng.with_ws(|ws| {
-                let proj = ws
-                    .host
-                    .snapshot(&ws.human, None, &cstr_or(branch, "main"))?;
-                let asset = proj
-                    .assets
-                    .get(&aid)
-                    .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("asset {aid}")))?;
-                let target = proxy_path_for(&ws.dir, &asset.sha256);
-                ws.host.protect_retained_inputs(&ws.dir, &target)?;
-                ovp_format::media_path::check_output(&ws.dir, &proj, &target)?;
-                Ok((
-                    ws.dir.clone(),
-                    ovp_format::media_path::verified(&ws.dir, &asset.uri, &asset.sha256)?,
-                    asset.sha256.clone(),
-                ))
-            })?;
-            let info = generate_prores_proxy(&dir, &asset_path, &sha)?;
+            let (host, human, dir) =
+                eng.with_ws(|ws| Ok((ws.host.clone(), ws.human.clone(), ws.dir.clone())))?;
+            let info = ovp_suite::media_import::generate_asset_proxy(
+                &host,
+                &human,
+                &dir,
+                &cstr_or(branch, "main"),
+                None,
+                &aid,
+            )?;
             Ok(serde_json::to_value(info).unwrap())
         })();
         wrap_result(res)

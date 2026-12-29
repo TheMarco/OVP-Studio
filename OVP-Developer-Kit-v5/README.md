@@ -14,11 +14,19 @@ kit=OVP-Developer-Kit-v5
 target/release/ovp-check validate "$kit/examples"
 target/release/ovp-check apply "$kit/examples" "$kit/examples/reverse.json" reversed.json
 target/release/ovp-check diff "$kit/examples" reversed.json
+target/release/ovp-check apply "$kit/examples" "$kit/examples/scene-batches.json" shots.json
 target/release/ovp-check apply "$kit/examples" "$kit/examples/timewarp.json" ramped.json
 cargo test --locked -p ovp-sdk
 ```
 
 A matching Apple Silicon validator is included in the Mac application under `Contents/MacOS/ovp-check`. Each command emits JSON. Success exits 0. Invalid input or I/O failure exits 1. An unresolved three-way merge exits 2 and writes no project. Output snapshots use new paths and keep relative references. On a second run, choose unused output filenames and update the `diff` command to match. An existing destination is never replaced. If you move a document, move its referenced media too.
+
+### Follow the examples
+
+- [Scene batches](examples/scene-batches.json) splits the SDK’s 144-frame opening shot at frames 96 and 48 in that order. The next operation scales the middle and final shots. Run `target/release/ovp-check diff OVP-Developer-Kit-v5/examples shots.json` after the quick start to inspect the three clips.
+- [Swap two shots](examples/clip-batches.json) lifts the original clip and places its second half first. Both placements keep exact source times and fit in one undoable edit.
+- [Practice subtitles](examples/north-atlantic.srt) follow the three shots of the 24 fps [North Atlantic project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip). Open the untrimmed project and follow the [caption exercise](Studio-Help.html#practice-captions). The second cue covers frames 96 through 167.
+- Read the [operation rules](OVP-Architecture-v5.md) for linked splits, marker movement, caption batches and editable animation keys. Keep each ordered transaction intact when submitting it for review.
 
 ## Using the SDK
 

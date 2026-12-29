@@ -10,13 +10,14 @@ struct SidebarPanelsView: View {
                 ForEach(SidebarTab.allCases) { tab in
                     let active = store.activeSidebarTab == tab
                     Button {
+                        if tab == .media && store.activeSidebarTab == tab { store.sourceViewer.close() }
                         store.activeSidebarTab = tab
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 11, weight: .semibold))
                             Text(tab.rawValue)
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 9.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -27,6 +28,7 @@ struct SidebarPanelsView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .help(tab == .captions ? "Subtitles and captions" : tab.rawValue)
                 }
             }
             .background(StudioTheme.bgVoid)
@@ -34,7 +36,12 @@ struct SidebarPanelsView: View {
 
             Group {
                 switch store.activeSidebarTab {
-                case .media:      mediaPoolPanel
+                case .media:
+                    if let id = store.sourceViewer.asset, store.project?.assets[id] != nil {
+                        SourcePanel(store: store, viewer: store.sourceViewer)
+                    } else { mediaPoolPanel }
+                case .tools:      EditorialPanel(store: store)
+                case .captions:   CaptionsPanel(store: store)
                 case .transcript: transcriptPanel
                 case .effects:    effectsBrowserPanel
                 case .cuts:       CutsPanel(store: store)
@@ -49,8 +56,24 @@ struct SidebarPanelsView: View {
 
     // MARK: - 1. Media Pool + BS.1770 Loudness Card
 
+    private func filteredAssets(_ p: ProjectModel) -> [String] {
+        let viewer = store.sourceViewer
+        let used = Set(store.sequence?.clips.values.compactMap { $0.source.assetId } ?? [])
+        return p.assets.keys.sorted().filter { id in
+            guard let a = p.assets[id] else { return false }
+            switch viewer.filter {
+            case "Used" where !used.contains(id), "Unused" where used.contains(id),
+                 "Favorites" where a.favorites.isEmpty: return false
+            default: break
+            }
+            let fields = [a.name, id, a.bin, a.tags] + a.favorites.map { $0.label }
+            return viewer.query.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(viewer.query) }
+        }
+    }
+
     private var mediaPoolPanel: some View {
-        VStack(spacing: 0) {
+        @Bindable var viewer = store.sourceViewer
+        return VStack(spacing: 0) {
             if store.inspect?.storageRequired == true {
                 Button("Choose history storage (2 GiB)") { store.chooseHistoryStorage() }.padding(6)
             }
@@ -73,10 +96,16 @@ struct SidebarPanelsView: View {
             .padding(8)
             .background(StudioTheme.bgElevated)
 
+            HStack {
+                TextField("Find media, bins or tags", text: $viewer.query)
+                Picker("Show", selection: $viewer.filter) {
+                    ForEach(["All", "Used", "Unused", "Favorites"], id: \.self) { Text($0) }
+                }.labelsHidden().frame(width: 90)
+            }.padding(6).controlSize(.small)
             ScrollView {
                 VStack(spacing: 8) {
                     if let proj = store.project {
-                        ForEach(proj.assets.keys.sorted(), id: \.self) { aid in
+                        ForEach(filteredAssets(proj), id: \.self) { aid in
                             if let asset = proj.assets[aid] {
                                 assetCard(assetId: aid, asset: asset)
                             }
@@ -164,6 +193,8 @@ struct SidebarPanelsView: View {
                     .foregroundStyle(StudioTheme.textPrimary)
                     .lineLimit(1)
                 Spacer()
+                Button("Source") { store.sourceViewer.open(assetId, store: store) }
+                    .controlSize(.small).help("View this source and mark a range")
                 Button {
                     store.appendAssetToTimeline(assetId: assetId)
                 } label: {
@@ -415,7 +446,7 @@ struct SidebarPanelsView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(StudioTheme.textPrimary)
                 if store.activeBranch != "main" {
-                    Text("Undo and restore are available on the Original Cut.")
+                    Text("Undo and Redo affect only this cut. Restore a revision on the Original Cut.")
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.textSecondary)
                 }
@@ -559,6 +590,15 @@ private struct CutsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Cuts").font(.system(size: 15, weight: .semibold))
+                Text("Viewing " + CutName.display(store.activeBranch)).bold()
+                Text("Agent target · Original Cut")
+                if store.activeBranch != "main" {
+                    Text(store.originalAgentAccess ? "Agents may work on Original while you view this cut." : "Automatic access is paused while you view this cut.")
+                    Button(store.originalAgentAccess ? "Pause agent access" : "Allow agents on Original") {
+                        store.setOriginalAgentAccess(!store.originalAgentAccess)
+                    }
+                    Button("View Original Cut") { _ = store.switchBranch("main") }
+                }
                 Text("Try another edit of this project. Each cut keeps its own timeline.")
                     .foregroundStyle(StudioTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

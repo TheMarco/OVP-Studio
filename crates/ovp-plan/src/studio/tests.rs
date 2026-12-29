@@ -249,6 +249,59 @@ fn tracked_corners_and_face_avoidance_save_curves() {
     );
 }
 #[test]
+fn tracked_windows_keep_grade_controls_and_measured_geometry() {
+    let mut p = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let id = apply(&mut p,d,json!({"action":"layer","length":4,"effects":[{"type":"motion.background","params":{"color":"#C88070FF","kind":"solid"}}]}))["clipId"].clone();
+    let mut base = p.clone();
+    let mut a = json!({"action":"track","clipId":id,"window":true,
+        "quads":[[[0.1,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]],[[0.2,0.1],[0.9,0.1],[0.9,0.9],[0.1,0.9]]],
+        "params":{"mode":"grade","shape":"polygon","hue":12,"width":45,"softness":32,
+                  "shadows":0.1,"midtones":0.2,"highlights":0.65,"count":8,"x0":0.8}});
+    let result = apply(&mut p, d, a.clone());
+    let c = &p.sequences[&p.main_sequence_id].clips[id.as_str().unwrap()];
+    let fx = &c.effects[result["effectId"].as_str().unwrap()];
+    for key in ["softness", "shadows", "midtones", "highlights"] {
+        assert_eq!(fx.params[key], a["params"][key]);
+        a["params"].as_object_mut().unwrap().remove(key);
+    }
+    assert_eq!(fx.params["count"], 4);
+    assert_eq!(fx.params["x0"]["keys"][0]["value"], 0.1);
+    apply(&mut base, d, a);
+    let mut r = SceneRenderer::new(true).unwrap();
+    let render = |r: &mut SceneRenderer, p: &Project| {
+        r.render_monitor_rgba(p, &p.main_sequence_id, 0, d)
+            .unwrap()
+            .0
+    };
+    assert!(render(&mut r, &p) != render(&mut r, &base));
+}
+#[test]
+fn local_freeform_tracking_uses_the_entire_path() {
+    if std::env::var_os("OVP_VISION_HOME").is_none() {
+        return;
+    }
+    let mut p = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let id=apply(&mut p,dir,json!({"action":"layer","length":5,"effects":[{"type":"motion.background","params":{"kind":"grid","scale":12}}]}))["clipId"].clone();
+    let tracked = apply(
+        &mut p,
+        dir,
+        json!({"action":"track","clipId":id,"sourceClipId":id,"window":true,"params":{"shape":"spline","mode":"matte"},"points":[[0.1,0.1],[0.9,0.1],[0.6,0.4],[0.9,0.9],[0.1,0.9]]}),
+    );
+    assert_eq!(tracked["measurements"], 5);
+    let shot = &p.sequences[&p.main_sequence_id].clips[id.as_str().unwrap()];
+    let window = shot
+        .effects
+        .values()
+        .find(|fx| fx.effect_type == "motion.window")
+        .unwrap();
+    assert_eq!(window.params["count"], 5);
+    assert_eq!(window.params["shape"], "spline");
+}
+#[test]
 fn installed_vision_models_generate_portable_maps() {
     if std::env::var_os("OVP_VISION_HOME").is_none() {
         return;
@@ -816,4 +869,445 @@ fn shader_approval_keyframes_seek_export_and_remove() {
         .effects
         .is_empty());
     crate::plugins::TEST_ROOT.with(|r| *r.borrow_mut() = None);
+}
+
+#[test]
+fn creator_media_workflow_real_movie_and_sound() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let path = d.join("camera.mov");
+    let output=ovp_media::media_tool("ffmpeg").args(["-nostdin","-hide_banner","-loglevel","error","-f","lavfi","-i","color=black:s=160x90:r=24:d=1[a];color=white:s=160x90:r=24:d=1[b];[a][b]concat=n=2:v=1:a=0","-f","lavfi","-i","sine=frequency=603:sample_rate=48000:duration=2","-c:v","png","-pix_fmt","rgb24","-c:a","pcm_s16le","-timecode","01:00:00:04"]).arg(&path).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut p = fixture();
+    let s = p.sequences.get_mut("main").unwrap();
+    s.fps = WireRational { n: 24, d: 1 };
+    s.width = 160;
+    s.height = 90;
+    s.tracks
+        .insert("sound".into(), track("Location", TrackKind::Audio));
+    s.track_order.push("sound".into());
+    let media = ovp_media::probe_media_asset(&path, "camera.mov", None).unwrap();
+    assert_eq!(
+        media.asset.source_timecode.as_ref().unwrap().start_frame,
+        86404
+    );
+    let bwf = d.join("recorder.wav");
+    let recorder = ovp_media::media_tool("ffmpeg")
+        .args([
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=sample_rate=48000:duration=1",
+            "-write_bext",
+            "1",
+            "-metadata",
+            "time_reference=172824000",
+        ])
+        .arg(&bwf)
+        .output()
+        .unwrap();
+    assert!(
+        recorder.status.success(),
+        "{}",
+        String::from_utf8_lossy(&recorder.stderr)
+    );
+    let mic = ovp_media::probe_media_asset(&bwf, "recorder.wav", None)
+        .unwrap()
+        .asset;
+    assert_eq!(
+        mic.extensions.unwrap()["ovp.probe"]["sampleClock"],
+        json!({"n":7201,"d":2})
+    );
+    p.assets.insert("cam".into(), media.asset);
+    let mut search = p.clone();
+    search
+        .assets
+        .insert("other".into(), search.assets["cam"].clone());
+    let matched = request(
+        &search,
+        d,
+        "main",
+        &json!({"action":"visualSearch","assetId":"cam","frame":47,"assetIds":["other","missing"]}),
+    )
+    .unwrap();
+    assert_eq!(matched["report"]["matches"][0]["assetId"], "other");
+    assert!(matched["report"]["matches"][0]["frame"].as_i64().unwrap() >= 24);
+    assert!(matched.get("transaction").is_none());
+    let angles=request(&search,d,"main",&json!({"action":"cameraGrid","angles":[{"assetId":"cam","frame":0},{"assetId":"other","frame":47}]})).unwrap();
+    let thumbs = &angles["report"]["images"];
+    assert!(
+        thumbs["cam"].is_string()
+            && thumbs["other"].is_string()
+            && thumbs["cam"] != thumbs["other"]
+    );
+    let before = p.clone();
+    for listen in [false, true] {
+        let out = request(
+            &p,
+            d,
+            "main",
+            &json!({"action":"sourcePreview","assetId":"cam","frame":10,"listen":listen}),
+        )
+        .unwrap();
+        assert_eq!(out["report"]["length"], 48);
+        let bytes = STANDARD
+            .decode(
+                out["report"][if listen { "wav" } else { "png" }]
+                    .as_str()
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(bytes.starts_with(if listen { b"RIFF" } else { b"\x89PNG" }));
+        assert!(out.get("transaction").is_none());
+    }
+    assert_eq!(p, before);
+    let r = apply(
+        &mut p,
+        d,
+        json!({"action":"sourceEdit","assetId":"cam","at":0,"mode":"insert","sourceIn":0,"sourceOut":48,"media":"both"}),
+    );
+    let cid = r["clipId"].as_str().unwrap();
+    let seq = &p.sequences["main"];
+    assert_eq!(seq.clips.len(), 2);
+    let shot = &seq.clips[cid];
+    let sound = seq.clips.values().find(|c| c.track_id == "sound").unwrap();
+    assert_eq!(sound.length, 96000);
+    assert_eq!(shot.link_group, sound.link_group);
+    assert!(shot.link_group.is_some());
+    let audition=request(&p,d,"main",&json!({"action":"sourceEdit","assetId":"cam","at":30,"mode":"overwrite","sourceIn":2,"sourceOut":10,"media":"video","previewEdit":true})).unwrap();
+    assert_eq!(audition["preview"]["images"].as_array().unwrap().len(), 4);
+    assert_ne!(
+        audition["preview"]["images"][0]["png"],
+        audition["preview"]["images"][2]["png"]
+    );
+    let mut masked = p.clone();
+    apply(
+        &mut masked,
+        d,
+        json!({"action":"track","window":true,"clipId":cid,"quads":[[[0.,0.],[0.5,0.],[0.5,1.],[0.,1.]]],"params":{"mode":"matte","feather":0.}}),
+    );
+    let mut monitor = SceneRenderer::new(true).unwrap();
+    let pixels = monitor
+        .render_monitor_rgba(&masked, "main", 6, d)
+        .unwrap()
+        .0;
+    assert!(pixels[0] > 235 && pixels[159 * 4] < 15);
+    let mut path = p.clone();
+    apply(
+        &mut path,
+        d,
+        json!({"action":"track","clipId":cid,"window":true,"stride":10,"params":{"shape":"spline","mode":"matte","feather":0.01},
+        "quads":[[[0.1,0.1],[0.4,0.1],[0.4,0.9],[0.25,0.6],[0.1,0.9]],[[0.6,0.1],[0.9,0.1],[0.9,0.9],[0.75,0.6],[0.6,0.9]]]}),
+    );
+    let focus = (30 * 160 + 40) * 4;
+    assert!(monitor.render_monitor_rgba(&path, "main", 0, d).unwrap().0[focus] > 235);
+    assert!(monitor.render_monitor_rgba(&path, "main", 10, d).unwrap().0[focus] < 15);
+    let mut pass = p.clone();
+    let audio_id = seq
+        .clips
+        .iter()
+        .find(|(_, clip)| clip.track_id == "sound")
+        .unwrap()
+        .0;
+    pass.sequences
+        .get_mut("main")
+        .unwrap()
+        .tracks
+        .get_mut("sound")
+        .unwrap()
+        .locked = true;
+    apply(
+        &mut pass,
+        d,
+        json!({"action":"angleTake","at":8,"end":40,"switches":[{"at":8,"assetId":"cam","sourceIn":24},{"at":24,"assetId":"cam","sourceIn":0}]}),
+    );
+    assert_eq!(pass.sequences["main"].clips[audio_id], *sound);
+    assert!(monitor.render_monitor_rgba(&pass, "main", 12, d).unwrap().0[0] > 235);
+    assert!(monitor.render_monitor_rgba(&pass, "main", 26, d).unwrap().0[0] < 15);
+    let mut routed = p.clone();
+    for req in [
+        json!({"action":"routeAudio","busId":"music","gainDb":-6.0,"layout":"mono"}),
+        json!({"action":"routeAudio","trackId":"sound","output":"music"}),
+        json!({"action":"routeAudio","busId":"master","gainDb":-3.0}),
+    ] {
+        apply(&mut routed, d, req);
+    }
+    let check = request(
+        &routed,
+        d,
+        "main",
+        &json!({"action":"audioMeter","busId":"music","at":0}),
+    )
+    .unwrap();
+    assert_eq!(check["report"]["samples"], 48000);
+    let voice = request(
+        &routed,
+        d,
+        "main",
+        &json!({"action":"voicePreview","clipId":audio_id,"clean":true,"at":0}),
+    )
+    .unwrap();
+    assert!(STANDARD
+        .decode(voice["report"]["wav"].as_str().unwrap())
+        .unwrap()
+        .starts_with(b"RIFF"));
+    assert!(request(
+        &routed,
+        d,
+        "main",
+        &json!({"action":"routeAudio","busId":"music","output":"music"})
+    )
+    .is_err());
+    apply(
+        &mut routed,
+        d,
+        json!({"action":"routeAudio","busId":"music","remove":true}),
+    );
+    assert_eq!(
+        routed.sequences["main"].extensions.as_ref().unwrap()["ovp.routing"]["tracks"]["sound"]
+            ["output"],
+        "master"
+    );
+    let mut slow = p.clone();
+    slow.sequences
+        .get_mut("main")
+        .unwrap()
+        .clips
+        .get_mut(cid)
+        .unwrap()
+        .speed = WireRational { n: 1, d: 2 };
+    let mut renderer = SceneRenderer::new(false).unwrap();
+    let render =
+        |r: &mut SceneRenderer, p: &Project| r.render_monitor_rgba(p, "main", 47, d).unwrap().0[0];
+    let sampled = render(&mut renderer, &slow);
+    let digest = crate::render_dependency_digest(&slow, "main").unwrap();
+    apply(
+        &mut slow,
+        d,
+        json!({"action":"interpolation","clipId":cid,"mode":"blend"}),
+    );
+    assert_ne!(
+        crate::render_dependency_digest(&slow, "main").unwrap(),
+        digest
+    );
+    let blended = render(&mut renderer, &slow);
+    assert!(
+        sampled < 15 && (98..210).contains(&blended),
+        "sampled {sampled} blended {blended}"
+    );
+    let blend_digest = crate::render_dependency_digest(&slow, "main").unwrap();
+    apply(
+        &mut slow,
+        d,
+        json!({"action":"interpolation","clipId":cid,"mode":"flow"}),
+    );
+    assert_ne!(
+        blend_digest,
+        crate::render_dependency_digest(&slow, "main").unwrap()
+    );
+    let flow = render(&mut renderer, &slow);
+    assert!(
+        flow < 15 || flow > 235,
+        "Flow must hold a hard cut, got {flow}"
+    );
+    let still = d.join("frame.png");
+    crate::print_output(&slow, d, &still, "still", "", 47, || Ok(())).unwrap();
+    assert!(std::fs::read(still).unwrap().starts_with(b"\x89PNG"));
+    let cuts = apply(
+        &mut p,
+        d,
+        json!({"action":"detectScenes","clipId":cid,"sensitivity":0.5,"apply":"review","splitFrames":[24]}),
+    );
+    assert_eq!(cuts["cuts"], json!([24]));
+    assert_eq!(p.sequences["main"].clips.len(), 4);
+    let timeline = &p.sequences["main"];
+    for c in timeline.clips.values() {
+        assert_eq!(
+            timeline
+                .clips
+                .values()
+                .filter(|v| v.link_group == c.link_group)
+                .count(),
+            2
+        );
+        assert_eq!(c.length, if c.track_id == "sound" { 48000 } else { 24 });
+    }
+    let mut short = p.clone();
+    let text = "1\n00:00:00,750 --> 00:00:01,250\nPick this\n";
+    let selection = request(
+        &p,
+        d,
+        "main",
+        &json!({"action":"transcriptSearch","query":"pick","assetId":"cam","text":text}),
+    )
+    .unwrap();
+    assert_eq!(selection["report"]["matches"][0]["sourceIn"], 18);
+    apply(
+        &mut short,
+        d,
+        json!({"action":"importCaptions","text":text}),
+    );
+    let extraction = apply(
+        &mut short,
+        d,
+        json!({"action":"extractRange","start":18,"end":30,"previewEdit":true}),
+    );
+    assert_eq!(extraction["affected"].as_array().unwrap().len(), 3);
+    let shortened = &short.sequences["main"];
+    assert_eq!(shortened.clips.len(), 4);
+    for c in shortened.clips.values() {
+        let n = if c.track_id == "sound" { 36000 } else { 18 };
+        assert!(c.start == 0 || c.start == n);
+        assert_eq!(c.length, n);
+        assert_eq!(
+            shortened
+                .clips
+                .values()
+                .filter(|v| v.link_group == c.link_group)
+                .count(),
+            2
+        );
+    }
+    let out = d.join("review.mov");
+    let rep = renderer
+        .export_range(
+            &p,
+            "main",
+            d,
+            &out,
+            ExportPreset::LosslessPngMov,
+            Some((18, 30)),
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(rep.verified_decoded_frames, 12);
+    let audio = ovp_media::decode_audio_48k(out, 0).unwrap();
+    assert_eq!(audio.left.len(), 24_000);
+    let stem = d.join("voice.wav");
+    let rep = crate::print_output(&p, d, &stem, "track", "sound", 0, || Ok(())).unwrap();
+    assert_eq!(rep["samples"], 96000);
+    p.assets.insert(
+        "take".into(),
+        ovp_media::probe_media_asset(&stem, "voice.wav", None)
+            .unwrap()
+            .asset,
+    );
+    let r = apply(
+        &mut p,
+        d,
+        json!({"action":"voicePlace","assetId":"take","at":5}),
+    );
+    assert_eq!(
+        p.sequences["main"].clips[r["clipId"].as_str().unwrap()].start,
+        10000
+    );
+}
+
+#[test]
+fn forty_three_takes_and_107_shots_preserve_a_locked_master() {
+    let d = Path::new(".");
+    let mut p = fixture();
+    let ids = (0..43).map(|n| format!("take_{n}")).collect::<Vec<_>>();
+    for id in &ids {
+        let mut asset = p.assets["roll"].clone();
+        asset.name = id.clone();
+        asset.uri = format!("media/{id}.mov");
+        asset.sha256 = ovp_format::sha256_hex(id.as_bytes());
+        p.assets.insert(id.clone(), asset);
+    }
+    let mut song = p.assets["roll"].clone();
+    song.name = "Mix".into();
+    song.uri = "media/master.wav".into();
+    song.sha256 = ovp_format::sha256_hex(b"master");
+    song.streams = BTreeMap::from([(
+        "mix".into(),
+        Stream::Audio {
+            index: 0,
+            time_base: WireRational { n: 1, d: 48000 },
+            duration: WireRational { n: 120, d: 1 },
+            sample_rate: 48000,
+            channels: 2,
+            layout: "stereo".into(),
+            start_offset: None,
+            sample_count: Some(5760000),
+        },
+    )]);
+    p.assets.insert("song".into(), song);
+    let seq = p.sequences.get_mut("main").unwrap();
+    seq.fps = WireRational { n: 24, d: 1 };
+    let mut audio = track("Song", TrackKind::Audio);
+    audio.locked = true;
+    seq.tracks.insert("record".into(), audio);
+    seq.track_order.push("record".into());
+    let mix = layer(
+        ClipSource::Asset {
+            asset_id: "song".into(),
+            stream_id: "mix".into(),
+        },
+        "Master",
+        "record",
+        0,
+        5760000,
+    );
+    seq.clips.insert("music".into(), mix.clone());
+    for i in 0..=107 {
+        seq.markers.insert(
+            format!("music_beat_{i}"),
+            Marker {
+                label: "Beat".into(),
+                frame: i * 24,
+                kind: MarkerKind::Note,
+                length: 0,
+            },
+        );
+    }
+    for (from, label) in [(12, "Verse"), (72, "Chorus")] {
+        apply(
+            &mut p,
+            d,
+            json!({"action":"organize","assetId":"take_0","favorite":label,"sourceIn":from,"sourceOut":from+30}),
+        );
+    }
+    let result = apply(
+        &mut p,
+        d,
+        json!({"action":"beatCut","at":0,"assetIds":ids,"every":1}),
+    );
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), 107);
+    let c1 = &p.sequences["main"].clips[shots[0]["clipId"].as_str().unwrap()];
+    let c2 = &p.sequences["main"].clips[shots[1]["clipId"].as_str().unwrap()];
+    assert_ne!(c1.source, c2.source);
+    let first = c1.clone();
+    let r = apply(
+        &mut p,
+        d,
+        json!({"action":"angleCut","assetId":"take_40","at":24,"end":48,"sourceIn":24}),
+    );
+    apply(
+        &mut p,
+        d,
+        json!({"action":"slip","clipId":r["clipId"],"delta":6}),
+    );
+    let match_frame = request(
+        &p,
+        d,
+        "main",
+        &json!({"action":"matchFrame","clipId":r["clipId"],"at":24}),
+    )
+    .unwrap();
+    assert_eq!(match_frame["report"]["frame"], 30);
+    let seq = &p.sequences["main"];
+    assert_eq!(seq.clips["music"], mix);
+    assert_eq!(seq.clips[shots[0]["clipId"].as_str().unwrap()], first);
+    assert_eq!(seq.clips.len(), 108);
 }

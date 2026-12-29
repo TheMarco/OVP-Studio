@@ -29,6 +29,7 @@ interface TimelineProps {
   onMoveClip: (clipId: string, deltaFrames: number) => void;
   onTrimClip: (clipId: string, edge: 'head' | 'tail', deltaFrames: number) => void;
   onDeleteClip: (clipId: string) => void;
+  onCloseGap?: (clipId:string)=>void;
   onToggleTrackState: (trackId: string, field: 'enabled' | 'locked') => void;
 }
 
@@ -58,6 +59,7 @@ export function Timeline({
   onTrimClip,
   onMoveClip,
   onDeleteClip,
+  onCloseGap,
   onToggleTrackState,
 }: TimelineProps) {
   const [pxPerFrame, setPxPerFrame] = useState(tabView.timeline?.zoom ?? 3.2);
@@ -138,6 +140,17 @@ export function Timeline({
       .map(([id, clip]) => ({ id, clip, bounds: clipFrameBounds(clip, sequence) }))
       .sort((a, b) => a.bounds.startFrame - b.bounds.startFrame || a.id.localeCompare(b.id));
   }, [sequence]);
+
+  const {gapBefore,linkedStarts}=useMemo(()=>{
+    const last=new Map<string,number>(),gapBefore=new Map<string,number>(),linkedStarts=new Map<string,number>();
+    for(const {id,clip,bounds} of sortedClips){
+      const previous=last.get(clip.trackId)??0;
+      if(bounds.startFrame>previous)gapBefore.set(id,bounds.startFrame-previous);
+      last.set(clip.trackId,bounds.endFrame);
+      if(clip.linkGroup&&!linkedStarts.has(clip.linkGroup))linkedStarts.set(clip.linkGroup,bounds.startFrame);
+    }
+    return {gapBefore,linkedStarts};
+  },[sortedClips]);
 
   const handleRulerPointer = (clientX: number, bypass = false) => {
     const el = scrollRef.current;
@@ -426,6 +439,8 @@ export function Timeline({
                     }}
                   />
                 )}
+                {Object.entries(sequence.markers??{}).filter(([id])=>!id.startsWith("music_")).map(([id,m])=>
+                  <i key={id} title={m.label} style={{position:"absolute",top:0,left:m.frame*pxPerFrame,height:5,width:Math.max(3,m.length*pxPerFrame),background:m.kind==="chapter"?"#efa945":"#b096ff"}}/>)}
                 {markers.map((m,i)=><i key={'beat'+i} className={'music-tick'+(m.label.startsWith('Bar ')?' bar':'')} style={{left:m.frame*pxPerFrame}}/>)}
                 {ticks.map((f) => (
                   <div key={f} className="ruler-tick" style={{ left: `${f * pxPerFrame}px` }}>
@@ -448,7 +463,16 @@ export function Timeline({
 
                 return (
                   <div key={tid} className="track-lane">
+                    {onCloseGap&&!tr.locked&&!drag&&laneClips.map(({id,clip,bounds})=>{
+                      const gap=gapBefore.get(id)??0;
+                      if(gap*pxPerFrame<=36)return null;
+                      return <button type="button" key={'gap-'+id} title={'Close '+gap+' frame gap before '+clip.name}
+                        aria-label={'Close gap before '+clip.name}
+                        style={{position:'absolute',left:bounds.startFrame*pxPerFrame-31,top:'30%',width:24,padding:0}}
+                        onClick={e=>{e.stopPropagation();onCloseGap(id)}}>⇥⇤</button>;
+                    })}
                     {laneClips.map(({ id, clip, bounds }) => {
+                      const relativeStart=bounds.startFrame-(linkedStarts.get(clip.linkGroup??"")??bounds.startFrame);
                       const moving = drag && (drag.id === id || (selection.includes(drag.id) && selection.includes(id)) || (drag.group && drag.group === clip.linkGroup));
                       const leftPx = (bounds.startFrame + (moving ? drag.delta : 0)) * pxPerFrame;
                       const widthPx = Math.max(14, (bounds.endFrame - bounds.startFrame) * pxPerFrame);
@@ -533,7 +557,7 @@ export function Timeline({
                                     color: 'var(--accent-committed)',
                                   }}
                                 >
-                                  {clip.linkGroup}
+                                  <span title="Start relative to earliest linked clip">{relativeStart>0?`+${relativeStart}f`:"Linked"}</span>
                                 </span>
                               )}
                               {clip.effectOrder.length > 0 && (

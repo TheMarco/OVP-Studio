@@ -10,10 +10,11 @@ struct ExportStudioSheetView: View {
     @Bindable var store: StudioStore
     @Environment(\.dismiss) private var dismiss
     @State private var preset: String = "master-sdr"
+    @State private var marked = false
     @State private var outPath: String = NSHomeDirectory() + "/Desktop/OVP-Master-Export.mov"
 
     var body: some View {
-        let incompatible = preset == "master-sdr" && store.sequence.map { !ProjectFormat($0).supportsH264 } == true
+        let incompatible = ["master-sdr","review-720","share-1080"].contains(preset) && store.sequence.map { !ProjectFormat($0).supportsH264 } == true
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label("Checked Master Export", systemImage: "film.stack")
@@ -58,12 +59,20 @@ struct ExportStudioSheetView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(StudioTheme.textSecondary)
                 Picker("Preset", selection: $preset) {
+                    Text("Review · up to 720p · H.264 at 3 Mbps").tag("review-720")
+                    Text("Share · up to 1080p · H.264 at 8 Mbps").tag("share-1080")
                     Text("Master SDR — H.264 Rec.709 1-1-1 + 48 kHz AAC (.mov)").tag("master-sdr")
                     Text("Apple ProRes 422 HQ Mezzanine + 48 kHz PCM24 (.mov)").tag("prores-mezzanine")
                     Text("Lossless PNG-in-MOV Verification Oracle (.mov)").tag("lossless-png-mov")
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
+                if let pf=store.preflight,let seq=store.sequence,["review-720","share-1080"].contains(preset) {
+                    let count = marked ? Double((store.outFrame ?? 0)-(store.inFrame ?? 0)+1) : Double(pf.totalFrames)
+                    let bitrate = (preset=="review-720" ? 3.0 : 8.0) + (pf.totalAudioSamples>0 ? 0.256 : 0)
+                    let mb = count*Double(seq.fps.d)/Double(seq.fps.n)*bitrate/8
+                    Text(String(format:"About %.1f MB at target bitrate. Keeps orientation and never upscales.",mb)).font(.caption)
+                }
                 if incompatible {
                     Text(ProjectFormat.h264Advice).font(.callout).foregroundStyle(StudioTheme.pendingAmber)
                         .fixedSize(horizontal: false, vertical: true)
@@ -89,6 +98,49 @@ struct ExportStudioSheetView: View {
                 }
             }
 
+            if let lo = store.inFrame, let hi = store.outFrame, hi >= lo {
+                Toggle("Export In to Out · frames \(lo)–\(hi) inclusive", isOn: $marked)
+            }
+            HStack {
+                Menu("Queue full WAV…") {
+                    Button("Full mix"){ store.queueAudio("mix") }
+                    Button("Music and effects"){ store.queueAudio("musicEffects") }
+                    if case .object(let routing)=store.sequence?.extensions?["ovp.routing"],
+                       case .object(let buses)=routing["buses"] {
+                        ForEach(buses.keys.sorted(),id:\.self) { id in
+                            Button("Bus · "+id){store.queueAudio("bus",id:id)}
+                        }
+                    }
+                    if let sequence=store.sequence {
+                        ForEach(sequence.trackOrder,id:\.self){ id in
+                            if let track=sequence.tracks[id],track.kind=="audio" {
+                                Button("Track · "+track.name){store.queueAudio("track",id:id)}
+                            }
+                        }
+                    }
+                }.fixedSize().disabled(store.isExporting)
+                Text("WAV files use the full cut. Video uses your range settings.").font(.caption)
+            }
+            if !store.deliveries.isEmpty {
+                ScrollView {
+                    ForEach(store.deliveries) { job in
+                        HStack {
+                            Text(URL(fileURLWithPath: job.path).lastPathComponent).lineLimit(1)
+                            Text(CutName.display(job.branch) + " · r" + String(job.revision))
+                            Spacer()
+                            Text(job.status).lineLimit(1).help(job.status)
+                            if !["Rendering", "Queued","Verified","Saved"].contains(job.status) {
+                                Button("Retry") {
+                                    store.startDeliveries(only: job.id, retry: true)
+                                }.disabled(store.isExporting)
+                            }
+                            if job.status != "Rendering" {
+                                Button("×") { store.deliveries.removeAll { $0.id == job.id } }
+                            }
+                        }.font(.caption).controlSize(.small)
+                    }
+                }.frame(maxHeight: 88)
+            }
             if let rep = store.exportReport {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -123,8 +175,14 @@ struct ExportStudioSheetView: View {
                         .foregroundStyle(StudioTheme.textSecondary)
                 }
                 Spacer()
+                Button("Add to Queue") {
+                    store.runExport(preset: preset, outPath: outPath, marked: marked, queueOnly: true)
+                }.disabled(store.preflight == nil || incompatible || store.isExporting)
+                if store.deliveries.contains(where: { $0.status == "Queued" }) {
+                    Button("Run Queue") { store.startDeliveries() }.disabled(store.isExporting)
+                }
                 Button("Render Checked Master") {
-                    store.runExport(preset: preset, outPath: outPath)
+                    store.runExport(preset: preset, outPath: outPath, marked: marked)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(StudioTheme.studioBlue)

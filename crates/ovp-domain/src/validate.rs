@@ -135,7 +135,19 @@ pub fn prepare_inspector_tx(tx: &mut ovp_format::Transaction) {
     for op in &mut tx.operations {
         match op {
             Operation::EffectPut { effect, .. } => prepare(effect),
+            Operation::EffectPutMany { entries, .. } => {
+                for entry in entries {
+                    prepare(&mut entry.effect);
+                }
+            }
             Operation::ClipInsert { clip, .. } => clip.effects.values_mut().for_each(prepare),
+            Operation::SequenceEditMany { entries, .. } => {
+                for entry in entries {
+                    if let ovp_format::TimelineEdit::Place { clip, .. } = entry {
+                        clip.effects.values_mut().for_each(prepare);
+                    }
+                }
+            }
             Operation::SequenceAdd { sequence, .. } => {
                 for clip in sequence.clips.values_mut() {
                     clip.effects.values_mut().for_each(prepare);
@@ -229,17 +241,16 @@ pub fn sample_curve(keys: &[Keyframe], x: i64) -> (f64, Interpolation) {
     if x < keys[0].at {
         return (keys[0].value, Interpolation::Hold);
     }
-    for pair in keys.windows(2) {
-        let (a, b) = (&pair[0], &pair[1]);
-        if x < b.at {
-            if a.to_next == Interpolation::Hold {
-                return (a.value, Interpolation::Hold);
-            }
-            let t = (x - a.at) as f64 / (b.at - a.at) as f64;
-            return (a.value * (1.0 - t) + b.value * t, Interpolation::Linear);
-        }
+    // Gain automation is sampled at 48 kHz. Long dialogue tracks can
+    // contain thousands of keys. At a cut use the incoming key's mode.
+    let i = keys.partition_point(|k| k.at <= x);
+    let a = &keys[i - 1];
+    if i == keys.len() || a.to_next == Interpolation::Hold {
+        return (a.value, Interpolation::Hold);
     }
-    (keys.last().unwrap().value, Interpolation::Hold)
+    let b = &keys[i];
+    let t = (x - a.at) as f64 / (b.at - a.at) as f64;
+    (a.value * (1.0 - t) + b.value * t, Interpolation::Linear)
 }
 
 pub fn parse_param_value(v: &Value) -> OvpResult<ParamValue> {
@@ -1378,12 +1389,16 @@ fn validate_inner(
                     .with_path(tid));
                 }
             }
-            let valid_kind = matches!(
-                (&x.kind, kind),
-                (TransitionKind::Envelope(_), TrackKind::Video)
-                    | (TransitionKind::Dissolve, TrackKind::Video)
-                    | (TransitionKind::EqualPower, TrackKind::Audio)
-            );
+            let valid_kind =
+                (v5 && matches!(
+                    (&x.kind, kind),
+                    (TransitionKind::Spatial(_), TrackKind::Video)
+                )) || matches!(
+                    (&x.kind, kind),
+                    (TransitionKind::Envelope(_), TrackKind::Video)
+                        | (TransitionKind::Dissolve, TrackKind::Video)
+                        | (TransitionKind::EqualPower, TrackKind::Audio)
+                );
             if !valid_kind {
                 return Err(OvpError::new(
                     ErrorCode::InvalidTransition,

@@ -780,10 +780,6 @@ private struct ShaderControlRow: View {
         }
     }
     private func keyList() -> [KeyframeEntry] {
-        guard let dict = value as? [String: Any], let keys = dict["keys"] as? [[String: Any]] else { return [] }
-        return keys.compactMap { item in
-            guard let at = item["at"] as? Int64, let value = item["value"] as? Double else { return nil }
-            return KeyframeEntry(at: at, value: value, toNext: item["toNext"] as? String ?? "linear")
-        }
+        shaderKeyframes(value)
     }
 }

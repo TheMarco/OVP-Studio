@@ -213,17 +213,42 @@ if ($('#sample')) {
   updateBoundary();
 }
 
+// The tall view and its guide share the same position within the available travel.
+const crop = $('#crop');
+if (crop) {
+  function reframe() {
+    $('.crop-pair').style.setProperty('--framing', crop.value + '%');
+  }
+  crop.addEventListener('input', reframe);
+  $('#center-crop').addEventListener('click', () => {
+    crop.value = 50;
+    reframe();
+    crop.focus();
+  });
+  reframe();
+}
+
 const toc = $$('.contents a[href^="#"]');
 if (toc.length) {
   const sections = toc.map(link => $(link.hash));
+  const sidebar = $('.contents');
+  let current;
   let scheduled = false;
   function indicateChapter() {
     const index = sections.findLastIndex(section => section.getBoundingClientRect().top < 170);
-    toc.forEach((link, i) => {
-      if (i === Math.max(0, index)) link.setAttribute('aria-current', 'true');
-      else link.removeAttribute('aria-current');
-    });
     scheduled = false;
+    const active = toc[Math.max(0, index)];
+    if (current === active) return;
+    current?.removeAttribute('aria-current');
+    current = active;
+    active.setAttribute('aria-current', 'true');
+    // Scroll only the chapter list. Leave mobile layouts and search results alone.
+    if (active.offsetParent === sidebar && sidebar.scrollHeight > sidebar.clientHeight) {
+      const header = $('#manual-search', sidebar)?.offsetHeight || 0;
+      const bottom = active.offsetTop + active.offsetHeight;
+      if (bottom > sidebar.scrollTop + sidebar.clientHeight) sidebar.scrollTop = bottom - sidebar.clientHeight;
+      else if (active.offsetTop < sidebar.scrollTop + header) sidebar.scrollTop = active.offsetTop - header;
+    }
   }
   document.addEventListener('scroll', () => {
     if (!scheduled) { scheduled = true; requestAnimationFrame(indicateChapter); }

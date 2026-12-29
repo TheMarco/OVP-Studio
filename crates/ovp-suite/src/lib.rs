@@ -7,6 +7,7 @@ pub mod jobs;
 pub mod media_import;
 pub mod ocio;
 pub mod plugin_host;
+pub mod portrait;
 
 pub use handoff::{
     build_handoff_return_transaction, export_audacity_stem_handoff,

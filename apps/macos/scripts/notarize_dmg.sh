@@ -59,7 +59,7 @@ for helper in ovp ovp-check ovp-mcp ffmpeg ffprobe; do
     fi
 done
 python3 "${MACOS_DIR}/../../scripts/generate_inventory.py" --bundle "${APP_BUNDLE}"
-codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "${APP_BUNDLE}"
+codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" --entitlements "${SCRIPT_DIR}/studio.entitlements" "${APP_BUNDLE}"
 codesign --verify --deep --strict --verbose=2 "${APP_BUNDLE}"
 
 echo "==> [2/6] Submitting the signed app and attaching its ticket..."

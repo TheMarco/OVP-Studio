@@ -12,7 +12,7 @@ it('steps one edit at a time, rejects a stale request, and clears redo on a new 
   });
   for (let i = 0; i < 4; i++) await rename(i, 'cut ' + (i + 1));
   expect((await client.historyList('main', 2)).map(r => r.revision)).toEqual([3, 4]);
-  await expect(client.historyStep(false, 4, 'private')).rejects.toThrow(/require the Original Cut/);
+  await expect(client.historyStep(false, 4, 'private')).rejects.toThrow(/Unknown cut/);
   await expect(client.historyRestore(0, 4, 'private')).rejects.toThrow(/require the Original Cut/);
   await expect(client.runRevert('run', 4, true, 'private')).rejects.toThrow(/require the Original Cut/);
   await expect(client.historyStep(false, 0, 'main')).rejects.toThrow(/REVISION_CONFLICT/);
@@ -83,4 +83,21 @@ it('adds a private take to the selected cut without changing the main bin or his
   expect((await client.snapshot('rough_cut')).assets.alternate.name).toBe('Interview.mov');
   expect(await client.snapshot('main')).toEqual(project);
   expect(await client.historyList('main')).toEqual([]);
+});
+
+it('keeps alternate undo isolated and excludes undone edits from merge', async () => {
+  const client = createOvpClient();
+  const { project } = await client.openDemo(true);
+  await client.branchCreate('portrait', 'main');
+  await client.commit({
+    apiVersion: project.schemaVersion, projectId: project.projectId, branchId: 'portrait',
+    baseRevision: 0, transactionId: 'portrait_rename', description: 'Rename',
+    operations: [{ op: 'clip.rename', sequenceId: 'main', clipId: 'c1', name:'New' }],
+  });
+  await client.historyStep(false, 1, 'portrait');
+  await expect(client.historyStep(false, 2, 'portrait')).rejects.toThrow(/Nothing to undo/);
+  await expect(client.branchStageMerge('portrait', 'merge')).rejects.toThrow(/no edits/);
+  await client.historyStep(true, 2, 'portrait');
+  expect((await client.snapshot()).revision).toBe(0);
+  await client.branchStageMerge('portrait','merge');
 });

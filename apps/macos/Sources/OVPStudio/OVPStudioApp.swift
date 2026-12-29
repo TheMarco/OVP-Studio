@@ -30,60 +30,14 @@ struct OVPStudioApp: App {
     private var store: StudioStore { workspace.current }
     @AppStorage("studio.appearance") private var appearance = "Dark"
 
-    private static let shortCommands = [
-        ("j", "Play backward"), ("k", "Stop"), ("l", "Play forward"), ("v", "Select"),
-        ("b", "Trim"), ("c", "Razor"), ("y", "Slip"), ("s", "Snap"), ("i", "Mark in"), ("o", "Mark out")
-    ]
-    private static let shortcutDefaultsKey = "studio.editKeys"
-    private static var shortcuts: [String: String] {
-        UserDefaults.standard.dictionary(forKey: shortcutDefaultsKey) as? [String: String] ?? [:]
-    }
-
-    private static func action(for key: String) -> String {
-        let mappings = shortcuts
-        if let action = mappings.first(where: { $0.value == key })?.key { return action }
-        if mappings[key] != nil || (key == "r" && mappings["c"] != nil) { return "" }
-        return key
-    }
-
     private func editShortcut() {
         let dialog = NSAlert()
         dialog.messageText = "Editing shortcuts"
-        dialog.informativeText = "Choose an action and enter a single letter. Assigning a key already in use swaps the two shortcuts."
-        let action = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 255, height: 26), pullsDown: false)
-        var keys = Self.shortcuts
-        for (key, name) in Self.shortCommands {
-            action.addItem(withTitle: "\(name)    \((keys[key] ?? key).uppercased())")
-        }
-        let field = NSTextField(frame: NSRect(x: 266, y: 1, width: 54, height: 24))
-        field.placeholderString = "Key"
-        field.setAccessibilityLabel("New shortcut")
-        let controls = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 29))
-        controls.addSubview(action)
-        controls.addSubview(field)
-        dialog.accessoryView = controls
-        dialog.addButton(withTitle: "Assign")
-        dialog.addButton(withTitle: "Cancel")
-        dialog.addButton(withTitle: "Restore Defaults")
-        switch dialog.runModal() {
-        case .alertFirstButtonReturn:
-            let new = field.stringValue.lowercased()
-            guard new.utf8.count == 1, let letter = new.utf8.first, (97...122).contains(letter) else {
-                store.errorMessage = "Choose a single letter from A to Z."
-                return
-            }
-            let key = Self.shortCommands[action.indexOfSelectedItem].0
-            if let conflict = Self.shortCommands.first(where: { (keys[$0.0] ?? $0.0) == new }) {
-                keys[conflict.0] = keys[key] ?? key
-            }
-            keys[key] = new
-            UserDefaults.standard.set(keys, forKey: Self.shortcutDefaultsKey)
-            store.statusMessage = "Assigned \(new.uppercased()) to \(Self.shortCommands[action.indexOfSelectedItem].1)"
-        case .alertThirdButtonReturn:
-            UserDefaults.standard.removeObject(forKey: Self.shortcutDefaultsKey)
-            store.statusMessage = "Restored editing shortcuts"
-        default: break
-        }
+        let view = NSHostingView(rootView: KeyboardEditor(keys: EditShortcuts.load()))
+        view.frame = NSRect(x:0,y:0,width:400,height:428)
+        dialog.accessoryView = view
+        dialog.addButton(withTitle:"Done")
+        dialog.runModal()
     }
 
     var body: some Scene {
@@ -121,6 +75,11 @@ struct OVPStudioApp: App {
                             if store.showPairingSheet || store.showSettingsSheet || store.showExportSheet || store.showNewBranchSheet
                                 || store.showAddTitleSheet || store.showLossReportSheet || store.showSuiteSheet
                                 || store.rejectTargetProposalId != nil { return ev }
+                            if mods == .command, let ch = ev.charactersIgnoringModifiers?.lowercased() {
+                                if ch == "c", store.selectedClip != nil { store.copyClips(); return nil }
+                                if ch == "v", !store.sourceViewer.copied.isEmpty { store.pasteClips(); return nil }
+                                if ch == "d", store.selectedClip != nil { store.duplicateSelection(); return nil }
+                            }
                             guard mods.isEmpty else { return ev }
 
                             if ev.keyCode == 53 && store.dragPreview != nil {
@@ -130,6 +89,7 @@ struct OVPStudioApp: App {
                             }
                             // Arrow keys (frame stepping)
                             if ev.keyCode == 123 { // Left
+                                if store.sourceViewer.key("arrowleft",store:store) {return nil}
                                 let step: Int64 = ev.modifierFlags.contains(.shift) ? 10 : 1
                                 MainActor.assumeIsolated {
                                     store.stopTransport()
@@ -138,6 +98,7 @@ struct OVPStudioApp: App {
                                 return nil
                             }
                             if ev.keyCode == 124 { // Right
+                                if store.sourceViewer.key("arrowright",store:store) {return nil}
                                 let step: Int64 = ev.modifierFlags.contains(.shift) ? 10 : 1
                                 MainActor.assumeIsolated {
                                     store.stopTransport()
@@ -147,7 +108,11 @@ struct OVPStudioApp: App {
                             }
 
                             guard let ch = ev.charactersIgnoringModifiers?.lowercased() else { return ev }
-                            switch Self.action(for: ch) {
+                            let action = EditShortcuts.action(for: ch, mappings: EditShortcuts.load())
+                            if store.sourceViewer.key(action, store: store) { return nil }
+                            switch action {
+                            case "m": store.markNote(); return nil
+                            case "f" where store.selectedClip != nil: store.editAction("matchFrame"); return nil
                             case " ":
                                 MainActor.assumeIsolated { store.togglePlayPause() }; return nil
                             case "k":
@@ -159,6 +124,9 @@ struct OVPStudioApp: App {
                             case "v":
                                 MainActor.assumeIsolated { store.activeTool = .select }; return nil
                             case "b":
+                                if let cid = store.selectedClipId {store.splitClip(clipId:cid, atFrame:store.currentFrame)}
+                                return nil
+                            case "t":
                                 MainActor.assumeIsolated { store.activeTool = .trim }; return nil
                             case "c", "r":
                                 MainActor.assumeIsolated { store.activeTool = .razor }; return nil
@@ -252,10 +220,10 @@ struct OVPStudioApp: App {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo (Restore Previous Revision)") { store.undoLast() }
                     .keyboardShortcut("z", modifiers: .command)
-                    .disabled(store.history.isEmpty || store.activeBranch != "main")
+                    .disabled(store.history.isEmpty)
                 Button("Redo") { store.undoLast(redo: true) }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
-                    .disabled(store.history.isEmpty || store.activeBranch != "main")
+                    .disabled(store.history.isEmpty)
             }
 
             CommandMenu("Sequence") {
@@ -266,6 +234,11 @@ struct OVPStudioApp: App {
                     Text("Light").tag("Light")
                 }
                 if workspace.active != nil {
+                Button("Editing Tools") { store.showLeftSidebar = true; store.activeSidebarTab = .tools }
+                Button("Subtitles and Captions") { store.showLeftSidebar = true; store.activeSidebarTab = .captions }
+                Button("Add Marker") { store.markNote() }
+                Button("Match Frame") { store.editAction("matchFrame") }.disabled(store.selectedClip == nil)
+                Button("Duplicate Selection") { store.duplicateSelection() }.disabled(store.selectedClip == nil)
                 Button("Remove Selected Clips") { store.removeSelection() }
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(store.selectedClip == nil)

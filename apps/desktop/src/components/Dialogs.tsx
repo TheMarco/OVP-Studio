@@ -54,8 +54,13 @@ export function NativeModal({ open, onClose, title, children, busy }: ModalProps
   );
 }
 
-export function ExportDialog({ client, sequenceId, format, branch, onClose, progress, onRenderingChange, onSuccess }: {
+import {deliveryDestinations,restoreQueue, type Delivery, type AudioOutput} from '../deliveryQueue';
+export function ExportDialog({ sequence, storageKey, client, sequenceId, format, branch, revision, marks, onClose, progress, onRenderingChange, onSuccess }: {
+  sequence?:import('../types').Sequence;
+  storageKey?:string;
   client: OvpClient;
+  revision?:number;
+  marks?:[number,number];
   sequenceId: string;
   format: ProjectFormat;
   branch: string;
@@ -64,8 +69,24 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
   onRenderingChange: (running: boolean) => void;
   onSuccess: (message: string) => void;
 }) {
+  const [marked,setMarked]=useState(false);
+  const [initial]=useState(()=>{
+    try{return {jobs:restoreQueue(storageKey ? localStorage.getItem(storageKey):null),error:''}}
+    catch{return {jobs:[],error:'Unable to restore this queue. Saved jobs have been left untouched.'}}
+  });
+  const [deliveries,setDeliveries]=useState<Delivery[]>(initial.jobs);
+  const [queueError,queueIssue]=useState(initial.error);
+  useEffect(()=>{
+    if(!storageKey||initial.error)return;
+    try {
+      if(deliveries.length)localStorage.setItem(storageKey,JSON.stringify(deliveries));
+      else localStorage.removeItem(storageKey);
+      queueIssue('');
+    } catch {queueIssue('Queue could not be saved. Keep this window open.')}
+  },[storageKey,deliveries,initial]);
   const [preset, setPreset] = useState<DesktopExportPreset>('master-sdr');
-  const incompatible = preset === 'master-sdr' && h264Advice(format);
+  const h264 = ['master-sdr','review-720','share-1080'].includes(preset);
+  const incompatible = h264 && h264Advice(format);
   const [outPath, setOutPath] = useState(client.isTauri ? '' : 'OVP Master.mov');
   const [confirmed, setConfirmed] = useState(false);
   const [interchangeFmt, setInterchangeFmt] = useState<'otio' | 'fcpxml' | 'edl' | 'aaf'>('otio');
@@ -96,7 +117,7 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
     const path = await saveFileDialog({
       title: 'Export master',
       defaultPath: outPath.trim() || 'OVP Master.mov',
-      filters: [preset === 'master-sdr'
+      filters: [h264
         ? { name: 'QuickTime / MP4', extensions: ['mov', 'mp4'] }
         : { name: 'QuickTime', extensions: ['mov'] }],
     });
@@ -108,6 +129,71 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
     return path;
   }
 
+  function delivery(path:string):Delivery {
+    return {path,preset,branch,sequenceId,revision,range:marked?marks:undefined,state:'queued'};
+  }
+  function patchJob(path:string,patch:Partial<Delivery>){
+    setDeliveries(jobs=>jobs.map(job=>job.path===path?{...job,...patch}:job));
+  }
+  const [selectedAudio,selectAudio]=useState(0);
+  const wavOptions:AudioOutput[]=[{kind:'mix',label:'Full mix',id:''},{kind:'musicEffects',label:'Music and effects',id:''}];
+  if(sequence){
+    for(const id of sequence.trackOrder)if(sequence.tracks[id].kind==='audio')
+      wavOptions.push({kind:'track',id,label:'Track · '+sequence.tracks[id].name});
+    for(const id of Object.keys(sequence.extensions?.['ovp.routing']?.buses??{}))
+      wavOptions.push({kind:'bus',id,label:'Bus · '+id});
+  }
+  async function enqueueAudio(){
+    try{
+      const audio=wavOptions[selectedAudio];
+      const path=await saveFileDialog({title:'Queue full-length WAV',defaultPath:(audio.id||audio.kind)+'-r'+revision+'.wav',filters:[{name:'WAV',extensions:['wav']}]});
+      if(!path)return;
+      deliveryDestinations(deliveries)(path);
+      setDeliveries(list=>[...list,{...delivery(path),audio,range:undefined}]);
+    }catch(e){setError(mediaMessage(e))}
+  }
+  async function enqueue(){
+    try {
+      const path=await chooseMaster();
+      if(!path)return;
+      setConfirmed(false);
+      deliveryDestinations(deliveries)(path);
+      setDeliveries(list=>[...list,delivery(path)]);
+    }catch(e){setError(mediaMessage(e))}
+  }
+  async function drain(jobs:Delivery[]){
+    if(busy||!jobs.length)return;
+    const reserve = deliveryDestinations(deliveries);
+    clearResult();setConfirmed(false);setBusy('master');onRenderingChange(true);
+    try {
+      for(let job of jobs){
+        if(job.restored || job.state==='failed' || await client.deliveryOutputOccupied?.(job.path)){
+          const confirmedPath=await saveFileDialog({title:'Confirm output or choose another file',defaultPath:job.path,
+            filters:job.audio?[{name:'WAV',extensions:['wav']}]:[{name:'Movie',extensions:['mov','mp4']}]});
+          if(!confirmedPath)break;
+          reserve(confirmedPath, job.path);
+          patchJob(job.path,{path:confirmedPath,restored:false});
+          job={...job,path:confirmedPath};
+        }
+        patchJob(job.path,{state:'running',detail:''});
+        try {
+          if(job.audio){
+            if(!client.renderAudio||job.revision===undefined)throw Error('This WAV delivery needs a pinned revision.');
+            const {samples}=await client.renderAudio(job.branch,job.revision,job.audio.kind,job.audio.id,job.path);
+            patchJob(job.path,{state:'verified',detail:samples+' samples'});
+            continue;
+          }
+          const result=await client.renderExport(job.sequenceId,job.preset,job.path,job.branch,job.revision,job.range);
+          patchJob(job.path,{state:'verified',detail:result.verifiedDecodedFrames+' frames'});
+          setReport(result);
+        }catch(e){
+          const detail=mediaMessage(e);patchJob(job.path,{state:'failed',detail});
+          if(/cancel/i.test(detail)) break;
+        }
+      }
+    } catch(e){setError(mediaMessage(e))} finally{onRenderingChange(false);setBusy(null)}
+  }
+
   async function exportMaster() {
     if (!preflight || busy || incompatible) return;
     try {
@@ -115,10 +201,13 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
       const path = client.isTauri && !confirmed ? await chooseMaster() : outPath;
       if (!path) return;
       setConfirmed(false);
+      deliveryDestinations(deliveries.filter(j=>j.state!=='verified'))(path);
       clearResult();
       setBusy('master');
       onRenderingChange(true);
-      const result = await client.renderExport(sequenceId, preset, path, branch);
+      const result = client.isTauri
+        ? await client.renderExport(sequenceId, preset, path, branch, revision, marked ? marks : undefined)
+        : await client.renderExport(sequenceId,preset,path,branch);
       setReport(result);
       onSuccess('Exported ' + result.verifiedDecodedFrames + ' frames to ' + result.outputPath);
     } catch (reason) {
@@ -183,6 +272,7 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
               : <div className="card">Checking project media…</div>
           )}
 
+          {client.isTauri&&marks&&<label><input type="checkbox" checked={marked} disabled={!!busy} onChange={e=>setMarked(e.target.checked)}/> Render In to Out · f{marks[0]}–{marks[1]-1} inclusive</label>}
           <div className="field-group">
             <label htmlFor="export-preset" className="field-label">
               Delivery Preset
@@ -195,16 +285,22 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
               onChange={e => {
                 setPreset(e.target.value as typeof preset);
                 clearResult();
-                if (e.target.value !== 'master-sdr' && /\.mp4$/i.test(outPath)) {
+                if (!['master-sdr','review-720','share-1080'].includes(e.target.value) && /\.mp4$/i.test(outPath)) {
                   setOutPath(outPath.slice(0, -4) + '.mov');
                   setConfirmed(false);
                 }
               }}
             >
+              <option value="review-720">Review · up to 720p · H.264 at 3 Mbps</option>
+              <option value="share-1080">Share · up to 1080p · H.264 at 8 Mbps</option>
               <option value="master-sdr">Master SDR (H.264 Rec.709 1-1-1 + 48 kHz AAC/PCM)</option>
               <option value="prores-mezzanine">Apple ProRes 422 HQ Mezzanine (.mov + 48 kHz PCM)</option>
               <option value="lossless-png-mov">Lossless PNG-in-MOV (Bit-Exact Verification Oracle)</option>
             </select>
+            {preflight && (preset==='review-720'||preset==='share-1080')&&<p>
+              About {((marked&&marks?marks[1]-marks[0]:preflight.totalFrames)*format.fps.d/format.fps.n*
+                ((preset==='review-720'?3:8)+(preflight.hasAudio?0.256:0))/8).toFixed(1)} MB at target bitrate. Keeps orientation and never upscales.
+            </p>}
             {incompatible && <p role="alert" className="format-warning">{incompatible}</p>}
           </div>
 
@@ -277,6 +373,23 @@ export function ExportDialog({ client, sequenceId, format, branch, onClose, prog
             </div>
           )}
         </div>
+        {client.isTauri&&<div className="card">
+          {client.renderAudio&&<div className="card-title-row">
+            <select aria-label="Queued audio source" value={selectedAudio} onChange={e=>selectAudio(+e.target.value)}>
+              {wavOptions.map((opt,i)=><option key={i} value={i}>{opt.label}</option>)}
+            </select>
+            <button className="btn btn-sm" type="button" disabled={!!busy||revision===undefined} onClick={()=>void enqueueAudio()}>Queue full WAV…</button>
+          </div>}
+          {queueError&&<p role="alert">{queueError}</p>}
+          {deliveries.some(j=>j.restored&&j.state!=='verified')&&<p>Restored jobs keep their original revision. Confirm the destination when resuming.</p>}
+          {deliveries.map(job=><div className="card-title-row" key={job.path} style={{overflowWrap:'anywhere'}}>
+            <span>{job.path} · {job.audio?.label??job.preset} · {job.branch} r{job.revision} · {job.state} {job.detail}</span>
+            {job.state==='failed'&&<button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>void drain([job])}>Retry</button>}
+            <button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>setDeliveries(list=>list.filter(x=>x!==job))}>Remove</button>
+          </div>)}
+          <button className="btn btn-sm" type="button" disabled={!!busy||!preflight||!!incompatible} onClick={()=>void enqueue()}>Add to queue…</button>
+          <button className="btn btn-sm" type="button" disabled={!!busy||!deliveries.some(j=>j.state==='queued')} onClick={()=>void drain(deliveries.filter(j=>j.state==='queued'))}>Run queue</button>
+        </div>}
         <div className="dialog-footer">
           {busy === 'master' && <>
             <progress value={progress} max={100} aria-label="Export progress" />
@@ -341,8 +454,9 @@ export function ImportDialog(props: {
   open: boolean;
   onClose: () => void;
   assets: Readonly<Record<string, unknown>>;
-  onImport: (path: string, assetId: string, copy: boolean) => Promise<void>;
+  onImport: (path: string, assetId: string, copy: boolean, rest: string[]) => Promise<void>;
 }) {
+  const [additional, setAdditional] = useState<string[]>([]);
   const [mediaPath, setMediaPath] = useState('');
   const [manualId, setManualId] = useState<string | null>(null);
   const [copy, setCopy] = useState(true);
@@ -355,6 +469,7 @@ export function ImportDialog(props: {
 
   function selectPath(path: string) {
     setMediaPath(path);
+    setAdditional([]);
     setManualId(null);
     setError('');
   }
@@ -367,7 +482,7 @@ export function ImportDialog(props: {
           e.preventDefault();
           if (busy || issue || !mediaPath.trim()) return;
           setError('');
-          try { await props.onImport(mediaPath.trim(), assetId, copy); }
+          try { await props.onImport(mediaPath.trim(), assetId, copy, additional); }
           catch (reason) { setError(mediaMessage(reason)); }
         }}
       >
@@ -381,8 +496,11 @@ export function ImportDialog(props: {
                 <button type="button" className="btn btn-sm" disabled={busy}
                   onClick={async () => {
                     try {
-                      const picked = await openFileDialog({ multiple: false, title: 'Choose a media file' });
-                      if (typeof picked === 'string' && picked) selectPath(picked);
+                      const picked = await openFileDialog({ multiple: true, title: 'Add files to Media' });
+                      if (Array.isArray(picked) && picked.length) {
+                        const files = Array.from(new Set(picked)).sort((a,b) => a.localeCompare(b, 'en', {numeric:true}));
+                        selectPath(files[0]); setAdditional(files.slice(1));
+                      } else if (typeof picked === 'string' && picked) selectPath(picked);
                     } catch (reason) { setError(mediaMessage(reason)); }
                   }}>
                   Browse…
@@ -391,6 +509,7 @@ export function ImportDialog(props: {
             </div>
           </div>
           <div className="field-group">
+            {additional.length > 0 && <p>{additional.length + 1} files selected. Set the first ID below. The rest will be named automatically.</p>}
             <label htmlFor="import-asset-id" className="field-label">Asset ID</label>
             <input id="import-asset-id" type="text" className="text-input mono"
               value={assetId} disabled={busy} required

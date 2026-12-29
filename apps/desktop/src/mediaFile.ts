@@ -22,3 +22,13 @@ export function mediaMessage(error: unknown): string {
   }
   return String(error);
 }
+
+// Import has committed by this point. Keep its result independent of the
+// follow-up read, so retrying a refresh never re-imports successful files.
+export async function importSummary(count: number, cut: string, errors: string[], refresh: () => Promise<unknown>) {
+  const details = [...errors];
+  try { await refresh(); }
+  catch (error) { details.push('Could not refresh the project. Reopen it to see the imported files. ' + mediaMessage(error)); }
+  const title = count + ' imported into ' + cut + (errors.length ? ' · ' + errors.length + ' failed' : '');
+  return { title, warning: details.join('\n') };
+}

@@ -1,0 +1,64 @@
+{
+  "apiVersion": "5.0.0-draft.1",
+  "projectId": "film",
+  "branchId": "main",
+  "baseRevision": 0,
+  "transactionId": "three_shots",
+  "description": "Split and frame three shots in one transaction",
+  "operations": [
+    {
+      "op": "clip.splitMany",
+      "sequenceId": "main",
+      "splits": [
+        {
+          "clipId": "opening",
+          "at": 96,
+          "rightId": "ending"
+        },
+        {
+          "clipId": "opening",
+          "at": 48,
+          "rightId": "middle"
+        }
+      ]
+    },
+    {
+      "op": "effect.putMany",
+      "sequenceId": "main",
+      "entries": [
+        {
+          "clipId": "middle",
+          "effectId": "framing",
+          "index": 0,
+          "effect": {
+            "type": "core.transform",
+            "version": "1.0.0",
+            "enabled": true,
+            "params": {
+              "scale": 1.1,
+              "x": 0,
+              "y": 0,
+              "rotation": 0
+            }
+          }
+        },
+        {
+          "clipId": "ending",
+          "effectId": "framing",
+          "index": 0,
+          "effect": {
+            "type": "core.transform",
+            "version": "1.0.0",
+            "enabled": true,
+            "params": {
+              "scale": 1.2,
+              "x": 0,
+              "y": 0,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

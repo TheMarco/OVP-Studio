@@ -31,7 +31,7 @@ if action in ("segment","depth"):
     baseline = None
     filtered = None
 elif action == "track":
-    tracked = np.array(args["points"],np.float32).reshape(4,2)*size
+    tracked = np.array(args["points"],np.float32).reshape(-1,2)*size
 else:
     detector = cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
 
@@ -55,7 +55,7 @@ def infer(rgb):
 
 def follow(old,new,quad):
     mask=np.zeros_like(old)
-    cv2.fillConvexPoly(mask,quad.astype(np.int32),255)
+    cv2.fillPoly(mask,[quad.astype(np.int32)],255)
     mask=cv2.dilate(mask,np.ones((13,13),np.uint8))
     pts=cv2.goodFeaturesToTrack(old,180,0.015,5,mask=mask)
     if pts is None or len(pts)<4:
@@ -70,7 +70,7 @@ def follow(old,new,quad):
         return None
     moved=cv2.perspectiveTransform(quad[None],H)[0]
     ratio=cv2.contourArea(moved)/max(1.,cv2.contourArea(quad))
-    if not cv2.isContourConvex(moved) or not 0.5<ratio<2:
+    if not np.isfinite(moved).all() or (cv2.isContourConvex(quad) and not cv2.isContourConvex(moved)) or not 0.5<ratio<2:
         return None
     return moved
 

@@ -72,6 +72,37 @@ enum WorkspaceMode: String, CaseIterable, Identifiable {
     }
 }
 
+enum EditShortcuts {
+    static let storageKey = "studio.editKeys.v2"
+
+    static func load(_ defaults: UserDefaults = .standard) -> [String: String] {
+        if let saved = defaults.dictionary(forKey: storageKey) as? [String: String] { return saved }
+        guard var keys = defaults.dictionary(forKey: "studio.editKeys") as? [String: String],
+              !keys.isEmpty else { return [:] }
+        // The released preset used "b" as Trim's command ID. Respect legacy
+        // swaps first, then give any displaced new commands a free letter.
+        if let trim = keys.removeValue(forKey: "b") { keys["t"] = trim }
+        let commands = ["j","k","l","v","c","y","s","i","o","t","b","m","f"]
+        var used = Set(keys.values)
+        let free = Array("btmfabcdefghijklmnopqrstuvwxyz").map(String.init)
+        for id in commands where keys[id] == nil && !used.contains(id) { used.insert(id) }
+        for id in commands where keys[id] == nil && keys.values.contains(id) {
+            if let replacement = free.first(where: { !used.contains($0) }) {
+                keys[id] = replacement
+                used.insert(replacement)
+            }
+        }
+        defaults.set(keys, forKey: storageKey)
+        return keys
+    }
+
+    static func action(for key: String, mappings: [String: String]) -> String {
+        if let action = mappings.first(where: { $0.value == key })?.key { return action }
+        if mappings[key] != nil || (key == "r" && mappings["c"] != nil) { return "" }
+        return key
+    }
+}
+
 enum EditTool: String, CaseIterable, Identifiable {
     case select = "Select / Move"
     case trim   = "Trim Edge"
@@ -80,12 +111,14 @@ enum EditTool: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var shortcut: String {
+        let key: String
         switch self {
-        case .select: return "V"
-        case .trim:   return "B"
-        case .razor:  return "C"
-        case .slip:   return "Y"
+        case .select: key = "v"
+        case .trim: key = "t"
+        case .razor: key = "c"
+        case .slip: key = "y"
         }
+        return (EditShortcuts.load()[key] ?? key).uppercased()
     }
 
     var systemImage: String {
@@ -100,6 +133,8 @@ enum EditTool: String, CaseIterable, Identifiable {
 
 enum SidebarTab: String, CaseIterable, Identifiable {
     case media      = "Media"
+    case tools      = "Tools"
+    case captions   = "CC"
     case transcript = "Script"
     case effects    = "Effects"
     case cuts       = "Cuts"
@@ -109,6 +144,8 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .media:      return "film"
+        case .tools:      return "slider.horizontal.3"
+        case .captions:   return "captions.bubble"
         case .transcript: return "text.quote"
         case .effects:    return "wand.and.stars"
         case .cuts:       return "rectangle.stack"
@@ -174,6 +211,7 @@ struct KeyframeEntry: Equatable, Identifiable {
     var at: Int64
     var value: Double
     var toNext: String
+    var generated = false
     var id: Int64 { at }
 }
 
@@ -489,7 +527,12 @@ struct TransitionModel: Codable, Equatable {
     let after: Int64
 }
 
-struct TimelineMarker: Codable, Equatable { let frame: Int64; let label: String }
+struct TimelineMarker: Codable, Equatable {
+    let frame: Int64
+    let label: String
+    var length: Int? = nil
+    var kind: String? = nil
+}
 
 struct SequenceModel: Codable, Equatable {
     var markers: [String: TimelineMarker]? = nil
@@ -937,7 +980,8 @@ func extractKeyframes(from raw: AnyCodable?) -> [KeyframeEntry] {
             if case .string(let s) = k["toNext"] { return s }
             return "linear"
         }()
-        keys.append(KeyframeEntry(at: at, value: val, toNext: toNext))
+        let generated = k["generated"] == .bool(true)
+        keys.append(KeyframeEntry(at: at, value: val, toNext: toNext, generated: generated))
     }
     return keys.sorted { $0.at < $1.at }
 }
@@ -963,12 +1007,31 @@ func settingKeyframe(_ keys: [KeyframeEntry], at frame: Int64, value: Double) ->
     let index = keys.firstIndex(where: { $0.at >= frame }) ?? keys.count
     if index < keys.count && keys[index].at == frame {
         updated[index].value = value
+        updated[index].generated = false
     } else {
         // Splitting a hold must not turn the rest of it into a ramp.
         let mode = index > 0 ? keys[index - 1].toNext : "linear"
         updated.insert(KeyframeEntry(at: frame, value: value, toNext: mode), at: index)
     }
-    return ["keys": updated.map { ["at": $0.at, "value": $0.value, "toNext": $0.toNext] }]
+    return keyframeWire(updated)
+}
+
+func shaderKeyframes(_ value: Any?) -> [KeyframeEntry] {
+    guard let dict = value as? [String: Any], let keys = dict["keys"] as? [[String: Any]] else { return [] }
+    return keys.compactMap { item in
+        guard let at = item["at"] as? NSNumber, let value = item["value"] as? NSNumber else { return nil }
+        return KeyframeEntry(at: at.int64Value, value: value.doubleValue,
+                             toNext: item["toNext"] as? String ?? "linear",
+                             generated: item["generated"] as? Bool ?? false)
+    }
+}
+
+func keyframeWire(_ keys: [KeyframeEntry]) -> [String: [[String: Any]]] {
+    return ["keys": keys.map { key in
+        var row: [String: Any] = ["at": key.at, "value": key.value, "toNext": key.toNext]
+        if key.generated { row["generated"] = true }
+        return row
+    }]
 }
 
 func allClipKeyframeFrames(_ clip: ClipModel) -> [Int64] {

@@ -1,8 +1,8 @@
 # OVP Studio website
 
-The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo and an exposure comparison. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
+The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo, an exposure comparison and an interactive portrait crop. The workflow links describe the source build. Each installer card reads its own version from the linked release tag or filename. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
 
-The manual chapters are also the source for the offline help included in each app. After editing them, run `python3 scripts/studio_help.py` and then `python3 scripts/package_sdk.py` from the root. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
+The [manual chapters](templates/chapters.html) supply the website and the offline help included in each app. Give every section an ID and an h2, and each h3 a unique ID. The chapter list and [local search](manual-search.js) use those headings. Search works from a file without a server. The [practice SRT](../OVP-Developer-Kit-v5/examples/north-atlantic.srt) is embedded in offline help and ships separately in its ZIP. After editing them, run `python3 scripts/studio_help.py` and then `python3 scripts/package_sdk.py` from the root. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
 
 [Open the published site](https://themarco.github.io/OVP-Studio/)
 
@@ -13,6 +13,8 @@ Run from the repository root with Python 3.11 or newer. No npm install, remote f
 ```sh
 python3 website/build.py
 python3 website/check.py
+node --check website/app.js
+node --check website/manual-search.js
 python3 -m http.server 8080 --bind 127.0.0.1 --directory website/dist
 ```
 

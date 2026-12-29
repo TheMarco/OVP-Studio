@@ -227,6 +227,10 @@ enum CliPreset {
     LosslessPngMov,
     ProresMezzanine,
     MasterSdr,
+    #[value(name = "review-720")]
+    Review720,
+    #[value(name = "share-1080")]
+    Share1080,
     MasterHdrPq10,
     MasterHdrHlg10,
 }
@@ -237,6 +241,8 @@ impl From<CliPreset> for ExportPreset {
             CliPreset::LosslessPngMov => ExportPreset::LosslessPngMov,
             CliPreset::ProresMezzanine => ExportPreset::ProresMezzanine,
             CliPreset::MasterSdr => ExportPreset::MasterSdr,
+            CliPreset::Review720 => ExportPreset::Review720,
+            CliPreset::Share1080 => ExportPreset::Share1080,
             CliPreset::MasterHdrPq10 => ExportPreset::MasterHdrPq10,
             CliPreset::MasterHdrHlg10 => ExportPreset::MasterHdrHlg10,
         }

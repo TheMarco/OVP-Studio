@@ -106,7 +106,7 @@ jobs:
       - name: Install FFmpeg, ALSA & Node
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-venv xvfb xauth xdotool dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y python3-venv xvfb xauth xdotool dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-webkit2-4.1 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -159,6 +159,9 @@ jobs:
           cargo test --release --locked -p ovp-media --lib
           cargo build --release --locked -p ovp-plan --example playback_probe
           python3 scripts/verify_playback.py
+
+      - name: Test camera switches, source monitor, proxy jobs and microphone recovery in WebKitGTK
+        run: python3 scripts/verify_webkit.py
 
       - name: Check the installed editor and decline an agent request
         run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- python3 scripts/verify_desktop_agent.py /usr/bin

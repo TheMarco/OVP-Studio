@@ -2,6 +2,8 @@ import type { BranchCompare, Receipt } from '../types';
 import { cutName } from '../projectFormat';
 
 interface CutsProps {
+  agentAccess?:boolean;
+  toggleAgent?:()=>void;
   branches: string[];
   activeBranch: string;
   comparison: BranchCompare | null;
@@ -12,9 +14,15 @@ interface CutsProps {
   onMerge: (branch: string) => void;
 }
 
-export function CutsPanel({branches, activeBranch, comparison, merging, onSwitch, onNew, onCompare, onMerge}: CutsProps) {
+export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, comparison, merging, onSwitch, onNew, onCompare, onMerge}: CutsProps) {
   return <div className="cuts-panel">
     <h2>Cuts</h2>
+    <strong>Viewing {cutName(activeBranch)}</strong>
+    <p>Agent target · Original Cut</p>
+    {activeBranch!=='main'&&<>
+      <p>{agentAccess?'Agents may work on Original while you view this cut.':'Automatic access is paused while you view this cut.'}</p>
+      <button type="button" className="btn" onClick={toggleAgent}>{agentAccess?'Pause agent access':'Allow agents on Original'}</button>
+    </>}
     <p>Try another edit of this project. Each cut keeps its own timeline.</p>
     <button className="btn btn-primary" disabled={merging} onClick={onNew}>New Alternate Cut…</button>
     {['main', ...branches.filter(b => b !== 'main')].map(cut => {
@@ -50,7 +58,7 @@ export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision
 }) {
   return <>
     <div className="panel-title">{cutName(activeBranch)}</div>
-    {activeBranch !== 'main' && <p>Undo and restore are available on the Original Cut.</p>}
+    {activeBranch !== 'main' && <p>Undo and Redo affect only this cut. Restore a revision on the Original Cut.</p>}
       <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Revision History</span>

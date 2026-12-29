@@ -1316,37 +1316,46 @@ impl WorkspaceStore {
         actor: &str,
         run_id: Option<&str>,
     ) -> OvpResult<BranchInfo> {
+        self.with_writer(|s| s.insert_branch(branch_id, from_branch, actor, run_id))
+    }
+
+    // The caller must hold the immediate writer transaction.
+    fn insert_branch(
+        &self,
+        branch_id: &str,
+        from_branch: &str,
+        actor: &str,
+        run_id: Option<&str>,
+    ) -> OvpResult<BranchInfo> {
         if branch_id == "main" || !ovp_format::is_valid_id(branch_id) {
             return Err(OvpError::new(
                 ErrorCode::IdReuse,
                 format!("invalid or reserved branch {branch_id}"),
             ));
         }
-        self.with_writer(|s| {
-            let exists: Option<i64> = s
-                .conn
-                .query_row(
-                    "SELECT 1 FROM branches WHERE branch_id=?1",
-                    params![branch_id],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(db_err)?;
-            if exists.is_some() {
-                return Err(OvpError::new(
-                    ErrorCode::IdReuse,
-                    format!("branch {branch_id} already exists"),
-                ));
-            }
-            let src = s.get_branch_row(from_branch)?;
-            s.conn
-                .execute(
-                    "INSERT INTO branches VALUES(?1,?2,?2,?3,?4,?5,'active')",
-                    params![branch_id, src.head_revision, from_branch, actor, run_id],
-                )
-                .map_err(db_err)?;
-            s.get_branch_row(branch_id)
-        })
+        let exists: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM branches WHERE branch_id=?1",
+                params![branch_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if exists.is_some() {
+            return Err(OvpError::new(
+                ErrorCode::IdReuse,
+                format!("branch {branch_id} already exists"),
+            ));
+        }
+        let src = self.get_branch_row(from_branch)?;
+        self.conn
+            .execute(
+                "INSERT INTO branches VALUES(?1,?2,?2,?3,?4,?5,'active')",
+                params![branch_id, src.head_revision, from_branch, actor, run_id],
+            )
+            .map_err(db_err)?;
+        self.get_branch_row(branch_id)
     }
 
     pub fn branch_commit(
@@ -1354,6 +1363,27 @@ impl WorkspaceStore {
         branch_id: &str,
         tx: &Transaction,
         actor: &str,
+    ) -> OvpResult<Receipt> {
+        self.commit_alternate(branch_id, tx, actor, None)
+    }
+
+    /// Publish the new cut and its first revision together. A failed edit or
+    /// a stale source revision rolls the branch insertion back as well.
+    pub fn branch_create_with_commit(
+        &self,
+        from_branch: &str,
+        tx: &Transaction,
+        actor: &str,
+    ) -> OvpResult<Receipt> {
+        self.commit_alternate(&tx.branch_id, tx, actor, Some(from_branch))
+    }
+
+    fn commit_alternate(
+        &self,
+        branch_id: &str,
+        tx: &Transaction,
+        actor: &str,
+        from_branch: Option<&str>,
     ) -> OvpResult<Receipt> {
         if branch_id == "main" {
             return Err(OvpError::new(
@@ -1369,7 +1399,10 @@ impl WorkspaceStore {
         }
         let req_canon = canonical_serialize(tx)?;
         self.with_writer(|s| {
-            let br = s.get_branch_row(branch_id)?;
+            let br = match from_branch {
+                Some(source) => s.insert_branch(branch_id, source, actor, None)?,
+                None => s.get_branch_row(branch_id)?,
+            };
             if br.status != "active" {
                 return Err(OvpError::new(
                     ErrorCode::Scope,
@@ -1538,6 +1571,15 @@ impl WorkspaceStore {
         }
 
         let target_snap = self.snapshot(Some(tgt.head_revision), target_branch)?;
+        // Even individually valid commits can exceed the transaction limit
+        // when concatenated. Rebuild the verified net change as for Undo.
+        if target_snap.schema_version == ovp_format::V5_SCHEMA_VERSION
+            && commands
+                .as_ref()
+                .is_some_and(|ops| ops.len() > ovp_domain::reducer::MAX_OPERATIONS)
+        {
+            commands = None;
+        }
         // A valid replay of a stale absolute edit can still silently replace an
         // independent main edit. Bind the proposal to the three-way result.
         let (combined_ops, expected) = match commands {
@@ -1668,19 +1710,19 @@ impl WorkspaceStore {
         })
     }
 
-    /// Rebuild logical undo/redo from the append-only main journal. No UI paging
-    /// limits, branch revisions or transaction names participate in navigation.
-    fn history_target(&self, redo: bool) -> OvpResult<i64> {
+    /// Rebuild logical undo/redo from the append-only journal for one cut. No UI paging
+    /// limits, other cuts or transaction names participate in navigation.
+    fn history_target(&self, branch: &str, redo: bool) -> OvpResult<i64> {
         let mut undo = Vec::new();
         let mut future = Vec::new();
         let mut query = self
             .conn
             .prepare(
                 "SELECT parent_rev,redo FROM commits LEFT JOIN history_steps USING(rev)
-             WHERE branch_id='main' ORDER BY rev",
+             WHERE branch_id=?1 ORDER BY rev",
             )
             .map_err(db_err)?;
-        let mut rows = query.query([]).map_err(db_err)?;
+        let mut rows = query.query([branch]).map_err(db_err)?;
         while let Some(row) = rows.next().map_err(db_err)? {
             let parent: i64 = row.get(0).map_err(db_err)?;
             match row.get::<_, Option<bool>>(1).map_err(db_err)? {
@@ -1711,7 +1753,17 @@ impl WorkspaceStore {
     }
 
     pub fn step_history(&self, redo: bool, expected_rev: i64, actor: &str) -> OvpResult<Receipt> {
-        self.restore(None, redo, expected_rev, actor)
+        self.step_branch_history("main", redo, expected_rev, actor)
+    }
+
+    pub fn step_branch_history(
+        &self,
+        branch: &str,
+        redo: bool,
+        expected_rev: i64,
+        actor: &str,
+    ) -> OvpResult<Receipt> {
+        self.restore(branch, None, redo, expected_rev, actor)
     }
 
     /// A manual restore starts a new edit and invalidates redo.
@@ -1721,11 +1773,12 @@ impl WorkspaceStore {
         expected_rev: i64,
         actor: &str,
     ) -> OvpResult<Receipt> {
-        self.restore(Some(target_rev), false, expected_rev, actor)
+        self.restore("main", Some(target_rev), false, expected_rev, actor)
     }
 
     fn restore(
         &self,
+        branch: &str,
         target: Option<i64>,
         redo: bool,
         expected_rev: i64,
@@ -1738,7 +1791,14 @@ impl WorkspaceStore {
             ));
         }
         self.with_writer(|s| {
-            let old = s.snapshot(None, "main")?;
+            let info = s.get_branch_row(branch)?;
+            if info.status != "active" {
+                return Err(OvpError::new(
+                    ErrorCode::Scope,
+                    "This cut is no longer active",
+                ));
+            }
+            let old = s.snapshot(None, branch)?;
             if old.revision != expected_rev {
                 return Err(OvpError::new(
                     ErrorCode::RevisionConflict,
@@ -1748,9 +1808,9 @@ impl WorkspaceStore {
             }
             let target_rev = match target {
                 Some(rev) => rev,
-                None => s.history_target(redo)?,
+                None => s.history_target(branch, redo)?,
             };
-            let mut restored = s.snapshot(Some(target_rev), "main")?;
+            let mut restored = s.snapshot(Some(target_rev), branch)?;
             let old_v = serde_json::to_value(&old).unwrap();
             let res_v = serde_json::to_value(&restored).unwrap();
             let delta = json_patches(&old_v, &res_v);
@@ -1774,11 +1834,19 @@ impl WorkspaceStore {
                 run_id: None,
                 approved_by: None,
                 path_count: Some(delta.len()),
-                branch_id: None,
+                branch_id: Some(branch.into()),
             };
             let ops_v =
                 serde_json::json!([{"op": "history.restore", "targetRevision": target_rev}]);
-            s.store_commit(&old, restored, &rc, actor, &ops_v, "main", None)?;
+            s.store_commit(
+                &old,
+                restored,
+                &rc,
+                actor,
+                &ops_v,
+                branch,
+                info.run_id.as_deref(),
+            )?;
             if target.is_none() {
                 s.conn
                     .execute(
@@ -3430,6 +3498,75 @@ mod tests {
     }
 
     #[test]
+    fn history_steps_are_isolated_to_a_cut_and_stop_at_its_fork() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("cuts.sqlite");
+        let base = base_project();
+        let store = WorkspaceStore::open(&path, Some(&base)).unwrap();
+        let mut tx = load_tx("fixture/trim.json");
+        store.direct_commit(&tx, "human").unwrap();
+        store
+            .branch_create("portrait", "main", "human", None)
+            .unwrap();
+        assert_eq!(
+            store
+                .step_branch_history("portrait", false, 1, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::NoUndo
+        );
+        tx.branch_id = "portrait".into();
+        tx.base_revision = 1;
+        tx.transaction_id = "rename_vertical".into();
+        tx.operations = vec![Operation::ProjectRename {
+            name: "Vertical".into(),
+        }];
+        store.branch_commit("portrait", &tx, "human").unwrap();
+        store.step_history(false, 1, "human").unwrap();
+        assert_eq!(
+            store
+                .step_branch_history("portrait", false, 1, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::RevisionConflict
+        );
+        let r = store
+            .step_branch_history("portrait", false, 2, "human")
+            .unwrap();
+        assert_eq!(r.branch_id.as_deref(), Some("portrait"));
+        assert_eq!(store.snapshot(None, "portrait").unwrap().name, base.name);
+        assert_eq!(
+            store
+                .step_branch_history("portrait", false, 4, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::NoUndo
+        );
+        drop(store);
+        let store = WorkspaceStore::open(&path, None).unwrap();
+        store
+            .step_branch_history("portrait", true, 4, "human")
+            .unwrap();
+        assert_eq!(store.snapshot(None, "portrait").unwrap().name, "Vertical");
+        assert_eq!(store.snapshot(None, "main").unwrap().name, base.name);
+        store.step_history(true, 3, "human").unwrap();
+        assert_eq!(
+            store.branch_compare("portrait", "main").unwrap().path_count,
+            1
+        );
+        store
+            .branch_stage_merge(
+                "portrait",
+                "main",
+                BranchMergeMode::Squash,
+                "merge_after_steps",
+                "human",
+                "test_merge",
+            )
+            .unwrap();
+    }
+
+    #[test]
     fn history_steps_survive_restart_and_invalidate_redo_on_edit() {
         let temp = TempDir::new().unwrap();
         let path = temp.path().join("history.sqlite");
@@ -3648,6 +3785,138 @@ mod tests {
         store.direct_commit(&tx, "human").unwrap();
         let restored = store.snapshot(None, "main").unwrap();
         assert_eq!(restored.sequences, target.sequences);
+    }
+
+    #[test]
+    fn alternate_and_its_first_edit_are_published_together() {
+        let tmp = TempDir::new().unwrap();
+        let db = tmp.path().join("db");
+        let w = WorkspaceStore::open(&db, Some(&base_project())).unwrap();
+        let mut tx = load_tx("fixture/trim.json");
+        tx.branch_id = "portrait".into();
+        let mut bad = tx.clone();
+        bad.operations.push(Operation::ProjectRename {
+            name: String::new(),
+        });
+        assert!(w.branch_create_with_commit("main", &bad, "human").is_err());
+        assert_eq!(w.branches().unwrap().len(), 1);
+        let mut stale = tx.clone();
+        stale.base_revision += 1;
+        assert_eq!(
+            w.branch_create_with_commit("main", &stale, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::RevisionConflict
+        );
+        assert!(w.snapshot(None, "portrait").is_err());
+        let receipt = w.branch_create_with_commit("main", &tx, "human").unwrap();
+        assert_eq!(receipt.revision, 1);
+        assert_eq!(
+            w.branch_create_with_commit("main", &tx, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::IdReuse
+        );
+        drop(w);
+        let reopened = WorkspaceStore::open(&db, None).unwrap();
+        assert_eq!(reopened.snapshot(None, "main").unwrap(), base_project());
+        let head = reopened.snapshot(None, "portrait").unwrap();
+        assert_eq!(head.revision, 1);
+        assert_eq!(head.sequences["main"].clips["opening"].length, 96);
+    }
+
+    #[test]
+    fn large_edit_after_undo_merges_exactly_once_and_can_be_undone() {
+        let mut base = base_project();
+        base.schema_version = V5_SCHEMA_VERSION.into();
+        let seq = base.sequences.get_mut("main").unwrap();
+        let mut clip = seq.clips.remove("opening").unwrap();
+        clip.length = 12;
+        for i in 0..620 {
+            clip.start = i * 12;
+            seq.clips.insert(format!("clip_{i}"), clip.clone());
+        }
+        let tmp = TempDir::new().unwrap();
+        let store = WorkspaceStore::open(tmp.path().join("db"), Some(&base)).unwrap();
+        store
+            .branch_create("alternate", "main", "human", None)
+            .unwrap();
+        let mut tx = load_tx("fixture/trim.json");
+        tx.api_version = base.schema_version.clone();
+        tx.branch_id = "alternate".into();
+        tx.operations = (0..620)
+            .map(|i| Operation::ClipRename {
+                sequence_id: "main".into(),
+                clip_id: format!("clip_{i}"),
+                name: format!("Shot {i}"),
+            })
+            .collect();
+        let edited = store.branch_commit("alternate", &tx, "human").unwrap();
+        tx.base_revision = edited.revision;
+        tx.transaction_id = "discarded_title".into();
+        tx.operations = vec![Operation::ProjectRename {
+            name: "Discard me".into(),
+        }];
+        tx.operations
+            .extend((0..620).map(|i| Operation::ClipEnable {
+                sequence_id: "main".into(),
+                clip_id: format!("clip_{i}"),
+                enabled: false,
+            }));
+        let renamed = store.branch_commit("alternate", &tx, "human").unwrap();
+        // Replaying both revisions verbatim would need 1,241 operations.
+        let initial = store
+            .branch_stage_merge(
+                "alternate",
+                "main",
+                BranchMergeMode::Squash,
+                "before_undo",
+                "human",
+                "initial_run",
+            )
+            .unwrap();
+        assert!(initial.operation_count <= 1000);
+        store
+            .step_branch_history("alternate", false, renamed.revision, "human")
+            .unwrap();
+        let desired = store.snapshot(None, "alternate").unwrap();
+        assert_eq!(desired.name, base.name);
+        let staged = store
+            .branch_stage_merge(
+                "alternate",
+                "main",
+                BranchMergeMode::Squash,
+                "review_large",
+                "human",
+                "large_run",
+            )
+            .unwrap();
+        assert!(staged.operation_count <= 1000);
+        let proposal = store
+            .get_proposal_transaction("review_large", "main")
+            .unwrap();
+        ovp_domain::reducer::validate_transaction_value(&serde_json::to_value(proposal).unwrap())
+            .unwrap();
+        assert_eq!(store.snapshot(None, "main").unwrap(), base);
+        let review = store.review_proposal("review_large").unwrap();
+        store
+            .decide_proposal(
+                "review_large",
+                review.expected_revision,
+                &review.review_digest,
+                "accept",
+                "reviewed",
+                "human",
+            )
+            .unwrap();
+        let main = store.snapshot(None, "main").unwrap();
+        assert_eq!(main.sequences, desired.sequences);
+        assert_eq!(main.name, base.name);
+        store.step_history(false, main.revision, "human").unwrap();
+        assert_eq!(
+            store.snapshot(None, "main").unwrap().sequences,
+            base.sequences
+        );
     }
 
     #[test]

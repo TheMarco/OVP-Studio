@@ -19,13 +19,13 @@ ESC = html.escape
 READ = lambda path: path.read_text(encoding="utf-8")
 PAGES = {
     "home": ("OVP Studio — Open-source video editing for Mac, Windows and Ubuntu",
-             "Edit video on your computer, review agent proposals and take your timeline anywhere in an open JSON format."),
+             "Cut video, mix dialogue, edit captions and review agent proposals. Explore portrait framing and an open JSON project format."),
     "format": ("Open Video Project — The OVP format",
-               "Look inside an .ovp document, follow a ripple trim, explore exact timing and download the SDK and JSON schemas."),
+               "Follow an edit from a ripple trim to a batch of scene cuts. Explore caption timing, audio routing and the V5 SDK."),
     "spec": ("Open Video Project — Format specification",
              "Technical reference for implementing OVP readers, writers, editing operations and validators."),
     "manual": ("OVP Studio — Editor manual",
-               "Cut footage, time lyrics to a beat, track a screen, stage an agent edit and export a checked master."),
+               "Learn source editing, camera switching, captions, voiceover, masks, music videos, portrait cuts and the export queue."),
 }
 
 
@@ -33,6 +33,15 @@ def release_url(value, name):
     if value and not re.fullmatch(r"https://[A-Za-z0-9./_%+-]+", value):
         raise ValueError(f"Use an HTTPS release asset URL for {name}")
     return value
+
+
+def package_version(url):
+    """Use the release tag for each installer. Platform releases can differ."""
+    path = unquote(urlsplit(url).path)
+    tag = re.search(r"/releases/download/v?([0-9]+[.][0-9]+[.][0-9]+(?:-[a-zA-Z0-9.-]+)?)/", path)
+    if not tag:
+        tag = re.search(r"(?:^|[-_])v?([0-9]+[.][0-9]+[.][0-9]+)(?=[._-]|$)", path.rsplit("/", 1)[-1])
+    return f" · {tag[1]}" if tag else ""
 
 
 def highlight(text):
@@ -92,12 +101,13 @@ def build(args):
     files = OUT / "files"
     files.mkdir(parents=True)
     (OUT / ".nojekyll").touch()
-    for f in ["styles.css", "app.js"]:
+    for f in ["styles.css", "app.js", "manual-search.js"]:
         shutil.copyfile(HERE / f, OUT / f)
     shutil.copytree(HERE / "assets", OUT / "assets", ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copytree(SCHEMA, OUT / "spec/schemas")
     (OUT / "spec/examples").mkdir()
-    reference = [KIT / SPEC, KIT / "studio-effects.json", KIT / "examples/timewarp.json", KIT / "motion.json", KIT / "examples/motion.json"]
+    reference = [KIT / SPEC, KIT / "studio-effects.json", KIT / "examples/timewarp.json", KIT / "examples/scene-batches.json",
+                 KIT / "examples/clip-batches.json", KIT / "examples/north-atlantic.srt", KIT / "motion.json", KIT / "examples/motion.json"]
     for source in reference:
         shutil.copyfile(source, OUT / "spec" / source.relative_to(KIT))
     inherited = Path("OVP-Developer-Kit-v4/docs/normative.md")
@@ -133,7 +143,7 @@ def build(args):
     shutil.copyfile(guide, OUT / "assets" / guide.name)
     shutil.copyfile(guide, OUT / "llms.txt")
     with ZipFile(files / "Studio-Help.zip", "w") as docs:
-        for path in [manual, guide]:
+        for path in [manual, guide, KIT / "examples/north-atlantic.srt"]:
             docs.writestr(ZipInfo(path.name), path.read_bytes(), compress_type=ZIP_DEFLATED)
     with ZipFile(files / "OVP-Shader-SDK.zip", "w") as kit:
         for path in shader_files:
@@ -176,6 +186,10 @@ def build(args):
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
     variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
+    chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', variables["chapters"])
+    if not chapters or len(chapters) != variables["chapters"].count("<section"):
+        raise ValueError("Check manual chapter titles")
+    variables["manual_index"] = "\n".join(f'<a href="#{key}">{label}</a>' for key, label in chapters)
     platforms = [
         (mac_url, "Mac", "Apple silicon · macOS 14+", "DMG · " + ("Local build" if args.local_mac else "Signed and notarized")),
         (windows_url, "Windows", "x64 · WebView2 required", "Portable ZIP · Unsigned"),
@@ -183,14 +197,14 @@ def build(args):
     ]
     downloads = [
         f'<div><a class="button secondary" href="{ESC(url)}" download>{{{{download}}}} Download for {name}</a>'
-        f'<strong>{requirements}</strong><span>{package}</span></div>'
+        f'<strong>{requirements}</strong><span>{package}{package_version(url)}</span></div>'
         for url, name, requirements, package in platforms if url
     ]
     variables["availability"] = (f'<a class="link" href="{repo}/releases">Release notes {{{{arrow-up-right}}}}</a>'
                                  if repo and not args.local_mac else "")
     if downloads:
         variables["download"] = "".join(downloads)
-        variables["platforms"] = "Local preview" if args.local_mac else "Version 0.3.1 · Mac preview · Free and open source"
+        variables["platforms"] = "Local preview" if args.local_mac else "Desktop previews · Free and open source"
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"

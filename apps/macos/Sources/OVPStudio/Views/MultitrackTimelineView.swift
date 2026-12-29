@@ -7,6 +7,11 @@ private func snapModifierBypassed() -> Bool {
     NSEvent.modifierFlags.contains(.option)
 }
 
+// The film moves with the pointer under a fixed timeline window.
+func slipDelta(_ translation: CGFloat, pixelsPerFrame: CGFloat) -> Int64 {
+    -Int64((translation / pixelsPerFrame).rounded())
+}
+
 struct MultitrackTimelineView: View {
     @Bindable var store: StudioStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -376,6 +381,13 @@ private struct TimelineRulerCanvas: View {
 
         Canvas { ctx, size in
             let maxF = Int(ceil((size.width + offset) / store.pixelsPerFrame))
+            for (id, marker) in store.sequence?.markers ?? [:] where !id.hasPrefix("music_beat_") {
+                let x = CGFloat(marker.frame) * store.pixelsPerFrame - offset
+                let w = max(3, CGFloat(marker.length ?? 0) * store.pixelsPerFrame)
+                if x + w >= 0 && x <= size.width {
+                    ctx.fill(Path(CGRect(x:x, y:0, width:w, height:5)), with: .color(marker.kind == "chapter" ? .orange : .purple))
+                }
+            }
             for marker in store.musicMarkers {
                 let x = CGFloat(marker.frame) * store.pixelsPerFrame - offset
                 if x >= 0 && x <= size.width {
@@ -593,6 +605,20 @@ private struct TimelineTrackLane: View {
                     }
                 }
 
+            if store.dragPreview == nil && !track.locked {
+                ForEach(laneClips, id: \.key) { id,c in
+                    if let gap=store.timelineIndex.gapBefore[id], CGFloat(gap)*store.pixelsPerFrame>36 {
+                        let start=clipFrameBounds(c,in:sequence).start
+                        Button { store.editAction("closeGap",["clipId":id]) } label: {
+                            Image(systemName:"arrow.right.and.line.vertical.and.arrow.left")
+                                .frame(width:24,height:20).contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(.secondary)
+                            .help("Close the gap before \(c.name) · \(gap) frames")
+                            .accessibilityLabel("Close gap before \(c.name)")
+                            .offset(x:CGFloat(start)*store.pixelsPerFrame-31,y:height/2-10)
+                    }
+                }
+            }
             ForEach(laneClips, id: \.key) { clipId, clip in
                 InteractiveClipBlock(
                     store: store,
@@ -883,7 +909,9 @@ private struct InteractiveClipBlock: View {
                     .lineLimit(1)
                 Spacer(minLength: 2)
                 if let lg = clip.linkGroup {
-                    Text(lg)
+                    let delta=store.timelineIndex.linkedOffset(lg,start:bounds.start)
+                    Text(delta>0 ? "+\(delta)f" : "Linked")
+                        .help("Start relative to the earliest linked clip · \(delta) frames")
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(StudioTheme.studioCyan)
                         .padding(.horizontal, 4)
@@ -1111,8 +1139,14 @@ private struct InteractiveClipBlock: View {
                         snapGuideFrame: snapGuide
                     )
                 }
-                .onEnded { _ in
-                                    if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
+                .onEnded { val in
+                    if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
+                    if store.activeTool == .slip && !track.locked {
+                        let delta = slipDelta(val.translation.width, pixelsPerFrame: store.pixelsPerFrame)
+                        if delta != 0 { store.editAction("slip", ["clipId": clipId, "delta": delta]) }
+                        store.dragPreview = nil
+                        return
+                    }
                     guard store.activeTool == .select && !track.locked else { store.dragPreview = nil; return }
                     let delta = store.dragPreview?.moveDeltaFrames ?? 0
                     let targetTrack = store.dragPreview?.targetTrackId ?? clip.trackId

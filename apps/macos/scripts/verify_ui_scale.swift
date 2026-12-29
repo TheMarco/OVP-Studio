@@ -24,7 +24,7 @@ struct StudioUIBench {
             if CommandLine.arguments.contains("--branch-import") {
                 try verifyProjectTabs()
                 try verifyBranchImport()
-                print("Project tabs, recent cuts, settings, private import and media previews passed")
+                print("Project tabs, Match Frame, portrait, voiceover, captions, save/reopen and verified video + WAV exports passed")
                 return
             }
             if CommandLine.arguments.contains("--project-replacement") {
@@ -46,6 +46,18 @@ struct StudioUIBench {
         let name = "OVP-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(["b": "x"], forKey: "studio.editKeys")
+        let keys = EditShortcuts.load(defaults)
+        precondition(EditShortcuts.action(for: "x", mappings: keys) == "t")
+        precondition(EditShortcuts.action(for: "b", mappings: keys) == "b")
+        defaults.set(["b": "v", "v": "b"], forKey: EditShortcuts.storageKey)
+        precondition(EditShortcuts.action(for: "v", mappings: EditShortcuts.load(defaults)) == "b")
+        defaults.removeObject(forKey: EditShortcuts.storageKey)
+        defaults.set(["b": "v", "v": "b"], forKey: "studio.editKeys")
+        let swapped = EditShortcuts.load(defaults)
+        precondition(EditShortcuts.action(for: "v", mappings: swapped) == "t")
+        precondition(EditShortcuts.action(for: "b", mappings: swapped) == "v")
+        precondition(EditShortcuts.action(for: "t", mappings: swapped) == "b")
         let workspace = StudioWorkspace(defaults: defaults, connectAgents: false)
         defer { workspace.shutdown() }
         workspace.start()
@@ -59,10 +71,36 @@ struct StudioUIBench {
         try JSONSerialization.data(withJSONObject: data).write(to: file)
         workspace.open(first)
         guard let a = workspace.active else { throw StudioError(message: workspace.message ?? "Missing tab") }
+        let sampled = [KeyframeEntry(at: 4, value: 0.2, toNext: "linear", generated: true),
+                       KeyframeEntry(at: 5, value: 0.3, toNext: "linear", generated: true)]
+        let edited = settingKeyframe(sampled, at: 5, value: 0.4)["keys"]!
+        precondition(edited[0]["generated"] as? Bool == true && edited[1]["generated"] == nil)
+        let remaining = shaderKeyframes(keyframeWire(Array(sampled.dropLast())))
+        precondition(remaining.count == 1 && remaining[0].generated)
+        let shader = shaderKeyframes(["keys": edited])
+        precondition(shader.count == 2 && shader[0].generated && !shader[1].generated)
+        precondition(slipDelta(15, pixelsPerFrame: 3) == -5 && slipDelta(-15, pixelsPerFrame: 3) == 5)
+        let recording = first.appendingPathComponent("interrupted.wav")
+        let recorded = Data("preserve my take".utf8)
+        try recorded.write(to: recording)
+        let take = VoiceoverTake(url: recording, directory: a.projectDir, branch: a.activeBranch,
+                                 start: 42, revision: a.project!.revision)
+        take.finish(.leavePanel, in: a)
+        take.finish(.leavePanel, in: a)
+        let kept = try Data(contentsOf: recording)
+        precondition(kept == recorded && a.voiceoverTakes.count == 1 && a.voiceoverTakes[0].start == 42)
+        precondition(a.project!.revision == take.revision && take.belongs(to: a))
         let cut = CutName.id("Director’s Cut")
         precondition(cut == "cut__Director_e2_80_99s-Cut" && CutName.display(cut) == "Director’s Cut")
         precondition(CutName.problem("Original Cut", existing: ["main"]) != nil)
         guard a.createBranch(cut) else { throw StudioError(message: a.errorMessage ?? "Create cut failed") }
+        precondition(!take.belongs(to: a) && a.voiceoverTakes.first?.url == recording)
+        let lateURL = first.appendingPathComponent("switched.wav")
+        try recorded.write(to: lateURL)
+        let late = VoiceoverTake(url: lateURL, directory: a.projectDir, branch: "main", start: 17, revision: 0)
+        late.finish(.leavePanel, in: a)
+        precondition(files.fileExists(atPath: lateURL.path) && a.voiceoverTakes.count == 2)
+        precondition(!late.belongs(to: a) && a.project?.revision == 0)
         a.currentFrame = 48
         a.selectedClipId = "opening"
         var portrait = ProjectFormat()
@@ -100,6 +138,12 @@ struct StudioUIBench {
         precondition(previous.projectId == priorID && previous.sequences["main"]?.height == 1080)
         workspace.select(a)
         precondition(a.activeBranch == cut && a.sequence?.fps == portrait.fps)
+        a.inFrame=12
+        a.outFrame=35
+        a.runExport(preset:"review-720",outPath:root.appendingPathComponent("review.mov").path,marked:true,queueOnly:true)
+        precondition(a.deliveries.count==1 && b.deliveries.isEmpty)
+        let pinned=a.deliveries[0]
+        a.deliveries.append(StudioStore.Delivery(audioKind:"mix",audioTarget:"",revision:pinned.revision,branch:cut,sequence:pinned.sequence,path:root.appendingPathComponent("mix.wav").path,preset:"wav",start:-1,end:-1,status:"Rendering"))
         workspace.close(a)
         precondition(workspace.active === b)
         workspace.close(b)
@@ -110,6 +154,54 @@ struct StudioUIBench {
         restarted.open(first)
         guard let reopened = restarted.active else { throw StudioError(message: restarted.message ?? "Reopen failed") }
         precondition(reopened.activeBranch == cut && reopened.sequence?.height == 1920)
+        precondition(reopened.deliveries.count==2 && reopened.deliveries[0].id==pinned.id)
+        let restored=reopened.deliveries[0]
+        precondition(restored.start==12 && restored.end==36 && restored.branch==cut && restored.revision==pinned.revision)
+        precondition(restored.restored && restored.status=="Queued" && !reopened.isExporting)
+        precondition(reopened.deliveries[1].audioKind=="mix" && reopened.deliveries[1].status.hasPrefix("Interrupted"))
+        let failed = reopened.deliveries[1]
+        let newer = Data("newer completed export".utf8)
+        let direct = root.appendingPathComponent("existing.mov")
+        try newer.write(to: direct)
+        let existingIDs = reopened.deliveries.map(\.id)
+        var prompts = 0
+        for _ in 0..<2 {
+            reopened.runExport(preset: "review-720", outPath: direct.path) { item, exists in
+                precondition(exists && item.path == direct.path)
+                precondition(reopened.deliveries.map(\.id) == existingIDs)
+                prompts += 1
+                return false
+            }
+        }
+        precondition(prompts == 2 && !reopened.isExporting && reopened.deliveries.map(\.id) == existingIDs)
+        reopened.deliveries = []
+        reopened.startDeliveries { _, _ in preconditionFailure("Declined direct exports must not run later") }
+        reopened.runExport(preset: "review-720", outPath: direct.path, queueOnly: true)
+        reopened.startDeliveries { _, _ in false }
+        precondition(reopened.deliveries.first?.status == "Cancelled")
+        reopened.startDeliveries { _, _ in preconditionFailure("Cancelled queue item started again") }
+        let existingBytes = try Data(contentsOf: direct)
+        precondition(existingBytes == newer)
+        let destination = root.appendingPathComponent("already-rendered.wav")
+        try newer.write(to: destination)
+        var retry = StudioStore.Delivery(audioKind: "mix", revision: failed.revision, branch: failed.branch,
+            sequence: failed.sequence, path: destination.path, preset: "wav", start: -1, end: -1)
+        retry.status = "Failed"
+        reopened.deliveries = [retry]
+        var asked = false
+        reopened.startDeliveries(only: retry.id, retry: true) { item, exists in
+            asked = item.id == retry.id && exists
+            return false
+        }
+        let unchanged = try Data(contentsOf: destination)
+        precondition(asked && unchanged == newer && !reopened.isExporting && reopened.deliveries[0].status == "Failed")
+        var waiting = retry
+        waiting.id = UUID()
+        waiting.status = "Queued"
+        reopened.deliveries.append(waiting)
+        reopened.startDeliveries(only: retry.id, retry: true) { _, _ in preconditionFailure("Queue conflict must block first") }
+        precondition(!reopened.isExporting && reopened.deliveries[0].status == "Failed")
+        reopened.deliveries=[]
         precondition(reopened.switchBranch("main") && reopened.sequence?.height == 180)
         reopened.compareBranch(cut)
         precondition((reopened.branchCompare?.pathCount ?? 0) > 0)
@@ -128,6 +220,19 @@ struct StudioUIBench {
         precondition(reopened.currentFrame == 48 && reopened.inFrame == 12 && reopened.outFrame == 72)
         reopened.undoLast(redo: true)
         precondition(reopened.currentFrame == 60 && reopened.sequence?.width == 1080)
+        for count in [2, 4] {
+            let ids = reopened.sequence!.clips.keys.sorted()
+            reopened.selectedClipId = ids.first
+            reopened.otherSelectedClips = Set(ids.dropFirst())
+            reopened.duplicateSelection()
+            let deadline = Date().addingTimeInterval(5)
+            while reopened.sequence?.clips.count != count && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            guard reopened.sequence?.clips.count == count else {
+                throw StudioError(message: reopened.errorMessage ?? "Duplicate missed selected clips")
+            }
+        }
         restarted.clearRecent()
         precondition(restarted.recent.isEmpty && files.fileExists(atPath: file.path))
     }
@@ -150,7 +255,9 @@ struct StudioUIBench {
         guard ffmpeg.terminationStatus == 0, let eng = ovp_engine_create() else {
             throw StudioError(message: "Could not prepare the test take")
         }
-        let store = StudioStore(engine: eng)
+        let proxies = DispatchQueue(label: "test.proxies")
+        let portraits = DispatchQueue(label: "test.portraits")
+        let store = StudioStore(engine: eng, proxyQueue: proxies, portraitQueue: portraits)
         defer { store.shutdownEngine() }
         let doc = root.appendingPathComponent("Review.ovp")
         store.createProject(at: doc)
@@ -182,6 +289,135 @@ struct StudioUIBench {
               Set(store.proxyReadyByAsset.keys) == Set(draft.assets.keys) else {
             throw StudioError(message: "Draft media previews unavailable")
         }
+        // Match the same source frame twice through the real edit command.
+        guard let seq = store.sequence,
+              let picture = seq.clips.first(where: { seq.tracks[$0.value.trackId]?.kind == "video" && $0.value.start == 0 }) else {
+            throw StudioError(message: "No imported picture to match")
+        }
+        store.currentFrame = 7
+        store.selectedClipId = picture.key
+        let source = store.sourceViewer
+        func matchFrame() throws {
+            var completed = false
+            store.editAction("matchFrame") { _ in completed = true }
+            let limit = Date().addingTimeInterval(10)
+            while (!completed || source.pending) && Date() < limit {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            guard completed, !source.pending, source.image != nil, source.length > 20 else {
+                throw StudioError(message: store.errorMessage ?? "Match Frame did not load the source")
+            }
+        }
+        try matchFrame()
+        let matched = source.frame
+        source.lower = 3
+        source.upper = 20
+        source.media = "audio"
+        source.videoTrack = seq.trackOrder.last { seq.tracks[$0]?.kind == "video" } ?? ""
+        source.audioTrack = seq.trackOrder.last { seq.tracks[$0]?.kind == "audio" } ?? ""
+        let targetVideo = source.videoTrack, targetAudio = source.audioTrack
+        source.tags = "unsaved tag"
+        source.bin = "pending bin"
+        source.favorite = "select"
+        try matchFrame()
+        guard source.frame == matched, source.lower == 3, source.upper == 20,
+              source.media == "audio", source.videoTrack == targetVideo, source.audioTrack == targetAudio,
+              source.tags == "unsaved tag", source.bin == "pending bin", source.favorite == "select" else {
+            throw StudioError(message: "Repeated Match Frame discarded source edits")
+        }
+        source.seek(matched + 3, store)
+        try matchFrame()
+        guard source.frame == matched, source.lower == 3, source.upper == 20,
+              source.media == "audio", source.videoTrack == targetVideo, source.audioTrack == targetAudio,
+              source.tags == "unsaved tag", source.bin == "pending bin", source.favorite == "select",
+              let asset = source.asset else {
+            throw StudioError(message: "Match Frame after a seek discarded source edits")
+        }
+        source.close()
+        // The first preview cannot call back on the main actor until this
+        // block yields. Arrow keys must seek relative to the matched frame.
+        source.open(asset, at: matched, store: store)
+        guard source.pending, source.key("arrowright", store: store), source.frame == matched + 1 else {
+            throw StudioError(message: "Nudging while loading lost the matched frame")
+        }
+        let seekDeadline = Date().addingTimeInterval(5)
+        while source.pending && Date() < seekDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        guard !source.pending, source.frame == matched + 1, source.image != nil else {
+            throw StudioError(message: "First preview replaced the latest requested frame")
+        }
+        source.close()
+        // No panel is mounted. Cancelling leaves the current job intact,
+        // and a new pending job starts from the store's completion callback.
+        let ids = draft.assets.keys.sorted()
+        // Hold the encoder queue to prove an editor request never waits for it.
+        proxies.suspend()
+        store.enqueueProxies(ids + ids)
+        var response: [String: Any]?
+        store.motionRequest(["action": "captions"]) { response = $0 }
+        let editDeadline = Date().addingTimeInterval(5)
+        while response == nil, Date() < editDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let independent = response?["tracks"] != nil && store.generatingProxyAssets == [ids[0]]
+        proxies.resume()
+        guard independent else { throw StudioError(message: "Editor request blocked by proxy generation") }
+        precondition(store.pendingProxies.map(\.id) == [ids[1]])
+        store.cancelPendingProxies()
+        precondition(store.pendingProxies.isEmpty && store.generatingProxyAssets == [ids[0]])
+        store.enqueueProxies(ids)
+        let proxyDeadline = Date().addingTimeInterval(30)
+        while !store.generatingProxyAssets.isEmpty, Date() < proxyDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard store.pendingProxies.isEmpty, ids.allSatisfy({store.proxyReadyByAsset[$0] == true}) else {
+            throw StudioError(message: store.errorMessage ?? "Batch did not finish away from Tools")
+        }
+        // Reproduce a long scan without depending on machine speed or a face model.
+        portraits.suspend()
+        store.createPortraitAlternate(follow: false)
+        response = nil
+        store.motionRequest(["action": "captions"]) { response = $0 }
+        let portraitEditDeadline = Date().addingTimeInterval(5)
+        while response == nil && Date() < portraitEditDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        let editingDuringPortrait = response?["tracks"] != nil && store.creatingPortrait
+        portraits.resume()
+        guard editingDuringPortrait else { throw StudioError(message: "Portrait analysis blocked editor tools") }
+        let portraitDeadline = Date().addingTimeInterval(15)
+        while store.creatingPortrait && Date() < portraitDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+        }
+        guard store.activeBranch.hasPrefix("vertical_"), store.sequence?.width == 1080,
+              store.sequence?.height == 1920, store.sequence?.clips.count == 4,
+              store.switchBranch("draft"), store.project == draft else {
+            throw StudioError(message: store.errorMessage ?? "Portrait alternate changed its source or failed to open")
+        }
+        // Use the real export queue while a different cut is selected. Both
+        // jobs must resolve the pinned draft and its private media.
+        let mix=root.appendingPathComponent("location.wav")
+        let review=root.appendingPathComponent("review.mov")
+        store.inFrame=4
+        store.outFrame=9
+        store.runExport(preset:"review-720",outPath:review.path,marked:true,queueOnly:true)
+        store.deliveries.append(StudioStore.Delivery(audioKind:"mix",audioTarget:"",revision:draft.revision,branch:"draft",sequence:draft.mainSequenceId,path:mix.path,preset:"wav",start:-1,end:-1))
+        defer {store.deliveries=[]}
+        guard store.switchBranch("main") else {throw StudioError(message:"Unable to test queued draft")}
+        store.startDeliveries()
+        let deliveryDeadline=Date().addingTimeInterval(45)
+        while store.isExporting && Date()<deliveryDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard store.deliveries.map(\.status)==["Verified","Saved"],
+              store.exportReport?.verifiedDecodedFrames==6,
+              files.fileExists(atPath:review.path),files.fileExists(atPath:mix.path),
+              (try Data(contentsOf:mix)).count>48_000*4,
+              store.activeBranch=="main",store.project==main else {
+            throw StudioError(message:store.errorMessage ?? "Mixed queue failed: \(store.deliveries.map(\.status))")
+        }
+        guard store.switchBranch("draft") else {throw StudioError(message:"Unable to resume draft")}
         store.seek(to: 36)
         store.inFrame = 15
         store.outFrame = 45
@@ -218,6 +454,128 @@ struct StudioUIBench {
         store.undoLast(redo: true)
         guard store.project?.assets == draft.assets, store.project?.sequences == draft.sequences else {
             throw StudioError(message: "Redo lost a take")
+        }
+        store.createBranch("narration")
+        precondition(store.activeBranch == "narration")
+        let interrupted = VoiceoverTake(url: mix, directory: store.projectDir, branch: store.activeBranch,
+                                        start: 12, revision: store.project!.revision)
+        interrupted.finish(.stopAndPlace, in: store)
+        store.switchBranch("main")
+        let voiceDeadline = Date().addingTimeInterval(10)
+        while store.errorMessage?.contains("not placed") != true && Date() < voiceDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let withTake = try check(ovp_snapshot_json(eng, "narration"), ProjectModel.self)
+        guard store.errorMessage?.contains("Media") == true, withTake.assets.count == draft.assets.count + 1,
+              withTake.sequences == draft.sequences, store.project?.sequences == draft.sequences else {
+            throw StudioError(message: store.errorMessage ?? "Missing voiceover placement warning")
+        }
+        guard store.switchBranch("narration") else { throw StudioError(message: "Missing narration") }
+        store.acceptVoiceover(mix)
+        try waitFor("voiceover retry") { store.voiceoverTakes.first?.placement != .placing }
+        guard store.voiceoverTakes.first?.placement == .placed,
+              store.project?.assets == withTake.assets, store.sequence?.clips.count == clips.count + 1 else {
+            throw StudioError(message: store.errorMessage ?? "Retry imported or placed the same take twice")
+        }
+        guard store.switchBranch("main") else { throw StudioError(message: "Could not return to main") }
+        try verifyFinish(store, doc: doc, mix: mix)
+    }
+
+    @MainActor
+    static func waitFor(_ label: String, timeout: TimeInterval = 10, until done: () -> Bool) throws {
+        let limit = Date().addingTimeInterval(timeout)
+        while !done() && Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        if !done() { throw StudioError(message: "Timed out waiting for \(label)") }
+    }
+
+    // Continue the same imported edit through a voice take, caption round trip,
+    // Save, a new engine session and a decoded picture + sound export.
+    @MainActor
+    static func verifyFinish(_ store: StudioStore, doc: URL, mix: URL) throws {
+        let files = FileManager.default
+        let folder = doc.appendingPathComponent("Voiceover")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let recording = folder.appendingPathComponent("take.wav")
+        try files.copyItem(at: mix, to: recording)
+        let before = store.project!
+        let voice = VoiceoverTake(url: recording, directory: store.projectDir, branch: store.activeBranch,
+                                  start: 4, revision: before.revision)
+        voice.finish(.stopAndPlace, in: store)
+        store.acceptVoiceover(recording)
+        try store.discardVoiceover(recording)
+        guard files.fileExists(atPath: recording.path) else { throw StudioError(message: "Discarded a pending take") }
+        try waitFor("voice placement") { store.voiceoverTakes.last?.placement != .placing }
+        store.acceptVoiceover(recording)
+        guard store.voiceoverTakes.last?.placement == .placed,
+              store.project?.assets.count == before.assets.count + 1,
+              let sequence = store.sequence, let asset = store.voiceoverTakes.last?.importedAsset,
+              sequence.clips.count == before.sequences[before.mainSequenceId]!.clips.count + 1,
+              sequence.clips.values.filter({ $0.source.assetId == asset }).map({ clipFrameBounds($0, in: sequence).start }) == [4] else {
+            throw StudioError(message: store.errorMessage ?? "Stop and Use take did not place exactly once")
+        }
+        try store.discardVoiceover(recording)
+
+        func request(_ body: [String: Any]) throws -> [String: Any] {
+            var response: [String: Any]?
+            store.motionRequest(body) { response = $0 }
+            try waitFor(body["action"] as! String) { response != nil }
+            if let error = response?["error"] as? String { throw StudioError(message: error) }
+            return response!
+        }
+        func captions() throws -> [[String: Any]] {
+            let tracks = try request(["action": "captions"])["tracks"] as? [[String: Any]]
+            guard let cues = tracks?.first?["cues"] as? [[String: Any]] else {
+                throw StudioError(message: "No captions returned")
+            }
+            return cues
+        }
+        let srt = "1\n00:00:00,000 --> 00:00:01,000\nHello\n2\n00:00:01,000 --> 00:00:02,000\nworld"
+        _ = try request(["action": "importCaptions", "text": srt])
+        let original = try captions()
+        guard original.count == 2 else { throw StudioError(message: "Merged adjacent SRT cues during import") }
+        var draft = CaptionDraft()
+        draft.select(original[0])
+        let id = draft.id!
+        _ = try request(["action": "mergeCaption", "clipId": id])
+        draft.refresh(try captions())
+        guard draft.text == "Hello\nworld", draft.end == (original[1]["end"] as! NSNumber).stringValue else {
+            throw StudioError(message: "Stale correction fields after merge")
+        }
+        draft.text += "!"
+        draft.refresh(try captions())
+        _ = try request(draft.correction!)
+        _ = try request(["action": "splitCaption", "clipId": id, "at": 12])
+        draft.refresh(try captions())
+        guard draft.end == "12", draft.text == "Hello\nworld!" else {
+            throw StudioError(message: "Lost text or timing after split")
+        }
+        draft.text += "!"
+        _ = try request(draft.correction!)
+        let edited = try captions()
+        guard edited.count == 2, edited[0]["text"] as? String == "Hello\nworld!!",
+              edited[1]["text"] as? String == "Hello\nworld!" else {
+            throw StudioError(message: "Corrections damaged the neighbouring cue")
+        }
+        draft.refresh([edited[1]])
+        guard draft.correction == nil else { throw StudioError(message: "Correcting a deleted cue") }
+
+        let expected = store.project!
+        store.saveProject()
+        try waitFor("Save") { store.statusMessage == "Project file saved" || store.errorMessage != nil }
+        let saved = try JSONDecoder().decode(ProjectModel.self, from: Data(contentsOf: doc.appendingPathComponent("project.json")))
+        guard saved == expected else { throw StudioError(message: "Saved edit differs from the timeline") }
+        store.shutdownEngine()
+        let reopened = StudioStore(engine: ovp_engine_create())
+        defer { reopened.shutdownEngine() }
+        reopened.openProject(at: doc)
+        guard reopened.project == expected else { throw StudioError(message: "Reopening changed the cut") }
+        let output = doc.deletingLastPathComponent().appendingPathComponent("proof.mov")
+        reopened.inFrame = 4
+        reopened.outFrame = 15
+        reopened.runExport(preset: "review-720", outPath: output.path, marked: true)
+        try waitFor("reopened movie export", timeout: 45) { !reopened.isExporting }
+        guard reopened.exportReport?.verifiedDecodedFrames == 12, files.fileExists(atPath: output.path) else {
+            throw StudioError(message: reopened.errorMessage ?? "Could not export the reopened edit")
         }
     }
 

@@ -9,6 +9,7 @@
 <div class="reading shell">
   <aside class="contents"><b>Format guide</b>
     <a href="#package">Inside a package</a><a href="#example">Follow an edit</a><a href="#timing">Frames and samples</a>
+    <a href="#batches">Batch edits</a><a href="#captions">Caption tracks</a>
     <a href="#playback">Playback and effects</a><a href="#audio">Audio routing</a><a href="#motion">Motion and music</a><a href="#history">History and merge</a>
     <a href="#tools">Validator and SDK</a><a href="#schemas">Schema library</a>
     <a class="external" href="../spec/index.html">Full specification {{arrow-up-right}}</a>
@@ -79,6 +80,35 @@
         <output id="sample" for="frame rate">144,000 samples · 3.000000 s</output>
       </div>
     </section>
+    <section id="batches">
+      <h2>Batch edits</h2>
+      <p>A transaction can hold up to 1,000 operations. A long scene pass can require several operations for each cut. A batch carries up to 500 ordered entries in a single operation. All batches stay in one transaction, so a lock or invalid entry rejects the entire edit. One Undo restores the previous cut.</p>
+      <h3>Split one shot into three</h3>
+      <p>Use the SDK’s <code>examples/project.json</code> with <a href="../spec/examples/scene-batches.json" download>scene-batches.json</a>. This example uses the SDK’s <code>film</code> project. The earlier trim uses North Atlantic.</p>
+      <ol>
+        <li><code>clip.splitMany</code> splits <code>opening</code> at frame 96 to produce <code>ending</code>, then at frame 48 to produce <code>middle</code>. Working backwards keeps both positions inside the original clip.</li>
+        <li><code>effect.putMany</code> adds a transform to each new clip. The middle shot scales to 110% and the last to 120%. The first 48 frames keep the original framing.</li>
+      </ol>
+      <p>After <a href="#tools">building the SDK</a>, run this from the extracted workspace. Use a fresh output filename each time.</p>
+      <div class="snippet"><pre><code id="batch-code">target/release/ovp-check apply OVP-Developer-Kit-v5/examples OVP-Developer-Kit-v5/examples/scene-batches.json scenes.json
+target/release/ovp-check diff OVP-Developer-Kit-v5/examples scenes.json</code></pre><button class="icon copy" data-copy="batch-code" aria-label="Copy the scene edit commands">{{copy}}</button></div>
+      <h3>Reorder a long cut</h3>
+      <p>With <code>sequence.editMany</code>, group up to 500 edits from one sequence. Use <code>clip.lift</code> to remove a clip without closing the gap, then <code>clip.place</code> to set its new position. The same batch can also add, change or remove markers and transitions. Lifting a clip also removes transitions attached to it, so add those back after placing both shots.</p>
+      <p>Try <a href="../spec/examples/clip-batches.json" download>clip-batches.json</a> on the same untouched SDK project. It moves the second half of the opening shot to the front. Frame 72 is exactly 3.003 seconds into the clip. The clip starts one second into the file, so the new opening source time is <code>4003/1000</code> seconds.</p>
+      <h3>Keep the microphone with the shot</h3>
+      <p>For linked footage, convert each absolute cut frame to a 48 kHz sample boundary. A low-level split copies the old group. Set the same fresh <code>rightLinkGroup</code> for all right pieces of that cut. A microphone beginning at or after the cut needs a <code>clip.link</code> to the shot containing its first sample. A microphone ending at the cut stays on the left.</p>
+      <p>To close a large gap, group <code>clip.shift</code> operations by track and signed delta. Use frames for picture and captions and samples for audio. Include the linked partners of every affected clip.</p>
+    </section>
+    <section id="captions">
+      <h2>Caption tracks</h2>
+      <p>Try <a href="../spec/examples/north-atlantic.srt" download="north-atlantic.srt">three SRT cues</a> against the <a href="../manual/index.html#practice-captions">untrimmed North Atlantic sample</a>. The second spans seconds 4 to 7. At 24 fps it starts at frame 96, lasts 72 frames and ends just before frame 168.</p>
+      <p>Each SRT timing line starts a cue, even without a blank separator. The adjacent numeric index is discarded. Studio reads inline formatting as plain text. Check <code>skippedEmptyCues</code> and <code>skippedQuantizedCues</code> for cues without text or without a free frame.</p>
+      <ul>
+        <li>Each translation can have a separate caption track. Its <code>ovp.captions</code> extension carries the language and label when supplied. A cue is an editable text clip.</li>
+        <li><code>caption.insert</code> carries up to 500 cues sharing a track and style. Each has a unique clip ID, start, positive length and text. <code>caption.style</code> can apply a plain, positioned or word-highlighted look to the track. SRT and WebVTT carry the words and times separately from that appearance.</li>
+        <li>Editing a cue changes the captions. Removing the passage uses <code>sequence.time</code> with mode <code>extract</code> to close the interval across all tracks. It also updates point and range markers. Applying the marker shift twice would move beats out of sync.</li>
+      </ul>
+    </section>
     <section id="playback">
       <h2>Playback and effects</h2>
       <p>At ordinary speed, frame <em>k</em> inside a clip reads source time <code>sourceIn + k / fps</code>. Multiply the elapsed time by signed speed to slow down, speed up, freeze or reverse.</p>
@@ -86,13 +116,18 @@
       <li><strong>Freeze.</strong> Speed <code>0/1</code> keeps reading the same source time. Linked audio continues forward.</li>
       <li><strong>Ramps.</strong> The <code>core.timewarp</code> effect varies the positive rate multiplier over time. Trims and splits preserve the mapping. Reverse mirrors the active curve. See the <a href="../spec/index.html#section-4">rate keys and descriptor hash</a> or try the <a href="../spec/examples/timewarp.json">sample SDK transaction</a>.</li>
       <li><strong>Nesting.</strong> Map the parent’s source time to seconds, multiply by the child frame rate and round down. At 30000/1001 fps, frame 50 selects frame 40 of a 24000/1001 fps child starting at zero.</li></ul>
+      <p><code>clip.interpolation</code> chooses how to display a moment between source frames. Sample holds a frame, blend combines neighbors and flow estimates motion. The choice leaves the timeline clock and audio positions intact.</p>
+      <p>When editing an eased curve, keep <code>generated</code> on untouched intermediate samples. Clearing the flag marks that key as authored. A later easing pass then respects the edit.</p>
       <p>Video transitions can carry an envelope of 2 to 256 weights. A value of 0 shows the outgoing picture and 10000 shows the incoming picture. Effects carry type, version, parameters and package identity. Unavailable effects survive unrelated edits. A fidelity export stops if a required implementation is missing.</p>
+      <p>Check the <a href="../manual/index.html#interchange">interchange loss report</a> for each delivery. FCPXML represents a primary-storyline dip, wipe, push or zoom with a generic transition of the same timing. Rebuild the visual effect in the receiving editor.</p>
     </section>
     <section id="audio">
       <h2>Audio routing</h2>
       <p>By default, each enabled audio track feeds the stereo master. The sequence extension <code>ovp.routing</code> can route tracks through up to 64 named buses. Here the first audio track folds to mono and passes through a dialogue bus at −3 dB.</p>
       <div class="snippet"><pre><code id="route">@route@</code></pre><button class="icon copy" data-copy="route" aria-label="Copy routing graph">{{copy}}</button></div>
       <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. The format accepts any positive rational audio speed. Studio’s stereo mixer renders constant speeds from 0.25× to 4× while preserving pitch.</p>
+      <p>Automatic ducking stores a gain curve for each music and voice pair. Reapplying it replaces that curve and preserves manual levels. Sync shifts move the take and its linked picture without time stretching.</p>
+      <p>A <a href="../manual/index.html#stems">bus stem</a> includes processing through the selected bus. The music and effects mix follows the selected routes through master. All files share a common start for alignment.</p>
     </section>
     <section id="motion">
       <h2>Motion layers and music</h2>
@@ -102,6 +137,7 @@
     <section id="history">
       <h2>History and merge</h2>
       <p>Each project tab represents an independent project folder. Within a project, Studio displays the <code>main</code> branch as <strong>Original Cut</strong>. Each alternate cut is a separate branch in that project’s history. Use the branch IDs returned by the engine when working with the format.</p>
+      <p>The <a href="../manual/index.html#portrait">portrait workflow</a> creates an alternate. It keeps the frame rate and groups the canvas change and per-shot transforms into one edit, using <code>effect.putMany</code> on long sequences. The original framing stays available on the source cut.</p>
       <p>Studio keeps a local SQLite journal so an editor can undo an operation without rewriting the footage. A collected snapshot carries the main cut by default. For a full transfer, include history, then choose <strong>Restore History</strong> on the receiving computer before making edits.</p>
       <p><strong>Including history shares every branch, including private drafts and the media they reference.</strong> It captures one moment in time. Collect a fresh copy to share subsequent edits.</p>
       <p>A semantic diff identifies changes by stable paths. A three-way merge compares two snapshots against a common base. A rename and an independent trim can combine. Two different names for the same shot produce a conflict. So does locking a track on one branch while editing its clips on the other. Ordered arrays and rational pairs are indivisible, and the combined result must pass timeline validation.</p>

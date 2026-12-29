@@ -1,0 +1,399 @@
+// Run by scripts/verify_webkit.py with the packaged media policy.
+import { useState } from 'react';
+import { AngleGrid } from '../src/components/AngleGrid';
+import { createRoot } from 'react-dom/client';
+import { VoiceoverPanel } from '../src/components/VoiceoverPanel';
+import { ProxyBatchPanel, useProxyBatch } from '../src/components/ProxyBatchPanel';
+import { ProjectIPC } from '../src/projectIPC';
+import { EditDesk } from '../src/components/EditDesk';
+import { CaptionsPanel } from '../src/components/CaptionsPanel';
+import { takeShelf } from '../src/voiceoverTakes';
+
+const root = createRoot(document.querySelector('main'));
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(test, label) {
+  for (let i = 0; i < 120; i++) {
+    const value = test();
+    if (value) return value;
+    await wait(50);
+  }
+  throw Error(label + ' missing. ' + document.body.innerText);
+}
+async function click(label) {
+  const button = await until(() => [...document.querySelectorAll('button')]
+    .find(b => b.innerText.includes(label) && !b.matches(':disabled')), label);
+  button.click();
+  await wait(50);
+}
+
+function type(field, value) {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set;
+  setter.call(field, value);
+  field.dispatchEvent(new Event('input', {bubbles:true}));
+}
+
+async function captionCorrections() {
+  const first = {clipId:'cue1', text:'Hello', start:2, end:12};
+  const next = {clipId:'cue2', text:'world', start:12, end:31};
+  let cues = [first, next];
+  let correction;
+  const request = async body => {
+    switch(body.action) {
+      case 'captions': return {tracks:[{trackId:'cc', name:'English', enabled:true, cues}]};
+      case 'mergeCaption': cues = [{...first, text:'Hello\nworld', end:31}]; break;
+      case 'splitCaption': cues = [first, next]; break;
+      case 'editCaption': correction = body; break;
+      default: throw Error(body.action);
+    }
+    return {applied:true};
+  };
+  const render = revision => root.render(<CaptionsPanel request={request} revision={revision}
+    frame={12} seek={()=>{}}/>);
+  render(1);
+  await click('f2–f12');
+  await click('Merge with next');
+  await click('Apply correction');
+  if (correction?.text !== 'Hello\nworld' || correction.start !== 2 || correction.end !== 31)
+    throw Error('Correction reused pre-merge fields '+JSON.stringify(correction));
+  await click('Split at playhead');
+  await click('Apply correction');
+  if (correction?.text !== 'Hello' || correction.end !== 12)
+    throw Error('Correction reused pre-split fields');
+  const field = document.querySelector('textarea');
+  type(field, 'Unsaved');
+  render(2);
+  await wait(100);
+  if (document.querySelector('textarea')?.value !== 'Unsaved') throw Error('Unrelated revision overwrote draft');
+  cues = [next];
+  render(3);
+  await until(()=>!document.querySelector('textarea'), 'Deleted cue cleared');
+}
+
+async function retryVoicePlacement() {
+  const scope = JSON.stringify(['doc', 'film', 'main', 'main']);
+  const id = takeShelf.keep(scope, new Uint8Array([1,2,3]), 17, 1);
+  let imports = 0, revision = 1, attempts = 0, clips = 0;
+  const seq = {fps:{n:24,d:1},tracks:{},trackOrder:[],clips:{},markers:{}};
+  const invoke = async (command, args) => {
+    if (command === 'proxy_status') return {ready:{}, useProxies:false};
+    if (command === 'voiceover_import') {
+      imports++;
+      const previousRevision = revision;
+      revision += 4; // Another cut also has edits.
+      return {assetId:'mic', receipt:{previousRevision,revision}};
+    }
+    if (command === 'studio_request' && args.body.action === 'voicePlace') {
+      if (args.body.assetId !== 'mic' || args.body.at !== 17) throw Error('Wrong take');
+      return {revision,report:{clipId:'placed'},transaction:{baseRevision:revision}};
+    }
+    throw Error(command);
+  };
+  const render = () => {
+    const project = {projectId:'film',assets:revision > 1 ? {mic:media('Take')} : {},revision,
+      mainSequenceId:'main',sequences:{main:seq}};
+    root.render(<ProjectIPC.Provider value={invoke}><EditDesk key="voice" directory="doc"
+      project={project} branch="main" frame={0} selection={[]} pause={()=>{}} refresh={async()=>render()}
+      commit={async()=>{ if (++attempts === 1) throw Error('Track locked'); clips++; }}>
+      {()=>null}</EditDesk></ProjectIPC.Provider>);
+  };
+  const openVoiceover = async () => {
+    await click('Tools');
+    const panel = [...document.querySelectorAll('summary')].find(n=>n.textContent==='Voiceover').parentElement;
+    panel.open = true;
+    await wait(50);
+    return panel;
+  };
+  render();
+  let panel = await openVoiceover();
+  await click('Use take');
+  if (!document.body.textContent.includes('Track locked') || panel.textContent.includes('✓ placed'))
+    throw Error('Failed placement was hidden or reported as a success '+panel.textContent);
+  await click('Media');
+  panel = await openVoiceover();
+  await click('Use take');
+  await until(()=>document.body.textContent.includes('✓ placed'), 'Placement retry');
+  if (imports !== 1 || attempts !== 2 || clips !== 1 || document.body.textContent.includes('Use take'))
+    throw Error('Duplicate voice import or placement');
+  takeShelf.discard(scope,id);
+}
+
+async function voiceover() {
+  let captured;
+  root.render(<VoiceoverPanel scope="test" branch="main" frame={17} revision={2}
+    onTake={async (wav, frame) => { if (frame === 17) captured = wav; }}/>);
+  await click('Record voiceover');
+  await until(() => document.body.innerText.includes('Microphone access was denied.'), 'Declined access');
+  const retry = await until(() => [...document.querySelectorAll('button')].find(b => b.innerText.includes('Record voiceover')), 'Retry');
+  retry.focus();
+  document.title = 'Retry voiceover'; // GTK sends Space, a user gesture, to the focused button.
+  await until(() => document.querySelector('progress'), 'Microphone');
+  await wait(1800);
+  await click('Stop & keep');
+  await click('Use take');
+  await until(() => captured, 'Recorded take');
+  if (captured.length < 48000 || String.fromCharCode(...captured.slice(0, 4)) !== 'RIFF'
+      || new DataView(captured.buffer).getUint32(24, true) !== 48000) throw Error('Invalid WAV');
+  if (!captured.slice(44).some(x => x !== 0)) throw Error('Silent microphone');
+  const blob = document.querySelector('audio');
+  await blob.play();
+  blob.pause();
+  const preview = new Audio('data:audio/wav;base64,' + btoa(Array.from(captured, n => String.fromCharCode(n)).join('')));
+  await preview.play();
+  preview.pause();
+}
+
+const media = name => ({ name, sha256: name, streams: { v: { kind: 'video', width: 1920, height: 1080 } } });
+const assets = { a: media('A'), b: media('B') };
+function Desk({visible, revision}) {
+  const batch = useProxyBatch({ project: { assets, revision }, branch: 'main' }, visible);
+  return visible ? <ProxyBatchPanel batch={batch}/> : null;
+}
+
+async function repeatedMatchFrame(delay = false) {
+  let release; const ready = new Promise(resolve=>{release=resolve;});
+  const sequence = { fps: {n: 24, d: 1}, tracks: { v: {name: 'Picture', kind: 'video'} },
+    trackOrder: ['v'], clips: { shot: {source: {kind: 'asset', assetId: 'a'}} }, markers: {} };
+  const project = { assets, revision: 1, mainSequenceId: 'main', sequences: {main: sequence} };
+  const png = document.createElement('canvas').toDataURL().split(',')[1];
+  const edits = [];
+  let matches = 0;
+  const invoke = async (command, { body }) => {
+    if (command !== 'studio_request') throw Error(command);
+    if (body.action === 'matchFrame') {
+      matches++;
+      return { revision: 1, report: {assetId: 'a', frame: 7} };
+    }
+    if (body.action === 'sourcePreview') {
+      if(delay) await ready;
+      return { revision: 1, report: {png, length: 72, frame:body.frame} };
+    }
+    if (body.action === 'sourceEdit') {
+      edits.push(body);
+      return { revision: 1, report: {} };
+    }
+    throw Error(body.action);
+  };
+  root.render(<ProjectIPC.Provider value={invoke}>
+    <EditDesk key={delay?"slow":"repeat"} project={project} branch="main" frame={23} selected="shot" selection={[]} pause={() => {}}>
+      {() => null}
+    </EditDesk>
+  </ProjectIPC.Provider>);
+  await until(() => document.querySelector('[placeholder="Find media, bins or tags"]'), 'Media');
+  const key = k => document.body.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true}));
+  key('f');
+  const monitor = () => document.querySelector('img[alt="Source monitor"]')?.naturalWidth;
+  if(delay) {
+    await until(()=>document.querySelector('[aria-label="Source playhead"]'), 'Source opening');
+    key('ArrowRight');
+    await wait(40);
+    release();
+    await until(monitor, 'Slow match');
+    if (!document.body.textContent.includes('Frame 8 / 72')) throw Error('Arrow before preview lost matched frame');
+    return;
+  }
+  await until(monitor, 'First match');
+  key('i');
+  await until(() => document.body.innerText.includes('65 selected'), 'Source in point');
+  key('f');
+  await until(() => matches === 2, 'Repeated match');
+  await wait(160);
+  if (!monitor()) throw Error('Second F blanked the monitor');
+  type(document.querySelector('[placeholder="Tags"]'), 'unsaved');
+  key('ArrowRight');
+  await until(()=>document.body.textContent.includes('Frame 8 / 72'),'Step in Source');
+  key('o');
+  await until(()=>document.body.innerText.includes('2 selected'),'Source out point');
+  key('f');
+  await until(()=>matches===3 && document.body.textContent.includes('Frame 7 / 72'),'Rematch after scrub');
+  if (document.querySelector('[placeholder="Tags"]').value !== 'unsaved') throw Error('F erased unsaved tags');
+  await click('Insert');
+  await click('Overwrite');
+  if (edits.length !== 2 || edits.some(e => e.sourceIn !== 7 || e.sourceOut !== 9)) {
+    throw Error('Repeated match lost source marks');
+  }
+}
+
+async function noteOnMusicSection() {
+  const section = {frame: 26, label: 'Chorus', length: 32, kind: 'scene'};
+  const note = {...section, length: 0, label: 'Tighten the cut', kind: 'note'};
+  const requests = [], seeks = [];
+  const invoke = async (command, args) => {
+    if (command === 'proxy_status') return {ready: {}, useProxies: false};
+    if (command !== 'studio_request') throw Error(command);
+    if (args.body.action === 'marker') requests.push(args.body);
+    return {revision: 1, report: {tracks: []}};
+  };
+  const render = (markers, frame=26) => {
+    const seq = {fps: {n:24, d:1}, tracks:{}, trackOrder:[], clips:{}, markers};
+    const project = {assets:{}, revision:1, mainSequenceId:'main', sequences:{main:seq}};
+    root.render(<ProjectIPC.Provider value={invoke}>
+      <EditDesk key="music" project={project} branch="main" frame={frame} selection={[]} seek={f => seeks.push(f)} pause={()=>{}}>
+        {() => null}
+      </EditDesk>
+    </ProjectIPC.Provider>);
+  };
+  const pressM = () => document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'m',bubbles:true}));
+  const music = {music_section_chorus:section, music_beat_2:section};
+  render(music);
+  await until(() => document.querySelector('[placeholder="Find media, bins or tags"]'), 'Media for notes');
+  pressM();
+  const field = await until(() => document.querySelector('[placeholder="Marker name"]'), 'Marker name');
+  if (requests.length !== 1 || requests[0].at !== 26 || requests[0].markerId || seeks.length ||
+      document.querySelector('button[aria-label="Delete Chorus"]')) throw Error('M targeted a music marker');
+  render({...music, note1:note});
+  await until(() => document.querySelector('button[aria-label="Delete Tighten the cut"]'), 'Ordinary note');
+  pressM();
+  await until(() => field.value === note.label, 'Edit ordinary note');
+  if (requests.length !== 1 || seeks[0] !== 26) throw Error('M duplicated the ordinary note');
+  render({...music, note1:note}, 67);
+  await wait(60);
+  type(field,'Keep the cut');
+  await click('Update');
+  if(requests[1]?.at!==26 || requests[1].markerId!=='note1' || requests[1].label!=='Keep the cut')
+    throw Error('Renaming moved the note '+JSON.stringify(requests[1]));
+}
+
+async function recoverOriginal() {
+  // Force an unsupported container, using a real stream and Web Audio decoder.
+  const native = window.MediaRecorder;
+  // Exercise a browser without the direct PCM path.
+  const processor = AudioContext.prototype.createScriptProcessor;
+  AudioContext.prototype.createScriptProcessor = undefined;
+  const original = new Uint8Array([0, 255, 87, 62]);
+  window.MediaRecorder = class {
+    state = 'inactive';
+    mimeType = 'audio/webm;codecs=opus';
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      this.ondataavailable?.({data: new Blob([original], {type: this.mimeType})});
+      this.onstop?.();
+    }
+  };
+  try {
+    const attempts = [];
+    const invoke = async (command, { dataUrl }) => {
+      if (command !== 'save_original_take') throw Error(command);
+      attempts.push(dataUrl);
+      return attempts.length > 1; // Cancel the first save.
+    };
+    const show = () => root.render(<ProjectIPC.Provider value={invoke}>
+      <VoiceoverPanel scope="bad-codec" branch="main" frame={38} revision={2}
+        onTake={async () => { throw Error('Cannot place an undecoded take'); }}/>
+    </ProjectIPC.Provider>);
+    root.render(null);
+    await until(() => !document.querySelector('fieldset'), 'Left Tools');
+    show();
+    await click('Record voiceover');
+    await until(() => document.querySelector('progress'), 'Recorder');
+    root.render(null); // Leaving Tools stops the recording while decode is pending.
+    await until(() => !document.querySelector('fieldset'), 'Recorder closed');
+    show();
+    await click('Save original');
+    await until(() => document.body.innerText.includes('Recording kept in Takes.'), 'Cancelled save');
+    await click('Save original');
+    await until(() => document.body.innerText.includes('Original recording saved.'), 'Original saved');
+    if (attempts.length !== 2 || attempts.some(data => !data.startsWith('data:audio/webm')
+        || atob(data.split(',').at(-1)) !== String.fromCharCode(...original))
+        || !document.body.innerText.includes('f38') || document.body.innerText.includes('Use take')) {
+      throw Error('Recovery changed the original take');
+    }
+  } finally {
+    window.MediaRecorder = native;
+    AudioContext.prototype.createScriptProcessor = processor;
+  }
+}
+
+async function reviewSwitches() {
+  let applied;
+  const png = document.createElement('canvas').toDataURL().split(',')[1];
+  const invoke = async () => ({ report: { images: {a: png, b: png} } });
+  function Grid() {
+    const [playing, play] = useState(false);
+    const [frame, seek] = useState(7);
+    return <AngleGrid playing={playing} play={() => {play(true);seek(13)}} pause={() => play(false)}
+      project={{assets,revision:1}} frame={frame} out={23} branch="main" ids={['a','b']} track="v"
+      run={async (action, fields) => {if (action === 'angleTake') applied = fields;}}/>;
+  }
+  root.render(<ProjectIPC.Provider value={invoke}><Grid/></ProjectIPC.Provider>);
+  const expand = async text => (await until(() => [...document.querySelectorAll('summary')]
+    .find(node => node.innerText.includes(text)), text)).click();
+  await expand('Compare cameras');
+  const offset = await until(() => document.querySelector('input[aria-label="Offset 2"]'), 'Camera 2 offset');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(offset, '4');
+  offset.dispatchEvent(new Event('input', { bubbles: true }));
+  await click('Record switches');
+  await click('Stop pass');
+  await expand('Review switches');
+  const shot = await until(() => document.querySelector('details details select'), 'Recorded shot');
+  shot.value = 'b';
+  shot.dispatchEvent(new Event('change', { bubbles: true }));
+  await click('Apply switches');
+  const first = applied?.switches[0];
+  if (first?.at !== 7 || first.assetId !== 'b' || first.sourceIn !== 11 || applied.end !== 14) {
+    throw Error('Review changed the shot timing ' + JSON.stringify(applied));
+  }
+}
+
+async function proxies(cancel) {
+  const jobs = [], ready = {};
+  let finish;
+  const invoke = async (command, args) => {
+    if (command === 'proxy_status') return { ready: {...ready}, useProxies: false };
+    if (command !== 'proxy_generate') throw Error(command);
+    jobs.push(args.assetId + args.revision);
+    await new Promise(resolve => { finish = resolve; });
+    ready[args.assetId] = true;
+  };
+  const show = (visible, revision) => root.render(<ProjectIPC.Provider value={invoke}>
+    <Desk key={String(cancel)} visible={visible} revision={revision}/>
+  </ProjectIPC.Provider>);
+  root.render(null);
+  await until(() => !document.querySelector('main').childElementCount, 'Previous session closed');
+  show(true, 1);
+  await until(() => document.querySelectorAll('input').length === 3, 'Proxy rows');
+  for (const box of [...document.querySelectorAll('input')].slice(1)) box.click();
+  await click('Queue selected');
+  await until(() => jobs.length === 1, 'First job');
+  if (cancel) await click('Cancel remaining');
+  show(false, 2);
+  await until(() => !document.querySelector('fieldset'), 'Left Tools');
+  finish();
+  if (!cancel) {
+    await until(() => jobs.length === 2, 'Second job outside Tools');
+    finish();
+  }
+  show(true, 2);
+  await until(() => document.body.innerText.includes('Ready'), 'Proxy result');
+  if (jobs.join() !== (cancel ? 'a1' : 'a1,b2')) throw Error('Wrong jobs ' + jobs);
+}
+
+window.addEventListener('error', e => { document.title = 'FAILED ' + e.message; });
+(async () => {
+  const tests = [captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
+  const failures = [];
+  for(const test of tests) {
+    try { await test(); } catch(error) { failures.push(String(error)); }
+    root.render(null);
+    await wait(60);
+  }
+  if(failures.length) throw Error(failures.join(' | '));
+  await reviewSwitches();
+  await proxies(true);
+  await proxies(false);
+  if (location.protocol === 'file:') {
+    document.title = 'OK portable panels';
+    return;
+  }
+  // Linux WebKit can accept start() and meter real sound but deliver no
+  // encoded data at all. The take must still be audible and placeable.
+  const native = window.MediaRecorder;
+  window.MediaRecorder = class {
+    state = 'inactive';
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.onstop?.(); }
+  };
+  try { await voiceover(); } finally { window.MediaRecorder = native; }
+  await recoverOriginal();
+  document.title = 'OK match frame, markers, camera review, proxies, microphone, WAV, playback and original recovery';
+})().catch(error => { document.title = 'FAILED ' + error; });

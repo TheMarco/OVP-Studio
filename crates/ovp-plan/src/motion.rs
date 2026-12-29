@@ -487,6 +487,40 @@ impl SceneRenderer {
                         &Pass::new(Kind::Blend, &[0., 1.]),
                     )?;
                 }
+                "motion.window" => {
+                    let points = (0..(n("count") as usize).clamp(3, 24))
+                        .map(|i| {
+                            [
+                                number(fx, &format!("x{i}"), at),
+                                number(fx, &format!("y{i}"), at),
+                            ]
+                        })
+                        .collect();
+                    let coords = crate::window::outline(points, option(fx, "shape") == "spline");
+                    crate::window::Window {
+                        coords,
+                        feather: n("feather"),
+                        invert: option(fx, "invert") == "on",
+                        hue: n("hue"),
+                        width: n("width"),
+                        softness: n("softness"),
+                        gain: n("exposure").exp2(),
+                        saturation: n("saturation"),
+                        curve: [0., n("shadows"), n("midtones"), n("highlights"), 1.],
+                    }
+                    .apply(&mut pixels, w, h, option(fx, "mode"));
+                }
+                "motion.chroma" => {
+                    let [r, g, b, _] = linear(fx, "color");
+                    crate::chroma::apply(
+                        &mut pixels,
+                        [r, g, b],
+                        n("tolerance"),
+                        n("softness"),
+                        n("spill"),
+                        option(fx, "view") == "matte",
+                    );
+                }
                 "motion.trail" => {
                     let mut before = original.clone();
                     before.fades = None;

@@ -3255,6 +3255,8 @@ dependencies = [
 name = "ovp-desktop"
 version = "0.3.1"
 dependencies = [
+ "base64 0.22.1",
+ "gtk",
  "ovp-audio",
  "ovp-domain",
  "ovp-format",
@@ -3277,6 +3279,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "uuid",
+ "webkit2gtk",
 ]
 
 [[package]]
@@ -3288,6 +3291,7 @@ dependencies = [
  "ovp-time",
  "serde",
  "serde_json",
+ "web_atoms 0.3.0",
 ]
 
 [[package]]
@@ -3376,6 +3380,7 @@ dependencies = [
  "cc",
  "hex",
  "ovp-audio",
+ "ovp-domain",
  "ovp-format",
  "ovp-time",
  "pkg-config",
@@ -3413,6 +3418,7 @@ dependencies = [
  "ovp-audio",
  "ovp-domain",
  "ovp-format",
+ "ovp-io",
  "ovp-media",
  "ovp-metal",
  "ovp-time",

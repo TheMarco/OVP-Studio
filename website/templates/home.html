@@ -28,6 +28,7 @@
     <button data-mode="review" aria-pressed="false">{{git-branch}} Agent Review</button>
   </div>
   <p id="tour-note" aria-live="polite">Trim a shot, keep linked audio in sync, and move a whole selection in one edit.</p>
+  <a class="link" href="#workflows">Explore the new editing tools {{arrow-right}}</a>
   <dialog id="zoom" aria-label="Expanded workspace screenshot">
     <form method="dialog"><button class="icon" aria-label="Close screenshot">{{x}}</button></form>
     <div><img alt="" width="2368" height="1472"></div>
@@ -98,11 +99,45 @@
     </div>
     <div class="agent-copy">
       <h2 id="agents-heading">You get<br>the <span class="warm">final cut.</span></h2>
-      <p>Use Connect Agent to set up Claude Desktop (where supported), Claude Code, Cursor or Codex. Ask for a trim, a dissolve or a grade. Preview the proposed changes in Studio before you approve them.</p>
+      <p>Use Connect Agent to set up Claude Desktop (where supported), Claude Code, Cursor or Codex. Ask in your agent’s chat for a trim, a dissolve or a grade. Compare the proposed edit in Studio before you approve it.</p>
       <p>Try the exposure comparison here. In Studio, you can also reject a proposal or undo an agent’s changes while keeping your own.</p>
       <div class="text-links"><a class="link" href="manual/index.html#review">Connect your agent {{arrow-right}}</a>
       <a class="link" href="assets/MCP-GUIDE.md">MCP guide {{book-2}}</a></div>
     </div>
+  </div>
+</section>
+
+<section class="shell block workflows" id="workflows" aria-labelledby="workflows-heading">
+  <div class="lab">
+    <div class="lab-copy">
+      <p class="kicker">Current source build · Portrait cut</p>
+      <h2 id="workflows-heading">Same film.<br><span class="cool">New frame.</span></h2>
+      <p>Where does the traveler go when you turn a wide shot upright? Move the crop across the beach to find your frame.</p>
+      <p>In Studio, create a 1080 × 1920 alternate cut, then refine each shot. Your landscape edit stays intact.</p>
+      <a href="manual/index.html#portrait" class="link">Make a portrait cut {{arrow-right}}</a>
+    </div>
+    <figure class="reframe" aria-label="Interactive portrait crop of North Atlantic">
+      <div class="crop-pair">
+        <div class="crop-wide">
+          <img src="assets/coast.webp" width="1280" height="720" loading="lazy" alt="A traveler in orange on the right side of a wide beach at sunset">
+          <span aria-hidden="true"></span>
+        </div>
+        <img class="crop-tall" src="assets/coast.webp" width="1280" height="720" loading="lazy" alt="Portrait crop of the selected part of the beach">
+      </div>
+      <figcaption>
+        <label for="crop">9:16 framing</label>
+        <input type="range" id="crop" min="0" max="100" value="88" aria-label="Horizontal position of the portrait crop">
+        <button class="link" id="center-crop" type="button">Center</button>
+      </figcaption>
+    </figure>
+  </div>
+  <div class="workflow-guides">
+    <a href="manual/index.html#creator"><strong>Find a take {{arrow-up-right}}</strong>Search dialogue or match a shot by color and composition.</a>
+    <a href="manual/index.html#cameras"><strong>Cut to the music {{arrow-up-right}}</strong>Mark beats and switch between four camera angles as you listen.</a>
+    <a href="manual/index.html#captions"><strong>Edit an interview {{arrow-up-right}}</strong>Correct a subtitle or preview a cut across picture and sound.</a>
+    <a href="manual/index.html#sound"><strong>Mix the dialogue {{arrow-up-right}}</strong>Record a voiceover, sync sound and lower music under speech.</a>
+    <a href="manual/index.html#finishing"><strong>Finish a shot {{arrow-up-right}}</strong>Track a mask, smooth motion and save reusable titles.</a>
+    <a href="manual/index.html#export"><strong>Queue deliveries {{arrow-up-right}}</strong>Export review copies, full-resolution masters and WAV stems.</a>
   </div>
 </section>
 
@@ -132,7 +167,9 @@
     <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>What can I export? {{plus}}</summary><p>Render an H.264 SDR master or a ProRes 422 HQ mezzanine file. Studio checks the result with FFprobe. For another editor, export a timeline in OTIO, FCPXML, EDL or linked AAF and review the loss report for unsupported details.</p></details>
+    <details><summary>Which build includes the new tools? {{plus}}</summary><p>The <a href="#workflows">new editing workflows</a> describe the current source build. The 0.3.0 and 0.3.1 previews predate these tools. Check the release notes for your installer or <a href="#source">build from source</a>.</p></details>
+    <details><summary>Can I keep two versions of a film? {{plus}}</summary><p>Yes. Project tabs switch between separate folders. Open <a href="manual/index.html#cuts">Cuts</a> to create an alternate edit inside one project. You can compare it with the Original Cut and review a merge before accepting it.</p></details>
+    <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. The current source build adds <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
     <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>
   </div>
 </section>

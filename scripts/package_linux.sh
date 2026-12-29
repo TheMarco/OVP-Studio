@@ -59,7 +59,7 @@ Architecture: $arch
 Section: video
 Priority: optional
 Maintainer: OVP Studio <TheMarco@users.noreply.github.com>
-Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils
+Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils, gstreamer1.0-plugins-good, gstreamer1.0-pulseaudio
 Recommends: libvulkan1, vulkan-icd
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.

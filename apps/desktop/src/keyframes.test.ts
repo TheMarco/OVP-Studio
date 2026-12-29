@@ -24,6 +24,13 @@ describe('Keyframes in motion and shader controls', () => {
     expect(setKeyframe(keys, 2, 0.1).keys[0]).toEqual({ at: 2, value: 0.1, toNext: 'hold' });
   });
 
+  it('anchors only a manually edited easing sample', () => {
+    const baked = keys.map(k => ({...k, generated:true}));
+    const edited = setKeyframe(baked, 10, 0.8).keys;
+    expect(edited.map(k=>k.generated)).toEqual([true,undefined,true]);
+    expect(edited[1].value).toBe(0.8);
+  });
+
   it('targets a real clip frame even when the playhead is outside the clip', () => {
     const shot = { start: 500, length: 24 };
     expect([480, 512, 524, 550].map((f) => clipFrame(f, shot))).toEqual([0, 12, 23, 23]);

@@ -31,7 +31,7 @@ import type {
 export type DesktopExportPreset =
   | 'lossless-png-mov'
   | 'prores-mezzanine'
-  | 'master-sdr'
+  | 'master-sdr' | 'review-720' | 'share-1080'
   | 'master-hdr-pq10'
   | 'master-hdr-hlg10';
 
@@ -77,7 +77,9 @@ export interface OvpClient {
   }): Promise<RenderedFramePayload>;
   transportSet(playing: boolean, frame: number, sequenceId: string, branch?: string): Promise<{ playing: boolean; positionSamples: number }>;
   exportPreflight(sequenceId: string, branch?: string): Promise<PreflightResult>;
-  renderExport(sequenceId: string, preset: DesktopExportPreset, outPath: string, branch?: string): Promise<ExportReport>;
+  deliveryOutputOccupied?(path:string):Promise<boolean>;
+  renderAudio?(branch:string,revision:number,kind:string,id:string,outPath:string):Promise<{samples:number}>;
+  renderExport(sequenceId: string, preset: DesktopExportPreset, outPath: string, branch?: string, revision?: number, range?: [number,number]): Promise<ExportReport>;
   interchangeExport(sequenceId: string, format: 'otio' | 'fcpxml' | 'edl' | 'aaf', outPath: string, branch?: string): Promise<{ outputPath: string; lossReport: { format: string; preservedClips: number; losses: unknown[] } }>;
   branchStageMerge(branchId: string, proposalId: string): Promise<unknown>;
   pairingListGrants(): Promise<Grant[]>;
@@ -260,13 +262,20 @@ class TauriOvpClient implements OvpClient {
   exportPreflight(sequenceId: string, branch = 'main') {
     return this.invoke<PreflightResult>('export_preflight', { sequenceId, branch, revision: null });
   }
-  renderExport(sequenceId: string, preset: DesktopExportPreset, outPath: string, branch = 'main') {
+  deliveryOutputOccupied(path: string) {
+    return this.invoke<boolean>('delivery_output_occupied', { path });
+  }
+  renderAudio(branch:string,revision:number,kind:string,id:string,outPath:string) {
+    return this.invoke<{samples:number}>('job_audio',{branch,revision,kind,id,outPath});
+  }
+  renderExport(sequenceId: string, preset: DesktopExportPreset, outPath: string, branch = 'main', revision?:number, range?:[number,number]) {
     return this.invoke<ExportReport>('job_submit', {
       sequenceId,
       preset,
       outPath,
       branch,
-      revision: null,
+      revision: revision ?? null,
+      range: range ?? null,
     });
   }
   interchangeExport(sequenceId: string, format: 'otio' | 'fcpxml' | 'edl' | 'aaf', outPath: string, branch = 'main') {
@@ -566,7 +575,8 @@ class BrowserPreviewOvpClient implements OvpClient {
   private branches = new Map<string, Project[]>();
   private history = new Map<string, Receipt[]>();
   private draftEdits = new Map<string, Transaction[]>();
-  private steps = new Map<number, boolean>();
+  private steps = new Map<string, boolean>();
+  private draftHistory = new WeakMap<Project, Transaction[]>();
   private proposals = new Map<string, { prop: Proposal; tx: Transaction; reviewDigest?: string; reviewRev?: number }>();
   private grants: Grant[] = [];
   private listeners: Array<(event: string, payload: unknown) => void> = [];
@@ -968,7 +978,11 @@ class BrowserPreviewOvpClient implements OvpClient {
       branchId: tx.branchId,
     };
     (this.history.get(tx.branchId) ?? []).unshift(rc);
-    this.draftEdits.get(tx.branchId)?.push(structuredClone(tx));
+    const draft = this.draftEdits.get(tx.branchId);
+    if (draft) {
+      draft.push(structuredClone(tx));
+      this.draftHistory.set(next, [...draft]);
+    }
     this.listeners.forEach((l) => l('project-changed', rc));
     return rc;
   }
@@ -1054,10 +1068,10 @@ class BrowserPreviewOvpClient implements OvpClient {
     return out;
   }
   async historyStep(redo: boolean, expectedRevision: number, branch: string) {
-    if (branch !== 'main') throw new Error('History changes require the Original Cut');
+    if (!this.branches.has(branch)) throw new Error('Unknown cut');
     const past: number[] = [], future: number[] = [];
-    for (const receipt of [...(this.history.get('main') ?? [])].reverse()) {
-      const step = this.steps.get(receipt.revision);
+    for (const receipt of [...(this.history.get(branch) ?? [])].reverse()) {
+      const step = this.steps.get(branch + ":" + receipt.revision);
       if (step === false) { past.pop(); future.push(receipt.previousRevision); }
       else {
         if (step === true) future.pop(); else future.length = 0;
@@ -1066,13 +1080,16 @@ class BrowserPreviewOvpClient implements OvpClient {
     }
     const target = (redo ? future : past).pop();
     if (target === undefined) throw new Error(redo ? 'Nothing to redo' : 'Nothing to undo');
-    const receipt = await this.historyRestore(target, expectedRevision, branch);
-    this.steps.set(receipt.revision, redo);
+    const receipt = this.restoreCut(target, expectedRevision, branch);
+    this.steps.set(branch + ":" + receipt.revision, redo);
     return receipt;
   }
   async historyRestore(targetRevision: number, expectedRevision: number, branch: string): Promise<Receipt> {
     if (branch !== 'main') throw new Error('History changes require the Original Cut');
-    const list = this.branches.get('main')!;
+    return this.restoreCut(targetRevision, expectedRevision, branch);
+  }
+  private restoreCut(targetRevision: number, expectedRevision: number, branch: string): Receipt {
+    const list = this.branches.get(branch)!;
     const cur = list[list.length - 1];
     if (cur.revision !== expectedRevision) {
       throw new Error(JSON.stringify({ code: 'REVISION_CONFLICT', message: 'head moved before restore' }));
@@ -1082,6 +1099,11 @@ class BrowserPreviewOvpClient implements OvpClient {
     const next = structuredClone(target);
     next.revision = cur.revision + 1;
     list.push(next);
+    if (branch !== 'main') {
+      const edits = this.draftHistory.get(target) ?? [];
+      this.draftHistory.set(next, edits);
+      this.draftEdits.set(branch,[...edits]);
+    }
     const rc: Receipt = {
       timestamp: new Date().toISOString(),
       transactionId: `restore_${targetRevision}_${next.revision}`,
@@ -1091,16 +1113,17 @@ class BrowserPreviewOvpClient implements OvpClient {
       previousRevision: cur.revision,
       revision: next.revision,
       paths: ['/sequences/main'],
-      branchId: 'main',
+      branchId: branch,
     };
-    this.history.get('main')!.unshift(rc);
+    this.history.get(branch)!.unshift(rc);
     return rc;
   }
   async branchCreate(branchId: string, fromBranch = 'main') {
     if (this.branches.has(branchId)) throw Error('That cut already exists.');
     const h = this.head(fromBranch);
     this.draftEdits.set(branchId,[...(this.draftEdits.get(fromBranch) ?? [])]);
-    this.branches.set(branchId, [structuredClone(h)]);
+    this.branches.set(branchId, [h]);
+    this.draftHistory.set(h, [...this.draftEdits.get(branchId)!]);
     this.history.set(branchId, []);
     return { branchId, baseRevision: h.revision, headRevision: h.revision };
   }

@@ -10,6 +10,34 @@ fn io(error: std::io::Error) -> OvpError {
     OvpError::new(ErrorCode::IoFailure, error.to_string())
 }
 
+/// Run after releasing the editor workspace lock. Pin the source to this
+/// session and check the requested revision before any filesystem work.
+pub fn generate_asset_proxy(
+    host: &SessionHost,
+    human: &Grant,
+    dir: &Path,
+    branch: &str,
+    revision: Option<i64>,
+    asset_id: &str,
+) -> OvpResult<ovp_plan::ProxyInfo> {
+    let project = host.snapshot(human, None, branch)?;
+    if revision.is_some_and(|r| r != project.revision) {
+        return Err(OvpError::new(
+            ErrorCode::RevisionConflict,
+            "The cut changed. Requeue proxies.",
+        ));
+    }
+    let asset = project
+        .assets
+        .get(asset_id)
+        .ok_or_else(|| OvpError::new(ErrorCode::NotFound, asset_id))?;
+    let target = ovp_plan::proxy_path_for(dir, &asset.sha256);
+    host.protect_retained_inputs(dir, &target)?;
+    media_path::check_output(dir, &project, &target)?;
+    let source = media_path::verified(dir, &asset.uri, &asset.sha256)?;
+    ovp_plan::generate_prores_proxy(dir, &source, &asset.sha256)
+}
+
 /// Sidecars are shared by content. Never truncate an existing index during
 /// a re-import or write through a link supplied with a project.
 pub fn publish_index(root: &Path, hash: &str, index: &PresentationIndex) -> OvpResult<()> {

@@ -198,6 +198,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <string>OVPStudio</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>OVP Studio uses the microphone when you record a voiceover for your timeline.</string>
     <key>CFBundleIdentifier</key>
     <string>org.ovp.studio.macos</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -347,7 +349,7 @@ if [ "${BUNDLE_FFMPEG}" = "1" ]; then
         PATH=/usr/bin:/bin "${APP_BUNDLE}/Contents/MacOS/${tool}" -version >/dev/null
     done
 fi
-codesign "${sign_args[@]}" "${APP_BUNDLE}"
+codesign "${sign_args[@]}" --entitlements "${SCRIPT_DIR}/studio.entitlements" "${APP_BUNDLE}"
 codesign --verify --deep --strict "${APP_BUNDLE}"
 
 echo "==> SUCCESS: ${APP_BUNDLE}"

@@ -379,6 +379,9 @@ impl ProjectAccess {
             return denied();
         };
         drop(d);
+        if host.automatic_paused() && req["params"]["name"] != "media_import_status" {
+            return failure(req,"CUT_MISMATCH","Studio is viewing an alternate cut. Automatic edits target the Original Cut. Ask the editor to switch to Original or allow access to Original in Cuts, then inspect again.");
+        }
         if let Some(reply) = self.media_tool(&host, &client, &id, &grant, req) {
             return reply;
         }
@@ -664,6 +667,17 @@ mod tests {
         assert_eq!(reply["result"]["isError"], false, "{reply}");
         assert_eq!(reply["result"]["structuredContent"]["branchId"], "main");
         assert!(!reply.to_string().contains("desktopClient"));
+        first.set_automatic_access(false);
+        let blocked = project.request(a.clone(), &inspect);
+        assert_eq!(
+            blocked["result"]["structuredContent"]["code"],
+            "CUT_MISMATCH"
+        );
+        first.set_automatic_access(true);
+        assert_eq!(
+            project.request(a.clone(), &inspect)["result"]["isError"],
+            false
+        );
         let grants = first.session.pairing_list().unwrap();
         assert_eq!(grants.len(), 1);
         let grant_id = grants[0]["pairingId"].as_str().unwrap();

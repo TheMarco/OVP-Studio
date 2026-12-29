@@ -1,4 +1,4 @@
-type Keyframe = { at: number; value: number; toNext: 'hold' | 'linear' };
+type Keyframe = { generated?: boolean; at: number; value: number; toNext: 'hold' | 'linear' };
 
 export function clipFrame(frame: number, clip: { start: number; length: number }): number {
   return Math.max(0, Math.min(clip.length - 1, Math.round(frame) - clip.start));

@@ -273,6 +273,9 @@ impl ProjectAccess {
     /// Only reached from the native editor's local Import / Decline buttons.
     pub(super) fn review_import(&self, id: &str, allow: bool) -> OvpResult<bool> {
         let host = self.host.upgrade().ok_or_else(stale)?;
+        if allow && host.automatic_paused() {
+            return Err(stale());
+        }
         let (files, pairing, binding) = {
             let mut d = self.decisions.lock().unwrap();
             d.prune();

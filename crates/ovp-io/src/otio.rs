@@ -236,6 +236,10 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                     let (ttype, envelope) = match &trn.kind {
                         TransitionKind::Dissolve => ("SMPTE_Dissolve", Value::Null),
                         TransitionKind::EqualPower => ("OVP_EqualPower", Value::Null),
+                        TransitionKind::Spatial(_) => {
+                            report.add_loss("warning",format!("/sequences/{sequence_id}/transitions/{tr_id}"),"transition.spatial","OVP retains the transition in metadata. Other editors may substitute a dissolve.");
+                            ("OVP_Spatial", Value::Null)
+                        }
                         TransitionKind::Envelope(e) => (
                             "OVP_Envelope",
                             json!({ "id": e.id, "version": e.version, "weights": e.weights }),
@@ -255,7 +259,7 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                         "transition_type": ttype,
                         "in_offset": rt(trn.before as f64, rate),
                         "out_offset": rt(trn.after as f64, rate),
-                        "metadata": { "ovp": { "envelope": envelope } }
+                        "metadata": { "ovp": { "envelope": envelope, "kind": trn.kind } }
                     }));
                     report.preserved_transitions += 1;
                 }
@@ -740,6 +744,25 @@ pub fn import_otio(
                                         && e.weights.first() == Some(&0)
                                         && e.weights.last() == Some(&10000)
                                 });
+                                let spatial =
+                                    if !is_audio && titem["transition_type"] == "OVP_Spatial" {
+                                        serde_json::from_value::<ovp_format::SpatialTransition>(
+                                            titem["metadata"]["ovp"]["kind"]["spatial"].clone(),
+                                        )
+                                        .ok()
+                                    } else {
+                                        None
+                                    };
+                                let lost_spatial =
+                                    spatial.is_none() && titem["transition_type"] == "OVP_Spatial";
+                                if lost_spatial {
+                                    report.add_loss(
+                                        "dropped",
+                                        &tr_id,
+                                        "transition.spatial",
+                                        "Invalid OVP transition. Used the default mix.",
+                                    );
+                                }
                                 let lost = envelope.is_none()
                                     && (titem["transition_type"] == "OVP_Envelope"
                                         || !titem["metadata"]["ovp"]["envelope"].is_null());
@@ -755,6 +778,9 @@ pub fn import_otio(
                                     tr_id,
                                     Transition {
                                         kind: match envelope {
+                                            _ if spatial.is_some() => {
+                                                TransitionKind::Spatial(spatial.unwrap())
+                                            }
                                             Some(e) if !is_audio => TransitionKind::Envelope(e),
                                             _ => {
                                                 if is_audio {
@@ -770,7 +796,7 @@ pub fn import_otio(
                                         after,
                                     },
                                 );
-                                if !lost {
+                                if !lost && !lost_spatial {
                                     report.preserved_transitions += 1;
                                 }
                             } else {

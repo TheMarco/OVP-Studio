@@ -307,6 +307,9 @@ pub struct Keyframe {
     pub at: i64,
     pub value: f64,
     pub to_next: Interpolation,
+    /// Interior easing sample. Explicitly authored keys remain anchors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generated: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,6 +337,17 @@ pub enum TransitionKind {
     EqualPower,
     #[serde(rename = "envelope")]
     Envelope(MixEnvelope),
+    #[serde(rename = "spatial")]
+    Spatial(SpatialTransition),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpatialTransition {
+    Dip,
+    Wipe,
+    Push,
+    Zoom,
 }
 
 /// A portable, versioned mix curve. No plugin code or floating-point key times.
@@ -349,7 +363,7 @@ impl TransitionKind {
     pub fn video_weight(&self, t: f32) -> Option<f32> {
         match self {
             Self::EqualPower => None,
-            Self::Dissolve => Some(t),
+            Self::Dissolve | Self::Spatial(_) => Some(t),
             Self::Envelope(e) if e.weights.len() >= 2 => {
                 let x = t.clamp(0., 1.) * (e.weights.len() - 1) as f32;
                 let i = (x as usize).min(e.weights.len() - 2);
@@ -437,6 +451,69 @@ pub enum EditEdge {
 pub enum TimeMode {
     Insert,
     Remove,
+    /// V5 passage removal also moves, shortens or drops timeline markers.
+    Extract,
+}
+
+/// Frame blending for retimed picture. `Sample` (default) decodes the single
+/// nearest source frame; `Blend` mixes the two bracketing frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FrameInterpolation {
+    Sample,
+    Blend,
+    Flow,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CaptionCue {
+    pub clip_id: String,
+    pub start: i64,
+    pub length: i64,
+    pub text: String,
+}
+
+/// One edit in a split batch. Coordinates use the target clip's native clock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SplitPoint {
+    pub clip_id: String,
+    pub at: i64,
+    pub right_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right_link_group: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EffectPlacement {
+    pub clip_id: String,
+    pub effect_id: String,
+    pub effect: Effect,
+    pub index: i64,
+}
+
+/// The closed set of edits allowed inside one non-rippling timeline batch.
+/// No nested operations, changes to track locks or edits to other sequences.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", deny_unknown_fields)]
+pub enum TimelineEdit {
+    #[serde(rename = "clip.place", rename_all = "camelCase")]
+    Place { clip_id: String, clip: Box<Clip> },
+    #[serde(rename = "clip.lift", rename_all = "camelCase")]
+    Lift { clip_id: String },
+    #[serde(rename = "transition.put", rename_all = "camelCase")]
+    TransitionPut {
+        transition_id: String,
+        transition: Transition,
+    },
+    #[serde(rename = "transition.remove", rename_all = "camelCase")]
+    TransitionRemove { transition_id: String },
+    #[serde(rename = "marker.put", rename_all = "camelCase")]
+    MarkerPut { marker_id: String, marker: Marker },
+    #[serde(rename = "marker.remove", rename_all = "camelCase")]
+    MarkerRemove { marker_id: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -453,6 +530,12 @@ pub enum Operation {
         asset_id: String,
         expected_hash: String,
         uri: String,
+    },
+
+    #[serde(rename = "asset.organize", rename_all = "camelCase")]
+    AssetOrganize {
+        asset_id: String,
+        library: BTreeMap<String, Value>,
     },
 
     #[serde(rename = "asset.remove", rename_all = "camelCase")]
@@ -497,6 +580,12 @@ pub enum Operation {
         clip_id: String,
         source_in: WireRational,
         speed: WireRational,
+    },
+
+    #[serde(rename = "sequence.editMany", rename_all = "camelCase")]
+    SequenceEditMany {
+        sequence_id: String,
+        entries: Vec<TimelineEdit>,
     },
 
     #[serde(rename = "sequence.time", rename_all = "camelCase")]
@@ -549,6 +638,22 @@ pub enum Operation {
         enabled: bool,
     },
 
+    #[serde(rename = "caption.style", rename_all = "camelCase")]
+    CaptionStyle {
+        sequence_id: String,
+        track_id: String,
+        mode: String,
+        accent: String,
+    },
+
+    #[serde(rename = "caption.insert", rename_all = "camelCase")]
+    CaptionInsert {
+        sequence_id: String,
+        track_id: String,
+        style_id: String,
+        cues: Vec<CaptionCue>,
+    },
+
     #[serde(rename = "clip.insert", rename_all = "camelCase")]
     ClipInsert {
         sequence_id: String,
@@ -563,6 +668,14 @@ pub enum Operation {
         clip_id: String,
         track_id: String,
         start: i64,
+    },
+
+    #[serde(rename = "clip.shift", rename_all = "camelCase")]
+    ClipShift {
+        sequence_id: String,
+        track_id: String,
+        clip_ids: Vec<String>,
+        delta: i64,
     },
 
     #[serde(rename = "clip.trim", rename_all = "camelCase")]
@@ -583,6 +696,12 @@ pub enum Operation {
         clip_id: String,
         at: i64,
         right_id: String,
+    },
+
+    #[serde(rename = "clip.splitMany", rename_all = "camelCase")]
+    ClipSplitMany {
+        sequence_id: String,
+        splits: Vec<SplitPoint>,
     },
 
     #[serde(rename = "clip.slip", rename_all = "camelCase")]
@@ -645,6 +764,13 @@ pub enum Operation {
         length: i64,
     },
 
+    #[serde(rename = "clip.interpolation", rename_all = "camelCase")]
+    ClipInterpolation {
+        sequence_id: String,
+        clip_id: String,
+        mode: FrameInterpolation,
+    },
+
     #[serde(rename = "effect.put", rename_all = "camelCase")]
     EffectPut {
         sequence_id: String,
@@ -652,6 +778,12 @@ pub enum Operation {
         effect_id: String,
         effect: Effect,
         index: i64,
+    },
+
+    #[serde(rename = "effect.putMany", rename_all = "camelCase")]
+    EffectPutMany {
+        sequence_id: String,
+        entries: Vec<EffectPlacement>,
     },
 
     #[serde(rename = "effect.remove", rename_all = "camelCase")]

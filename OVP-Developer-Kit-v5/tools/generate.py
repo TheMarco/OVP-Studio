@@ -12,7 +12,10 @@ MAX = 9007199254740991
 ID = dict(type="string",pattern="^[a-zA-Z][a-zA-Z0-9_-]*$", maxLength=80)
 
 def save(path, value):
-    (KIT / path).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+    output = KIT / path
+    text = json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    if not output.exists() or output.read_text() != text:
+        output.write_text(text)
 
 def obj(props, required=True):
     return {"type":"object","properties":props,"required":list(props) if required else [],"additionalProperties":False}
@@ -36,7 +39,24 @@ settings["dependentRequired"]={"width":["height"],"height":["width"]}
 settings["description"]="Set the frame rate and optionally the canvas size of an empty, unlocked, unnested sequence before inserting clips. Keep the existing sequence ID."
 conform = obj(dict(op={"const":"sequence.conform"},sequenceId=ID,fps=rat(1),width=dimension,height=dimension))
 conform["description"] = "Change the dimensions or frame rate of an existing unlocked edit that no other sequence uses. Round picture boundaries to the nearest new frame, retaining audio samples. Validate first. Collapsed edits or unavailable source handles fail atomically."
-extra_ops = [obj(dict(op={"const":"clip.playback"},sequenceId=ID,clipId=ID,sourceIn=rat(0),speed=rat(-MAX))),
+favorite = obj(dict(label=dict(type="string",minLength=1,maxLength=256),start=rat(0),end=rat(0)))
+library = obj(dict(bin=dict(type="string",maxLength=1024),tags=dict(type="string",maxLength=1024),favorites=array(favorite,0,256)),False)
+caption_cue = obj(dict(clipId=ID, start=dict(type="integer",minimum=0,maximum=MAX),
+                       length=dict(type="integer",minimum=1,maximum=MAX),
+                       text=dict(type="string",minLength=1,maxLength=16384)))
+split_point = obj(dict(clipId=ID,at=dict(type="integer",minimum=0,maximum=MAX),rightId=ID))
+split_point["properties"]["rightLinkGroup"] = ID
+extra_ops = [obj(dict(op={"const":"clip.splitMany"},sequenceId=ID,splits=array(split_point,1,500))),
+             obj(dict(op={"const":"clip.shift"},sequenceId=ID,trackId=ID,
+                      clipIds=dict(array(ID,1,500),uniqueItems=True),
+                      delta={"type":"integer","minimum":-MAX,"maximum":MAX,"not":{"const":0}})),
+             obj(dict(op={"const":"caption.style"},sequenceId=ID,trackId=ID,
+                      mode=dict(enum=["classic","lower","center","highlight"]),
+                      accent=dict(type="string",pattern="^#[0-9a-fA-F]{8}$"))),
+             obj(dict(op={"const":"caption.insert"},sequenceId=ID,trackId=ID,styleId=ID,cues=array(caption_cue,1,500))),
+             obj(dict(op={"const":"clip.interpolation"},sequenceId=ID,clipId=ID,mode=dict(enum=["blend","sample","flow"]))),
+             obj(dict(op={"const":"asset.organize"},assetId=ID,library=library)),
+             obj(dict(op={"const":"clip.playback"},sequenceId=ID,clipId=ID,sourceIn=rat(0),speed=rat(-MAX))),
              obj(dict(op={"const":"sequence.routing"},sequenceId=ID,routing=routing)),settings,conform]
 
 descriptor = (KIT.parent / "crates/ovp-domain/src/studio-effects.json").read_bytes()
@@ -78,6 +98,13 @@ def studio_tools():
         tool("shader_apply","Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it, auxClipId for a second input, or start and length for a new layer.",dict(hash=shader_hash,enabled=flag,start=frame,length=frame,**shader_args),["hash"]),
         tool("shader_remove","Compile removal of a shader effect for proposal_stage.",dict(clipId=ID,effectId=ID),["clipId","effectId"]),
         tool("motion_catalog","Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Pass family to resolve report.font.fontHash. OVP Manrope travels with Studio. Use motion_compile, then proposal_stage.",dict(family=text)),
+        tool("editor_compile","Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking and design edits. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
+            dict(action=dict(enum=["sourceEdit","matchFrame","organize","pasteClips","duplicate","pasteAttributes","slip","roll","slide","closeGap","marker","captions","importCaptions","editCaption","splitCaption","mergeCaption","exportCaptions","captionVisibility","captionStyle","extractRange","detectScenes","stabilize","syncAudio","duckMusic","reviewImport","reviewExport","exportChapters","resolveNote","transcriptSearch","template","ease","animationInfo","beatCut","angleCut","angleTake","visualSearch","routeAudio","audioMeter","editCompound","compound","unpack","interpolation","mixTrack","interchangeCheck","portrait","transition"]),partId=ID,clipId=ID,clipIds=array(ID,1,500),assetId=ID,assetIds=array(ID,1,500),trackId=ID,videoTrack=ID,audioTrack=ID,
+                 frame=frame,samples=frame,limit=frame,busId=ID,output=ID,layout=text,matrix=dict(type="array"),switches=array(obj(dict(at=frame,assetId=ID,sourceIn=frame)),1,500),media=dict(enum=["video","audio","both"]),mode=text,at=frame,sourceIn=frame,sourceOut=frame,linked=flag,fromClipId=ID,category=text,
+                 delta=dict(type="integer",minimum=-MAX,maximum=MAX),bin=text,tags=text,favorite=text,removeFavorite=text,label=text,kind=text,markerId=ID,remove=flag,
+                 start=frame,end=frame,length=frame,text=text,language=text,enabled=flag,format=text,sensitivity=number,strength=number,apply=dict(anyOf=[flag,dict(enum=["markers","split","review"])]),
+                 splitFrames=array(frame,0,450),markerFrames=array(frame,0,450),method=text,gainDb=number,pan=number,solo=flag,referenceClap=frame,takeClap=frame,referenceId=ID,voiceId=ID,reductionDb=number,attackMs=number,releaseMs=number,maxSeconds=frame,allowStale=flag,resolved=flag,query=text,transcript=data,
+                 effectId=ID,param=text,preset=text,curve=text,brand=text,follow=flag,every=frame,name=text),["action"]),
         tool("motion_compile","Compile a layer, title update, karaoke timing, effect, removal, audio link or markers. Returns a validated transaction for proposal_stage. Frames are local for keyframes and karaoke words. For a layer provide optional text and ordered effects. For a link use target effect ID, param, source and low/high.",
             dict(action=dict(enum=["layer","title","karaoke","effect","remove","link","markers"]),clipId=ID,effectId=ID,type=known,params=data,enabled=flag,
                  start=frame,end=frame,length=frame,effects=effects,name=text,text=text,family=text,size=number,color=text,
@@ -90,7 +117,7 @@ def studio_tools():
         tool("visual_qc","Review a rendered range [start,end) of up to 3600 frames for black, freeze, flash, text contrast and reading duration. Inspect findings with preview_get_frame.",
              dict(start=frame,end=frame),["start","end"]),
         tool("vision_compile","Track a screen, reframe a picture, keep type clear of faces, segment a subject or apply depth. Return editable changes for proposal_stage. Use a sourceClipId for the underlying footage and clipId for the destination. Coordinates are normalized.",
-             dict(action=dict(enum=["track","reframe","avoid","segment","depth"]),clipId=ID,sourceClipId=ID,assetId=ID,streamId=ID,mode=text,quads=dict(type="array"),boxes=dict(type="array"),stride=frame,scale=number,points=array(array(number,2,2),4,4)),["action","clipId"])
+             dict(action=dict(enum=["track","reframe","avoid","segment","depth"]),clipId=ID,sourceClipId=ID,assetId=ID,streamId=ID,mode=text,window=flag,params=data,quads=dict(type="array"),boxes=dict(type="array"),stride=frame,scale=number,points=array(array(number,2,2),3,24)),["action","clipId"])
     ]
 
 def update(s, dual):
@@ -109,6 +136,10 @@ def update(s, dual):
         else:
             s["const"]=V5
     p=s.get("properties",{})
+    if p.get("op", {}).get("const") == "sequence.time":
+        p["mode"]["enum"].append("extract")
+    if {"at", "value", "toNext"} <= p.keys():
+        p["generated"] = dict(type="boolean")
     kinds={c.get("properties",{}).get("kind",{}).get("const") for c in s.get("oneOf",[])}
     if {"placeholder","asset","sequence","text"} <= kinds:
         s["oneOf"].append(obj(dict(kind={"const":"generator"})))
@@ -123,13 +154,32 @@ def update(s, dual):
     if "speed" in p and "n" in p["speed"].get("properties",{}):
         p["speed"]=rat(-MAX)
     if {"kind","left","right","before","after"} <= p.keys():
-        p["kind"]={"oneOf":[p["kind"],envelope]}
+        p["kind"]={"oneOf":[p["kind"],envelope,dict(type="object",required=["spatial"],properties=dict(spatial=dict(enum=["dip","wipe","push","zoom"])),additionalProperties=False)]}
         p["before"]["minimum"]=0
         s["if"]=dict(properties=dict(before={"const":0}))
         s["then"]=dict(properties=dict(kind={"const":"dissolve"}))
     if {"trackOrder","clips","extensions"} <= p.keys():
         p["extensions"]["properties"]={"ovp.routing":routing}
     if any(op.get("properties",{}).get("op",{}).get("const")=="sequence.time" for op in s.get("oneOf",[])):
+        # Reuse the local effect definition, including the inlined MCP schema.
+        put = next(op for op in s["oneOf"] if op.get("properties",{}).get("op",{}).get("const")=="effect.put")
+        placement = obj({k:copy.deepcopy(put["properties"][k]) for k in ("clipId", "effectId", "effect", "index")})
+        s["oneOf"].append(obj(dict(op={"const":"effect.putMany"},sequenceId=ID,entries=array(placement,1,500))))
+        # Entries use the parent sequence. Keep the list closed: it must
+        # never admit recursive edits or a track unlock between operations.
+        entry_types = []
+        for action, name, keys in [
+                ("clip.insert", "clip.place", ("clipId", "clip")),
+                ("clip.remove", "clip.lift", ("clipId",)),
+                ("transition.put", "transition.put", ("transitionId", "transition")),
+                ("transition.remove", "transition.remove", ("transitionId",)),
+                ("marker.put", "marker.put", ("markerId", "marker")),
+                ("marker.remove", "marker.remove", ("markerId",))]:
+            fields = next(op["properties"] for op in s["oneOf"]
+                          if op.get("properties",{}).get("op",{}).get("const") == action)
+            entry_types.append(obj({"op":{"const":name}, **{k:copy.deepcopy(fields[k]) for k in keys}}))
+        s["oneOf"].append(obj(dict(op={"const":"sequence.editMany"},sequenceId=ID,
+                                    entries=array({"oneOf":entry_types},1,500))))
         s["oneOf"].extend(copy.deepcopy(extra_ops))
     for v in s.values():
         update(v,dual)
@@ -209,6 +259,28 @@ effect = dict(type="core.timewarp",version="1.0.0",enabled=True,packageHash=pack
 tx.update(transactionId="ramp",description="Ease the opening to half speed over 48 frames",
           operations=[dict(op="effect.put",sequenceId="main",clipId="opening",effectId="ramp",index=0,effect=effect)])
 save("examples/timewarp.json",tx)
+
+# Split right to left so both points still address the original clip.
+framing = [dict(clipId=name, effectId="framing", index=0,
+                effect=dict(type="core.transform",version="1.0.0",enabled=True,
+                            params=dict(scale=scale,x=0,y=0,rotation=0)))
+           for name,scale in [("middle",1.1),("ending",1.2)]]
+save("examples/scene-batches.json",dict(tx,transactionId="three_shots",
+     description="Split and frame three shots in one transaction",
+     operations=[dict(op="clip.splitMany",sequenceId="main",splits=[
+         dict(clipId="opening",at=96,rightId="ending"),
+         dict(clipId="opening",at=48,rightId="middle")]),
+         dict(op="effect.putMany",sequenceId="main",entries=framing)]))
+
+# The source starts at one second. At 24000/1001 fps the second half
+# starts exactly 72 * 1001 / 24000 seconds later.
+opening = p["sequences"]["main"]["clips"]["opening"]
+save("examples/clip-batches.json", dict(tx, transactionId="swap_halves",
+     description="Swap the two 72-frame halves without shifting neighbours",
+     operations=[dict(op="sequence.editMany", sequenceId="main", entries=[
+         dict(op="clip.lift", clipId="opening"),
+         dict(op="clip.place", clipId="later", clip=dict(opening, start=0, length=72, sourceIn=dict(n=4003,d=1000))),
+         dict(op="clip.place", clipId="earlier", clip=dict(opening, start=72, length=72))])]))
 
 # A short generator layer exercises V5 without any external font or media dependency.
 def motion_effect(name, **params):

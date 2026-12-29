@@ -44,7 +44,7 @@
             "type": "motion.background",
             "version": "1.0.0",
             "enabled": true,
-            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
             "params": {
               "kind": "grid"
             }
@@ -53,7 +53,7 @@
             "type": "motion.shader",
             "version": "1.0.0",
             "enabled": true,
-            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
             "params": {
               "program": "rgb time sin 0.4 mul 0.6 add mul"
             }
@@ -62,7 +62,7 @@
             "type": "motion.blend",
             "version": "1.0.0",
             "enabled": true,
-            "packageHash": "a41d171024d0108bfa0dc7d4f3d729d69b50a1793edef15ce609c95f78c3c889",
+            "packageHash": "d50edc3207f26bcbbe15c5e77936f9413534071dce6415e83bf734eb2d2ba5a9",
             "params": {
               "mode": "screen",
               "mix": 0.5
