@@ -32,7 +32,8 @@ p,li{overflow-wrap:anywhere}
 <a href="#review">Work with an agent</a>
 <a href="#feedback">Review notes and chapters</a>
 <a href="#export">Share and export</a>
-<a href="#recovery">Recover when things go wrong</a></nav>
+<a href="#recovery">Recover when things go wrong</a>
+<a href="#credits">Open-source credits</a></nav>
 <p>The practice SRT is included. Sample movies and tool downloads require a connection.
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
@@ -482,6 +483,13 @@ p,li{overflow-wrap:anywhere}
 <li>Choose <strong>Archive a copy</strong> to write and verify a separate SQLite archive beside the local journal. Both choices keep the complete working history.</li>
 </ol>
 <p><strong>Inspect only</strong> leaves the decision pending. A committed edit can have a pending portable save, so confirm the file is current before you share it.</p>
+</section>
+<section id="credits">
+<h2>Open-source credits</h2>
+<p>Thank you to the ArtCraft Team and the contributors to <a href="https://github.com/storytold/filmcraft">FilmCraft</a> and <a href="https://github.com/storytold/craft-libs">craft-libs</a> for sharing these tools with other editors.</p>
+<p>When you <a href="#music-fit">fit music to a cut</a>, <strong>FilmCraft’s audio library</strong> finds places to join the music on the beat. Studio also uses it to <a href="#sync">match waveforms</a> on longer recordings. We adapted one of FilmCraft’s Premiere Pro test files for our import tests.</p>
+<p>Studio uses <strong>craft-libs</strong> to <a href="#interchange">open Premiere Pro projects</a> and <a href="#captions">import and export TTML, SCC and MCC captions</a>. The Premiere reader includes a port of <a href="https://github.com/willluecke/llm-video-editor">willluecke’s LLM Video Editor parser</a>.</p>
+<p>Our <a href="https://github.com/TheMarco/OVP-Studio/blob/main/THIRD_PARTY_NOTICES.md#filmcraft-and-craft-libraries">third-party notices</a> list the source revisions, copyright credits and MIT license.</p>
 </section>
 </main>
 <script>// The packaged manual runs this same script from a local file, without a server.

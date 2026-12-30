@@ -105,6 +105,8 @@ html:has(dialog[open]){overflow:hidden}
 .workflow-guides strong{display:flex;justify-content:space-between;align-items:center;color:var(--ink);margin-bottom:6px;font-size:19px}
 .workflow-guides .glyph,.workflow-guides a:hover strong{color:var(--sky)}
 .workflow-guides a:hover{border-color:var(--sky)}
+.workflow-credits{margin-top:34px;max-width:80ch;font-size:16px}
+.workflow-credits a{color:var(--sky);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:900px){.workflows{max-width:690px}.workflow-guides{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.workflow-guides{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:34px}.reframe figcaption{gap:10px}}
 .motion-study figure{margin:0;min-width:0}

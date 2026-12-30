@@ -1,6 +1,6 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.6.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.1) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.6.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.1) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
@@ -243,6 +243,15 @@ python3 scripts/verify_long_audio.py
 The one-hour check writes a temporary 1.38 GB stereo WAV. Use `--seconds 61` for a smaller window-boundary check. With Codex and Claude Code installed, `python3 scripts/verify_mcp_clients.py` checks local tool discovery without a model turn. The Swift timeline index benchmark command is in CI. In a logged-in Mac session, `bash apps/macos/scripts/verify_ui_scale.sh` builds the production SwiftUI timeline and transcript panel against the packaged engine. It sends local ruler events to an offscreen test window, checks the resulting playhead and rendered pixels, decodes native receipts and history, and compares the updated view model with the engine snapshot and an alternate branch.
 
 Without `OVP_TEST_APP`, the harnesses use `target/release`. The [CI workflow](.github/workflows/ci.yml) lists Rust, GPU, storage and frontend checks. For the React client, run `npm ci`, `npm test` and `npm run build` in `apps/desktop`. The native Tauri host also needs the platform development libraries.
+
+## Open-source credits
+
+Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://github.com/storytold/filmcraft) and [craft-libs](https://github.com/storytold/craft-libs) for sharing their work.
+
+- **FilmCraft** — Studio uses `filmcraft-audio-dsp` to find beat-aligned edits for **Fit music to length** and to match waveforms when syncing longer recordings. We also adapted one of FilmCraft’s Premiere Pro test files for our import tests.
+- **craft-libs** — Studio uses `craft-prproj` to read Premiere Pro projects and `craft-captions` to import and export TTML, SCC and MCC captions. The Premiere reader includes a port of [willluecke’s LLM Video Editor parser](https://github.com/willluecke/llm-video-editor).
+
+See the [third-party notices](THIRD_PARTY_NOTICES.md#filmcraft-and-craft-libraries) for the exact source revisions, copyright credits and MIT license.
 
 ## License
 
