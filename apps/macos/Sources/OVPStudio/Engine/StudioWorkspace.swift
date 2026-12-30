@@ -149,7 +149,7 @@ final class StudioWorkspace {
         switch ext {
         case "ovp":
             open(url)
-        case "aaf", "otio", "fcpxml":
+        case "aaf", "otio", "fcpxml", "prproj":
             guard canLeave(active) else { return }
             prepare { $0.importInterchange(url, format: ext) }
         case "cube":

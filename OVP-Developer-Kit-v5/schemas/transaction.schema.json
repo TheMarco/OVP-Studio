@@ -3561,6 +3561,30 @@
           "type": "object",
           "properties": {
             "op": {
+              "const": "clip.require"
+            },
+            "sequenceId": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+              "maxLength": 80
+            },
+            "clipId": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "op",
+            "sequenceId",
+            "clipId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
               "const": "sequence.editMany"
             },
             "sequenceId": {

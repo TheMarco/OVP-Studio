@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
 mod design;
 mod dialogue;
+pub use dialogue::music_fit_source;
 mod editor;
 mod finish;
 pub(crate) mod interpolation;
@@ -675,12 +676,25 @@ pub fn request_with_clipboard(
             ops.extend(edits);
             report
         }
-        "syncAudio" | "duckMusic" => dialogue::compile(p, dir, sid, a, &mut ops)?,
+        "syncAudio" | "duckMusic" | "remixMusic" => dialogue::compile(p, dir, sid, a, &mut ops)?,
         "interpolation" => interpolation::compile(p, dir, sid, a, &mut ops)?,
         _ => editor::compile(p, dir, sid, branch, a, &mut ops, clipboard)?,
     };
     let mut result = json!({"report":report,"revision":p.revision});
     if !ops.is_empty() {
+        if p.schema_version == V5_SCHEMA_VERSION {
+            let reference = match action {
+                "syncAudio" => Some(string(a, "referenceId")?),
+                "duckMusic" => Some(string(a, "voiceId")?),
+                _ => None,
+            };
+            if let Some(id) = reference {
+                ops.push(Operation::ClipRequire {
+                    sequence_id: sid.into(),
+                    clip_id: id.into(),
+                });
+            }
+        }
         ovp_domain::reducer::pack_timeline_edits(p, &mut ops);
         if ops.len() > ovp_domain::reducer::MAX_OPERATIONS {
             return Err(err(

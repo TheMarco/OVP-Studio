@@ -56,6 +56,9 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
   const [attack,setAttack]=useState(80),[release,setRelease]=useState(320);
   const [envelope,setEnvelope]=useState<{at:number;value:number}[]>([]);
   const [syncMethod,setSyncMethod]=useState('waveform');
+  const [remixLength,setRemixLength]=useState(720);
+  const [checkedFit,setCheckedFit]=useState('');
+  const fitKey=JSON.stringify([directory,branch,project.revision,selected,remixLength]);
   const [refClap,setRefClap]=useState(0),[takeClap,setTakeClap]=useState(0);
   const [reference,setReference]=useState(''), [reduction,setReduction]=useState(12);
   const [sensitivity,setSensitivity]=useState(0.5), [strength,setStrength]=useState(0.65);
@@ -352,6 +355,19 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
               }}>{label}</button>)}<button onClick={stop}>Stop</button></div>
               <button onClick={()=>void printOutput('clean',selected??'')}>Save cleaned voice WAV…</button>
               <p>Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.</p>
+              <details><summary>Fit music to length</summary>
+                <p>Keep the intro and ending. Join similar beats with editable crossfades.</p>
+                <label>Target frames<input type="number" min="1" step="1" value={remixLength}
+                  onChange={e=>setRemixLength(Number(e.target.value))}/></label>
+                <div><button disabled={busy || !Number.isSafeInteger(remixLength) || remixLength<=0}
+                  onClick={()=>void run('remixMusic',{length:remixLength},r=>{
+                    setMessage(String(r.actualFrames)+' frames · '+String(r.joins)+' joins');
+                    setCheckedFit(Number(r.joins)>0?fitKey:'');
+                  })}>Check fit</button>
+                  <button disabled={busy || checkedFit!==fitKey}
+                    onClick={()=>void run('remixMusic',{length:remixLength,apply:true})}>Apply fit</button>
+                </div>
+              </details>
               <h3>Voice or reference track</h3>
               <div><select aria-label="Reference" value={reference} onChange={e=>setReference(e.target.value)}><option value="">Choose another clip</option>
                 {Object.entries(seq.clips).filter(([id,c])=>id!==selected&&seq.tracks[c.trackId].kind==='audio').map(([id,c])=><option value={id} key={id}>{c.name} · {id}</option>)}</select></div>

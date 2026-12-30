@@ -1756,7 +1756,7 @@ pub(super) fn compile(
             if sid != p.main_sequence_id {
                 return Err(err("Open the main timeline to edit captions"));
             }
-            let mut report = ovp_domain::subtitles::compile(p, a)?;
+            let mut report = ovp_io::caption_exchange::compile(p, a)?;
             if let Some(actions) = report.as_object_mut().and_then(|r| r.remove("operations")) {
                 let mut changes: Vec<Operation> =
                     serde_json::from_value(actions).map_err(|e| err(e.to_string()))?;
@@ -2325,6 +2325,88 @@ mod tests {
             .unwrap()
             .contains("Two\nLines"));
     }
+    #[test]
+    fn caption_exchange_overlapping_speakers_and_language() {
+        let input = r#"<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="de"><body><div>
+        <p begin="00:00:01.000" end="00:00:03.000">Hallo</p>
+        <p begin="00:00:02.000" end="00:00:04.000">Morgen</p></div></body></tt>"#;
+        let mut p = sample();
+        edit(
+            &mut p,
+            json!({"action":"importCaptions","format":"ttml","text":input}),
+        );
+        let info = request(&p, Path::new("."), "main", &json!({"action":"captions"})).unwrap();
+        let track = &info["report"]["tracks"][0];
+        let cues = track["cues"].as_array().unwrap();
+        assert_eq!(
+            cues.iter()
+                .map(|c| c["text"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["Hallo", "Hallo\nMorgen", "Morgen"]
+        );
+        assert!(cues.windows(2).all(|cs| cs[0]["end"] == cs[1]["start"]));
+        let out = request(
+            &p,
+            Path::new("."),
+            "main",
+            &json!({"action":"exportCaptions","format":"ttml","trackId":track["trackId"]}),
+        )
+        .unwrap();
+        assert!(out["report"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("xml:lang=\"de\""));
+    }
+
+    #[test]
+    fn caption_exchange_uses_the_timeline_for_broadcast_text() {
+        let mut p = sample();
+        let input = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:00:02.000" end="00:00:04.000">Signal</p></div></body></tt>"#;
+        edit(
+            &mut p,
+            json!({"action":"importCaptions","format":"ttml","text":input,"language":"en"}),
+        );
+        let info = request(&p, Path::new("."), "main", &json!({"action":"captions"})).unwrap();
+        let track = &info["report"]["tracks"][0];
+        assert_eq!(track["cues"][0]["text"], "Signal");
+        for fmt in ["ttml", "scc", "mcc"] {
+            let out = request(
+                &p,
+                Path::new("."),
+                "main",
+                &json!({"action":"exportCaptions","trackId":track["trackId"],"format":fmt}),
+            )
+            .unwrap();
+            let search = request(
+                &p,
+                Path::new("."),
+                "main",
+                &json!({
+                    "action":"transcriptSearch","assetId":"take","format":fmt,
+                    "text":out["report"]["text"],"query":"signal"
+                }),
+            )
+            .unwrap();
+            assert_eq!(search["report"]["matches"][0]["assetId"], "take", "{fmt}");
+            let mut other = sample();
+            edit(
+                &mut other,
+                json!({"action":"importCaptions","format":fmt,"text":out["report"]["text"]}),
+            );
+            let back = request(
+                &other,
+                Path::new("."),
+                "main",
+                &json!({"action":"captions"}),
+            )
+            .unwrap();
+            assert_eq!(
+                back["report"]["tracks"][0]["cues"][0]["text"], "Signal",
+                "{fmt}"
+            );
+        }
+    }
+
     #[test]
     fn overwrite_preserves_tail_and_insert_ripples() {
         for (mode, last) in [("overwrite", 144), ("insert", 156)] {

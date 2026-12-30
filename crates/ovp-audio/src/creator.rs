@@ -5,6 +5,23 @@
 use crate::{analyze_audio, AudioBuffer48k};
 use ovp_format::{ErrorCode, OvpError, OvpResult};
 
+use filmcraft_audio_dsp as filmcraft;
+
+/// Analyze one bounded, verified 48 kHz clip. Playback uses ordinary OVP edits.
+pub fn music_plan(samples: &[f32], target: i64) -> OvpResult<(f64, filmcraft::remix::Plan)> {
+    let invalid =
+        |e: filmcraft::remix::RemixError| OvpError::new(ErrorCode::InvalidInput, e.to_string());
+    if !(1..=600 * 48_000).contains(&target) {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "Choose a duration up to ten minutes.",
+        ));
+    }
+    let analysis = filmcraft::remix::analyze(&[samples], 48_000).map_err(invalid)?;
+    let plan = filmcraft::remix::plan(&analysis, target, Default::default()).map_err(invalid)?;
+    Ok((analysis.bpm, plan))
+}
+
 /// Sample rate every helper in this module assumes.
 pub const SAMPLE_RATE_F64: f64 = 48_000.0;
 
@@ -14,16 +31,37 @@ const SYNC_MIN_CONFIDENCE: f64 = 0.30;
 const SYNC_SILENCE_RMS: f64 = 1e-4;
 /// Decimated signals stay at or below this length during coarse search.
 const SYNC_COARSE_BUDGET: usize = 8192;
+/// Longer side at or above this prefers the robust FFT path.
+const SYNC_FFT_MIN_SPAN: usize = 65_536;
+/// Shorter side at or above this prefers the robust FFT path.
+const SYNC_FFT_MIN_SHORT: usize = 16_384;
 
 /// Align `take` against `reference` (both mono, 48 kHz).
 ///
 /// Returns `(lag, confidence)`: `lag` is the timeline sample adjustment for
-/// the second clip, so a `take` that starts LATER than `reference` yields a
-/// positive lag. `confidence` is the normalized cross-correlation peak in
-/// `0..=1`. Long inputs are first matched on a bounded decimated coarse
-/// grid, then refined at full resolution around the coarse peak. Silence on
-/// either side and weak peaks return `None`.
+/// the second clip, so a `take` whose waveform is delayed relative to
+/// `reference` yields a positive lag. `confidence` is the match strength in
+/// `0..=1`. Longer inputs with enough shared overlap are matched with the
+/// robust FilmCraft GCC-PHAT path ([`filmcraft::sync`]); shorter inputs keep
+/// the original bounded decimated coarse grid refined at full resolution.
+/// Silence on either side, weak or ambiguous matches, and lags beyond
+/// `max_lag_samples` return `None`. Polarity is absorbed into the match, so
+/// an inverted take still aligns; use [`sync_detailed`] to surface that.
 pub fn sync(reference: &[f32], take: &[f32], max_lag_samples: usize) -> Option<(i64, f64)> {
+    sync_detailed(reference, take, max_lag_samples).map(|(lag, confidence, _)| (lag, confidence))
+}
+
+/// Align like [`sync`] and also report polarity.
+///
+/// The third element is `true` when the take correlates negatively
+/// (inverted polarity). The lag and confidence are identical to [`sync`]:
+/// positive lag for a delayed take, confidence in `0..=1`, `None` for
+/// silence and weak/ambiguous/out-of-bound matches.
+pub fn sync_detailed(
+    reference: &[f32],
+    take: &[f32],
+    max_lag_samples: usize,
+) -> Option<(i64, f64, bool)> {
     let n = reference.len();
     let m = take.len();
     if n == 0 || m == 0 {
@@ -41,7 +79,90 @@ pub fn sync(reference: &[f32], take: &[f32], max_lag_samples: usize) -> Option<(
         return None;
     }
     let min_overlap = (n.min(m) / 8).clamp(4, 4096).min(n.min(m));
+    if n.max(m) >= SYNC_FFT_MIN_SPAN && n.min(m) >= SYNC_FFT_MIN_SHORT && max_lag >= 1024 {
+        // The robust path is decisive on long inputs: an unreliable,
+        // ambiguous or out-of-bound answer is `None`, never a legacy guess.
+        return fft_sync(reference, take, &a, &b, max_lag, min_overlap);
+    }
+    legacy_sync(&a, &b, max_lag, min_overlap)
+}
 
+/// Robust alignment via [`filmcraft::sync`].
+///
+/// `filmcraft` reports `L` with `take[n] ~= reference[n + L]`, the opposite
+/// sign of this module's lag (positive here means the take waveform is
+/// delayed), so the answer is negated and re-checked against `max_lag`.
+fn fft_sync(
+    reference: &[f32],
+    take: &[f32],
+    a: &[f64],
+    b: &[f64],
+    max_lag: i64,
+    min_overlap: usize,
+) -> Option<(i64, f64, bool)> {
+    let opts = filmcraft::sync::SyncOptions {
+        max_lag: Some(max_lag),
+        ..Default::default()
+    };
+    let found = filmcraft::sync::find_offset(reference, take, 48_000, &opts)?;
+    if !found.reliable() {
+        return None;
+    }
+    let lag = -found.lag;
+    if lag.abs() > max_lag {
+        return None;
+    }
+    let signed = ncc(a, b, lag, min_overlap)?;
+    if signed.abs() < SYNC_MIN_CONFIDENCE {
+        return None;
+    }
+    Some((
+        lag,
+        signed.abs().clamp(0.0, 1.0),
+        found.inverted || signed < 0.0,
+    ))
+}
+
+#[derive(Clone, Copy, Default)]
+struct SyncPeak {
+    lag: i64,
+    coefficient: f64,
+    score: f64,
+}
+
+/// Keep each polarity's candidate through both search passes. The strongest
+/// normal match can be far outside the inverted peak's refinement window.
+fn sync_peaks(
+    a: &[f64],
+    b: &[f64],
+    lags: impl Iterator<Item = i64>,
+    min_overlap: usize,
+    min_confidence: f64,
+) -> [SyncPeak; 2] {
+    let mut peaks = [SyncPeak::default(); 2];
+    for lag in lags {
+        let Some(coefficient) = ncc(a, b, lag, min_overlap) else {
+            continue;
+        };
+        if coefficient.abs() < min_confidence {
+            continue;
+        }
+        let best = &mut peaks[usize::from(coefficient < 0.0)];
+        let score = match_score(coefficient, a.len(), b.len(), lag);
+        if score > best.score {
+            *best = SyncPeak {
+                lag,
+                coefficient,
+                score,
+            };
+        }
+    }
+    peaks
+}
+
+/// Bounded coarse-to-fine normalized cross-correlation.
+fn legacy_sync(a: &[f64], b: &[f64], max_lag: i64, min_overlap: usize) -> Option<(i64, f64, bool)> {
+    let (n, m) = (a.len(), b.len());
     let mut factor: usize = 1;
     while n.max(m) / factor > SYNC_COARSE_BUDGET && factor < (1 << 20) {
         factor *= 2;
@@ -50,50 +171,39 @@ pub fn sync(reference: &[f32], take: &[f32], max_lag_samples: usize) -> Option<(
         factor *= 2;
     }
 
-    // Coarse pass on box-averaged decimation of the zero-mean signals.
-    let coarse_min = (min_overlap / factor).clamp(4, 4096);
-    let da = decimate(&a, factor);
-    let db = decimate(&b, factor);
-    let max_coarse = max_lag / factor as i64;
-    let mut best_coarse: i64 = 0;
-    let mut found = false;
-    for lag in -max_coarse..=max_coarse {
-        if ncc(&da, &db, lag, coarse_min).is_some() {
-            found = true;
-            break;
-        }
-    }
-    if !found {
-        return None;
-    }
-    let mut best_val = f64::NEG_INFINITY;
-    for lag in -max_coarse..=max_coarse {
-        if let Some(v) = ncc(&da, &db, lag, coarse_min) {
-            if v > best_val {
-                best_val = v;
-                best_coarse = lag;
-            }
-        }
-    }
+    let [normal, inverted] = if factor == 1 {
+        sync_peaks(
+            a,
+            b,
+            -max_lag..=max_lag,
+            min_overlap.max(4),
+            SYNC_MIN_CONFIDENCE,
+        )
+    } else {
+        let max_coarse = max_lag / factor as i64;
+        let coarse = sync_peaks(
+            &decimate(a, factor),
+            &decimate(b, factor),
+            -max_coarse..=max_coarse,
+            (min_overlap / factor).clamp(4, 4096),
+            0.0,
+        );
+        let span = 2 * factor as i64 + 8;
+        let lags = coarse.into_iter().filter(|p| p.score > 0.0).flat_map(|p| {
+            let center = p.lag * factor as i64;
+            (center - span).max(-max_lag)..=(center + span).min(max_lag)
+        });
+        sync_peaks(a, b, lags, min_overlap, SYNC_MIN_CONFIDENCE)
+    };
 
-    // Refine at full resolution around the coarse peak.
-    let span = 2 * factor as i64 + 8;
-    let lo = (best_coarse * factor as i64 - span).max(-max_lag);
-    let hi = (best_coarse * factor as i64 + span).min(max_lag);
-    let mut best_lag = best_coarse * factor as i64;
-    let mut best = f64::NEG_INFINITY;
-    for lag in lo..=hi {
-        if let Some(v) = ncc(&a, &b, lag, min_overlap) {
-            if v > best {
-                best = v;
-                best_lag = lag;
-            }
-        }
-    }
-    if best < SYNC_MIN_CONFIDENCE {
-        return None;
-    }
-    Some((best_lag, best.clamp(0.0, 1.0)))
+    // match_score is squared. Require a 10% lead in overlap-weighted
+    // correlation before reporting an inversion, and keep ties normal.
+    let best = if inverted.score.sqrt() > 1.10 * normal.score.sqrt() {
+        inverted
+    } else {
+        normal
+    };
+    (best.score > 0.0).then_some((best.lag, best.coefficient.abs(), best.coefficient < 0.0))
 }
 
 // Retain room for attacks and releases throughout the ten-minute overlap
@@ -441,6 +551,86 @@ mod tests {
     }
 
     #[test]
+    fn sync_short_requires_a_clear_inverted_peak_over_a_normal_match() {
+        let reference = noise(16_384, 317);
+        // Keep the peaks farther apart than the fine-search window.
+        for (strength, expected) in [(1.02, (0, false)), (1.6, (128, true))] {
+            let mut take = reference.clone();
+            for (sample, delayed) in take[128..].iter_mut().zip(&reference) {
+                *sample -= strength * delayed;
+            }
+            let (lag, _, inverted) = sync_detailed(&reference, &take, 256).unwrap();
+            assert_eq!((lag, inverted), expected, "inverted strength {strength}");
+        }
+    }
+
+    #[test]
+    fn sync_short_prefers_a_full_match_over_an_inverted_edge() {
+        let reference = noise(2048, 317);
+        let mut take = reference.clone();
+        // The last eighth is an inverted repeat of the opening. Looking only
+        // at that small overlap yields a stronger but spurious negative peak.
+        for i in 0..256 {
+            take[1792 + i] = -reference[i];
+        }
+        let (lag, _, inverted) = sync_detailed(&reference, &take, 1792).unwrap();
+        assert_eq!((lag, inverted), (0, false));
+    }
+
+    #[test]
+    fn sync_advanced_short_take_can_use_its_entire_overlap() {
+        let reference = noise(4096, 317);
+        let (lag, _, inverted) = sync_detailed(&reference, &reference[2300..], 2400).unwrap();
+        assert_eq!((lag, inverted), (-2300, false));
+    }
+
+    #[test]
+    fn sync_inverted_delayed_take_reports_positive_lag() {
+        // Short path: polarity is absorbed, the lag sign is kept.
+        let reference = noise(20_000, 0x1234_5678);
+        let delay = 137i64;
+        let mut take = vec![0.0f32; 20_000];
+        for (i, s) in reference[..20_000 - delay as usize].iter().enumerate() {
+            take[delay as usize + i] = -s;
+        }
+        let (lag, conf, inverted) =
+            sync_detailed(&reference, &take, 2000).expect("inverted take must match");
+        assert_eq!(lag, delay, "delayed take stays positive");
+        assert!(conf > 0.7, "strong match, got {conf}");
+        assert!((0.0..=1.0).contains(&conf));
+        assert!(inverted, "negated take must flag inversion");
+        // Long path (robust FFT): same lag, same flag, creator sign.
+        let reference = noise(120_000, 0xabcdef);
+        let delay = 5000i64;
+        let mut take = vec![0.0f32; 120_000];
+        for (i, s) in reference[..120_000 - delay as usize].iter().enumerate() {
+            take[delay as usize + i] = -s;
+        }
+        let (lag, conf, inverted) =
+            sync_detailed(&reference, &take, 8000).expect("long inverted take must match");
+        assert_eq!(
+            lag, delay,
+            "FFT lag keeps creator sign (opposite of upstream)"
+        );
+        assert!(conf > 0.5, "got {conf}");
+        assert!((0.0..=1.0).contains(&conf));
+        assert!(inverted);
+    }
+
+    #[test]
+    fn sync_rejects_unrelated_and_out_of_bound_lags() {
+        // Independent long inputs share no alignment: weak, must be rejected.
+        let reference = noise(100_000, 0x1e55);
+        let other = noise(100_000, 0x5eed);
+        assert!(sync(&reference, &other, 8000).is_none());
+        // True delay beyond max_lag: the final answer stays bounded.
+        let reference = noise(120_000, 0x51ab);
+        let mut take = vec![0.0f32; 120_000];
+        take[5000..].copy_from_slice(&reference[..115_000]);
+        assert!(sync(&reference, &take, 1000).is_none());
+    }
+
+    #[test]
     fn duck_envelope_dips_and_recovers_within_bounds() {
         // 1 s voice: silence, 0.25 s burst, silence.
         let mut voice = vec![0.0f32; 48_000];
@@ -623,18 +813,24 @@ fn decimate(x: &[f64], factor: usize) -> Vec<f64> {
         .collect()
 }
 
+fn overlap(n: usize, m: usize, lag: i64) -> (i64, i64) {
+    // Both indices must be in bounds: 0 <= i < n and 0 <= i + lag < m.
+    ((-lag).max(0), (m as i64 - lag).min(n as i64))
+}
+
+// Rank by squared correlation times the number of supporting pairs. A
+// coincidental edge match may have a perfect coefficient on very few samples.
+// Keep the signed, unweighted coefficient for confidence and polarity.
+fn match_score(ncc: f64, n: usize, m: usize, lag: i64) -> f64 {
+    let (lo, hi) = overlap(n, m, lag);
+    ncc * ncc * (hi - lo) as f64
+}
+
 /// Normalized cross-correlation at `lag`: pairs `a[i]` with `b[i + lag]`,
 /// so a delayed `b` peaks at positive lag. `None` when the overlap is too
 /// short or either side carries no energy there.
 fn ncc(a: &[f64], b: &[f64], lag: i64, min_overlap: usize) -> Option<f64> {
-    let n = a.len() as i64;
-    let m = b.len() as i64;
-    let lo = if lag < 0 { -lag } else { 0 };
-    let hi = if lag < 0 {
-        (m + lag).min(n)
-    } else {
-        (m - lag).min(n)
-    };
+    let (lo, hi) = overlap(a.len(), b.len(), lag);
     if hi - lo < min_overlap as i64 {
         return None;
     }

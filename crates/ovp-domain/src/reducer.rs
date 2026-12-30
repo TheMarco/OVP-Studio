@@ -1323,6 +1323,23 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
             }
             Ok(())
         }
+        Operation::ClipRequire {
+            sequence_id,
+            clip_id,
+        } => {
+            if p.schema_version != ovp_format::V5_SCHEMA_VERSION {
+                return Err(OvpError::new(
+                    ErrorCode::UnsupportedFeature,
+                    "clip.require requires V5",
+                ));
+            }
+            // A locked reference can still be read. It never receives a write.
+            p.sequences
+                .get(sequence_id)
+                .and_then(|s| s.clips.get(clip_id))
+                .map(|_| ())
+                .ok_or_else(|| OvpError::new(ErrorCode::NotFound, clip_id))
+        }
         Operation::ClipMove {
             sequence_id,
             clip_id,

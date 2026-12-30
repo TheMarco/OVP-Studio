@@ -3012,6 +3012,8 @@ pub unsafe extern "C" fn ovp_interchange_import_json(
         let res = (|| -> OvpResult<Value> {
             let (proj, report) = if fmt == "aaf" {
                 ovp_io::import_aaf(Path::new(&inp))?
+            } else if fmt == "prproj" {
+                ovp_io::import_prproj(Path::new(&inp))?
             } else {
                 let raw = fs::read_to_string(&inp)
                     .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
@@ -3066,33 +3068,38 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let file = tmp.path().join("input.fcpxml");
         fs::write(&file, r#"<fcpxml version="1.11"><resources><format id="r1" frameDuration="1/24s" width="1280" height="720"/></resources><library><event><project name="Imported"><sequence format="r1"><spine><asset-clip name="Clip" offset="0s" start="0s" duration="1s"/></spine></sequence></project></event></library></fcpxml>"#).unwrap();
-        let input = CString::new(file.to_str().unwrap()).unwrap();
-        let folder = tmp.path().join("Chosen.ovp");
-        let destination = CString::new(folder.to_str().unwrap()).unwrap();
-        unsafe {
-            let engine = ovp_engine_create();
-            let import = || {
-                take(ovp_interchange_import_json(
-                    engine,
-                    c"fcpxml".as_ptr(),
-                    input.as_ptr(),
-                    destination.as_ptr(),
-                ))
-            };
-            let result = import();
-            assert_eq!(result["ok"], true, "{result}");
-            let bytes = fs::read(folder.join("project.json")).unwrap();
-            assert_eq!(import()["ok"], false);
-            assert_eq!(fs::read(folder.join("project.json")).unwrap(), bytes);
-            assert_eq!(
-                take(ovp_snapshot_json(engine, c"main".as_ptr()))["data"],
-                result["data"]["project"]
-            );
-            ovp_engine_destroy(engine);
-            let next = ovp_engine_create();
-            let opened = take(ovp_open_project_json(next, destination.as_ptr()));
-            assert_eq!(opened["data"]["project"], result["data"]["project"]);
-            ovp_engine_destroy(next);
+        let premiere =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../ovp-io/tests/fixtures/linked.prproj");
+        for (format, path) in [(c"fcpxml", file), (c"prproj", premiere)] {
+            let input = CString::new(path.to_str().unwrap()).unwrap();
+            let tmp = TempDir::new().unwrap();
+            let folder = tmp.path().join("Chosen.ovp");
+            let destination = CString::new(folder.to_str().unwrap()).unwrap();
+            unsafe {
+                let engine = ovp_engine_create();
+                let import = || {
+                    take(ovp_interchange_import_json(
+                        engine,
+                        format.as_ptr(),
+                        input.as_ptr(),
+                        destination.as_ptr(),
+                    ))
+                };
+                let result = import();
+                assert_eq!(result["ok"], true, "{result}");
+                let bytes = fs::read(folder.join("project.json")).unwrap();
+                assert_eq!(import()["ok"], false);
+                assert_eq!(fs::read(folder.join("project.json")).unwrap(), bytes);
+                assert_eq!(
+                    take(ovp_snapshot_json(engine, c"main".as_ptr()))["data"],
+                    result["data"]["project"]
+                );
+                ovp_engine_destroy(engine);
+                let next = ovp_engine_create();
+                let opened = take(ovp_open_project_json(next, destination.as_ptr()));
+                assert_eq!(opened["data"]["project"], result["data"]["project"]);
+                ovp_engine_destroy(next);
+            }
         }
     }
 

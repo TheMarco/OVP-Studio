@@ -82,6 +82,9 @@ def build(bundle=None, check=False):
         name, ver = item["name"], item["version"]
         p = known.get((name,ver), {})
         url = f"https://crates.io/api/v1/crates/{name}/{ver}/download" if item.get("checksum") else NONE
+        if item.get("source", "").startswith("git+https://github.com/"):
+            repository, _, commit = item["source"][4:].partition("#")
+            url = f"{repository.partition('?')[0]}/tree/{commit}"
         ref = add("Cargo", name, ver, p.get("license"), url, item.get("checksum"),
                   "Cargo.lock entry. Build, test, optional and other platform dependencies are included.")
         if p:

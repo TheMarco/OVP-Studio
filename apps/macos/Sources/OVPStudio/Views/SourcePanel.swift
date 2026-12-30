@@ -454,6 +454,8 @@ struct EditorialPanel: View {
   @State private var attack = 80
   @State private var release = 320
   @State private var syncMethod = "waveform"
+  @State private var remixLength = 720
+  @State private var remixCheck = ""
   @State private var refClap = 0.0
   @State private var takeClap = 0.0
   @State private var envelope = [KeyframeEntry]()
@@ -582,6 +584,29 @@ struct EditorialPanel: View {
     Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }
     Text("Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.")
       .foregroundStyle(.secondary)
+    DisclosureGroup("Fit music to length") {
+      Text("Keep the intro and ending. Join similar beats with editable crossfades.")
+        .foregroundStyle(.secondary)
+      HStack {
+        Text("Target frames")
+        TextField("Frames", value: $remixLength, format: .number)
+      }
+      let key = "\(store.activeBranch)/\(store.project?.revision ?? 0)/\(id)/\(remixLength)"
+      HStack {
+        Button("Check fit") {
+          remixCheck = ""
+          store.editAction("remixMusic", ["length": remixLength]) { r in
+            guard let frames = r["actualFrames"] as? Int, let joins = r["joins"] as? Int else { return }
+            message = "\(frames) frames · \(joins) joins"
+            if joins > 0 { remixCheck = key }
+          }
+        }.disabled(remixLength <= 0)
+        Button("Apply fit") {
+          remixCheck = ""
+          store.editAction("remixMusic", ["length": remixLength, "apply": true])
+        }.disabled(remixCheck != key)
+      }
+    }
     Picker("Voice / reference", selection: $reference) {
       Text("Choose clip").tag("")
       if let s = store.sequence {

@@ -1318,7 +1318,11 @@ async fn save_original_take(
 #[tauri::command]
 async fn save_sidecar(app: AppHandle, text: String, format: String) -> Result<(), String> {
     use tauri_plugin_dialog::DialogExt;
-    if !matches!(format.as_str(), "srt" | "vtt" | "txt" | "json") || text.len() > 16 * 1024 * 1024 {
+    if !matches!(
+        format.as_str(),
+        "srt" | "vtt" | "ttml" | "scc" | "mcc" | "txt" | "json"
+    ) || text.len() > 16 * 1024 * 1024
+    {
         return Err("Unsupported sidecar type or size".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -1692,7 +1696,7 @@ fn render_preview(
                 .get(&sequence_id)
                 .ok_or("Unknown sequence")?;
             let after_frame =
-                ovp_domain::conform::frame_at_rate(frame, seq.fps, target.fps).map_err(err_str)?;
+                ovp_plan::comparison_frame(frame, seq.fps, target.fps).map_err(err_str)?;
             let (handle, extra) =
                 software_preview(&state, renderer, after, &sequence_id, after_frame, &dir)?;
             after_handle = Some(handle);

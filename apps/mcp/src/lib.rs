@@ -7,6 +7,7 @@ use ovp_format::{
     OvpResult, Project, TrackKind, Transaction, SCHEMA_VERSION,
 };
 mod contract;
+mod inspection;
 pub mod install;
 pub mod ipc;
 pub mod studio;
@@ -382,7 +383,7 @@ impl McpServer {
             },
             "capabilities": { "tools": { "listChanged": false }, "resources": {} },
             "serverInfo": { "name": "ovp-mcp", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Read ovp://studio/guide for editing examples and ovp://studio/shaders for custom shaders. Start with project_inspect ({} on the desktop bridge), then media_list if available. Use schema_get for exact operations and motion_catalog for effects. Use shader_list for editable GLSL/WGSL examples and shader_submit for approval. Validate transactions and use proposal_stage for human review. Reinspect after imports or a revision change."
+            "instructions": "Read ovp://studio/guide for editing examples and ovp://studio/shaders for custom shaders. Start with project_inspect ({} on the desktop bridge), then available_actions for the cut or selected clip and media_list for sources. Use schema_get for exact operations and motion_catalog for effects. Use shader_list for editable GLSL/WGSL examples and shader_submit for approval. Validate transactions and use proposal_stage for human review. Reinspect after imports or a revision change."
         })
     }
 
@@ -528,6 +529,9 @@ impl McpServer {
         }
 
         match name {
+            "available_actions" | "video_scopes" | "preview_compare" => {
+                self.inspect_cut(&grant, name, args)
+            }
             "project_inspect" => {
                 let pid = Self::req_str(args, "projectId")?;
                 let br = Self::req_str(args, "branchId")?;
@@ -644,6 +648,7 @@ impl McpServer {
                                 | "stabilize"
                                 | "syncAudio"
                                 | "duckMusic"
+                                | "remixMusic"
                                 | "reviewImport"
                                 | "reviewExport"
                                 | "exportChapters"
@@ -678,6 +683,7 @@ impl McpServer {
                                 | "stabilize"
                                 | "syncAudio"
                                 | "duckMusic"
+                                | "remixMusic"
                                 | "portrait"
                                 | "visualSearch"
                                 | "audioMeter"

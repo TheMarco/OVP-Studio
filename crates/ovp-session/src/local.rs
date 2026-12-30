@@ -917,17 +917,28 @@ impl SessionHost {
     }
 
     pub fn authorize_branch(&self, grant: &Grant, branch: &str) -> OvpResult<()> {
+        if branch == "main" || grant.actor == "human" {
+            return grant.check(
+                self.store.lock().unwrap().project_id(),
+                Some(branch),
+                Capability::Read,
+            );
+        }
+        self.branch_status(grant, branch).map(|_| ())
+    }
+
+    /// A closed cut remains readable to its owner, but is no longer a commit target.
+    pub fn branch_status(&self, grant: &Grant, branch: &str) -> OvpResult<String> {
         let store = self.store.lock().unwrap();
         grant.check(store.project_id(), Some(branch), Capability::Read)?;
-        if branch != "main"
-            && grant.actor != "human"
-            && !store
-                .branches()?
-                .iter()
-                .any(|b| b.branch_id == branch && b.author == grant.actor)
-        {
-            return Err(OvpError::new(ErrorCode::PermissionDenied, "private branch"));
+        if branch == "main" {
+            return Ok("active".into());
         }
-        Ok(())
+        store
+            .branches()?
+            .into_iter()
+            .find(|b| b.branch_id == branch && (grant.actor == "human" || b.author == grant.actor))
+            .map(|b| b.status)
+            .ok_or_else(|| OvpError::new(ErrorCode::PermissionDenied, "private branch"))
     }
 }

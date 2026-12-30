@@ -2,6 +2,7 @@
 name = "ovp-io"
 version.workspace = true
 edition.workspace = true
+rust-version = "1.95"
 license = "GPL-3.0-or-later"
 
 [dependencies]
@@ -14,3 +15,5 @@ serde_json.workspace = true
 
 tempfile.workspace = true
 xml-rs = "0.8.29"
+craft-prproj = { git = "https://github.com/storytold/craft-libs", rev = "cdc0c31a0585ae0f2d9fe5b9409499134720c44f" }
+craft-captions = { git = "https://github.com/storytold/craft-libs", rev = "cdc0c31a0585ae0f2d9fe5b9409499134720c44f" }

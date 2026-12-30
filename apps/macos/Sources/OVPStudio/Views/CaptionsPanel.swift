@@ -55,6 +55,7 @@ struct CaptionsPanel: View {
   @State private var tracks: [[String: Any]] = []
   @State private var trackId: String? = nil
   @State private var draft = CaptionDraft()
+  @State private var keepTimecodes = false
   @State private var language = ""
   @State private var label = ""
   @State private var exportFormat = "srt"
@@ -62,10 +63,19 @@ struct CaptionsPanel: View {
   @State private var message = ""
   @State private var loadedRevision: Int64? = nil
 
-  private static let subtitleTypes: [UTType] = [
+  static let subtitleTypes: [UTType] = [
     UTType(filenameExtension: "srt") ?? .plainText,
     UTType(filenameExtension: "vtt") ?? .plainText,
+    UTType(filenameExtension: "ttml") ?? .xml,
+    UTType(filenameExtension: "scc") ?? .plainText,
+    UTType(filenameExtension: "mcc") ?? .plainText,
   ]
+
+  static func conversionNotes(_ report: [String: Any]) -> String {
+    guard let notes = report["formatWarnings"] as? [String], !notes.isEmpty else { return "" }
+    let more = notes.count > 3 ? " (+\(notes.count - 3) more)" : ""
+    return " " + notes.prefix(3).joined(separator: " ") + more
+  }
 
   private var track: [String: Any]? {
     tracks.first { ($0["trackId"] as? String) == trackId }
@@ -95,6 +105,7 @@ struct CaptionsPanel: View {
         let skipped = report["skippedEmptyCues"] as? Int ?? 0
         let short = report["skippedQuantizedCues"] as? Int ?? 0
         message = "Applied to timeline."
+        message += Self.conversionNotes(report)
         if skipped > 0 { message += " Skipped \(skipped) blank cues." }
         if short > 0 { message += " Skipped \(short) cues with no free frame at this frame rate." }
       }
@@ -127,11 +138,15 @@ struct CaptionsPanel: View {
   private func importCaptions(into existing: String?) {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = Self.subtitleTypes
-    panel.message = "Choose an SRT or WebVTT file. Media and project files are not accepted here."
+    panel.message = "Choose a UTF-8 SRT, WebVTT, TTML, SCC or MCC file."
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
+      guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 16 * 1024 * 1024 else {
+        message = "Choose a caption file under 16 MiB."
+        return
+      }
       let text = try String(contentsOf: url, encoding: .utf8)
-      var body: [String: Any] = ["action": "importCaptions", "text": text]
+      var body: [String: Any] = ["action": "importCaptions", "text": text, "format": url.pathExtension.lowercased(), "keepTimecodes": keepTimecodes]
       if !language.isEmpty { body["language"] = language }
       if !label.isEmpty { body["label"] = label }
       if let existing { body["trackId"] = existing }
@@ -142,7 +157,7 @@ struct CaptionsPanel: View {
   private func exportCaptions() {
     guard let trackId else { return }
     let panel = NSSavePanel()
-    panel.allowedContentTypes = Self.subtitleTypes
+    panel.allowedContentTypes = [UTType(filenameExtension: exportFormat) ?? .plainText]
     panel.nameFieldStringValue = "captions.\(exportFormat)"
     guard panel.runModal() == .OK, let url = panel.url else { return }
     let revision = store.project?.revision
@@ -173,6 +188,7 @@ struct CaptionsPanel: View {
         }
         try text.write(to: url, atomically: true, encoding: .utf8)
         message = "Saved \(url.lastPathComponent)"
+        message += Self.conversionNotes(report)
       } catch { message = error.localizedDescription }
     }
   }
@@ -259,6 +275,8 @@ struct CaptionsPanel: View {
         TextField("Language", text: $language).frame(width: 80)
         TextField("Label", text: $label)
       }
+      Toggle("Keep SCC/MCC timecodes", isOn: $keepTimecodes)
+        .help("Keep the one-hour offset when importing a broadcast file.")
       HStack {
         Button("Import…") { importCaptions(into: nil) }
         Button("Import into track") { importCaptions(into: trackId) }.disabled(trackId == nil)
@@ -328,8 +346,11 @@ struct CaptionsPanel: View {
     VStack(alignment: .leading, spacing: 8) {
       Picker("Format", selection: $exportFormat) {
         Text("SRT").tag("srt")
-        Text("VTT").tag("vtt")
-      }.pickerStyle(.segmented)
+        Text("WebVTT").tag("vtt")
+        Text("TTML (IMSC1)").tag("ttml")
+        Text("SCC (29.97 DF)").tag("scc")
+        Text("MCC (29.97 DF)").tag("mcc")
+      }.pickerStyle(.menu)
       Button("Export track…", action: exportCaptions).disabled(trackId == nil)
     }.frame(maxWidth: .infinity, alignment: .leading).padding(5)
   }

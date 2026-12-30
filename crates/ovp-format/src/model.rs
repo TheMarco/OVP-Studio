@@ -662,6 +662,13 @@ pub enum Operation {
         mode: EditMode,
     },
 
+    /// A read dependency for an edit measured against another clip.
+    #[serde(rename = "clip.require", rename_all = "camelCase")]
+    ClipRequire {
+        sequence_id: String,
+        clip_id: String,
+    },
+
     #[serde(rename = "clip.move", rename_all = "camelCase")]
     ClipMove {
         sequence_id: String,

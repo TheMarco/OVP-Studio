@@ -1,4 +1,4 @@
-//! Dialogue editor: `syncAudio` take alignment and `duckMusic` automation.
+//! Dialogue editor: take alignment, music fitting and voice-driven ducking.
 //!
 //! The DSP lives in [`ovp_audio::creator`]; this module only fetches bounded
 //! clip audio, runs the detectors, and compiles ordinary V5 operations for
@@ -16,6 +16,8 @@ use ovp_time::Rational;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+mod remix;
+pub use remix::music_fit_source;
 
 /// First-45-seconds cap for `syncAudio` clip audio (samples at 48 kHz).
 const SYNC_CAP_SAMPLES: i64 = 45 * 48_000;
@@ -84,6 +86,7 @@ pub fn compile(
     match a.get("action").and_then(Value::as_str).unwrap_or("") {
         "syncAudio" => sync_audio(p, dir, sid, seq, fps, a, ops),
         "duckMusic" => duck_music(p, dir, sid, seq, fps, a, ops),
+        "remixMusic" => remix::compile_remix(p, dir, sid, seq, a, ops),
         _ => Err(err("unknown dialogue action")),
     }
 }
@@ -195,8 +198,8 @@ fn sync_audio(
         Some("clap") => "clap",
         _ => return Err(err("Choose waveform, timecode or two clap positions")),
     };
-    let (lag, confidence) = if method == "timecode" {
-        (recording_lag(p, rc, tc)?, None)
+    let (lag, confidence, inverted_take) = if method == "timecode" {
+        (recording_lag(p, rc, tc)?, None, false)
     } else if method == "clap" {
         let clap = |key: &str, c: &Clip| {
             a[key]
@@ -204,14 +207,18 @@ fn sync_audio(
                 .filter(|at| *at >= 0 && *at < c.length)
                 .ok_or_else(|| err("Choose both clap positions in samples from each clip start"))
         };
-        (clap("takeClap", tc)? - clap("referenceClap", rc)?, None)
+        (
+            clap("takeClap", tc)? - clap("referenceClap", rc)?,
+            None,
+            false,
+        )
     } else {
         let reference = clip_mono(p, dir, sid, fps, rc, SYNC_CAP_SAMPLES, 0)?;
         let take = clip_mono(p, dir, sid, fps, tc, SYNC_CAP_SAMPLES, 0)?;
-        let (lag, confidence) =
-            creator::sync(&reference, &take, (max_seconds * 48_000) as usize)
+        let (lag, confidence, inverted) =
+            creator::sync_detailed(&reference, &take, (max_seconds * 48_000) as usize)
                 .ok_or_else(|| err("No confident alignment. Use two clap positions instead."))?;
-        (lag, Some(confidence))
+        (lag, Some(confidence), inverted)
     };
     let ref_s = rc.start;
     let take_s = tc.start;
@@ -219,6 +226,11 @@ fn sync_audio(
     let new_take_s = take_s + shift;
     let apply = a.get("apply").and_then(Value::as_bool).unwrap_or(false);
     let mut warnings = Vec::new();
+    if inverted_take {
+        warnings.push(
+            "The take appears to have inverted polarity. Alignment leaves the audio polarity unchanged.".to_string(),
+        );
+    }
     let mut residual = None;
     let mut tail_confidence = None;
     // Compare the final matching window after accounting for the initial lag.
@@ -794,6 +806,108 @@ mod tests {
     }
 
     #[test]
+    fn remix_music_accepts_opus_tail_padding_but_rejects_truncation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut p = project();
+        let mut signal = xnoise(16 * 48_000, 99);
+        for (i, s) in signal.iter_mut().enumerate() {
+            *s *= (1.0 - (i % 24000) as f32 / 3600.0).max(0.0);
+        }
+        add_wav(&mut p, tmp.path(), "input.wav", &signal);
+        let path = tmp.path().join("take.opus");
+        assert!(std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(tmp.path().join("input.wav"))
+            .args(["-c:a", "libopus"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        let asset = ovp_media::probe_media_asset(&path, "take.opus", None)
+            .unwrap()
+            .asset;
+        let (id, stream) = asset.streams.first_key_value().unwrap();
+        let Stream::Audio { duration, .. } = stream else {
+            panic!("expected audio")
+        };
+        let mut clip = audio_clip("a", "opus", id, 0, 384, None);
+        clip.length = Rational::from_wire_positive(*duration)
+            .unwrap()
+            .checked_mul(Rational::from_i64(48000))
+            .unwrap()
+            .floor_i64()
+            .unwrap();
+        let advertised = clip.length;
+        p.assets.insert("opus".into(), asset);
+        let mut seq = sequence();
+        seq.clips.insert("music".into(), clip);
+        p.sequences.insert("main".into(), seq);
+        let req = json!({"action":"remixMusic","clipId":"music","length":240,"apply":true});
+        let fit = crate::studio::request(&p, tmp.path(), "main", &req).unwrap();
+        assert!(fit["transaction"]["operations"].as_array().unwrap().len() > 1);
+        assert_eq!(
+            fit["report"]["tailPaddingSamples"],
+            advertised - signal.len() as i64
+        );
+        let seq = p.sequences.get_mut("main").unwrap();
+        seq.clips.get_mut("music").unwrap().length += 48000;
+        assert!(crate::studio::request(&p, tmp.path(), "main", &req)
+            .unwrap_err()
+            .message
+            .contains("decode"));
+    }
+
+    #[test]
+    fn remix_music_compiles_editable_joins_without_changing_the_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut p = project();
+        let mut signal = xnoise(16 * 48_000, 99);
+        for (i, s) in signal.iter_mut().enumerate() {
+            *s *= (1.0 - (i % 24000) as f32 / 3600.0).max(0.0);
+        }
+        let (asset, stream) = add_wav(&mut p, tmp.path(), "rhythm.wav", &signal);
+        let mut seq = sequence();
+        seq.clips.insert(
+            "music".into(),
+            audio_clip("a", &asset, &stream, 12, 384, None),
+        );
+        p.sequences.insert("main".into(), seq);
+        let mut req = json!({"action":"remixMusic","clipId":"music","length":240});
+        let preview = crate::studio::request(&p, tmp.path(), "main", &req).unwrap();
+        assert!(preview.get("transaction").is_none());
+        let report = &preview["report"];
+        assert!(report["joins"].as_u64().unwrap() > 0);
+        assert!((report["actualFrames"].as_i64().unwrap() - 240).abs() <= 12);
+        req["apply"] = json!(true);
+        let applied = crate::studio::request(&p, tmp.path(), "main", &req).unwrap();
+        assert_eq!(applied["report"], *report);
+        let tx = serde_json::from_value(applied["transaction"].clone()).unwrap();
+        let (after, _) =
+            ovp_domain::ProjectReducer::reduce_snapshot(&p, "main", &tx, "studio", true, None)
+                .unwrap();
+        assert_eq!(p.assets, after.assets);
+        let remix = &after.sequences["main"];
+        assert_eq!(remix.clips["music"].start, 24000);
+        assert_eq!(remix.transitions.len() + 1, remix.clips.len());
+        assert!(remix
+            .transitions
+            .values()
+            .all(|t| t.kind == ovp_format::TransitionKind::EqualPower));
+        assert_eq!(
+            remix.clips.values().map(|c| c.length).sum::<i64>(),
+            report["lengthSamples"].as_i64().unwrap()
+        );
+        p.sequences
+            .get_mut("main")
+            .unwrap()
+            .tracks
+            .get_mut("a")
+            .unwrap()
+            .locked = true;
+        assert!(crate::studio::request(&p, tmp.path(), "main", &req).is_err());
+    }
+
+    #[test]
     fn sync_clocks_account_for_trims_and_report_late_drift_without_stretching() {
         let tmp = tempfile::tempdir().unwrap();
         let mut p = project();
@@ -991,6 +1105,41 @@ mod tests {
             json!({"action": "syncAudio", "referenceId": "ref", "clipId": "take"}),
         )
         .is_err());
+    }
+
+    #[test]
+    fn sync_waveform_warns_on_inverted_take_without_flipping() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut p = project();
+        let reference = xnoise(48_000, 7);
+        let mut take = vec![0.0f32; 48_000];
+        for (i, s) in reference[..43_200].iter().enumerate() {
+            take[4800 + i] = -s;
+        }
+        let (ra, rs) = add_wav(&mut p, tmp.path(), "ref.wav", &reference);
+        let (ta, ts) = add_wav(&mut p, tmp.path(), "take.wav", &take);
+        let mut seq = sequence();
+        seq.clips
+            .insert("ref".into(), audio_clip("a", &ra, &rs, 0, 24, None));
+        seq.clips
+            .insert("take".into(), audio_clip("a", &ta, &ts, 0, 24, None));
+        p.sequences.insert("main".into(), seq);
+        let r = run(
+            &p,
+            tmp.path(),
+            json!({"action": "syncAudio", "referenceId": "ref", "clipId": "take"}),
+        )
+        .unwrap();
+        assert_eq!(r["report"]["offsetSamples"], 4800);
+        assert_eq!(r["report"]["shiftSamples"], -4800);
+        assert!(r["report"]["confidence"].as_f64().unwrap() > 0.5);
+        let warnings = r["report"]["warnings"].as_array().unwrap();
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.as_str().unwrap().contains("inverted polarity")),
+            "inverted take must warn, got {warnings:?}",
+        );
     }
 
     #[test]
@@ -1311,7 +1460,24 @@ mod tests {
         .unwrap();
         assert_eq!(r["report"]["offsetSamples"], 4800);
         let tx = &r["transaction"];
-        assert_eq!(tx["operations"].as_array().unwrap().len(), 1);
+        assert_eq!(tx["operations"].as_array().unwrap().len(), 2);
         assert_eq!(tx["operations"][0]["op"], "clip.move");
+        let dependency = json!({"op":"clip.require","sequenceId":"main","clipId":"ref"});
+        assert_eq!(tx["operations"][1], dependency);
+        p.sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .get_mut("take")
+            .unwrap()
+            .start = 300 * 2000;
+        let duck = super::super::request(
+            &p,
+            tmp.path(),
+            "main",
+            &json!({"action":"duckMusic","clipId":"take","voiceId":"ref"}),
+        )
+        .unwrap();
+        assert_eq!(duck["transaction"]["operations"][1], dependency);
     }
 }

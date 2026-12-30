@@ -209,9 +209,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.5.0</string>
+    <string>0.6.0</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>11</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -277,7 +277,7 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
             <key>CFBundleTypeRole</key><string>Editor</string>
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>CFBundleTypeExtensions</key>
-            <array><string>aaf</string><string>otio</string><string>fcpxml</string></array>
+            <array><string>aaf</string><string>otio</string><string>fcpxml</string><string>prproj</string></array>
         </dict>
         <dict>
             <key>CFBundleTypeName</key><string>Timed Transcripts</string>

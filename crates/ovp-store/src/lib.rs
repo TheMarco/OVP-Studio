@@ -3,6 +3,8 @@
 
 mod external;
 mod merge;
+mod rebase;
+use rebase::Policy;
 pub mod portable_history;
 #[cfg(test)]
 fn crash_at(point: &str) {
@@ -210,60 +212,6 @@ fn db_err(e: rusqlite::Error) -> OvpError {
 
 fn io_err(e: std::io::Error) -> OvpError {
     OvpError::new(ErrorCode::IoFailure, format!("io error: {e}"))
-}
-
-fn compatible_rebase(
-    base: &Value,
-    head: &Value,
-    tx: &Transaction,
-    intervening: &[String],
-) -> OvpResult<()> {
-    if intervening.is_empty() {
-        return Ok(());
-    }
-    let only_name = intervening.iter().all(|p| p == "/name");
-    let tx_renames = tx
-        .operations
-        .iter()
-        .any(|op| matches!(op, Operation::ProjectRename { .. }));
-    if only_name && !tx_renames {
-        return Ok(());
-    }
-    if tx.operations.len() == 1 {
-        if let Operation::EffectPut {
-            sequence_id,
-            clip_id,
-            effect,
-            ..
-        } = &tx.operations[0]
-        {
-            if effect.effect_type == "color.exposure" {
-                let len_path = format!("/sequences/{sequence_id}/clips/{clip_id}/length");
-                let non_name: BTreeSet<&str> = intervening
-                    .iter()
-                    .map(|s| s.as_str())
-                    .filter(|&p| p != "/name")
-                    .collect();
-                if non_name.len() == 1 && non_name.contains(len_path.as_str()) {
-                    let b_len = read_pointer(base, &len_path)
-                        .first()
-                        .and_then(Value::as_i64);
-                    let h_len = read_pointer(head, &len_path)
-                        .first()
-                        .and_then(Value::as_i64);
-                    if let (Some(bl), Some(hl)) = (b_len, h_len) {
-                        if hl > bl {
-                            return Ok(());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Err(OvpError::new(
-        ErrorCode::RevisionConflict,
-        "intervening edits conflict with staged proposal",
-    ))
 }
 
 fn is_order_path(path: &str) -> bool {
@@ -1422,14 +1370,12 @@ impl WorkspaceStore {
                 return Ok(replay);
             }
             let old = s.shared_head(branch_id)?;
-            let (draft, rc) = ProjectReducer::reduce_snapshot(
-                &old,
-                branch_id,
-                tx,
-                actor,
-                false,
-                Some(s.next_rev()?),
-            )?;
+            let policy = if from_branch.is_none() && actor != "human" {
+                Policy::Agent
+            } else {
+                Policy::Strict
+            };
+            let (draft, rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
             s.store_commit(
                 &old,
@@ -1739,14 +1685,12 @@ impl WorkspaceStore {
                 return Ok(replay);
             }
             let old = s.shared_head("main")?;
-            let (draft, rc) = ProjectReducer::reduce_snapshot(
-                &old,
-                "main",
-                tx,
-                actor,
-                false,
-                Some(s.next_rev()?),
-            )?;
+            let policy = if pairing.is_some() {
+                Policy::Agent
+            } else {
+                Policy::Strict
+            };
+            let (draft, rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
             s.store_commit(&old, draft, &rc, actor, &ops_v, "main", None)?;
             s.remember_request(actor, "main", &tx.transaction_id, &req_canon, &rc)?;
@@ -2242,43 +2186,19 @@ impl WorkspaceStore {
             return make_conflict(ErrorCode::IdReuse);
         }
 
-        let base = self.snapshot(Some(tx.base_revision), "main")?;
-        let base_v = serde_json::to_value(&base).unwrap();
-        let head_v = serde_json::to_value(&head).unwrap();
-
-        let mut intervening = Vec::new();
-        let mut patches = self.conn.prepare(
-            "SELECT patches FROM commits WHERE branch_id='main' AND rev>?1 AND rev<=?2 ORDER BY rev"
-        ).map_err(db_err)?;
-        let mut rows = patches
-            .query(params![tx.base_revision, head.revision])
-            .map_err(db_err)?;
-        while let Some(row) = rows.next().map_err(db_err)? {
-            let text: String = row.get(0).map_err(db_err)?;
-            let ps: Vec<PatchEntry> = serde_json::from_str(&text)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            intervening.extend(ps.into_iter().map(|p| p.0));
-        }
-        if let Err(e) = compatible_rebase(&base_v, &head_v, &tx, &intervening) {
-            if e.code == ErrorCode::RevisionConflict {
-                return make_conflict(ErrorCode::RevisionConflict);
-            }
-            return Err(e);
-        }
-
-        let mut rebased_tx = tx.clone();
-        rebased_tx.base_revision = head.revision;
-        let mut reducer = ProjectReducer::new(head.clone(), "main")?;
-        let mut rc = match reducer.submit(&rebased_tx, &row.author, false, Some(self.next_rev()?)) {
-            Ok(r) => r,
+        let (draft, mut rc) = match self.reduce_edit(
+            &head,
+            &tx,
+            &row.author,
+            Some(self.next_rev()?),
+            Policy::Review,
+        ) {
+            Ok(pair) => pair,
             Err(e) if e.code == ErrorCode::RevisionConflict => {
                 return make_conflict(ErrorCode::RevisionConflict)
             }
             Err(e) => return Err(e),
         };
-        if tx.base_revision != head.revision {
-            rc.rebased_from = Some(tx.base_revision);
-        }
         rc.run_id = Some(row.run_id.clone());
         rc.approved_by = Some("human".into());
 
@@ -2289,10 +2209,10 @@ impl WorkspaceStore {
             .revision
             .checked_add(1)
             .ok_or_else(|| OvpError::new(ErrorCode::NumberRange, "Revision overflow"))?;
-        let preview_digest = if reducer.project.revision == preview_revision {
+        let preview_digest = if draft.revision == preview_revision {
             rc.result_digest.clone()
         } else {
-            let mut preview = reducer.project.clone();
+            let mut preview = draft.clone();
             preview.revision = preview_revision;
             digest_serialize(&preview)?
         };
@@ -2320,7 +2240,7 @@ impl WorkspaceStore {
             conflict: None,
             warnings: None,
         };
-        Ok((review, head, Some(reducer.project), Some(rc)))
+        Ok((review, head, Some(draft), Some(rc)))
     }
 
     pub fn review_proposal(&self, pid: &str) -> OvpResult<ReviewResult> {

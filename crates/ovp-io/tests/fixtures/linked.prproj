@@ -1,0 +1,16 @@
+<PremiereData><!-- Adapted from FilmCraft's prproj_import_tests.rs, MIT. See THIRD_PARTY_NOTICES.md. -->
+<Sequence ObjectUID="s"><MarkerOwner><Markers ObjectRef="sm"/></MarkerOwner><Name>Example</Name><TrackGroups><TrackGroup><Second ObjectRef="vg"/></TrackGroup><TrackGroup><Second ObjectRef="ag"/></TrackGroup></TrackGroups></Sequence>
+<VideoTrackGroup ObjectID="vg"><TrackGroup><FrameRate>10584000000</FrameRate><Tracks><Track ObjectURef="vt"/></Tracks></TrackGroup></VideoTrackGroup>
+<AudioTrackGroup ObjectID="ag"><TrackGroup><FrameRate>5292000</FrameRate><Tracks><Track ObjectURef="at"/></Tracks></TrackGroup></AudioTrackGroup>
+<VideoClipTrack ObjectUID="vt"><ClipTrack><Track><Index>0</Index></Track><ClipItems><TrackItems><TrackItem ObjectRef="v"/></TrackItems></ClipItems></ClipTrack></VideoClipTrack>
+<AudioClipTrack ObjectUID="at"><ClipTrack><Track><Index>0</Index></Track><ClipItems><TrackItems><TrackItem ObjectRef="a"/></TrackItems></ClipItems></ClipTrack></AudioClipTrack>
+<VideoClipTrackItem ObjectID="v"><ClipTrackItem><TrackItem><Start>762048000000</Start><End>1270080000000</End></TrackItem><SubClip ObjectRef="sv"/></ClipTrackItem></VideoClipTrackItem>
+<AudioClipTrackItem ObjectID="a"><ClipTrackItem><TrackItem><Start>762048000000</Start><End>1270080000000</End></TrackItem><SubClip ObjectRef="sa"/></ClipTrackItem></AudioClipTrackItem>
+<SubClip ObjectID="sv"><Name>example.mov</Name><Clip ObjectRef="vc"/></SubClip><SubClip ObjectID="sa"><Name>example.mov</Name><Clip ObjectRef="ac"/></SubClip>
+<VideoClip ObjectID="vc"><InPoint>254016000000</InPoint><OutPoint>762048000000</OutPoint><PlaybackSpeed>1</PlaybackSpeed></VideoClip>
+<AudioClip ObjectID="ac"><InPoint>254016000000</InPoint><OutPoint>762048000000</OutPoint><PlaybackSpeed>1</PlaybackSpeed></AudioClip>
+<Media><Title>example.mov</Title><FilePath>missing/example.mov</FilePath></Media>
+<Markers ObjectID="sm"><Markers><Marker Index="0"><Second ObjectRef="m"/></Marker></Markers></Markers>
+<Marker ObjectID="m"><DVAMarker>{"DVAMarker":{"mName":"Look here","mStartTime":{"ticks":508032000000},"mType":"Comment"}}</DVAMarker></Marker>
+<Link ObjectID="link"><TrackItemGroup><TrackItems><TrackItem ObjectRef="v"/><TrackItem ObjectRef="a"/></TrackItems></TrackItemGroup></Link>
+</PremiereData>

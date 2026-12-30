@@ -912,6 +912,204 @@
       }
     },
     {
+      "name": "available_actions",
+      "description": "Check editing and review options on this cut, optionally for clipId. Returns prerequisites, locked tracks and how to deliver an edit. No action is executed or reserved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "sequenceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "clipId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transaction": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "video_scopes",
+      "description": "Measure rendered RGB and luma levels at 1–8 frames of a specific revision. Returns full-resolution 8-bit distributions and warnings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "sequenceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transaction": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "preview_compare",
+      "description": "Compare 1–8 frames on branchId against the same times on targetBranchId. Pin both revisions. Returns pixel differences and a PNG with source, target and amplified difference per row. Checks picture only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "branchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "sequenceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "targetBranchId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "maxLength": 80
+          },
+          "targetRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "projectId",
+          "branchId",
+          "revision",
+          "targetBranchId",
+          "targetRevision",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transaction": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "shader_list",
       "description": "List approved GPU shaders, package hashes, controls, presets and built-in source examples. See ovp://studio/shaders and ovp://studio/shaders/schema to author a package.",
       "inputSchema": {
@@ -1409,7 +1607,7 @@
     },
     {
       "name": "editor_compile",
-      "description": "Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking and design edits. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
+      "description": "Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking, music remix and design edits. For remixMusic send clipId and target length in frames. Check actualFrames before apply=true. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1454,6 +1652,7 @@
               "stabilize",
               "syncAudio",
               "duckMusic",
+              "remixMusic",
               "reviewImport",
               "reviewExport",
               "exportChapters",
@@ -1677,6 +1876,9 @@
           },
           "language": {
             "type": "string"
+          },
+          "keepTimecodes": {
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"

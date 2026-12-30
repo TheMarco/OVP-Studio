@@ -204,7 +204,7 @@ struct OVPStudioApp: App {
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(workspace.active == nil)
                 Divider()
-                Menu("Timeline Interchange (OTIO / FCPXML / EDL / AAF)") {
+                Menu("Timeline Interchange") {
                     Button("Export OpenTimelineIO (.otio)…") { store.exportInterchangePanel(format: "otio") }
                     Button("Export Final Cut Pro XML (.fcpxml)…") { store.exportInterchangePanel(format: "fcpxml") }
                     Button("Export CMX 3600 EDL (.edl)…") { store.exportInterchangePanel(format: "edl") }
@@ -212,6 +212,7 @@ struct OVPStudioApp: App {
                     Button("Export AAF Composition Manifest (.aaf.json)…") { store.exportInterchangePanel(format: "aaf-json") }
                     Divider()
                     Button("Import Linked AAF (.aaf)…") { workspace.importTimeline("aaf") }
+                    Button("Import Premiere Pro Project (.prproj)…") { workspace.importTimeline("prproj") }
                     Button("Import OpenTimelineIO (.otio)…") { workspace.importTimeline("otio") }
                     Button("Import Final Cut Pro XML (.fcpxml)…") { workspace.importTimeline("fcpxml") }
                 }.disabled(workspace.active == nil)

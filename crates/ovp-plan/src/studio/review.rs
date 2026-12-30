@@ -274,45 +274,100 @@ fn export_chapters(seq: &Sequence) -> OvpResult<Value> {
     Ok(json!({"text": lines.join("\n"), "count": lines.len()}))
 }
 
+/// Preserve literal substring searches for single terms. For phrases, keep the
+/// span of complete timed entries so marks always land on recorded boundaries.
+fn transcript_ranges(words: &[TranscriptWord], query: &str) -> Vec<(usize, usize)> {
+    let needle = query.to_lowercase();
+    let normalized = |s: &str| {
+        s.split(|c: char| c.is_whitespace() || ",.!?;:…".contains(c))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let phrase = normalized(&needle);
+    if !needle.contains(char::is_whitespace) || !phrase.contains(' ') {
+        return words
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.0.to_lowercase().contains(&needle))
+            .map(|(i, _)| (i, i))
+            .collect();
+    }
+    let mut text = String::new();
+    let mut offsets = Vec::with_capacity(words.len());
+    for (i, (cue, start, _, asset)) in words.iter().enumerate() {
+        if i > 0 {
+            let prev = &words[i - 1];
+            // Never join different recordings, reversed time or a long pause.
+            if prev.3 != *asset || *start < prev.1 || *start > prev.2 + 1.0 {
+                text.push('\0');
+            } else if !text.ends_with(' ') {
+                text.push(' ');
+            }
+        }
+        text.push_str(&normalized(&cue.to_lowercase()));
+        offsets.push(text.len());
+    }
+    let mut ranges = Vec::new();
+    for (at, found) in text.match_indices(&phrase) {
+        let first = offsets.partition_point(|&end| end <= at);
+        let last = offsets.partition_point(|&end| end < at + found.len());
+        if ranges.last() != Some(&(first, last)) {
+            ranges.push((first, last));
+        }
+    }
+    ranges
+}
+
 fn transcript_search(p: &Project, seq: &Sequence, a: &Value) -> OvpResult<Value> {
     let query = a["query"]
         .as_str()
-        .filter(|s| !s.is_empty())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.contains('\0'))
         .ok_or_else(|| err("missing query"))?;
-    let needle = query.to_lowercase();
     let fps = ovp_time::Rational::from_wire_positive(seq.fps)
         .map_err(|e| err(format!("invalid sequence fps: {e}")))?
         .to_f64();
     let mut matches = vec![];
-    let mut total = 0;
-    let mut inline;
-    let a = if let Some(text) = a["text"].as_str() {
-        inline = a.clone();
-        inline["transcript"] =
-            ovp_domain::subtitles::source_cues(text, a["assetId"].as_str().unwrap_or(""))?;
-        &inline
+    let (words, warnings) = if let Some(text) = a["text"].as_str() {
+        let (cues, warnings) = ovp_io::caption_exchange::source_cues(
+            text,
+            a["assetId"].as_str().unwrap_or(""),
+            a["format"].as_str().unwrap_or(""),
+            a["keepTimecodes"] == true,
+        )?;
+        let mut inline = json!({});
+        inline["transcript"] = cues;
+        (words_of(p, &inline)?, warnings)
     } else {
-        a
+        (words_of(p, a)?, vec![])
     };
-    for (text, start, end, asset) in words_of(p, a)? {
-        if !text.to_lowercase().contains(&needle) {
-            continue;
+    let ranges = transcript_ranges(&words, query);
+    let total = ranges.len();
+    for (lo, hi) in ranges.into_iter().take(MAX_SEARCH_MATCHES) {
+        let (_, start, _, asset) = &words[lo];
+        let end = words[lo..=hi].iter().map(|w| w.2).fold(0.0, f64::max);
+        let text = words[lo..=hi]
+            .iter()
+            .map(|w| w.0.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if end * fps > ovp_time::MAX_SAFE_INT as f64 {
+            return Err(err("Transcript time outside the supported range"));
         }
-        total += 1;
-        if matches.len() < MAX_SEARCH_MATCHES {
-            if end * fps > ovp_time::MAX_SAFE_INT as f64 {
-                return Err(err("Transcript time outside the supported range"));
-            }
-            let first = (start * fps).round() as i64;
-            matches.push(json!({
-                "assetId": asset,
-                "sourceIn": first,
-                "sourceOut": ((end * fps).round() as i64).max(first+1),
-                "text": text,
-            }));
-        }
+        let first = (start * fps).round() as i64;
+        matches.push(json!({
+            "assetId": asset,
+            "sourceIn": first,
+            "sourceOut": ((end * fps).round() as i64).max(first+1),
+            "text": text,
+        }));
     }
-    Ok(json!({"query": query, "total": total, "matches": matches}))
+    let mut report = json!({"query": query, "total": total, "matches": matches});
+    if !warnings.is_empty() {
+        report["formatWarnings"] = json!(warnings);
+    }
+    Ok(report)
 }
 
 /// Compile a review action. Returns operations plus the UI report.
@@ -526,6 +581,22 @@ mod tests {
         assert_eq!(m["assetId"], "a1");
         assert_eq!(m["sourceIn"], (1.0 * fps).round() as i64);
         assert_eq!(m["sourceOut"], (2.5 * fps).round() as i64);
+        let (_, phrase) = compile(
+            &q,
+            &json!({"action":"transcriptSearch","query":"Good morning",
+            "transcript":{"words":[
+                {"assetId":"a","text":"Good,","start":1.0,"end":1.4},
+                {"assetId":"a","text":"morning!","start":1.5,"end":2.0},
+                {"assetId":"a","text":"Good","start":3.0,"end":3.5},
+                {"assetId":"b","text":"morning","start":3.5,"end":4.0},
+                {"assetId":"b","text":"Good","start":5.0,"end":5.5},
+                {"assetId":"b","text":"morning","start":10.0,"end":10.5}
+            ]}}),
+        )
+        .unwrap();
+        assert_eq!(phrase["total"], 1);
+        assert_eq!(phrase["matches"][0]["text"], "Good, morning!");
+        assert_eq!(phrase["matches"][0]["sourceOut"], (2. * fps).round() as i64);
         assert!(compile(&q, &json!({"action": "transcriptSearch", "query": ""})).is_err());
         assert!(compile(&q, &json!({"action": "transcriptSearch", "query": "hello"})).is_err());
     }

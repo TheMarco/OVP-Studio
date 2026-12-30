@@ -3,9 +3,12 @@
 //! per-feature `LossReport`.
 
 pub mod aaf;
+pub mod caption_exchange;
 pub mod edl;
 pub mod fcpxml;
 pub mod otio;
+mod premiere;
+pub use premiere::import_prproj;
 mod relink;
 pub use relink::{recover_folder, relink_transaction};
 
@@ -83,11 +86,12 @@ pub fn read_timeline(
         .as_str()
     {
         "aaf" => import_aaf(input),
+        "prproj" => import_prproj(input),
         "otio" => import_otio(&read()?, None),
         "fcpxml" => import_fcpxml(&read()?),
         _ => Err(OvpError::new(
             ErrorCode::InvalidInput,
-            "expected .otio, .fcpxml or .aaf",
+            "expected .otio, .fcpxml, .prproj or .aaf",
         )),
     }
 }

@@ -1,14 +1,14 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.5.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.5.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
+[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.6.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[What’s new in 0.5.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.5.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[What’s new in 0.6.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.0)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
-New in 0.5.0, [Connect Agent](#pair-an-agent) lets you ask for a reel and play it on the timeline. Use **Trusted** for a separate cut or **Autonomous** for direct editing. Earlier connections stay **Supervised** until you revoke and reconnect.
+Fit music to the length of your cut, search phrases across caption breaks and exchange TTML, SCC and MCC captions. [Import a Premiere Pro project](#effects-and-interchange) on Mac or via the CLI on any platform. [Connect an agent](#pair-an-agent) to compare rendered frames across cuts and check exposure.
 
 On Mac, Control-click a movie, recording or image and choose **Open With → OVP Studio**. Studio copies it into the current project and adds it to the timeline. On the Projects screen, choose where to create a new project first. Double-click an `.ovp` package to open it in a tab.
 
@@ -16,13 +16,13 @@ Studio opens on **Recent Projects**. Keep multiple projects open in tabs, try al
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
-Back up important projects before using a preview. Older versions may be unable to replay history created by 0.4.0 or later, including large edits using `sequence.editMany`. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use these layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
+Back up important projects before using a preview. Use 0.6.0 or later on each computer that replays shared history. Sync and ducking edits can now use `clip.require` to check the reference clip. Update custom transaction readers with the V5 kit. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use motion layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
 
 | System | Installation |
 | --- | --- |
 | macOS 14 or later, Apple silicon | Open the signed and notarized DMG and drag OVP Studio to Applications. |
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
-| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.5.0-1_amd64.deb`. Open OVP Studio from Applications. |
+| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.6.0-1_amd64.deb`. Open OVP Studio from Applications. |
 
 The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
@@ -54,7 +54,7 @@ Studio excludes direct AI provider connections, in-app provider accounts and spe
 
 ## Build on Apple Silicon
 
-Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies.
+Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.95 or newer (this checkout pins 1.100.0), Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies.
 
 ```sh
 brew install ffmpeg pkg-config opencolorio
@@ -68,7 +68,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.5.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.6.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Playback acceleration
@@ -88,11 +88,11 @@ On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Py
 
 ## Editing a rough cut
 
-The 0.5.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
+The 0.6.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
 
 Import files to **Media**, search by name, bin or tag and open a take in **Source**. Use J, K and L to skim, I and O to mark a range, then Insert or Overwrite. Choose picture only to leave a locked song alone. Press F on a timeline shot to return to the source frame. **Preview edits before applying** shows both edges for supported edits. Undo and redo work independently in each cut.
 
-Use **Tools** for linked trims, copied attributes, scene detection, proxy batches, a beat edit, camera choices, masks, titles, voiceover, mixing and review notes. **Captions** reads and writes SRT and WebVTT. **Preview passage removal** cuts the selected time from all tracks after confirmation. Correcting cue text leaves the underlying video alone.
+Use **Tools** for linked trims, copied attributes, scene detection, proxy batches, a beat edit, camera choices, masks, titles, voiceover, mixing and review notes. **Captions** reads and writes SRT, WebVTT, TTML, SCC and MCC. Check conversion warnings, especially for character substitutions and 29.97 drop-frame broadcast timing. **Preview passage removal** cuts the selected time from all tracks after confirmation. Correcting cue text leaves the underlying video alone.
 
 For a multicam edit, select two to four takes in **Tools** and record a pass with keys 1–4. Preview tiles follow playback. Applying the pass writes ordinary picture clips in one undo step. **Source** also lets you find visually similar shots by color and layout. In **Tools**, try Optical flow on a slow shot or draw and track a freeform polygon or spline.
 
@@ -169,6 +169,10 @@ The [local bridge](apps/mcp/src/studio.rs) uses a private Unix socket on Mac and
 
 The headless CLI retains an explicit project and challenge workflow. For a CLI-managed project, use `ovp mcp pair PROJECT ACTOR --ttl-minutes 60`. Run `ovp-mcp --project PROJECT --pairing-id ID --confirm-pairing` and enter the challenge within five minutes. Then start the adapter with the same project and pairing ID. Use `ovp mcp revoke PROJECT PAIRING_ID` to end access. Opening a project in either editor reserves main edits, pairing issuance and review decisions for Studio.
 
+## Fit a music clip to the cut
+
+Select an unlinked music clip at normal speed, before adding effects, fades or transitions. Open **Fit music to length**, enter the target duration in frames and choose **Check fit**. Review the nearest beat-aligned duration and number of joins. **Apply fit** creates ordinary timeline clips with editable equal-power crossfades. The original recording stays intact. The clip and target can each be up to ten minutes long.
+
 ## Make a music video
 
 The **Motion** tab in Studio lets you work with editable titles, graphics, adjustments, effects, beat markers and visual review on Mac, Windows and Linux. Open [Afterglow.ovp](OVP-Developer-Kit-v5/examples/motion/Afterglow.ovp/project.json) in this build to explore seven editable layers without importing media.
@@ -203,7 +207,9 @@ target/release/ovp interchange import cut.aaf --out /path/to/new-project
 target/release/ovp project relink /path/to/new-project /path/to/media.mov --clip CLIP_ID --sequence main
 ```
 
-Binary AAF uses linked media and a local Python 3.9+ interpreter with the included pyaaf2 wheel. `aaf-json` exports a diagnostic manifest. Other export formats include `otio`, `fcpxml` and `edl`. Import accepts `.aaf`, `.fcpxml` and `.otio`. Read the loss report. OTIO and FCPXML imports leave media offline until you choose a file. Use **File → Relink Selected Clip…** on Mac or the CLI command above. The project records the requested trim separately while a placeholder is static. Relinking checks known hashes, checks the stream type and validates the resulting edit before commit. Keep the source media available at the chosen path.
+Binary AAF uses linked media and a local Python 3.9+ interpreter with the included pyaaf2 wheel. `aaf-json` exports a diagnostic manifest. Other export formats include `otio`, `fcpxml` and `edl`. Import accepts `.aaf`, `.fcpxml`, `.otio` and Premiere Pro `.prproj`. Read the loss report. Premiere, OTIO and FCPXML imports leave media offline until you choose a file. Use **File → Relink Selected Clip…** on Mac or the CLI command above. The project records the requested trim separately while a placeholder is static. Relinking checks known hashes, checks the stream type and validates the resulting edit before commit. Keep the source media available at the chosen path.
+
+On Mac, choose **File → Timeline Interchange → Import Premiere Pro Project**. On any platform, run `ovp interchange import cut.prproj --out Cut.ovp` with a new destination. Studio reads plain or gzip-compressed projects. It preserves sequence cuts, A/V links, source trims, track locks and marker labels. Rebuild transitions, grades and effects after relinking. Use rendered plates for nested or generated material and import caption files separately.
 
 ## Color and local analysis
 

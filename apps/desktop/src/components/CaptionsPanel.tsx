@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import './motion.css';
 
+const captionTypes = ['srt', 'vtt', 'ttml', 'scc', 'mcc'] as const;
+type CaptionType = typeof captionTypes[number];
+export const captionExtensions = captionTypes.map(t => '.' + t).join(',');
+export function captionWarnings(report: Record<string, unknown>) {
+  const notes = report.formatWarnings;
+  if (!Array.isArray(notes) || !notes.length) return '';
+  return ' ' + notes.slice(0, 3).join(' ') + (notes.length > 3 ? ' (+' + (notes.length - 3) + ' more)' : '');
+}
+
 type Cue = { clipId: string; text: string; start: number; end: number; enabled: boolean; styleId: string };
 type Draft = { trackId: string; cue: Cue; text: string; start: string; end: string };
 function draftFor(trackId: string, cue: Cue): Draft {
@@ -13,7 +22,7 @@ type Props = {
   revision: number;
   request: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
   seek: (frame: number) => void;
-  save: (text: string, format: 'srt' | 'vtt') => Promise<void>;
+  save: (text: string, format: CaptionType) => Promise<void>;
 };
 
 export function passageRange(from: string, to: string) {
@@ -31,10 +40,11 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
   const selected = loadedRevision === revision ? draft?.cue.clipId : undefined;
   const latestRevision = useRef(revision);
   latestRevision.current = revision;
+  const [keepTimecodes, setKeepTimecodes] = useState(false);
   const [language, setLanguage] = useState('');
   const [label, setLabel] = useState('');
   const { text: editText, start: editStart, end: editEnd } = draft ?? {text:'', start:'', end:''};
-  const [format, setFormat] = useState<'srt' | 'vtt'>('srt');
+  const [format, setFormat] = useState<CaptionType>('srt');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const inflight = useRef(0);
@@ -81,15 +91,17 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       const short = Number(report.skippedQuantizedCues);
       setMessage(report.applied ? 'Applied to timeline.'
         + (skipped > 0 ? ' Skipped '+skipped+' blank cues.' : '')
-        + (short > 0 ? ' Skipped '+short+' cues with no free frame at this frame rate.' : '') : '');
+        + (short > 0 ? ' Skipped '+short+' cues with no free frame at this frame rate.' : '') + captionWarnings(report) : '');
       await refresh();
     } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
   }
 
   async function importFile(file: File | undefined, into: string | null) {
     if (!file) return;
-    if (!/\.(srt|vtt)$/i.test(file.name)) { setMessage('Choose an .srt or .vtt file.'); return; }
-    const body: Record<string, unknown> = { action: 'importCaptions', text: await file.text() };
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    if (!captionTypes.some(t => t === ext)) { setMessage('Choose SRT, WebVTT, TTML, SCC or MCC.'); return; }
+    if (file.size > 16 * 1024 * 1024) { setMessage('Choose a caption file under 16 MiB.'); return; }
+    const body: Record<string, unknown> = { action: 'importCaptions', format: ext, keepTimecodes, text: await file.text() };
     if (language) body.language = language;
     if (label) body.label = label;
     if (into) body.trackId = into;
@@ -104,7 +116,7 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       if (report.error) throw Error(String(report.error));
       if (typeof report.text !== 'string') throw Error('Export returned no text.');
       await save(report.text, format);
-      setMessage(`Exported ${format.toUpperCase()}.`);
+      setMessage(`Exported ${format.toUpperCase()}.` + captionWarnings(report));
     } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
   }
 
@@ -141,10 +153,11 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       </>}
       <div>Language<input value={language} onChange={e => setLanguage(e.target.value)} />
         Label<input value={label} onChange={e => setLabel(e.target.value)} /></div>
-      <div><label>Import<input type="file" accept=".srt,.vtt" onChange={e => { void importFile(e.target.files?.[0], null); e.target.value = ''; }} /></label>
+      <label><input type="checkbox" checked={keepTimecodes} onChange={e => setKeepTimecodes(e.target.checked)} />Keep SCC/MCC timecodes</label>
+      <div><label>Import<input type="file" accept={captionExtensions} onChange={e => { void importFile(e.target.files?.[0], null); e.target.value = ''; }} /></label>
         <button disabled={!trackId} onClick={() => {
           const input = document.createElement('input');
-          input.type = 'file'; input.accept = '.srt,.vtt';
+          input.type = 'file'; input.accept = captionExtensions;
           input.onchange = () => void importFile(input.files?.[0], trackId);
           input.click();
         }}>Import into track</button></div>
@@ -169,8 +182,8 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
         <button disabled={!passage} onClick={()=>{ if (passage) void mutate(passage); }}>Preview passage removal</button>
       </>}
       <h3>Export</h3>
-      <div><select aria-label="Export format" value={format} onChange={e => setFormat(e.target.value as 'srt' | 'vtt')}>
-        <option value="srt">SRT</option><option value="vtt">VTT</option></select>
+      <div><select aria-label="Export format" value={format} onChange={e => setFormat(e.target.value as CaptionType)}>
+        {captionTypes.map(t => <option key={t} value={t}>{t.toUpperCase()}{t === 'scc' || t === 'mcc' ? ' (29.97 DF)' : ''}</option>)}</select>
         <button disabled={!trackId} onClick={() => void exportTrack()}>Export track</button></div>
     </fieldset>
   );

@@ -304,3 +304,64 @@ fn trusted_shader_submit_installs_only_validated_shaders() {
     let bad = s.call("shader_submit", args);
     assert!(bad["code"].is_string(), "{bad}");
 }
+
+#[test]
+fn autonomous_grade_survives_unrelated_drags_but_not_a_move_of_its_target() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let media = s.import("main");
+    let mut assembly = s.edit(&media["assets"][0]["assetId"], "main", 1);
+    let mut second = assembly["transaction"]["operations"][0].clone();
+    second["clipId"] = json!("ending");
+    second["clip"]["start"] = json!(32);
+    assembly["transaction"]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    assert_eq!(s.call("project_commit", assembly)["revision"], 2);
+
+    let session = &s.host.session;
+    let editor = session.local_reviewer();
+    let drag = |clip: &str, start: i64, base: i64| {
+        let tx = transaction::parse(&json!({"transaction":{
+            "projectId":"film","branchId":"main","apiVersion":ovp_format::V5_SCHEMA_VERSION,
+            "baseRevision":base,"transactionId":format!("drag_{base}"),"description":"Move",
+            "operations":[{"op":"clip.move","sequenceId":"main","clipId":clip,"trackId":"v1","start":start}]
+        }})).unwrap();
+        session.commit_tx(&editor, &tx).unwrap();
+    };
+    let grade = |id: &str, base: i64| {
+        json!({"transaction":{
+            "projectId":"film","branchId":"main","apiVersion":ovp_format::V5_SCHEMA_VERSION,
+            "baseRevision":base,"transactionId":id,"description":"Grade the ending",
+            "operations":[{"op":"effect.put","sequenceId":"main","clipId":"ending","effectId":id,"index":0,
+                "effect":{"type":"color.exposure","version":"1.0.0","enabled":true,"params":{"stops":0.75}}}]
+        }})
+    };
+    let first = grade("exposure", 2);
+    drag("shot", 4, 2);
+    let validation = s.call("project_validate", first.clone());
+    assert_eq!(validation["rebasedFrom"], 2, "{validation}");
+    assert_eq!(validation["previousRevision"], 3);
+    drag("shot", 12, 3);
+    let receipt = s.call("project_commit", first.clone());
+    assert_eq!(receipt["rebasedFrom"], 2, "{receipt}");
+    assert_eq!(receipt["previousRevision"], 4);
+    assert_eq!(receipt["revision"], 5);
+    assert_eq!(s.call("project_commit", first), receipt);
+
+    let second = grade("another", 5);
+    drag("shot", 14, 5);
+    assert_eq!(s.call("project_validate", second.clone())["rebasedFrom"], 5);
+    drag("ending", 40, 6);
+    assert_eq!(
+        s.call("project_commit", second)["code"],
+        "REVISION_CONFLICT"
+    );
+    let project = session.snapshot(&editor, None, "main").unwrap();
+    let clips = &project.sequences["main"].clips;
+    assert_eq!(project.revision, 7);
+    assert_eq!((clips["shot"].start, clips["ending"].start), (14, 40));
+    assert!(clips["ending"].effects.contains_key("exposure"));
+    assert!(!clips["ending"].effects.contains_key("another"));
+    assert!(s.project.requests().is_empty());
+}

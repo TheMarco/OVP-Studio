@@ -2261,7 +2261,7 @@ impl SceneRenderer {
             .sequences
             .get(sequence_id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, sequence_id))?;
-        let after_frame = ovp_domain::conform::frame_at_rate(frame_idx, seq.fps, after.fps)?;
+        let after_frame = comparison_frame(frame_idx, seq.fps, after.fps)?;
         let (after_rgba, w2) = self.render_frame_rgba(
             after_project,
             sequence_id,
@@ -3118,6 +3118,19 @@ fn fitted_size(sw: usize, sh: usize, w: usize, h: usize) -> (usize, usize) {
     (dw, dh)
 }
 
+/// Find the target frame containing the source frame's start time. Rounding
+/// to the closest cut boundary can advance a preview past the last picture.
+pub fn comparison_frame(
+    frame: i64,
+    source: ovp_time::WireRational,
+    target: ovp_time::WireRational,
+) -> OvpResult<i64> {
+    Ok(Rational::from_i64(frame)
+        .checked_div(Rational::from_wire_positive(source)?)?
+        .checked_mul(Rational::from_wire_positive(target)?)?
+        .floor_i64()?)
+}
+
 /// Fit one RGBA frame into an opaque black canvas, preserving its aspect ratio.
 pub fn fit_rgba_to_canvas(
     pixels: Vec<u8>,
@@ -3309,12 +3322,13 @@ mod tests {
         )
         .unwrap();
         let mut renderer = SceneRenderer::new(true).unwrap();
-        // 48 × 1001/24000 seconds is frame 60 in the alternate cut.
+        // Frame 50 begins halfway through frame 62 on the other clock.
+        // Sampling frame 63 instead would show the following picture.
         let (pixels, _) = renderer
-            .render_frame_rgba(&after, "main", 60, &root, true, None)
+            .render_frame_rgba(&after, "main", 62, &root, true, None)
             .unwrap();
         let (wrong, _) = renderer
-            .render_frame_rgba(&after, "main", 48, &root, true, None)
+            .render_frame_rgba(&after, "main", 63, &root, true, None)
             .unwrap();
         assert!(
             pixels != wrong,
@@ -3322,7 +3336,7 @@ mod tests {
         );
         let expected = fit_rgba_to_canvas(pixels, 180, 320, 320, 180).unwrap();
         let (wipe, w, h, _) = renderer
-            .render_comparison_rgba(&before, &after, "main", 48, 0.0, &root)
+            .render_comparison_rgba(&before, &after, "main", 50, 0.0, &root)
             .unwrap();
         assert_eq!((w, h), (320, 180));
         assert!(wipe == expected, "comparison used the wrong time or canvas");

@@ -1,6 +1,6 @@
 <section id="start">
 <h2>Start a project</h2>
-<p>This manual covers OVP Studio 0.5.0. Agent access modes and Preview on Timeline require this preview or later. If a control is missing, check your build under <strong>About OVP Studio</strong>. The V5 label describes the project format.</p>
+<p>This manual covers OVP Studio 0.6.0. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
@@ -9,10 +9,10 @@
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./@linux_deb@</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="upgrade">Upgrade to 0.5.0</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. For large edits made in 0.4.0 or later, use a compatible version on every computer that needs to replay that history.</p>
+<h3 id="upgrade">Upgrade to 0.6.0</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. If you share edit history, upgrade every computer to 0.6.0 or later before using automatic audio sync or ducking. These edits can now record which reference clips they depend on. Older versions may be unable to replay them.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
-<p>Existing agent connections stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
+<p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
 <ol>
 <li>Unzip <a href="../assets/north-atlantic.zip" download>North Atlantic</a> and open the <strong>North Atlantic.ovp</strong> folder. It has three shots and a soundtrack at 24 frames per second.</li>
@@ -101,7 +101,7 @@
 <p>If Insert or Overwrite splits a shot, linked audio that starts in the surviving second part follows that part when you move it. A locked audio track blocks edits that would change the link.</p>
 <p>While Source is active, press <kbd>,</kbd> to insert or <kbd>.</kbd> to overwrite. Return to Media to use the timeline transport and marks.</p>
 <h3 id="source-dialogue">Find a spoken line</h3>
-<p>Open <strong>Find a line in this take</strong>, load an SRT or WebVTT file timed to that source and search for a phrase. Select a result to mark the whole cue. Listen, adjust the marks and insert when ready. For subtitles timed to the finished edit, use <a href="#captions">Captions</a>.</p>
+<p>Open <strong>Find a line in this take</strong>, load an SRT, WebVTT, TTML, SCC or MCC file timed to that source and search for a phrase. Select a result to mark all matching cues, even if the phrase crosses a cue boundary. Listen, adjust the marks and insert when ready. For subtitles timed to the finished edit, use <a href="#captions">Captions</a>.</p>
 <h3 id="visual-search">Find similar shots</h3>
 <p>Stop on a frame and choose <strong>Find similar shots</strong>. Compare that frame with sampled moments in the other takes. Select a result to open it in Source. Scores reflect color and composition, so check that the subject and action match. Studio compares up to 255 other takes and 256 thumbnails in total, locally.</p>
 </section>
@@ -200,6 +200,8 @@
 </ol>
 <h3 id="cue-edit">Correct timing, style and language</h3>
 <p>Set Language and Label before importing to create a named track. Use <strong>Import into track</strong> to add cues to an existing one. Give each translation its own track, label and language. Show the language you want to burn into a movie and hide the others. Hide all caption tracks for a clean master.</p>
+<p>For delivery you can also import and export UTF-8 TTML, SCC and MCC. Leave Language blank to use the language from TTML. Simultaneous speakers appear on separate lines during the overlap. Check the conversion warnings and review the exported cues in the receiving editor. SCC and MCC exports use 29.97 drop-frame timing and may replace unsupported characters.</p>
+<p>For SCC and MCC, a first caption between 01:00 and 01:05 (hours and minutes) usually indicates a one-hour programme clock. Studio removes that hour on import and in source search. Select <strong>Keep timecodes</strong> to preserve it. Live roll-up text is grouped as it appears.</p>
 <p>Studio reads SRT and WebVTT as plain text. It removes inline styling, decodes common entities and keeps line breaks. Each SRT timing line starts a cue, even when the separator is missing. Studio removes the cue number immediately above the timing line. Text after a blank line stays with the current cue until the next timing line. Check the import report for empty cues and cues too short to fit a free frame. One Undo removes the whole import, including long subtitle files.</p>
 <p>Enter whole frames for <strong>Start</strong> and <strong>End</strong>. End is the first frame after the cue. Move both fields to shift a cue later. Choose <strong>Split at playhead</strong> inside a cue or <strong>Merge with next</strong> to join adjacent lines. The correction fields update to show the selected cue’s new text and times. Save any changes you have typed with <strong>Apply correction</strong> before merging or splitting.</p>
 <p>Choose Classic, Lower, Center or Highlight for the track. Highlight estimates word timing. Very short cues stay plain. Reapply the style after corrections. SRT and VTT exports carry text and timing without the animated appearance.</p>
@@ -226,6 +228,8 @@
 <li>Choose <strong>Align</strong> to move the take and its linked picture. Check a visible sound at both ends. With at least a minute of overlap, the end check can flag drift. Alignment moves the clip once and keeps its playback speed.</li>
 </ol>
 <p>For a weak match, use <strong>Align by hand</strong>. Find the same clap on both recordings. Enter the time in milliseconds from the start of each clip. For example, a clap two seconds into the reference is 2000 ms, wherever the reference sits on the timeline.</p>
+<h3 id="music-fit">Fit music to length</h3>
+<p>Select an unlinked music clip at normal speed before you add effects, fades or transitions. Open <strong>Fit music to length</strong>, enter a duration in frames and choose <strong>Check fit</strong>. Review the nearest beat-aligned duration and the number of joins. Choose <strong>Apply fit</strong>, then listen at each crossfade. You can edit these cuts or undo the fit without changing your source file. The clip and the target can each be up to ten minutes long.</p>
 <h3 id="ducking">Lower music under speech</h3>
 <p>Select the music clip. Choose the overlapping voice clip as the reference. Start with a 6 dB reduction. A shorter attack lowers the music faster. A longer release brings it back more gradually. Choose <strong>Preview gain curve</strong>, apply ducking and listen to the first and last words.</p>
 <p>Changing the amount for the same pair replaces the previous reduction. Your manual gain changes remain in the mix. A separate voice clip can add another reduction where the voices overlap.</p>
@@ -355,6 +359,9 @@
 <p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
 <p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
+<h3 id="agent-same-cut">Edit while your agent works</h3>
+<p>You can move an opening shot while your agent grades a separate ending on the same cut. Studio checks the edit again when the agent saves. If you moved the shot being graded, changed a linked partner or put another clip in the way, Studio can stop the whole edit. Ask the agent to inspect the current cut and revise its plan. You can keep your move.</p>
+<p>For a large rearrangement or a new frame rate, give the agent a separate cut. If you already have a proposal open when the timeline changes, refresh it and check the updated preview before approving.</p>
 <h3 id="agent-first-cut">Try Agent Review with North Atlantic</h3>
 <p>Open a fresh copy of <a href="#first-pass">North Atlantic</a>. Connect your agent and try this request in its chat.</p>
 <p><em>“Find the first picture cut. Propose a note called ‘Check transition’ exactly on that cut. Keep all clips and audio untouched and wait for my review.”</em></p>
@@ -404,7 +411,7 @@
 <li><strong>CMX 3600 EDL</strong> lists source ranges. Rebuild speed changes manually.</li>
 <li><strong>AAF</strong> has separate options for a linked composition and a JSON manifest. If the recipient wants a linked AAF, include access to the media it references.</li>
 </ul>
-<p>On Mac, use <strong>File → Timeline Interchange</strong> to export or to import linked AAF, OpenTimelineIO or Final Cut Pro XML. The Windows and Ubuntu panels preview losses. With the command-line tools installed, run <code>ovp interchange export --help</code> for file export options.</p>
+<p>On Mac, use <strong>File → Timeline Interchange</strong> to export or to import linked AAF, OpenTimelineIO or Final Cut Pro XML. For a Premiere Pro project, choose <strong>Import Premiere Pro Project</strong> on Mac or use <code>ovp interchange import cut.prproj --out Cut.ovp</code>. Studio opens the first populated top-level sequence when available and places overlapping clips on extra tracks. Relink the offline clips to restore their source trims. Check the loss report for effects, transitions and nested material that need rebuilding. The Windows and Ubuntu panels preview losses. With the command-line tools installed, run <code>ovp interchange export --help</code> for file export options.</p>
 <h3 id="handoff">Send a clip or frame to another editor on Mac</h3>
 <p>On the Original Cut, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>
 <ul>

@@ -2,9 +2,11 @@
 name = "ovp-audio"
 version.workspace = true
 edition.workspace = true
+rust-version = "1.95"
 license = "GPL-3.0-or-later"
 
 [dependencies]
+filmcraft-audio-dsp = { git = "https://github.com/storytold/filmcraft", rev = "df6f86f4bbcee1177942ffbb1f375d3328f4da70" }
 ovp-time = { path = "../ovp-time" }
 ovp-format = { path = "../ovp-format" }
 ovp-domain = { path = "../ovp-domain" }

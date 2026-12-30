@@ -102,8 +102,10 @@ fn public_tools() -> Value {
             t["inputSchema"]["required"] = json!([]);
         } else if t["name"] == "shader_submit" {
             t["description"] = json!("Validate this shader package. Trusted and Autonomous install it automatically. Supervised queues it for review. Check report.installed.");
+        } else if t["name"] == "project_validate" {
+            t["description"] = json!("Check this transaction without saving it. Keep the original baseRevision. Independent V5 edits can return rebasedFrom. Commit checks again.");
         } else if t["name"] == "project_commit" {
-            t["description"] = json!("Put a validated edit on the timeline. Use main when access.canCommitOriginal is true, otherwise use your own alternate cut.");
+            t["description"] = json!("Commit the validated transaction unchanged. Use main when access.canCommitOriginal is true, otherwise use your own alternate cut. On REVISION_CONFLICT inspect the cut and recompile. Never just change baseRevision.");
         } else if t["name"] == "proposal_stage" {
             t["description"] = json!("Queue an edit for explicit review or for a protected change to Original. Staging alone leaves the timeline unchanged. Use project_commit to deliver a playable cut.");
         }
@@ -145,7 +147,7 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                         // Never block client startup on a human decision.
                         let _ = socket::send(client, &Value::Null);
                         let mut init = McpServer::initialize(&req["params"]);
-                        init["instructions"] = json!("Start with project_inspect {}. Read access and ovp://studio/guide. When asked to make a reel or edit, deliver a playable timeline with project_commit. Default to main when access.canCommitOriginal is true, otherwise branch_create a new alternate from main. Respect any explicit cut choice. Use the same branchId for media_import, editing and export_start. Reinspect after changes. Poll export_status for exports. Use proposal_stage only for requested review or a change specifically requested on a protected Original Cut.");
+                        init["instructions"] = json!("Start with project_inspect {}. Read access and ovp://studio/guide. Use available_actions for the current cut or selected clip. When asked to make a reel or edit, deliver a playable timeline with project_commit. Default to main when access.canCommitOriginal is true, otherwise branch_create a new alternate from main. Respect any explicit cut choice. Use the same branchId for media_import, editing and export_start. Reinspect after changes. Poll export_status for exports. Use proposal_stage only for requested review or a change specifically requested on a protected Original Cut.");
                         result(init)
                     }
                     "ping" => result(json!({})),

@@ -1,4 +1,4 @@
-# Third-Party Notices & Software Bill of Materials (OVP Studio 0.3.1)
+# Third-Party Notices & Software Bill of Materials (OVP Studio)
 
 OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domain and ovp-sdk crates declare [Apache-2.0](LICENSE-APACHE). Individual schemas and specifications retain their own notices.
 
@@ -35,3 +35,33 @@ The workspace also uses bundled SQLite through libsqlite3-sys. The fallback clie
 
 ## Apple System Frameworks (Linked Dynamically on macOS)
 `AppKit`, `SwiftUI`, `Metal`, `QuartzCore`, `CoreVideo`, `VideoToolbox`, `CoreMedia`, `CoreText`, `CoreGraphics`, `CoreAudio`, `AudioToolbox`, `Speech`, `IOSurface`, `Foundation`, `Security`.
+
+## FilmCraft and Craft libraries
+
+The audio processing library and the adapted Premiere test fixture come from [FilmCraft at df6f86f](https://github.com/storytold/filmcraft/tree/df6f86f4bbcee1177942ffbb1f375d3328f4da70). Premiere and caption exchange use the reader, captions, time, timeline and XML libraries from [craft-libs at cdc0c31](https://github.com/storytold/craft-libs/tree/cdc0c31a0585ae0f2d9fe5b9409499134720c44f). The Premiere reader includes a port of the [LLM Video Editor parser](https://github.com/willluecke/llm-video-editor/tree/1539ae2be12c0a783df86182dffb08dabef25ba1).
+
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the FilmCraft contributors
+
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors
+
+Copyright (c) 2026 willluecke
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -5,12 +5,14 @@ struct SourceTranscript: View {
   @Bindable var store: StudioStore
   @Bindable var viewer: SourceViewer
   @State private var contents = ""
+  @State private var keepTimecodes = false
+  @State private var format = ""
   @State private var query = ""
   @State private var message = ""
   @State private var matches = [[String: Any]]()
   private func read() {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) }
+    panel.allowedContentTypes = CaptionsPanel.subtitleTypes
     guard panel.runModal() == .OK, let url = panel.url else { return }
     contents = ""
     matches = []
@@ -21,23 +23,28 @@ struct SourceTranscript: View {
         return
       }
       contents = try String(contentsOf: url, encoding: .utf8)
+      format = url.pathExtension.lowercased()
       message = url.lastPathComponent
     } catch { message = error.localizedDescription }
   }
   var body: some View {
     DisclosureGroup("Find a line in this take") {
       VStack(alignment: .leading) {
-        Button("Open source SRT or WebVTT…") { read() }
-        Text("Choose a result to mark the whole cue without inserting it.").foregroundStyle(
+        Button("Open source captions…") { read() }
+        if ["scc", "mcc"].contains(format) {
+          Toggle("Keep timecodes", isOn: $keepTimecodes)
+            .onChange(of: keepTimecodes) { matches = []; message = "" }
+        }
+        Text("Use SRT, WebVTT, TTML, SCC or MCC. Choose a result to mark the matching cues.").foregroundStyle(
           .secondary)
         HStack {
           TextField("Find dialogue", text: $query)
           Button("Find") {
             guard let id = viewer.asset else { return }
-            store.editAction("transcriptSearch", ["assetId": id, "text": contents, "query": query])
+            store.editAction("transcriptSearch", ["assetId": id, "text": contents, "format": format, "keepTimecodes": keepTimecodes, "query": query])
             { r in
               matches = r["matches"] as? [[String: Any]] ?? []
-              message = "\(r["total"] as? Int ?? 0) matching cues"
+              message = "\(r["total"] as? Int ?? 0) matching ranges" + CaptionsPanel.conversionNotes(r)
             }
           }.disabled(contents.isEmpty || query.isEmpty)
         }

@@ -179,7 +179,7 @@ impl Grant {
             "project_inspect" | "timeline_query" | "history_list" | "project_diff"
             | "schema_get" | "proposal_get" | "proposal_list" | "proposal_review"
             | "branch_compare" | "audio_summary" | "motion_catalog" | "music_analyze"
-            | "shader_list" => Capability::Read,
+            | "shader_list" | "available_actions" => Capability::Read,
             "shader_submit" => {
                 return self.capabilities.contains(&Capability::Read)
                     && self.capabilities.contains(&Capability::Compile)
@@ -204,9 +204,12 @@ impl Grant {
             "run_revert" => Capability::Revert,
             "claim_range" => Capability::ClaimWrite,
             "note_put" => Capability::NoteWrite,
-            "preview_contact_sheet" | "preview_get_frame" | "visual_qc" | "shader_preview" => {
-                Capability::PreviewRead
-            }
+            "preview_contact_sheet"
+            | "preview_get_frame"
+            | "visual_qc"
+            | "shader_preview"
+            | "video_scopes"
+            | "preview_compare" => Capability::PreviewRead,
             "job_status" => Capability::JobRead,
             _ => return false,
         };
@@ -746,9 +749,7 @@ impl SessionHost {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Compile)?;
         self.verify_media(tx)?;
         let store = self.store.lock().unwrap();
-        let head = store.snapshot(None, &tx.branch_id)?;
-        let mut sim = ovp_domain::ProjectReducer::new(head, &tx.branch_id)?;
-        sim.submit(tx, &grant.actor, true, None)
+        store.validate_edit(tx, &grant.actor)
     }
 
     pub fn commit_tx(&self, grant: &Grant, tx: &Transaction) -> OvpResult<Receipt> {
