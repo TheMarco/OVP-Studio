@@ -166,6 +166,10 @@ On a `clip.playback` change between opposite nonzero signs, reflect the active r
 
 When a split produces a timewarp source position outside the wire integer bounds, Studio rounds to the nearest nanosecond if representable. Exact values within the wire bounds take precedence.
 
+Offline placeholders keep static playback timing. When `studio.relink.sourceIn` is present, splitting or trimming the head advances that saved origin by the elapsed track time multiplied by `studio.relink.speed` (default 1). Relinking to a still image always uses source time zero and speed 1.
+
+Studio’s OTIO interchange preserves `studio.relink.sha256` and `studio.relink.streamIndex` when available. The index identifies a stream in the original container. If that stream is missing or has the wrong media type, the clip stays offline.
+
 ## 5. Mixed-rate nesting and transitions
 
 Nested sequences form an acyclic graph of at most 16 levels. The parent’s source mapping yields seconds. Select the child picture at floor(mapped seconds × child FPS). Resolve each nesting level independently. A child may have a different rational frame rate from its parent. Audio stays sample based. Revalidate parent ranges when child content changes. This profile uses frame selection without synthetic interpolation.

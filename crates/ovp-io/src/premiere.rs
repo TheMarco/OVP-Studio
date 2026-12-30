@@ -58,27 +58,40 @@ fn has_usable_clips(src: &craft_prproj::Sequence) -> bool {
 // frame quantization. Use the actual OVP duration to preserve the source end.
 fn relink_speed(
     item: &craft_prproj::Item,
+    kind: TrackKind,
     length: i64,
     rate: Rational,
     path: &str,
     report: &mut LossReport,
 ) -> OvpResult<Option<WireRational>> {
-    if item.speed == 1.0 {
-        return Ok(None);
-    }
     let range = i128::from(item.source_out.0) - i128::from(item.source_in.0);
     let duration = i128::from(item.end.0) - i128::from(item.start.0);
+    let normal_picture = kind == TrackKind::Video && item.speed == 1.0 && range == duration;
     let expected = duration as f64 * item.speed;
-    if range > 0
+    let retimed = item.speed != 1.0
         && range != duration
-        && (range as f64 - expected).abs() <= (expected * 2e-6).max(1.)
-    {
+        && (range as f64 - expected).abs() <= (expected * 2e-6).max(1.);
+    if range > 0 && (normal_picture || retimed) {
         let exact = Rational::new(range, TICKS)?
             .checked_mul(rate)?
             .checked_div(Rational::from_i64(length))?;
-        if let Ok(wire) = exact.to_wire_nonneg() {
-            return Ok(Some(wire));
+        if let Ok(speed) = exact.to_wire_nonneg() {
+            // A normal-speed shot can span a fractional number of frames.
+            // Only correct rounding that would read past the source end.
+            if normal_picture {
+                if exact >= Rational::ONE {
+                    return Ok(None);
+                }
+                report.add_loss(
+                    "approximated", path, "clip.speed",
+                    format!("Frame rounding extended the picture. Adjusted playback to {}/{} to keep the original source out point.", speed.n, speed.d),
+                );
+            }
+            return Ok(Some(speed));
         }
+    }
+    if item.speed == 1.0 {
+        return Ok(None);
     }
     // Never round a fallback speed upward at the end of a recording.
     // craft-prproj already bounds speed to 0.001 through 1000.
@@ -228,7 +241,7 @@ fn timeline(
                 .collect();
             let source_in = seconds(item.source_in.0)?.to_wire_nonneg()?;
             let mut extensions = offline_info(source_in, None);
-            if let Some(speed) = relink_speed(item, end - start, rate, &path, report)? {
+            if let Some(speed) = relink_speed(item, kind, end - start, rate, &path, report)? {
                 if let Some(meta) = extensions.as_mut().and_then(|e| e.get_mut("studio.relink")) {
                     meta.insert("speed".into(), serde_json::json!(speed));
                 }
@@ -516,6 +529,74 @@ mod tests {
     }
 
     #[test]
+    fn premiere_still_relink_ignores_video_trim_and_speed() {
+        let xml = fixture_xml()
+            .replace(
+                "<OutPoint>762048000000</OutPoint>",
+                "<OutPoint>508032000000</OutPoint>",
+            )
+            .replace(
+                "<PlaybackSpeed>1</PlaybackSpeed>",
+                "<PlaybackSpeed>0.5</PlaybackSpeed>",
+            );
+        let (p, _) = import_fixture(&xml);
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("frame.png");
+        assert!(std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=64x48",
+                "-frames:v",
+                "1",
+                "-threads",
+                "1"
+            ])
+            .arg(&file)
+            .status()
+            .unwrap()
+            .success());
+        let id = "track_1_clip_1";
+        let tx = crate::relink_transaction(&p, "main", "main", id, tmp.path(), &file).unwrap();
+        let mut editor = ovp_domain::ProjectReducer::new(p, "main").unwrap();
+        editor.submit(&tx, "human", false, None).unwrap();
+        let clip = &editor.project.sequences["main"].clips[id];
+        assert_eq!(clip.source_in, WireRational::from_reduced(0, 1));
+        assert_eq!(clip.speed, WireRational::from_reduced(1, 1));
+        assert_eq!(clip.length, 48);
+    }
+
+    #[test]
+    fn premiere_picture_rounding_does_not_extend_past_the_source_out_point() {
+        // Twelve seconds of 24 fps media become 288 frames at 24000/1001.
+        // Playing all 288 at 1x would request an extra 12 ms at the source end.
+        let xml = fixture_xml()
+            .replace("10584000000", "10594584000")
+            .replace("<Start>762048000000", "<Start>0")
+            .replace("<End>1270080000000", "<End>3048192000000")
+            .replace("<InPoint>254016000000", "<InPoint>0")
+            .replace("<OutPoint>762048000000", "<OutPoint>3048192000000");
+        let (p, report) = import_fixture(&xml);
+        let seq = &p.sequences["main"];
+        let clip = &seq.clips["track_1_clip_1"];
+        assert_eq!(clip.length, 288);
+        assert_eq!(
+            crate::relink::offline_timing(clip).unwrap().1,
+            Some(WireRational::from_reduced(1000, 1001))
+        );
+        assert_eq!(
+            crate::relink::offline_timing(&seq.clips["track_2_clip_1"])
+                .unwrap()
+                .1,
+            None
+        );
+        assert!(report.losses.iter().any(|e| e.feature == "clip.speed"));
+    }
+
+    #[test]
     fn premiere_two_thirds_speed_stays_exact_for_relink() {
         let xml = fixture_xml()
             .replace("<End>1270080000000</End>", "<End>4572288000000</End>")
@@ -554,6 +635,44 @@ mod tests {
             .success());
         let mut editor = ovp_domain::ProjectReducer::new(p, "main").unwrap();
         for (id, units) in [("track_1_clip_1", 24), ("track_2_clip_1", AUDIO_RATE)] {
+            // Split three seconds into the offline clip, then trim another
+            // three seconds off the right side. At 2/3 speed this skips 4 s.
+            use ovp_format::{EditEdge, EditMode, Operation};
+            let mut offline = editor.project.clone();
+            ovp_domain::apply_operation(
+                &mut offline,
+                &Operation::ClipSplit {
+                    sequence_id: "main".into(),
+                    clip_id: id.into(),
+                    at: 6 * units,
+                    right_id: "tail".into(),
+                },
+            )
+            .unwrap();
+            ovp_domain::apply_operation(
+                &mut offline,
+                &Operation::ClipTrim {
+                    sequence_id: "main".into(),
+                    clip_id: "tail".into(),
+                    edge: EditEdge::Head,
+                    mode: EditMode::Place,
+                    to: Some(9 * units),
+                    delta: None,
+                },
+            )
+            .unwrap();
+            let tx = crate::relink_transaction(&offline, "main", "main", "tail", tmp.path(), &file)
+                .unwrap();
+            let mut cut = ovp_domain::ProjectReducer::new(offline, "main").unwrap();
+            cut.submit(&tx, "human", false, None).unwrap();
+            let clips = &cut.project.sequences["main"].clips;
+            assert_eq!(clips["tail"].source_in, WireRational::from_reduced(4, 1));
+            assert_eq!(clips["tail"].speed, WireRational::from_reduced(2, 3));
+            assert_eq!(
+                clips[id].extensions.as_ref().unwrap()["studio.relink"]["sourceIn"]["n"],
+                0
+            );
+
             let tx =
                 crate::relink_transaction(&editor.project, "main", "main", id, tmp.path(), &file)
                     .unwrap();

@@ -3,8 +3,8 @@
 use crate::LossReport;
 use ovp_format::{
     BlendSpace, Clip, ClipSource, ColorConfig, ErrorCode, Marker, MarkerKind, OvpError, OvpResult,
-    PlaceholderKind, Project, SdrView, Sequence, Stream, Track, TrackKind, Transition,
-    TransitionKind, V5_SCHEMA_VERSION,
+    PlaceholderKind, Project, SdrView, Sequence, Track, TrackKind, Transition, TransitionKind,
+    V5_SCHEMA_VERSION,
 };
 use ovp_media::probe_media_asset;
 use ovp_time::{Rational, WireRational, AUDIO_RATE};
@@ -85,20 +85,24 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                 }));
             }
 
-            let src_in_sec = (clip.source_in.n as f64) / (clip.source_in.d.max(1) as f64);
+            let (source_in, saved_speed) = crate::relink::offline_timing(clip)?;
+            let speed = saved_speed.unwrap_or(clip.speed);
+            let src_in_sec = (source_in.n as f64) / (source_in.d.max(1) as f64);
             let src_start_units = src_in_sec * rate;
             let media_ref = match &clip.source {
-                ClipSource::Asset { asset_id, .. } => {
-                    let uri = project
-                        .assets
-                        .get(asset_id)
-                        .map(|a| a.uri.clone())
-                        .unwrap_or_default();
+                ClipSource::Asset {
+                    asset_id,
+                    stream_id,
+                } => {
+                    let asset = project.assets.get(asset_id);
+                    let index = asset
+                        .and_then(|a| a.streams.get(stream_id))
+                        .and_then(crate::relink::stream_index);
                     json!({
                         "OTIO_SCHEMA": "ExternalReference.1",
                         "name": asset_id,
-                        "target_url": uri,
-                        "metadata": { "ovp": { "assetId": asset_id, "sha256": project.assets.get(asset_id).map(|a| &a.sha256) } }
+                        "target_url": asset.map(|a| &a.uri),
+                        "metadata": { "ovp": { "assetId": asset_id, "sha256": asset.map(|a| &a.sha256), "streamIndex": index } }
                     })
                 }
                 ClipSource::Generator => {
@@ -118,10 +122,18 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                         "clip.placeholder",
                         "Exported as OTIO MissingReference with brief in metadata",
                     );
+                    let mut metadata = json!({ "placeholder": brief });
+                    if let Some(info) = crate::relink::offline_metadata(clip) {
+                        for key in ["sha256", "streamIndex"] {
+                            if let Some(value) = info.get(key) {
+                                metadata[key] = value.clone();
+                            }
+                        }
+                    }
                     json!({
                         "OTIO_SCHEMA": "MissingReference.1",
                         "name": brief,
-                        "metadata": { "ovp": { "placeholder": brief } }
+                        "metadata": { "ovp": metadata }
                     })
                 }
                 ClipSource::Text { text, style_id } => {
@@ -194,14 +206,14 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                 );
             }
             let one_speed = WireRational::from_reduced(1, 1);
-            if clip.speed != one_speed {
+            if speed != one_speed {
                 report.add_loss(
                     "approximated",
                     format!("/sequences/{sequence_id}/clips/{cid}/speed"),
                     "clip.speed",
                     format!(
                         "Constant speed {}/{} stored in OTIO metadata for OVP reimport; source_range keeps the timeline extent so third-party OTIO hosts play at 1x",
-                        clip.speed.n, clip.speed.d
+                        speed.n, speed.d
                     ),
                 );
             }
@@ -216,7 +228,7 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                 "enabled": clip.enabled,
                 "metadata": {
                     "ovp": {
-                        "clipId": cid, "sourceIn": clip.source_in, "speed": clip.speed,
+                        "clipId": cid, "sourceIn": source_in, "speed": speed,
                         "linkGroup": clip.link_group,
                         "fades": clip.fades
                     }
@@ -284,7 +296,7 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
             "name": m.label,
             "color": match m.kind { MarkerKind::Scene => "CYAN", MarkerKind::Chapter => "ORANGE", MarkerKind::Note => "GREEN" },
             "marked_range": trange(m.frame as f64, m.length as f64, fps_f),
-            "metadata": { "ovp": { "markerId": mid } }
+            "metadata": { "ovp": { "markerId": mid, "kind": m.kind } }
         }));
         report.preserved_markers += 1;
     }
@@ -315,7 +327,58 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
     Ok((pretty + "\n", report))
 }
 
-/// Import an OpenTimelineIO `.otio` JSON document into a valid OVP v4 `Project` + explicit `LossReport`.
+// Convert integer frame and sample counts exactly, including NTSC rates.
+// For fractional OTIO values keep nine decimals of the target track unit.
+fn scaled_time(value: f64, clock: f64, rate: f64) -> OvpResult<Rational> {
+    let units = value * (rate / clock);
+    if clock <= 0. || !units.is_finite() || units.abs() > 9_007_199_254_740_991. {
+        return Err(OvpError::new(
+            ErrorCode::NumberRange,
+            "Invalid OTIO time or rate",
+        ));
+    }
+    let ticks = |hz: f64| {
+        let scaled = hz * 1001.;
+        (scaled >= 1. && scaled <= i64::MAX as f64 && (scaled.round() - scaled).abs() < 1e-7)
+            .then(|| scaled.round() as i128)
+    };
+    if value.fract() == 0. && value.abs() <= 9_007_199_254_740_991. {
+        if let (Some(from), Some(to)) = (ticks(clock), ticks(rate)) {
+            return Ok(Rational::new(value as i128 * to, from)?);
+        }
+    }
+    Ok(Rational::new((units * 1e9).round() as i128, 1_000_000_000)?)
+}
+
+// Every OTIO RationalTime carries its own rate, including both ends of a
+// transition and each part of a marked range.
+fn time_units(time: &Value, output_rate: f64, default: i64) -> OvpResult<i64> {
+    let Some(value) = time["value"].as_f64() else {
+        return Ok(default);
+    };
+    let rate = time["rate"].as_f64().unwrap_or(output_rate);
+    Ok(scaled_time(value, rate, output_rate)?
+        .checked_add(Rational::new(1, 2)?)?
+        .floor_i64()?)
+}
+
+// Global start is optional. An audio sample clock is never a picture rate.
+fn video_rate(doc: &Value) -> Option<f64> {
+    doc.pointer("/tracks/children")?
+        .as_array()?
+        .iter()
+        .filter(|t| {
+            !t["kind"]
+                .as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case("audio"))
+        })
+        .filter_map(|t| t["children"].as_array())
+        .flatten()
+        .filter_map(|item| item.pointer("/source_range/duration/rate")?.as_f64())
+        .find(|&rate| rate > 0.)
+}
+
+/// Import an OpenTimelineIO `.otio` JSON document into a valid OVP `Project` + explicit `LossReport`.
 pub fn import_otio(
     otio_json: &str,
     media_search_dir: Option<&Path>,
@@ -328,23 +391,27 @@ pub fn import_otio(
         .filter(|s| !s.is_empty())
         .unwrap_or("Imported OTIO")
         .to_string();
+    let saved_fps = serde_json::from_value::<WireRational>(doc["metadata"]["ovp"]["fps"].clone())
+        .ok()
+        .filter(|w| Rational::from_wire_positive(*w).is_ok());
     let fps_rate = doc
         .pointer("/global_start_time/rate")
         .and_then(Value::as_f64)
+        .filter(|&rate| rate > 0.)
+        .or_else(|| saved_fps.map(|fps| fps.n as f64 / fps.d as f64))
+        .or_else(|| video_rate(&doc))
         .unwrap_or(24.0);
     let fps = if (fps_rate - 23.976).abs() < 0.01 {
         WireRational::from_reduced(24000, 1001)
     } else if (fps_rate - 29.97).abs() < 0.01 {
         WireRational::from_reduced(30000, 1001)
+    } else if (fps_rate - 59.94).abs() < 0.01 {
+        WireRational::from_reduced(60000, 1001)
     } else {
         WireRational::from_reduced(fps_rate.round().max(1.0) as i64, 1)
     };
-    let fps = serde_json::from_value::<WireRational>(doc["metadata"]["ovp"]["fps"].clone())
-        .ok()
-        .filter(|w| {
-            Rational::from_wire_positive(*w).is_ok()
-                && (w.n as f64 / w.d as f64 - fps_rate).abs() < 1e-7
-        })
+    let fps = saved_fps
+        .filter(|w| (w.n as f64 / w.d as f64 - fps_rate).abs() < 1e-7)
         .unwrap_or(fps);
     let width = doc
         .pointer("/metadata/ovp/width")
@@ -371,24 +438,25 @@ pub fn import_otio(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("Marker")
                 .to_string();
-            let frame = m
-                .pointer("/marked_range/start_time/value")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-                .round() as i64;
-            let len = m
-                .pointer("/marked_range/duration/value")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-                .round()
-                .max(0.0) as i64;
+            let frame = time_units(&m["marked_range"]["start_time"], fps_rate, 0)?;
+            let len = time_units(&m["marked_range"]["duration"], fps_rate, 0)?;
+            let metadata = &m["metadata"]["ovp"];
+            // Older Studio exports only recorded the marker kind as a color.
+            let kind =
+                serde_json::from_value(metadata["kind"].clone()).unwrap_or_else(|_| {
+                    match (metadata["markerId"].as_str(), m["color"].as_str()) {
+                        (Some(_), Some("CYAN")) => MarkerKind::Scene,
+                        (Some(_), Some("ORANGE")) => MarkerKind::Chapter,
+                        _ => MarkerKind::Note,
+                    }
+                });
             markers.insert(
                 format!("m_{}", i + 1),
                 Marker {
                     label,
-                    kind: MarkerKind::Note,
+                    kind,
                     frame: frame.max(0),
-                    length: len,
+                    length: len.max(0),
                 },
             );
             report.preserved_markers += 1;
@@ -442,6 +510,36 @@ pub fn import_otio(
             );
             report.preserved_tracks += 1;
 
+            // Round successive boundaries, carrying the fraction across both
+            // clips and gaps. Rounding each duration alone changes the cut.
+            let rate = if is_audio {
+                AUDIO_RATE as f64
+            } else {
+                fps_rate
+            };
+            let mut residual = Rational::ZERO;
+            let mut duration_units = |item: &Value, gap: bool| -> OvpResult<i64> {
+                let duration = &item["source_range"]["duration"];
+                let value = duration["value"]
+                    .as_f64()
+                    .unwrap_or(if gap { 0. } else { 24. });
+                let clock = duration["rate"].as_f64().unwrap_or(fps_rate);
+                if value < 0. {
+                    return Err(OvpError::new(
+                        ErrorCode::NumberRange,
+                        "OTIO duration exceeds range",
+                    ));
+                }
+                let exact = scaled_time(value, clock, rate)?.checked_add(residual)?;
+                let rounded = exact.checked_add(Rational::new(1, 2)?)?.floor_i64()?;
+                // A non-empty clip must still occupy at least one track unit.
+                residual = if !gap && rounded < 1 {
+                    Rational::ZERO
+                } else {
+                    exact.checked_sub(Rational::from_i64(rounded))?
+                };
+                Ok(rounded.max(if gap { 0 } else { 1 }))
+            };
             let mut cursor: i64 = 0;
             let mut last_clip_id: Option<String> = None;
             let mut pending_trans: Option<(String, i64, i64, String, Value)> = None;
@@ -453,46 +551,24 @@ pub fn import_otio(
                         .and_then(Value::as_str)
                         .unwrap_or("");
                     if schema.starts_with("Gap") {
-                        let d_val = item
-                            .pointer("/source_range/duration/value")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0);
-                        let d_rate = item
-                            .pointer("/source_range/duration/rate")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(fps_rate);
-                        let scaled = (d_val / d_rate)
-                            * if is_audio {
-                                AUDIO_RATE as f64
-                            } else {
-                                fps_rate
-                            };
-                        if d_rate <= 0.
-                            || !scaled.is_finite()
-                            || !(0.0..=9_007_199_254_740_991.0).contains(&scaled)
-                        {
-                            return Err(OvpError::new(
-                                ErrorCode::NumberRange,
-                                "OTIO gap exceeds range",
-                            ));
+                        let units = duration_units(item, true)?;
+                        if units > 0 {
+                            last_clip_id = None;
+                            if let Some((_, _, _, tr_id, _)) = pending_trans.take() {
+                                report.add_loss(
+                                    "dropped",
+                                    &tr_id,
+                                    "transition.orphan",
+                                    "OTIO transition into a gap; omitted",
+                                );
+                            }
                         }
-                        let units = scaled.round() as i64;
                         cursor = cursor.checked_add(units.max(0)).ok_or_else(|| {
                             OvpError::new(ErrorCode::NumberRange, "OTIO gap exceeds range")
                         })?;
                     } else if schema.starts_with("Transition") {
-                        let before = item
-                            .pointer("/in_offset/value")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(4.0)
-                            .round()
-                            .max(1.0) as i64;
-                        let after = item
-                            .pointer("/out_offset/value")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(4.0)
-                            .round()
-                            .max(1.0) as i64;
+                        let before = time_units(&item["in_offset"], rate, 4)?.max(0);
+                        let after = time_units(&item["out_offset"], rate, 4)?.max(1);
                         if let Some(ref left_id) = last_clip_id {
                             pending_trans = Some((
                                 left_id.clone(),
@@ -524,21 +600,7 @@ pub fn import_otio(
                             .pointer("/source_range/start_time/rate")
                             .and_then(Value::as_f64)
                             .unwrap_or(fps_rate);
-                        let d_val = item
-                            .pointer("/source_range/duration/value")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(24.0);
-                        let d_rate = item
-                            .pointer("/source_range/duration/rate")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(fps_rate);
-                        let len_units = if is_audio {
-                            ((d_val / d_rate.max(1.0)) * AUDIO_RATE as f64)
-                                .round()
-                                .max(1.0) as i64
-                        } else {
-                            ((d_val / d_rate.max(1.0)) * fps_rate).round().max(1.0) as i64
-                        };
+                        let len_units = duration_units(item, false)?;
                         let src_in_sec = (s_val / s_rate.max(1.0)).max(0.0);
                         let meta = &item["metadata"]["ovp"];
                         let one = WireRational::from_reduced(1, 1);
@@ -580,6 +642,9 @@ pub fn import_otio(
                             .get(key)
                             .unwrap_or(&item["media_reference"]);
                         let url = reference["target_url"].as_str();
+                        let stream_index = reference
+                            .pointer("/metadata/ovp/streamIndex")
+                            .and_then(Value::as_i64);
                         let hash = reference
                             .pointer("/metadata/ovp/sha256")
                             .and_then(Value::as_str)
@@ -594,7 +659,9 @@ pub fn import_otio(
                                     let probed =
                                         probe_media_asset(&path, uri, Some(&cname)).ok()?;
                                     if !probed.vfr_indices.is_empty()
-                                        || hash.is_some_and(|h| h != probed.asset.sha256)
+                                        || hash.is_some_and(|h| {
+                                            !h.eq_ignore_ascii_case(&probed.asset.sha256)
+                                        })
                                     {
                                         return None;
                                     }
@@ -605,28 +672,49 @@ pub fn import_otio(
                                 }
                             };
                             let asset = assets.get(&aid)?;
-                            if hash.is_some_and(|h| h != asset.sha256) {
+                            if hash.is_some_and(|h| !h.eq_ignore_ascii_case(&asset.sha256)) {
                                 return None;
                             }
-                            let sid = asset
-                                .streams
-                                .iter()
-                                .find(|(_, stream)| {
-                                    matches!(
-                                        (is_audio, stream),
-                                        (true, Stream::Audio { .. })
-                                            | (false, Stream::Video { .. } | Stream::Still { .. })
-                                    )
-                                })?
-                                .0
-                                .clone();
-                            Some(ClipSource::Asset {
-                                asset_id: aid,
-                                stream_id: sid,
-                            })
+                            let sid = crate::relink::matching_stream(
+                                asset,
+                                tracks[&tid].kind,
+                                stream_index,
+                            )?;
+                            let timing = crate::relink::linked_timing(
+                                &asset.streams[sid],
+                                trim,
+                                requested_speed,
+                                fps,
+                                len_units,
+                            )
+                            .ok()?;
+                            // A head trim on an authored curve needs the reducer's
+                            // windowing logic. Leave it for explicit relinking.
+                            if timing.leading_gap > 0
+                                && (pending_trans.is_some()
+                                    || !meta["fades"].is_null()
+                                    || item["effects"].as_array().is_some_and(|v| !v.is_empty()))
+                            {
+                                return None;
+                            }
+                            Some((
+                                ClipSource::Asset {
+                                    asset_id: aid,
+                                    stream_id: sid.into(),
+                                },
+                                timing,
+                            ))
                         });
-                        let (source, src_in, speed, extensions) = if let Some(source) = linked {
-                            (source, trim, requested_speed, None)
+                        let mut leading_gap = 0;
+                        let (source, src_in, speed, extensions) = if let Some((source, timing)) =
+                            linked
+                        {
+                            leading_gap = timing.leading_gap;
+                            if leading_gap > 0 {
+                                report.add_loss("warning", &cid, "media.startOffset",
+                                    "Kept the gap before the first available sample or frame of the selected stream.");
+                            }
+                            (source, timing.source_in, timing.speed, None)
                         } else if reference["generator_kind"] == "OVP.CoreText" && !is_audio {
                             let style_id = format!("style_{cid}");
                             let style =
@@ -659,11 +747,14 @@ pub fn import_otio(
                                 format!("Offline media, select a local file to relink: {brief}"),
                             );
                             let mut info = crate::relink::offline_info(trim, hash);
-                            if requested_speed != one {
-                                if let Some(m) =
-                                    info.as_mut().and_then(|ext| ext.get_mut("studio.relink"))
-                                {
+                            if let Some(m) =
+                                info.as_mut().and_then(|ext| ext.get_mut("studio.relink"))
+                            {
+                                if requested_speed != one {
                                     m.insert("speed".into(), json!(requested_speed));
+                                }
+                                if let Some(index) = stream_index {
+                                    m.insert("streamIndex".into(), json!(index));
                                 }
                             }
                             (
@@ -708,8 +799,10 @@ pub fn import_otio(
                                 name: if cname.is_empty() { cid.clone() } else { cname },
                                 track_id: tid.clone(),
                                 source,
-                                start: cursor,
-                                length: len_units,
+                                start: cursor.checked_add(leading_gap).ok_or_else(|| {
+                                    OvpError::new(ErrorCode::NumberRange, "OTIO clip exceeds range")
+                                })?,
+                                length: len_units - leading_gap,
                                 source_in: src_in,
                                 speed,
                                 enabled: item
@@ -755,6 +848,12 @@ pub fn import_otio(
                                     };
                                 let lost_spatial =
                                     spatial.is_none() && titem["transition_type"] == "OVP_Spatial";
+                                let before = if is_audio || spatial.is_some() || envelope.is_some()
+                                {
+                                    before.max(1)
+                                } else {
+                                    before
+                                };
                                 if lost_spatial {
                                     report.add_loss(
                                         "dropped",
@@ -895,6 +994,14 @@ mod tests {
         assert_eq!(online.sequences["main"].clips[id].source_in, trim);
         let offline = read(&doc, None);
         assert!(offline.assets.is_empty());
+        let next = import_otio(&export_otio(&offline, "main").unwrap().0, None)
+            .unwrap()
+            .0;
+        assert_eq!(
+            next.sequences["main"].clips[id].extensions,
+            offline.sequences["main"].clips[id].extensions,
+            "a second offline handoff must retain both trim and media identity"
+        );
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("footage.mov");
         std::fs::copy(fixture.join("media/numbered.mov"), &file).unwrap();
@@ -1036,6 +1143,277 @@ mod tests {
             rc.extensions.as_ref().unwrap()["studio.relink"]["speed"],
             json!(WireRational::from_reduced(-1, 1)),
             "reverse speed survives import"
+        );
+        let again = import_otio(&export_otio(&re, "main").unwrap().0, None)
+            .unwrap()
+            .0;
+        let offline = again.sequences["main"]
+            .clips
+            .values()
+            .find(|c| c.name == "B")
+            .unwrap();
+        assert_eq!(offline.extensions, rc.extensions);
+    }
+
+    #[test]
+    fn selected_audio_stream_survives_online_and_repeated_offline_handoffs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("two-tracks.mov");
+        assert!(std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=mono:d=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "anoisesrc=r=48000:d=2:seed=71",
+                "-map",
+                "0:a",
+                "-map",
+                "1:a",
+                "-c:a",
+                "pcm_s16le"
+            ])
+            .arg(&file)
+            .status()
+            .unwrap()
+            .success());
+        let mut project = envelope_project();
+        let seq = project.sequences.get_mut("main").unwrap();
+        seq.transitions.clear();
+        seq.clips.remove("c2");
+        let track = seq.tracks.get_mut("v1").unwrap();
+        track.kind = TrackKind::Audio;
+        track.mix = Some(ovp_format::TrackMix {
+            gain_db: 0.,
+            pan: 0.,
+        });
+        let c = seq.clips.get_mut("c1").unwrap();
+        c.length = 48000;
+        c.source = ClipSource::Asset {
+            asset_id: "roll".into(),
+            stream_id: "dialogue".into(),
+        };
+        let mut asset = probe_media_asset(&file, "two-tracks.mov", None)
+            .unwrap()
+            .asset;
+        let second = asset.streams.remove("sound_1").unwrap();
+        asset.streams.insert("dialogue".into(), second);
+        project.assets.insert("roll".into(), asset);
+        ovp_domain::validate::validate_snapshot(&project).unwrap();
+        let data = export_otio(&project, "main").unwrap().0;
+        let verify = |p: &Project| {
+            let (mix, _) =
+                ovp_media::mix_sequence_from_files(p, "main", 0, 1024, tmp.path()).unwrap();
+            assert!(
+                mix.left.iter().any(|s| s.abs() > 0.01),
+                "the first stream is silent"
+            );
+        };
+        verify(&project);
+        verify(&import_otio(&data, Some(tmp.path())).unwrap().0);
+        let first = import_otio(&data, None).unwrap().0;
+        let copy = export_otio(&first, "main").unwrap().0;
+        let offline = import_otio(&copy, None).unwrap().0;
+        let id = offline.sequences["main"].clips.keys().next().unwrap();
+        let tx =
+            crate::relink_transaction(&offline, "main", "main", id, tmp.path(), &file).unwrap();
+        let mut reducer = ovp_domain::ProjectReducer::new(offline, "main").unwrap();
+        reducer.submit(&tx, "human", false, None).unwrap();
+        verify(&reducer.project);
+
+        let mut doc: Value = serde_json::from_str(&data).unwrap();
+        let reference =
+            &mut doc["tracks"]["children"][0]["children"][0]["media_references"]["DEFAULT_MEDIA"];
+        reference["metadata"]["ovp"]["sha256"] =
+            json!(project.assets["roll"].sha256.to_uppercase());
+        verify(&import_otio(&doc.to_string(), Some(tmp.path())).unwrap().0);
+        doc["tracks"]["children"][0]["children"][0]["media_references"]["DEFAULT_MEDIA"]
+            ["metadata"]["ovp"]["streamIndex"] = json!(9);
+        let missing = import_otio(&doc.to_string(), Some(tmp.path())).unwrap().0;
+        let (id, clip) = missing.sequences["main"].clips.iter().next().unwrap();
+        assert!(matches!(clip.source, ClipSource::Placeholder { .. }));
+        assert_eq!(
+            crate::relink_transaction(&missing, "main", "main", id, tmp.path(), &file)
+                .unwrap_err()
+                .code,
+            ErrorCode::StreamType
+        );
+    }
+
+    #[test]
+    fn delayed_recording_and_trimmed_still_match_manual_relink() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("late.mov");
+        let still = dir.path().join("plate.png");
+        for (path, args) in [
+            (
+                &recording,
+                vec![
+                    "-itsoffset",
+                    "0.32",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "anullsrc=r=48000:cl=mono:d=1.68",
+                    "-c:v",
+                    "mpeg4",
+                    "-c:a",
+                    "pcm_s16le",
+                ],
+            ),
+            (&still, vec!["-frames:v", "1"]),
+        ] {
+            assert!(std::process::Command::new("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=96x64:rate=25:d=2"
+                ])
+                .args(args)
+                .arg(path)
+                .status()
+                .unwrap()
+                .success());
+        }
+        for (kind, file, trim) in [("Video", &still, 10.), ("Audio", &recording, 0.)] {
+            let data = json!({"global_start_time":rt(0., 25.),
+                "tracks":{"children":[{"kind":kind,"children":[{
+                    "OTIO_SCHEMA":"Clip.2", "source_range":trange(trim,50.,25.),
+                    "media_reference":{"OTIO_SCHEMA":"ExternalReference.1","target_url":file.file_name().unwrap().to_str().unwrap()}
+                }]}]}}).to_string();
+            let (offline, _) = import_otio(&data, None).unwrap();
+            let id = offline.sequences["main"]
+                .clips
+                .keys()
+                .next()
+                .unwrap()
+                .clone();
+            let tx =
+                crate::relink_transaction(&offline, "main", "main", &id, dir.path(), file).unwrap();
+            let mut reducer = ovp_domain::ProjectReducer::new(offline, "main").unwrap();
+            reducer.submit(&tx, "human", false, None).unwrap();
+            let (online, _) = import_otio(&data, Some(dir.path())).unwrap();
+            for project in [online, reducer.project] {
+                let clip = &project.sequences["main"].clips[&id];
+                assert!(matches!(clip.source, ClipSource::Asset { .. }));
+                if kind == "Audio" {
+                    assert_eq!((clip.start, clip.length), (15360, 80640));
+                    assert_eq!(clip.source_in, WireRational::from_reduced(8, 25));
+                } else {
+                    assert_eq!((clip.start, clip.length), (0, 50));
+                    assert_eq!(clip.source_in, WireRational::from_reduced(0, 1));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mixed_rate_markers_and_transition_handles_keep_timeline_time() {
+        let mut project = envelope_project();
+        let seq = project.sequences.get_mut("main").unwrap();
+        seq.markers.insert(
+            "scene".into(),
+            Marker {
+                label: "Act II".into(),
+                kind: MarkerKind::Chapter,
+                frame: 24,
+                length: 12,
+            },
+        );
+        let data = export_otio(&project, "main").unwrap().0;
+        let mut doc: Value = serde_json::from_str(&data).unwrap();
+        let span = &mut doc["tracks"]["markers"][0]["marked_range"];
+        span["start_time"] = rt(48000., 48000.);
+        span["duration"] = rt(500., 1000.);
+        let tr = &mut doc["tracks"]["children"][0]["children"][1];
+        tr["in_offset"] = rt(25., 50.);
+        tr["out_offset"] = rt(24000., 48000.);
+        let (after, _) = import_otio(&doc.to_string(), None).unwrap();
+        let seq = &after.sequences["main"];
+        assert_eq!(
+            seq.markers["m_1"],
+            project.sequences["main"].markers["scene"]
+        );
+        let t = seq.transitions.values().next().unwrap();
+        assert_eq!((t.before, t.after), (12, 12));
+    }
+
+    #[test]
+    fn otio_infers_ntsc_video_rate_and_preserves_zero_dissolve_handle() {
+        let mut project = envelope_project();
+        let seq = project.sequences.get_mut("main").unwrap();
+        let fps = WireRational::from_reduced(60000, 1001);
+        seq.fps = fps;
+        let tr = seq.transitions.get_mut("t1").unwrap();
+        tr.kind = TransitionKind::Dissolve;
+        tr.before = 0;
+        let data = export_otio(&project, "main").unwrap().0;
+        let mut doc: Value = serde_json::from_str(&data).unwrap();
+        doc["metadata"] = json!({});
+        for start in [Value::Null, rt(0., 60000. / 1001.)] {
+            doc["global_start_time"] = start;
+            let (after, _) = import_otio(&doc.to_string(), None).unwrap();
+            let seq = &after.sequences["main"];
+            assert_eq!(seq.fps, fps);
+            assert_eq!(seq.transitions.values().next().unwrap().before, 0);
+        }
+    }
+
+    #[test]
+    fn mixed_rate_clip_and_gap_boundaries_do_not_accumulate_rounding_error() {
+        assert_eq!(
+            time_units(&rt(698., 24000. / 1001.), 30000. / 1001., 0).unwrap(),
+            873
+        );
+        let mut children = vec![];
+        for _ in 0..12 {
+            children.push(json!({"OTIO_SCHEMA":"Clip.2", "name":"Shot",
+                "source_range":trange(0., 1., 24.)}));
+            children.push(json!({"OTIO_SCHEMA":"Gap.1", "source_range":trange(0., 1., 24.)}));
+            children.push(json!({"OTIO_SCHEMA":"Gap.1", "source_range":trange(0., 0., 24.)}));
+        }
+        children.push(json!({"OTIO_SCHEMA":"Clip.2", "name":"End",
+            "source_range":trange(0., 30., 30.)}));
+        let doc = json!({"OTIO_SCHEMA":"Timeline.1", "global_start_time":rt(0.,30.),
+            "tracks":{"children":[{"kind":"Video","children":children}]}});
+        let (after, _) = import_otio(&doc.to_string(), None).unwrap();
+        let last = after.sequences["main"]
+            .clips
+            .values()
+            .find(|c| c.name == "End")
+            .unwrap();
+        assert_eq!(last.start, 30, "24 items at 24 fps occupy one second");
+    }
+
+    #[test]
+    fn otio_transitions_on_either_side_of_a_gap_do_not_join_distant_clips() {
+        let data = export_otio(&envelope_project(), "main").unwrap().0;
+        let mut doc: Value = serde_json::from_str(&data).unwrap();
+        let children = doc["tracks"]["children"][0]["children"]
+            .as_array_mut()
+            .unwrap();
+        children.insert(
+            2,
+            json!({"OTIO_SCHEMA":"Gap.1", "source_range":trange(0., 16., 24.)}),
+        );
+        children.insert(3, children[1].clone());
+        let (after, report) = import_otio(&doc.to_string(), None).unwrap();
+        assert!(after.sequences["main"].transitions.is_empty());
+        assert_eq!(
+            report
+                .losses
+                .iter()
+                .filter(|e| e.feature == "transition.orphan")
+                .count(),
+            2
         );
     }
 

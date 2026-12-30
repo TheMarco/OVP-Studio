@@ -65,8 +65,10 @@ struct OvpVideoDecoder {
     AVFrame *cached;     // most recently returned frame (pts <= last target)
     AVFrame *lookahead;  // next frame already read from decoder (pts > last target)
     int started;
+    int draining;
     int has_cached;
     int has_lookahead;
+    int64_t origin_pts;
     int64_t cached_pts;
     int lut_trc, lut_ready;
     float to_linear[4097], from_linear[4097];
@@ -386,18 +388,28 @@ OvpVideoDecoder *ovp_vdec_open_track(const char *path, int stream_index, const c
 #endif
     v->info.time_base_num = st->time_base.num;
     v->info.time_base_den = st->time_base.den;
+    v->origin_pts = st->start_time == AV_NOPTS_VALUE ? 0 : st->start_time;
+    // For short reordered Matroska video, stream discovery can substitute
+    // the audio start and container duration. Cache the first actual picture
+    // in that case, so relative seeks agree with the importer's packet walk.
+    const int probe_origin = st->duration != AV_NOPTS_VALUE &&
+                             av_match_name("matroska", v->fmt->iformat->name);
     // JPEG EXIF and some other still formats deliver orientation on the
     // decoded image, not the stream. Cache that first image before publishing
     // dimensions to the caller. Do not pre-decode ordinary video or apply
     // both a container and a frame transform.
-    if (!display && av_match_name(v->fmt->iformat->name,
-                    "image2,image2pipe,jpeg_pipe,tiff_pipe,png_pipe,webp_pipe,mjpeg")) {
+    const int probe_orientation = !display && av_match_name(v->fmt->iformat->name,
+                    "image2,image2pipe,jpeg_pipe,tiff_pipe,png_pipe,webp_pipe,mjpeg");
+    if (probe_origin || probe_orientation) {
         if (v->dec->width <= 0 || v->dec->height <= 0 ||
             v->dec->width > 32768 || v->dec->height > 32768 ||
-            decode_at(v, ovp_vdec_start_pts(v)) < 0) {
+            decode_at(v, probe_origin ? INT64_MIN : v->origin_pts) < 0) {
             ovp_vdec_close(v);
             return NULL;
         }
+        if (probe_origin) v->origin_pts = v->cached_pts;
+    }
+    if (probe_orientation) {
         const AVFrameSideData *side = av_frame_get_side_data(v->cached, AV_FRAME_DATA_DISPLAYMATRIX);
         if (side && side->size >= 9 * sizeof(int32_t))
             display = (const int32_t *)side->data;
@@ -512,6 +524,7 @@ static int receive_next_frame(OvpVideoDecoder *v, AVFrame *dst) {
                 if (pr != AVERROR_EOF) return pr;
                 int flush = avcodec_send_packet(v->dec, NULL);
                 if (flush < 0) return flush;
+                v->draining = 1;
                 break;
             }
             if (v->pkt->stream_index == v->stream_idx) {
@@ -528,8 +541,7 @@ static int receive_next_frame(OvpVideoDecoder *v, AVFrame *dst) {
 // Position v->cached to the last frame with pts <= target_pts (exact presentation lookup),
 // preserving any lookahead frame whose pts > target_pts so sequential playback never skips a frame.
 int64_t ovp_vdec_start_pts(const OvpVideoDecoder *v) {
-    const int64_t start = v->fmt->streams[v->stream_idx]->start_time;
-    return start == AV_NOPTS_VALUE ? 0 : start;
+    return v->origin_pts;
 }
 
 static int seek_and_decode_to(OvpVideoDecoder *v, int64_t target_pts) {
@@ -558,6 +570,15 @@ restart:
             }
         }
         v->started = 1;
+        if (v->draining) {
+            // HEVC can still have delayed pictures queued after the null
+            // packet. Finish that drain before a rewind so the old last
+            // frame cannot become the first picture at the new position.
+            while (avcodec_receive_frame(v->dec, v->frame) == 0) {
+                av_frame_unref(v->frame);
+            }
+            v->draining = 0;
+        }
         avcodec_flush_buffers(v->dec);
         av_frame_unref(v->cached);
         av_frame_unref(v->lookahead);
@@ -654,6 +675,7 @@ static int retry_in_software(OvpVideoDecoder *v, int64_t target_pts) {
     av_frame_unref(v->cached);
     av_frame_unref(v->lookahead);
     v->has_cached = v->has_lookahead = 0;
+    v->draining = 0;
     avcodec_free_context(&v->dec);
     av_buffer_unref(&v->hw_device);
     v->dec = sw;
@@ -1041,19 +1063,19 @@ static int audio_cursor_fill(AudioCursor *c) {
             c->need_anchor = 0;
             int64_t delta = av_sat_sub64(first, c->origin);
             int64_t position = av_rescale_q(delta, c->fmt->streams[c->stream]->time_base, (AVRational){1,48000});
+            // An Ogg Opus seek can land on the first packet at -pre_skip.
+            // The decoder already trimmed its padding, so normalize the
+            // timestamp before deciding whether this anchor is usable.
+            if (c->dec->codec_id == AV_CODEC_ID_OPUS && c->dec->initial_padding > 0 &&
+                !strcmp(c->fmt->iformat->name, "ogg")) {
+                position = av_sat_add64(position, c->dec->initial_padding);
+            }
             if (draining || first == AV_NOPTS_VALUE || position < 0 || position > c->skip) {
                 if (av_seek_frame(c->fmt, c->stream, c->origin, AVSEEK_FLAG_BACKWARD) < 0) return -9;
                 avcodec_flush_buffers(c->dec);
                 c->eof = 0;
                 av_frame_unref(c->frame);
                 continue;
-            }
-            // Ogg Opus timestamps include the negative pre-skip, but the
-            // decoder also removes initial padding on the first packet after seek.
-            if (c->dec->codec_id == AV_CODEC_ID_OPUS && c->dec->initial_padding > 0 &&
-                !strcmp(c->fmt->iformat->name, "ogg")) {
-                position = av_sat_add64(position, c->dec->initial_padding);
-                if (position > c->skip) return -9;
             }
             // Preserve the full-decode resampler phase. Start on an
             // integral output sample and prime the missing fraction of an

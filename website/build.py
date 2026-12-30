@@ -182,7 +182,7 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.6.0-1_amd64.deb"
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.6.1-1_amd64.deb"
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
     variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))

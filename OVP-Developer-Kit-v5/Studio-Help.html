@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVP Studio 0.6.0 · Editor manual</title>
+<title>OVP Studio 0.6.1 · Editor manual</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
 body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
@@ -15,7 +15,7 @@ p,li{overflow-wrap:anywhere}
 #manual-search [role=status]:not(:empty){margin:.6em 0}
 @media print{html,body,h2,a{background:white;color:black}#manual-search{display:none}}
 </style>
-<h1>OVP Studio 0.6.0</h1><p>Editor manual · Available offline</p>
+<h1>OVP Studio 0.6.1</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
 <a href="#cuts">Projects and alternate cuts</a>
@@ -37,17 +37,17 @@ p,li{overflow-wrap:anywhere}
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
 <h2>Start a project</h2>
-<p>This manual covers OVP Studio 0.6.0. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
+<p>This manual covers OVP Studio 0.6.1. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
-<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.6.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.6.1-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="upgrade">Upgrade to 0.6.0</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. If you share edit history, upgrade every computer to 0.6.0 or later before using automatic audio sync or ducking. These edits can now record which reference clips they depend on. Older versions may be unable to replay them.</p>
+<h3 id="upgrade">Upgrade to 0.6.1</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. If you share edit history, update every computer to 0.6.1 before trimming or splitting offline shots. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
@@ -117,6 +117,7 @@ p,li{overflow-wrap:anywhere}
 <p>Enable proxy playback for editing. Switch back to originals to judge fine detail. A proxy is a smaller preview copy. Keep the original media for export.</p>
 <h3 id="relink">Reconnect missing files</h3>
 <p>After a move, approve external files again if prompted. Open <strong>Locate offline assets</strong> on Mac or <strong>Locate offline media</strong> on Windows and Ubuntu, then select the enclosing folder. Studio checks file contents against the original SHA-256 before relinking matches together. A matching filename alone is insufficient.</p>
+<p>When you split or trim an offline shot imported from Premiere Pro or OpenTimelineIO, Studio keeps the new source range for relinking. If a recording starts with picture before sound, the audio track keeps that opening gap. After reconnecting, check both sides of the cut. For edits made in earlier versions, check the first source frame against the original project.</p>
 <p>For one missing shot on Mac, select it and choose <strong>File → Relink Selected Clip…</strong>.</p>
 </section>
 <section id="creator">
@@ -237,7 +238,7 @@ p,li{overflow-wrap:anywhere}
 </ol>
 <h3 id="cue-edit">Correct timing, style and language</h3>
 <p>Set Language and Label before importing to create a named track. Use <strong>Import into track</strong> to add cues to an existing one. Give each translation its own track, label and language. Show the language you want to burn into a movie and hide the others. Hide all caption tracks for a clean master.</p>
-<p>For delivery you can also import and export UTF-8 TTML, SCC and MCC. Leave Language blank to use the language from TTML. Simultaneous speakers appear on separate lines during the overlap. Check the conversion warnings and review the exported cues in the receiving editor. SCC and MCC exports use 29.97 drop-frame timing and may replace unsupported characters.</p>
+<p>For delivery you can also import and export UTF-8 TTML, SCC and MCC. Leave Language blank to use the language from TTML. Overlapping TTML lines follow their order in the file. Studio warns you if it has to use timing order instead. Check the conversion warnings and review the exported cues in the receiving editor. SCC and MCC exports use 29.97 drop-frame timing and may replace unsupported characters. If you see a timing warning, check the first cue and any rapid changes. Shorten long lines or leave more time between cues before exporting again.</p>
 <p>For SCC and MCC, a first caption between 01:00 and 01:05 (hours and minutes) usually indicates a one-hour programme clock. Studio removes that hour on import and in source search. Select <strong>Keep timecodes</strong> to preserve it. Live roll-up text is grouped as it appears.</p>
 <p>Studio reads SRT and WebVTT as plain text. It removes inline styling, decodes common entities and keeps line breaks. Each SRT timing line starts a cue, even when the separator is missing. Studio removes the cue number immediately above the timing line. Text after a blank line stays with the current cue until the next timing line. Check the import report for empty cues and cues too short to fit a free frame. One Undo removes the whole import, including long subtitle files.</p>
 <p>Enter whole frames for <strong>Start</strong> and <strong>End</strong>. End is the first frame after the cue. Move both fields to shift a cue later. Choose <strong>Split at playhead</strong> inside a cue or <strong>Merge with next</strong> to join adjacent lines. The correction fields update to show the selected cue’s new text and times. Save any changes you have typed with <strong>Apply correction</strong> before merging or splitting.</p>
@@ -268,7 +269,7 @@ p,li{overflow-wrap:anywhere}
 <h3 id="music-fit">Fit music to length</h3>
 <p>Select an unlinked music clip at normal speed before you add effects, fades or transitions. Open <strong>Fit music to length</strong>, enter a duration in frames and choose <strong>Check fit</strong>. Review the nearest beat-aligned duration and the number of joins. Choose <strong>Apply fit</strong>, then listen at each crossfade. You can edit these cuts or undo the fit without changing your source file. The clip and the target can each be up to ten minutes long.</p>
 <h3 id="ducking">Lower music under speech</h3>
-<p>Select the music clip. Choose the overlapping voice clip as the reference. Start with a 6 dB reduction. A shorter attack lowers the music faster. A longer release brings it back more gradually. Choose <strong>Preview gain curve</strong>, apply ducking and listen to the first and last words.</p>
+<p>Select the music clip. Choose the overlapping voice clip as the reference. Start with a 6 dB reduction. A shorter attack lowers the music faster. A longer release brings it back more gradually. You can set up to five seconds of attack and ten seconds of release. Choose <strong>Preview gain curve</strong>, apply ducking and listen to the first and last words.</p>
 <p>Changing the amount for the same pair replaces the previous reduction. Your manual gain changes remain in the mix. A separate voice clip can add another reduction where the voices overlap.</p>
 <h3 id="clean">Compare a cleaned voice</h3>
 <p>Select the voice clip and park inside it. <strong>Original</strong> and <strong>Clean</strong> audition up to five seconds in isolation. Clean filters low frequencies below 80 Hz, targets −16 LUFS and limits peaks to −1 dB. Each preview measures its own excerpt. Choose <strong>Save cleaned voice WAV…</strong> for the complete clip. This writes a separate file. The cut still uses the original recording.</p>

@@ -1,11 +1,10 @@
 //! Explicit local relinking. Never search a directory on behalf of an imported locator.
 use ovp_format::{
     ClipSource, ErrorCode, Operation, OvpError, OvpResult, Project, Stream, TrackKind, Transaction,
-    SCHEMA_VERSION,
 };
 use std::{fs, path::Path};
 
-use ovp_time::WireRational;
+use ovp_time::{Rational, WireRational};
 use std::collections::BTreeMap;
 
 // A placeholder has static timing. Keep the requested trim in a namespaced
@@ -19,6 +18,110 @@ pub(crate) fn offline_info(
         info.insert("sha256".into(), serde_json::json!(hash));
     }
     Some(BTreeMap::from([("studio.relink".into(), info)]))
+}
+
+// A relinked asset can still carry the original import metadata. Only
+// placeholders defer their timing and media identity to this extension.
+pub(crate) fn offline_metadata(
+    clip: &ovp_format::Clip,
+) -> Option<&BTreeMap<String, serde_json::Value>> {
+    if !matches!(clip.source, ClipSource::Placeholder { .. }) {
+        return None;
+    }
+    clip.extensions.as_ref()?.get("studio.relink")
+}
+
+pub(crate) fn offline_timing(
+    clip: &ovp_format::Clip,
+) -> OvpResult<(WireRational, Option<WireRational>)> {
+    let info = offline_metadata(clip);
+    let read = |key: &str| {
+        info.and_then(|m| m.get(key))
+            .map(|v| serde_json::from_value::<WireRational>(v.clone()))
+            .transpose()
+            .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))
+    };
+    Ok((read("sourceIn")?.unwrap_or(clip.source_in), read("speed")?))
+}
+
+pub(crate) fn stream_index(stream: &Stream) -> Option<i64> {
+    match stream {
+        Stream::Audio { index, .. } | Stream::Video { index, .. } => Some(*index),
+        Stream::Still { .. } => None,
+    }
+}
+
+// Project stream IDs may be renamed. A container index identifies the
+// selected stream across probes of the same media, even for alternate audio.
+pub(crate) fn matching_stream(
+    asset: &ovp_format::Asset,
+    kind: TrackKind,
+    requested: Option<i64>,
+) -> Option<&str> {
+    asset
+        .streams
+        .iter()
+        .find(|(_, stream)| {
+            matches!(
+                (kind, stream),
+                (
+                    TrackKind::Video,
+                    Stream::Video { .. } | Stream::Still { .. }
+                ) | (TrackKind::Audio, Stream::Audio { .. })
+            ) && (requested.is_none() || stream_index(stream) == requested)
+        })
+        .map(|(id, _)| id.as_str())
+}
+
+pub(crate) struct LinkedTiming {
+    pub source_in: WireRational,
+    pub speed: WireRational,
+    pub leading_gap: i64,
+}
+
+/// Imported source ranges use the container clock. Keep the original end
+/// and leave an empty timeline interval before a delayed stream starts.
+pub(crate) fn linked_timing(
+    stream: &Stream,
+    source_in: WireRational,
+    speed: WireRational,
+    fps: WireRational,
+    length: i64,
+) -> OvpResult<LinkedTiming> {
+    let mut timing = LinkedTiming {
+        source_in,
+        speed,
+        leading_gap: 0,
+    };
+    let (start, rate) = match stream {
+        Stream::Still { .. } => {
+            timing.source_in = WireRational::from_reduced(0, 1);
+            timing.speed = WireRational::from_reduced(1, 1);
+            return Ok(timing);
+        }
+        Stream::Audio { start_offset, .. } => {
+            (*start_offset, Rational::from_i64(ovp_time::AUDIO_RATE))
+        }
+        Stream::Video { start_offset, .. } => (*start_offset, Rational::from_wire_positive(fps)?),
+    };
+    let Some(start) = start else {
+        return Ok(timing);
+    };
+    let origin = Rational::from_wire_nonneg(source_in)?;
+    let delay = Rational::from_wire_nonneg(start)?.checked_sub(origin)?;
+    let speed = Rational::from_wire(speed)?;
+    if delay > Rational::ZERO && speed > Rational::ZERO {
+        let gap = delay.checked_mul(rate)?.checked_div(speed)?.ceil_i64()?;
+        if gap >= length {
+            return Err(OvpError::new(
+                ErrorCode::SourceOutOfRange,
+                "The selected stream starts after this edit ends",
+            ));
+        }
+        timing.leading_gap = gap;
+        timing.source_in = ovp_time::source_time(origin, gap, rate, speed)?.to_wire_nonneg()?;
+    }
+    Ok(timing)
 }
 
 pub fn relink_transaction(
@@ -67,44 +170,33 @@ pub fn relink_transaction(
         ClipSource::Placeholder { .. } => {
             let media = ovp_media::probe_media_asset(&file, &uri, None)?;
             let hash = media.asset.sha256.clone();
-            let info = clip
-                .extensions
-                .as_ref()
-                .and_then(|ext| ext.get("studio.relink"));
-            if info
+            if offline_metadata(clip)
                 .and_then(|m| m.get("sha256"))
                 .and_then(|v| v.as_str())
-                .is_some_and(|h| h != hash)
+                .is_some_and(|h| !h.eq_ignore_ascii_case(&hash))
             {
                 return Err(OvpError::new(
                     ErrorCode::HashMismatch,
                     "Selected file differs from the imported media checksum",
                 ));
             }
-            let source_in = info
-                .and_then(|m| m.get("sourceIn"))
-                .map(|v| serde_json::from_value::<WireRational>(v.clone()))
-                .transpose()
-                .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))?
-                .unwrap_or(clip.source_in);
             let kind = seq.tracks[&clip.track_id].kind;
-            let sid = media
-                .asset
-                .streams
-                .iter()
-                .find(|(_, s)| {
-                    matches!(
-                        (kind, s),
-                        (
-                            TrackKind::Video,
-                            Stream::Video { .. } | Stream::Still { .. }
-                        ) | (TrackKind::Audio, Stream::Audio { .. })
-                    )
-                })
-                .map(|(k, _)| k.clone())
+            let requested = offline_metadata(clip)
+                .and_then(|m| m.get("streamIndex"))
+                .and_then(serde_json::Value::as_i64);
+            let sid = matching_stream(&media.asset, kind, requested)
+                .map(str::to_owned)
                 .ok_or_else(|| {
                     OvpError::new(ErrorCode::StreamType, "No matching stream in this file")
                 })?;
+            let (source_in, speed) = offline_timing(clip)?;
+            let timing = linked_timing(
+                &media.asset.streams[&sid],
+                source_in,
+                speed.unwrap_or(clip.speed),
+                seq.fps,
+                clip.length,
+            )?;
             let aid = format!("linked_{}", hash);
             if let Some(existing) = project.assets.get(&aid) {
                 if existing.sha256 != hash {
@@ -140,6 +232,16 @@ pub fn relink_transaction(
                 tmp.persist(dir.join(format!("{key}.json")))
                     .map_err(|e| io(e.error))?;
             }
+            if timing.leading_gap > 0 {
+                ops.push(Operation::ClipTrim {
+                    sequence_id: sequence.into(),
+                    clip_id: clip_id.into(),
+                    edge: ovp_format::EditEdge::Head,
+                    to: None,
+                    delta: Some(timing.leading_gap),
+                    mode: ovp_format::EditMode::Place,
+                });
+            }
             ops.push(Operation::ClipReplace {
                 sequence_id: sequence.into(),
                 clip_id: clip_id.into(),
@@ -147,15 +249,13 @@ pub fn relink_transaction(
                     asset_id: aid,
                     stream_id: sid,
                 },
-                source_in,
+                source_in: timing.source_in,
             });
-            if let Some(speed) = info.and_then(|m| m.get("speed")) {
-                let speed = serde_json::from_value(speed.clone())
-                    .map_err(|e| OvpError::new(ErrorCode::InvalidInput, e.to_string()))?;
+            if timing.speed != clip.speed {
                 ops.push(Operation::ClipSpeed {
                     sequence_id: sequence.into(),
                     clip_id: clip_id.into(),
-                    speed,
+                    speed: timing.speed,
                 });
             }
             hash
@@ -168,7 +268,7 @@ pub fn relink_transaction(
         }
     };
     let tx = Transaction {
-        api_version: SCHEMA_VERSION.into(),
+        api_version: project.schema_version.clone(),
         project_id: project.project_id.clone(),
         branch_id: branch.into(),
         base_revision: project.revision,
@@ -274,7 +374,7 @@ pub fn recover_folder(
         ));
     }
     Ok(Transaction {
-        api_version: SCHEMA_VERSION.into(),
+        api_version: project.schema_version.clone(),
         project_id: project.project_id.clone(),
         branch_id: branch.into(),
         base_revision: project.revision,
@@ -317,6 +417,40 @@ mod tests {
     }
 
     #[test]
+    fn relink_uses_the_project_schema_for_reverse_and_freeze() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v5/examples");
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("numbered.mov");
+        fs::copy(fixture.join("media/numbered.mov"), &file).unwrap();
+        let mut p: Project =
+            ovp_format::parse_dto(&fs::read_to_string(fixture.join("project.json")).unwrap())
+                .unwrap();
+        for numerator in [-1, 0] {
+            let c = p
+                .sequences
+                .get_mut("main")
+                .unwrap()
+                .clips
+                .get_mut("opening")
+                .unwrap();
+            c.source_in = WireRational::from_reduced(8, 1);
+            c.speed = WireRational::from_reduced(numerator, 1);
+            ovp_domain::validate::validate_snapshot(&p).unwrap();
+            let data = crate::export_otio(&p, "main").unwrap().0;
+            let offline = crate::import_otio(&data, None).unwrap().0;
+            let tx =
+                relink_transaction(&offline, "main", "main", "v1_c1", tmp.path(), &file).unwrap();
+            assert_eq!(tx.api_version, offline.schema_version);
+            let mut editor = ovp_domain::ProjectReducer::new(offline, "main").unwrap();
+            editor.submit(&tx, "human", false, None).unwrap();
+            let linked = &editor.project.sequences["main"].clips["v1_c1"];
+            assert_eq!(linked.speed.n, numerator);
+            assert_eq!(linked.source_in, WireRational::from_reduced(8, 1));
+        }
+    }
+
+    #[test]
     fn explicit_relink_preserves_source_time_and_checks_known_assets() {
         let fixture =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
@@ -345,7 +479,9 @@ mod tests {
             brief: "camera A".into(),
             media_kind: ovp_format::PlaceholderKind::Video,
         };
-        let ops = tx(&p).unwrap().operations;
+        let change = tx(&p).unwrap();
+        assert_eq!(change.api_version, ovp_format::SCHEMA_VERSION);
+        let ops = change.operations;
         assert!(matches!(ops[1],Operation::ClipReplace{source_in,..} if source_in==trim));
         let mut editor = ovp_domain::ProjectReducer::new(p.clone(), "main").unwrap();
         editor

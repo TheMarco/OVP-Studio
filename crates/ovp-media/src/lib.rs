@@ -1073,6 +1073,12 @@ fn pts_is_uniform(pts: &[i64], end_exclusive: i64) -> bool {
         && end_exclusive - pts[pts.len() - 1] == step
 }
 
+fn is_matroska(format_name: &str) -> bool {
+    format_name
+        .split(',')
+        .any(|f| matches!(f.trim(), "matroska" | "webm"))
+}
+
 /// True for single-image inputs (png/jpeg stills, attached pictures): they
 /// become `Stream::Still` with no duration/startOffset rather than a timed
 /// video stream whose synthetic duration would break clip bounds (V4 §4.1).
@@ -1097,10 +1103,10 @@ fn is_still_stream(st: &serde_json::Value, format_name: &str) -> bool {
     {
         return true;
     }
-    if STILL_CODECS.contains(&codec) && (frames == Some("1") || (timeless && frames.is_none())) {
-        return true;
-    }
-    false
+    // Matroska omits both fields even for long tracks of JPEG or PNG frames.
+    // Treat those as timed video and let the presentation scan find the end.
+    STILL_CODECS.contains(&codec)
+        && (frames == Some("1") || (timeless && frames.is_none() && !is_matroska(format_name)))
 }
 
 /// Counter-clockwise display rotation bucket (0/90/180/270) from the
@@ -1503,53 +1509,11 @@ pub fn probe_media_asset_with_progress(
         .to_string();
     let mut streams = BTreeMap::new();
     let mut vfr_indices = BTreeMap::new();
-    let mut raw_origins: Vec<(String, String)> = Vec::new();
+    let mut raw_origins: Vec<(String, Rational, String)> = Vec::new();
     let mut display_notes: Vec<(String, String)> = Vec::new();
     let mut vid_n = 0usize;
     let mut aud_n = 0usize;
     let mut still_n = 0usize;
-
-    // First pass: signed raw start per timed stream, so each startOffset is
-    // measured from the normalized container zero (the minimum raw start,
-    // V4 §4.1). Negative starts from edit lists or delayed audio shift the
-    // zero instead of being clamped away. Stills carry no timing.
-    let mut raw_starts: Vec<Option<(Rational, String)>> = Vec::with_capacity(raw_streams.len());
-    let mut container_zero: Option<Rational> = None;
-    for st in raw_streams {
-        let ctype = st["codec_type"].as_str().unwrap_or("");
-        let timed = (ctype == "video" && !is_still_stream(st, &format_name)) || ctype == "audio";
-        if !timed {
-            raw_starts.push(None);
-            continue;
-        }
-        let tb = st["time_base"]
-            .as_str()
-            .and_then(|s| parse_ffprobe_rat(s).ok());
-        let fallback_den = if ctype == "audio" {
-            st["sample_rate"]
-                .as_str()
-                .and_then(|s| s.parse::<i64>().ok())
-                .unwrap_or(48000)
-        } else {
-            24000
-        };
-        let tb_rat = tb
-            .and_then(|w| Rational::from_wire_positive(w).ok())
-            .unwrap_or(Rational::new(1, fallback_den as i128).unwrap());
-        let (raw, label) = raw_stream_start_seconds(st, tb_rat)?;
-        container_zero = Some(match container_zero {
-            None => raw,
-            Some(z) => {
-                if raw.checked_sub(z)?.is_negative() {
-                    raw
-                } else {
-                    z
-                }
-            }
-        });
-        raw_starts.push(Some((raw, label)));
-    }
-    let container_zero = container_zero.unwrap_or(Rational::ZERO);
 
     for (pos, st) in raw_streams.iter().enumerate() {
         progress(84 + (pos * 14 / raw_streams.len()) as i32);
@@ -1559,11 +1523,6 @@ pub fn probe_media_asset_with_progress(
             .as_str()
             .and_then(|s| parse_ffprobe_rat(s).ok());
         let dur_ts = st["duration_ts"].as_i64();
-        // Normalized nonnegative offset from the container zero; None == 0.
-        let start_offset = match &raw_starts[pos] {
-            Some((raw, _)) => offset_from_zero(*raw, container_zero)?,
-            None => None,
-        };
 
         if ctype == "video" {
             if st["disposition"]["attached_pic"] == 1 {
@@ -1606,13 +1565,6 @@ pub fn probe_media_asset_with_progress(
                 format!("picture_{vid_n}")
             };
             vid_n += 1;
-            raw_origins.push((
-                stream_id.clone(),
-                raw_starts[pos]
-                    .as_ref()
-                    .map(|(_, l)| l.clone())
-                    .unwrap_or_default(),
-            ));
 
             let tb = tb.unwrap_or(WireRational::from_reduced(1, 24000));
             let tb_rat = Rational::from_wire_positive(tb)?;
@@ -1622,19 +1574,6 @@ pub fn probe_media_asset_with_progress(
                 .or_else(|| st["r_frame_rate"].as_str())
                 .unwrap_or("24/1");
             let nom_fps = parse_ffprobe_rat(fps_str)?;
-            let duration = if let Some(dts) = dur_ts.filter(|&d| d > 0) {
-                Rational::from_i64(dts)
-                    .checked_mul(tb_rat)?
-                    .to_wire_nonneg()?
-            } else if let Some(ds) = st["duration"].as_str().and_then(|s| s.parse::<f64>().ok()) {
-                Rational::new((ds * 1_000_000.0).round() as i128, 1_000_000)?.to_wire_nonneg()?
-            } else {
-                return Err(OvpError::new(
-                    ErrorCode::MissingDuration,
-                    format!("video stream {idx} missing duration"),
-                ));
-            };
-
             let color = sdr_color_profile(st, &stream_id)?;
             let (dw, dh) = probed_raster(st, w, h, &stream_id, &mut display_notes, None)?;
 
@@ -1643,6 +1582,40 @@ pub fn probe_media_asset_with_progress(
             let idx_doc = build_vfr_index(path, idx, &sha, &stream_id, tb, |percent| {
                 progress(84 + ((pos * 100 + percent) * 14 / (raw_streams.len() * 100)) as i32);
             })?;
+            // Matroska/WebM may omit stream timing or substitute the
+            // audio start and whole file duration for a short video track.
+            // The packet walk already measured both picture boundaries.
+            let matroska = is_matroska(&format_name);
+            let (raw, label) = if matroska {
+                (
+                    Rational::from_i64(idx_doc.origin).checked_mul(tb_rat)?,
+                    idx_doc.origin.to_string(),
+                )
+            } else {
+                raw_stream_start_seconds(st, tb_rat)?
+            };
+            raw_origins.push((stream_id.clone(), raw, label));
+            let seconds = st["duration"].as_str().and_then(|s| s.parse::<f64>().ok());
+            let duration = match (matroska, dur_ts.filter(|&d| d > 0), seconds) {
+                (false, Some(dts), _) => Rational::from_i64(dts)
+                    .checked_mul(tb_rat)?
+                    .to_wire_nonneg()?,
+                (false, None, Some(ds)) => {
+                    Rational::new((ds * 1_000_000.0).round() as i128, 1_000_000)?
+                        .to_wire_nonneg()?
+                }
+                _ => {
+                    let ticks = idx_doc
+                        .end_exclusive
+                        .checked_sub(idx_doc.origin)
+                        .ok_or_else(|| {
+                            OvpError::new(ErrorCode::NumberRange, "Video duration overflow")
+                        })?;
+                    Rational::from_i64(ticks)
+                        .checked_mul(tb_rat)?
+                        .to_wire_nonneg()?
+                }
+            };
             let cadence = cadence_from_intervals(&idx_doc.pts, idx_doc.end_exclusive);
             let index_hash = if cadence == Cadence::Vfr {
                 let hash = digest_serialize(&idx_doc)?;
@@ -1663,7 +1636,7 @@ pub fn probe_media_asset_with_progress(
                     nominal_fps: nom_fps,
                     cadence,
                     color,
-                    start_offset,
+                    start_offset: None,
                     index_hash,
                     conform: None,
                 },
@@ -1685,16 +1658,11 @@ pub fn probe_media_asset_with_progress(
                 format!("sound_{aud_n}")
             };
             aud_n += 1;
-            raw_origins.push((
-                stream_id.clone(),
-                raw_starts[pos]
-                    .as_ref()
-                    .map(|(_, l)| l.clone())
-                    .unwrap_or_default(),
-            ));
 
             let tb = tb.unwrap_or(WireRational::from_reduced(1, sr));
             let tb_rat = Rational::from_wire_positive(tb)?;
+            let (raw, label) = raw_stream_start_seconds(st, tb_rat)?;
+            raw_origins.push((stream_id.clone(), raw, label));
             let (duration, sample_count) = if let Some(dts) = dur_ts.filter(|&d| d > 0) {
                 let d_rat = Rational::from_i64(dts).checked_mul(tb_rat)?;
                 let sc = if tb.n == 1 && tb.d == sr {
@@ -1710,10 +1678,15 @@ pub fn probe_media_asset_with_progress(
                     Some(sc),
                 )
             } else {
-                return Err(OvpError::new(
-                    ErrorCode::MissingDuration,
-                    format!("audio stream {idx} missing duration"),
-                ));
+                // A container can outlast this track. Count the decoded
+                // samples at their native rate, excluding codec padding.
+                let count = count_audio_samples(path, idx, |percent| {
+                    progress(84 + ((pos * 100 + percent) * 14 / (raw_streams.len() * 100)) as i32);
+                })?;
+                (
+                    Rational::new(count.into(), sr.into())?.to_wire_nonneg()?,
+                    Some(count),
+                )
             };
 
             streams.insert(
@@ -1725,7 +1698,7 @@ pub fn probe_media_asset_with_progress(
                     sample_rate: sr,
                     channels: ch,
                     layout,
-                    start_offset,
+                    start_offset: None,
                     sample_count,
                 },
             );
@@ -1749,10 +1722,22 @@ pub fn probe_media_asset_with_progress(
     // the normalized nonnegative distance from the container zero.
     let mut probe_meta: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     probe_meta.insert("tool".into(), serde_json::Value::String("ffprobe".into()));
-    for (sid, raw) in &raw_origins {
+    // Normalize after all timestamp scans so track order cannot affect
+    // the common zero. This also preserves offsets from negative starts.
+    let zero = raw_origins
+        .iter()
+        .map(|(_, raw, _)| *raw)
+        .min()
+        .unwrap_or(Rational::ZERO);
+    for (sid, raw, label) in &raw_origins {
+        if let Some(Stream::Video { start_offset, .. } | Stream::Audio { start_offset, .. }) =
+            streams.get_mut(sid)
+        {
+            *start_offset = offset_from_zero(*raw, zero)?;
+        }
         probe_meta.insert(
             format!("rawStart.{sid}"),
-            serde_json::Value::String(raw.clone()),
+            serde_json::Value::String(label.clone()),
         );
     }
     for (sid, note) in &display_notes {
@@ -1800,14 +1785,20 @@ pub fn probe_media_asset_with_progress(
     Ok(ProbedAsset { asset, vfr_indices })
 }
 
-fn build_vfr_index(
+fn probe_number(line: &str, field: &str) -> Option<i64> {
+    line.split('|')
+        .find_map(|part| part.strip_prefix(field)?.parse().ok())
+}
+
+// Consume ffprobe incrementally for both video timestamps and audio counts.
+// Keep only the data needed by the caller, even on long recordings.
+fn scan_stream(
     path: &Path,
     stream_idx: i64,
-    asset_hash: &str,
-    stream_id: &str,
-    time_base: WireRational,
+    entries: &str,
     mut progress: impl FnMut(usize),
-) -> OvpResult<PresentationIndex> {
+    mut consume: impl FnMut(&str) -> OvpResult<()>,
+) -> OvpResult<()> {
     use std::io::BufRead;
     let io = |e: std::io::Error| OvpError::new(ErrorCode::IoFailure, e.to_string());
     let total = path.metadata().map_err(io)?.len().max(1);
@@ -1818,7 +1809,7 @@ fn build_vfr_index(
             "-select_streams",
             &stream_idx.to_string(),
             "-show_entries",
-            "packet=pts,duration,pos",
+            entries,
             "-of",
             "compact=p=0:nk=0",
         ])
@@ -1827,9 +1818,6 @@ fn build_vfr_index(
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(io)?;
-    let mut pts = Vec::new();
-    let mut last_dur = 1i64;
-    let mut last_pts = i64::MIN;
     let mut last_percent = 0;
     let result = (|| {
         let reader = std::io::BufReader::new(child.stdout.take().unwrap());
@@ -1838,19 +1826,10 @@ fn build_vfr_index(
             if line.is_empty() {
                 continue;
             }
-            let number = |prefix: &str| {
-                line.split('|')
-                    .find_map(|field| field.strip_prefix(prefix)?.parse::<i64>().ok())
-            };
-            let p = number("pts=").ok_or_else(|| {
-                OvpError::new(ErrorCode::MissingIndex, "Missing packet timestamp")
-            })?;
-            pts.push(p);
-            if p > last_pts {
-                last_dur = number("duration=").unwrap_or(1).max(1);
-                last_pts = p;
-            }
-            if let Some(pos) = number("pos=") {
+            consume(&line)?;
+            if let Some(pos) =
+                probe_number(&line, "pos=").or_else(|| probe_number(&line, "pkt_pos="))
+            {
                 let pct = (pos.max(0) as u64).saturating_mul(100) / total;
                 if pct > last_percent {
                     last_percent = pct;
@@ -1867,10 +1846,64 @@ fn build_vfr_index(
     result?;
     if !status.success() {
         return Err(OvpError::new(
-            ErrorCode::MissingIndex,
-            "Presentation timestamp scan failed",
+            if entries.starts_with("packet=") {
+                ErrorCode::MissingIndex
+            } else {
+                ErrorCode::MissingDuration
+            },
+            format!("Stream {stream_idx} timing scan failed"),
         ));
     }
+    Ok(())
+}
+
+fn count_audio_samples(path: &Path, index: i64, progress: impl FnMut(usize)) -> OvpResult<i64> {
+    let mut count = 0i64;
+    scan_stream(path, index, "frame=nb_samples,pkt_pos", progress, |line| {
+        if let Some(n) = probe_number(line, "nb_samples=") {
+            count = count.checked_add(n).ok_or_else(|| {
+                OvpError::new(ErrorCode::NumberRange, "Audio sample count overflow")
+            })?;
+        }
+        Ok(())
+    })?;
+    if count <= 0 {
+        return Err(OvpError::new(
+            ErrorCode::MissingDuration,
+            format!("audio stream {index} missing duration"),
+        ));
+    }
+    Ok(count)
+}
+
+fn build_vfr_index(
+    path: &Path,
+    stream_idx: i64,
+    asset_hash: &str,
+    stream_id: &str,
+    time_base: WireRational,
+    progress: impl FnMut(usize),
+) -> OvpResult<PresentationIndex> {
+    let mut pts = Vec::new();
+    let mut last_dur = 1i64;
+    let mut last_pts = i64::MIN;
+    scan_stream(
+        path,
+        stream_idx,
+        "packet=pts,duration,pos",
+        progress,
+        |line| {
+            let p = probe_number(line, "pts=").ok_or_else(|| {
+                OvpError::new(ErrorCode::MissingIndex, "Missing packet timestamp")
+            })?;
+            pts.push(p);
+            if p > last_pts {
+                last_dur = probe_number(line, "duration=").unwrap_or(1).max(1);
+                last_pts = p;
+            }
+            Ok(())
+        },
+    )?;
     if pts.is_empty() {
         return Err(OvpError::new(ErrorCode::MissingIndex, "empty PTS list"));
     }
@@ -2097,6 +2130,108 @@ mod tests {
     }
 
     #[test]
+    fn matroska_streams_with_no_duration_fields_keep_their_own_endpoints() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("unequal.mkv");
+        let output = media_tool("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=64x48:rate=25:d=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=mono:d=1.25",
+                "-c:v",
+                "mjpeg",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let asset = probe_media_asset(&path, "unequal.mkv", None).unwrap().asset;
+        let Stream::Video { duration, .. } = asset.streams["picture"] else {
+            panic!("missing video")
+        };
+        assert_eq!(duration, WireRational::from_reduced(1, 1));
+        let Stream::Audio {
+            duration,
+            sample_count,
+            ..
+        } = asset.streams["sound"]
+        else {
+            panic!("missing audio")
+        };
+        assert_eq!(duration, WireRational::from_reduced(5, 4));
+        assert_eq!(sample_count, Some(60000));
+    }
+
+    #[test]
+    fn matroska_short_reordered_picture_keeps_its_start_and_audio_delay() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("delayed.mkv");
+        // All three pictures fit in the reorder buffer. ffprobe can then
+        // copy the audio start and the container duration onto the video.
+        run_ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=96x64:rate=30000/1001:d=0.1",
+            "-itsoffset",
+            "0.32",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=mono:d=0.5",
+            "-threads",
+            "1",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-bf",
+            "3",
+            "-c:a",
+            "pcm_s16le",
+            path.to_str().unwrap(),
+        ]);
+        let asset = probe_media_asset(&path, "delayed.mkv", None).unwrap().asset;
+        let Stream::Video {
+            duration,
+            start_offset,
+            ..
+        } = asset.streams["picture"]
+        else {
+            panic!("missing picture")
+        };
+        assert_eq!(duration, WireRational::from_reduced(1, 10));
+        assert_eq!(start_offset, None);
+        let Stream::Audio { start_offset, .. } = asset.streams["sound"] else {
+            panic!("missing audio")
+        };
+        assert_eq!(start_offset, Some(WireRational::from_reduced(8, 25)));
+        assert_eq!(
+            asset.extensions.unwrap()["ovp.probe"]["rawStart.picture"],
+            "0"
+        );
+        // Thumbnails and filmstrips seek relative to the decoder's origin.
+        let mut decoder = VideoDecoder::open(&path, 0, false).unwrap();
+        for (millis, expected) in [(0, 0), (50, 33), (99, 67), (0, 0)] {
+            let at = Rational::new(millis, 1000).unwrap();
+            assert_eq!(decoder.decode_rgba_at_seconds(at).unwrap().1, expected);
+        }
+    }
+
+    #[test]
     fn compressed_seek_and_resampled_tail_match_full_decode() {
         let tmp = tempfile::tempdir().unwrap();
         let encoders = media_tool("ffmpeg")
@@ -2165,7 +2300,9 @@ mod tests {
                     "live seek at {start} misaligned in {file}, correlation {corr}"
                 );
             }
-            for start in [0, 259129, full.len() - 37] {
+            // The first seek after two seconds of preroll can still land
+            // on the initial page, where Opus has already removed pre-skip.
+            for start in [0, 100189, 259129, full.len() - 37] {
                 let win = decode_audio_48k_window(&path, 0, start as i64, 2047).unwrap();
                 let extent = (full.len() - start).min(2047);
                 assert_eq!(win.len(), extent, "{file} {start}");
@@ -2280,6 +2417,63 @@ mod tests {
             let (poster, pts) = seek.decode_rgba_at_pts(0).unwrap();
             assert!(pts == first && poster == frames[0], "{name} wrong poster");
         }
+    }
+
+    #[test]
+    fn hevc_rewind_from_penultimate_frame_discards_delayed_picture() {
+        let encoders = media_tool("ffmpeg")
+            .args(["-hide_banner", "-encoders"])
+            .output()
+            .unwrap();
+        if !String::from_utf8_lossy(&encoders.stdout)
+            .split_whitespace()
+            .any(|v| v == "libx265")
+        {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("delayed.mp4");
+        let result = media_tool("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=128x72:rate=30000/1001",
+                "-frames:v",
+                "141",
+                "-c:v",
+                "libx265",
+                "-g",
+                "7",
+                "-threads",
+                "1",
+                "-preset",
+                "ultrafast",
+                "-x265-params",
+                "log-level=error:pools=none:frame-threads=1:scenecut=0",
+                "-output_ts_offset",
+                "1.27",
+                "-video_track_timescale",
+                "30000",
+            ])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let mut dec = VideoDecoder::open(&path, 0, false).unwrap();
+        let first = dec.start_pts();
+        let (expected, _) = dec.decode_rgba_at_pts(first + 13 * 1001).unwrap();
+        let penultimate = first + 139 * 1001;
+        assert_eq!(dec.decode_rgba_at_pts(penultimate).unwrap().1, penultimate);
+        let (rewound, stamp) = dec.decode_rgba_at_pts(first + 14 * 1001 - 1).unwrap();
+        assert_eq!(stamp, first + 13 * 1001);
+        assert!(rewound == expected);
     }
 
     #[test]

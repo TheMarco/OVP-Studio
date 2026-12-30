@@ -8,7 +8,9 @@ The most important test comes after the first cut.
 
 An editor should be able to make that request without describing the timeline from scratch, exporting a reference movie or surrendering their own changes.
 
-## Where we are in 0.6.0
+## Where we are in 0.6.1
+
+This patch fixes source timing when you reconnect offline footage after a split or trim. It also improves audio sync, ducking, caption search and the handling of short recordings with delayed sound.
 
 Studio connects to external agents through a local [Model Context Protocol bridge](OVP-Developer-Kit-v5/MCP-GUIDE.md). Trusted agents can import named files from a chosen folder, create a playable alternate cut, install validated shaders and export a review movie. Autonomous access also allows direct edits to Original. Proposals can be watched on a separate timeline before approval. Manual editing and local export work without an agent or a provider account.
 

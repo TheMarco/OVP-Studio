@@ -177,6 +177,35 @@ pub(crate) fn window_clip(clip: &mut Clip, offset: i64, count: i64) -> OvpResult
 }
 
 fn advance_source_in(p: &Project, seq: &Sequence, clip: &mut Clip, offset: i64) -> OvpResult<()> {
+    // Offline placeholders must keep static timing until a stream is chosen.
+    // Advance the imported trim instead, using the speed saved for relinking.
+    if offset != 0
+        && p.schema_version == ovp_format::V5_SCHEMA_VERSION
+        && matches!(clip.source, ClipSource::Placeholder { .. })
+    {
+        let rate = crate::validate::track_rate(seq, clip)?;
+        if let Some(meta) = clip
+            .extensions
+            .as_mut()
+            .and_then(|e| e.get_mut("studio.relink"))
+        {
+            if let Some(origin) = meta.get("sourceIn") {
+                let parse = |v: &Value| {
+                    serde_json::from_value::<ovp_time::WireRational>(v.clone()).map_err(|_| {
+                        OvpError::new(ErrorCode::InvalidInput, "Invalid offline clip timing")
+                    })
+                };
+                let origin = Rational::from_wire_nonneg(parse(origin)?)?;
+                let speed = match meta.get("speed") {
+                    Some(v) => Rational::from_wire(parse(v)?)?,
+                    None => Rational::ONE,
+                };
+                let next = ovp_time::source_time(origin, offset, rate, speed)?.to_wire_nonneg()?;
+                meta.insert("sourceIn".into(), serde_json::json!(next));
+            }
+        }
+        return Ok(());
+    }
     if let ClipSource::Asset {
         asset_id,
         stream_id,

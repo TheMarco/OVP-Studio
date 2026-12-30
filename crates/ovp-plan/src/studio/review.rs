@@ -308,10 +308,34 @@ fn transcript_ranges(words: &[TranscriptWord], query: &str) -> Vec<(usize, usize
         text.push_str(&normalized(&cue.to_lowercase()));
         offsets.push(text.len());
     }
+    // match_indices skips overlapping phrases. Retain the longest matching
+    // prefix after each hit so a repeated word can end one hit and start
+    // another without rescanning the transcript.
+    let pattern = phrase.as_bytes();
+    if pattern.len() > text.len() {
+        return Vec::new();
+    }
+    let advance = |prefix: &[usize], mut matched: usize, byte: u8| {
+        while matched > 0 && pattern[matched] != byte {
+            matched = prefix[matched - 1];
+        }
+        matched + usize::from(pattern[matched] == byte)
+    };
+    let mut prefix = vec![0; pattern.len()];
+    for i in 1..pattern.len() {
+        prefix[i] = advance(&prefix, prefix[i - 1], pattern[i]);
+    }
     let mut ranges = Vec::new();
-    for (at, found) in text.match_indices(&phrase) {
+    let mut matched = 0;
+    for (i, byte) in text.bytes().enumerate() {
+        matched = advance(&prefix, matched, byte);
+        if matched != pattern.len() {
+            continue;
+        }
+        let at = i + 1 - matched;
+        matched = prefix[matched - 1];
         let first = offsets.partition_point(|&end| end <= at);
-        let last = offsets.partition_point(|&end| end < at + found.len());
+        let last = offsets.partition_point(|&end| end < i + 1);
         if ranges.last() != Some(&(first, last)) {
             ranges.push((first, last));
         }
@@ -543,6 +567,25 @@ mod tests {
             &json!({"action": "resolveNote", "markerId": "missing", "resolved": true})
         )
         .is_err());
+    }
+
+    #[test]
+    fn phrase_search_keeps_overlapping_ranges_but_marks_each_range_once() {
+        let cues = |parts: &[&str]| {
+            parts
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.to_string(), i as f64, (i + 1) as f64, None))
+                .collect::<Vec<TranscriptWord>>()
+        };
+        assert_eq!(
+            transcript_ranges(&cues(&["go", "go!", "GO"]), "go go"),
+            [(0, 1), (1, 2)]
+        );
+        assert_eq!(
+            transcript_ranges(&cues(&["Sí, sí sí", "sí"]), "sí sí"),
+            [(0, 0), (0, 1)]
+        );
     }
 
     #[test]

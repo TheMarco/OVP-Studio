@@ -10,12 +10,19 @@ struct SourceTranscript: View {
   @State private var query = ""
   @State private var message = ""
   @State private var matches = [[String: Any]]()
+  @State private var searchID = UUID()
+  private func clearResults() {
+    searchID = UUID()
+    matches = []
+    message = ""
+  }
+
   private func read() {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = CaptionsPanel.subtitleTypes
     guard panel.runModal() == .OK, let url = panel.url else { return }
     contents = ""
-    matches = []
+    clearResults()
     do {
       guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 4_194_304
       else {
@@ -33,16 +40,20 @@ struct SourceTranscript: View {
         Button("Open source captions…") { read() }
         if ["scc", "mcc"].contains(format) {
           Toggle("Keep timecodes", isOn: $keepTimecodes)
-            .onChange(of: keepTimecodes) { matches = []; message = "" }
+            .onChange(of: keepTimecodes) { clearResults() }
         }
         Text("Use SRT, WebVTT, TTML, SCC or MCC. Choose a result to mark the matching cues.").foregroundStyle(
           .secondary)
         HStack {
           TextField("Find dialogue", text: $query)
+            .onChange(of: query) { clearResults() }
           Button("Find") {
             guard let id = viewer.asset else { return }
+            clearResults()
+            let requestID = searchID
             store.editAction("transcriptSearch", ["assetId": id, "text": contents, "format": format, "keepTimecodes": keepTimecodes, "query": query])
             { r in
+              guard requestID == searchID, viewer.asset == id else { return }
               matches = r["matches"] as? [[String: Any]] ?? []
               message = "\(r["total"] as? Int ?? 0) matching ranges" + CaptionsPanel.conversionNotes(r)
             }

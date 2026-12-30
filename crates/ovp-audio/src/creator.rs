@@ -50,8 +50,10 @@ pub const SAMPLE_RATE_F64: f64 = 48_000.0;
 const SYNC_MIN_CONFIDENCE: f64 = 0.30;
 /// RMS below this counts as silence for [`sync`] (-80 dBFS).
 const SYNC_SILENCE_RMS: f64 = 1e-4;
-/// Decimated signals stay at or below this length during coarse search.
+/// Nominal coarse search length for similar-sized recordings.
 const SYNC_COARSE_BUDGET: usize = 8192;
+/// Keep the search bounded when a short excerpt sits inside a long recording.
+const SYNC_COARSE_PAIRS: usize = SYNC_COARSE_BUDGET * 4096;
 /// Longer side at or above this prefers the robust FFT path.
 const SYNC_FFT_MIN_SPAN: usize = 65_536;
 /// Shorter side at or above this prefers the robust FFT path.
@@ -99,7 +101,13 @@ pub fn sync_detailed(
     if total_energy(&a) <= f64::MIN_POSITIVE || total_energy(&b) <= f64::MIN_POSITIVE {
         return None;
     }
-    let min_overlap = (n.min(m) / 8).clamp(4, 4096).min(n.min(m));
+    // A millisecond of filtered sound at a clip edge can correlate almost
+    // perfectly by chance. Require at least 5 ms, or half of a shorter take.
+    let shorter = n.min(m);
+    let min_overlap = (shorter / 8)
+        .clamp(240, 4096)
+        .min(shorter.div_ceil(2))
+        .max(4);
     if n.max(m) >= SYNC_FFT_MIN_SPAN && n.min(m) >= SYNC_FFT_MIN_SHORT && max_lag >= 1024 {
         // The robust path is decisive on long inputs: an unreliable,
         // ambiguous or out-of-bound answer is `None`, never a legacy guess.
@@ -133,7 +141,7 @@ fn fft_sync(
     if lag.abs() > max_lag {
         return None;
     }
-    let signed = ncc(a, b, lag, min_overlap)?;
+    let signed = ncc(a, b, lag, min_overlap, SYNC_SILENCE_RMS)?;
     if signed.abs() < SYNC_MIN_CONFIDENCE {
         return None;
     }
@@ -160,12 +168,24 @@ fn sync_peaks(
     min_overlap: usize,
     min_confidence: f64,
 ) -> [SyncPeak; 2] {
+    // Averaging sample blocks attenuates even a clean signal. Apply the
+    // silence floor only on the full-rate pass.
+    let min_rms = if min_confidence == 0.0 {
+        0.
+    } else {
+        SYNC_SILENCE_RMS
+    };
     let mut peaks = [SyncPeak::default(); 2];
     for lag in lags {
-        let Some(coefficient) = ncc(a, b, lag, min_overlap) else {
+        let Some(coefficient) = ncc(a, b, lag, min_overlap, min_rms) else {
             continue;
         };
-        if coefficient.abs() < min_confidence {
+        // Short overlaps give large accidental peaks, especially on filtered
+        // speech. Require stronger evidence below 100 ms. Coarse candidates
+        // are never filtered here, only at the original sample rate.
+        let (lo, hi) = overlap(a.len(), b.len(), lag);
+        let required = min_confidence * (4800. / (hi - lo) as f64).max(1.).sqrt();
+        if coefficient.abs() < required.min(0.9) {
             continue;
         }
         let best = &mut peaks[usize::from(coefficient < 0.0)];
@@ -191,6 +211,16 @@ fn legacy_sync(a: &[f64], b: &[f64], max_lag: i64, min_overlap: usize) -> Option
     while max_lag / factor as i64 > 2048 && n.max(m) / (factor * 2) >= 256 {
         factor *= 2;
     }
+    // Decimating solely by the longer clip can leave only a few dozen
+    // points in the excerpt. Retain at least 256 when the work budget allows.
+    while factor > 1 && n.min(m) / factor < 256 {
+        let finer = factor / 2;
+        let positions = (max_lag as usize).div_ceil(finer) * 2 + 1;
+        if positions.saturating_mul(n.min(m).div_ceil(finer)) > SYNC_COARSE_PAIRS {
+            break;
+        }
+        factor = finer;
+    }
 
     let [normal, inverted] = if factor == 1 {
         sync_peaks(
@@ -201,7 +231,9 @@ fn legacy_sync(a: &[f64], b: &[f64], max_lag: i64, min_overlap: usize) -> Option
             SYNC_MIN_CONFIDENCE,
         )
     } else {
-        let max_coarse = max_lag / factor as i64;
+        // The closest coarse bin can lie just beyond a non-aligned bound.
+        // The refinement below still enforces the exact limit.
+        let max_coarse = (max_lag as usize).div_ceil(factor) as i64;
         let coarse = sync_peaks(
             &decimate(a, factor),
             &decimate(b, factor),
@@ -260,12 +292,12 @@ pub fn duck(voice: &[f32], reduction_db: f64, attack_ms: f64, release_ms: f64) -
         return Vec::new();
     }
     let attack_ms = if attack_ms.is_finite() {
-        attack_ms.clamp(0.5, 1000.0)
+        attack_ms.clamp(0.5, 5000.0)
     } else {
         10.0
     };
     let release_ms = if release_ms.is_finite() {
-        release_ms.clamp(5.0, 5000.0)
+        release_ms.clamp(0.5, 10_000.0)
     } else {
         250.0
     };
@@ -284,30 +316,46 @@ pub fn duck(voice: &[f32], reduction_db: f64, attack_ms: f64, release_ms: f64) -
     let thr = (peak * 0.15).max(0.02);
     let (lo, hi) = (thr * 0.5, thr * 2.0);
 
+    // Compress as we go. A ten-minute overlap would otherwise need
+    // another 230 MB just for the per-sample gains.
+    let quant = |g: f64| ((g * 10.0).round() / 10.0).clamp(-depth, 0.0);
+    let delta = DUCK_MIN_DELTA_DB.min(depth * 0.5);
+    let mut keys = Vec::new();
+    let mut last_idx = 0;
+    let mut last_g = 0.0;
+    let mut held_until = 0;
     let mut env = 0.0f64;
-    let mut gains = Vec::with_capacity(voice.len());
-    for &s in voice {
+    for (i, &s) in voice.iter().enumerate() {
         let x = (s as f64).abs();
         env += if x >= env { attack_c } else { release_c } * (x - env);
         let t = ((env - lo) / (hi - lo)).clamp(0.0, 1.0);
         let smooth = t * t * (3.0 - 2.0 * t);
-        gains.push((-depth * smooth).clamp(-depth, 0.0));
-    }
-
-    let quant = |g: f64| ((g * 10.0).round() / 10.0).clamp(-depth, 0.0);
-    let mut keys = vec![(0i64, quant(gains[0]))];
-    let mut last_idx = 0usize;
-    let mut last_g = keys[0].1;
-    for (i, &g) in gains.iter().enumerate().skip(1) {
-        if i - last_idx >= DUCK_MIN_SPACING && (g - last_g).abs() >= DUCK_MIN_DELTA_DB {
-            keys.push((i as i64, quant(g)));
+        let g = -depth * smooth;
+        if (g - last_g).abs() < 0.05 {
+            held_until = i;
+        }
+        // A final fraction of a dB can be below the normal key threshold.
+        // Still land exactly on unity or full depth when a ramp ends.
+        let reached_limit = (t == 0.0 || t == 1.0) && quant(g) != last_g;
+        if i == 0
+            || i == voice.len() - 1
+            || (i - last_idx >= DUCK_MIN_SPACING && (reached_limit || (g - last_g).abs() >= delta))
+        {
+            // Keep the end of a plateau. Otherwise the linear segment to
+            // the next attack fades down across the preceding silence.
+            let hold = held_until.min(i.saturating_sub(DUCK_MIN_SPACING));
+            let next = quant(g);
+            if hold >= last_idx + DUCK_MIN_SPACING && next != last_g {
+                keys.push((hold as i64, last_g));
+            }
+            keys.push((i as i64, next));
             last_idx = i;
-            last_g = keys[keys.len() - 1].1;
+            held_until = i;
+            last_g = next;
         }
     }
-    let last = voice.len() - 1;
-    if last_idx != last {
-        keys.push((last as i64, quant(gains[last])));
+    if !keys.iter().any(|&(_, g)| g < 0.0) {
+        return Vec::new();
     }
     let budget = duck_key_budget(voice.len());
     if keys.len() > budget {
@@ -638,6 +686,66 @@ mod tests {
     }
 
     #[test]
+    fn sync_preserves_quiet_recordings_through_coarse_search() {
+        let reference: Vec<_> = noise(31_000, 27853)
+            .into_iter()
+            .map(|s| s * 0.0005)
+            .collect();
+        let start = reference.len() / 3;
+        let (lag, _) = sync(&reference, &reference[start..], reference.len()).unwrap();
+        assert_eq!(lag, -(start as i64));
+    }
+
+    #[test]
+    fn sync_finds_a_short_excerpt_at_the_exact_search_limit() {
+        let reference = noise(106_991, 224);
+        let take: Vec<_> = reference[27_039..30_382]
+            .iter()
+            .map(|s| -0.75 * s)
+            .collect();
+        let (lag, confidence, inverted) = sync_detailed(&reference, &take, 27_039).unwrap();
+        assert_eq!((lag, inverted), (-27_039, true));
+        assert!(confidence > 0.99);
+    }
+
+    #[test]
+    fn sync_scores_the_shared_audio_independently_of_the_surrounding_level() {
+        let mut reference = noise(13_734, 7578);
+        let excerpt = 12_044..12_544;
+        for s in &mut reference[excerpt.clone()] {
+            *s = 0.5 + *s * 0.1;
+        }
+        let take = &reference[excerpt];
+        let (lag, strength, inverted) = sync_detailed(&reference, take, reference.len()).unwrap();
+        assert_eq!((lag, inverted), (-12_044, false));
+        assert!(strength > 0.999);
+    }
+
+    #[test]
+    fn sync_rejects_a_short_accidental_match_between_unrelated_filtered_takes() {
+        let filtered = |n, seed, passes| {
+            let mut samples = noise(n, seed);
+            for _ in 0..passes {
+                let mut last = 0.;
+                for v in &mut samples {
+                    last = (last * 3. + *v) * 0.25;
+                    *v = last;
+                }
+            }
+            samples
+        };
+        for (n, m, seed, passes) in [
+            (6507, 5697, 468u64, 2),
+            (76384, 2387, 37999, 3),
+            (6754, 500, 145821, 3),
+        ] {
+            let reference = filtered(n, seed + 99, passes);
+            let take = filtered(m, !seed, passes);
+            assert_eq!(sync_detailed(&reference, &take, n), None);
+        }
+    }
+
+    #[test]
     fn sync_inverted_delayed_take_reports_positive_lag() {
         // Short path: polarity is absorbed, the lag sign is kept.
         let reference = noise(20_000, 0x1234_5678);
@@ -764,6 +872,37 @@ mod tests {
     }
 
     #[test]
+    fn duck_uses_the_editors_full_attack_and_release_ranges() {
+        let mut voice = vec![0.5; 48_000];
+        let slow = duck(&voice, 12.0, 5000.0, 320.0);
+        // After 1/5 of an attack time constant the envelope is 18.1%
+        // of peak, roughly halfway between the 7.5% and 30% gates.
+        let gain = duck_level_at(&slow, 47_999);
+        assert!((-5.7..-5.2).contains(&gain), "{gain}");
+
+        voice.resize(9 * 48_000, 0.0);
+        let slow = duck(&voice, 12.0, 1.0, 10_000.0);
+        // Eight seconds into a ten-second release the detector is still
+        // at 44.9% of peak, above the fully ducked gate.
+        assert_eq!(duck_level_at(&slow, 9 * 48_000 - 1), -12.0);
+        let fast = duck(&voice, 12.0, 1.0, 1.0);
+        assert_eq!(duck_level_at(&fast, 48_000 + 480), 0.0);
+    }
+
+    #[test]
+    fn duck_leaves_silence_before_and_between_bursts_at_unity() {
+        let mut voice = vec![0.0; 4 * 48_000];
+        voice[3 * 48_000..].fill(0.5);
+        let keys = duck(&voice, 12.0, 1.0, 100.0);
+        assert_eq!(duck_level_at(&keys, 2 * 48_000), 0.0);
+        assert_eq!(duck_level_at(&keys, 3 * 48_000 + 480), -12.0);
+        voice[..48_000].fill(0.5);
+        let keys = duck(&voice, 6.0, 1.0, 80.0);
+        assert_eq!(duck_level_at(&keys, 2 * 48_000), 0.0);
+        assert!(duck(&[0.002; 4800], 12.0, 80.0, 320.0).is_empty());
+    }
+
+    #[test]
     fn duck_long_speech_keeps_late_dips_and_gaps() {
         // 180 words over 144 s need more than 512 points to retain the
         // attacks, plateaus, releases and quiet gaps.
@@ -882,7 +1021,7 @@ fn match_score(ncc: f64, n: usize, m: usize, lag: i64) -> f64 {
 /// Normalized cross-correlation at `lag`: pairs `a[i]` with `b[i + lag]`,
 /// so a delayed `b` peaks at positive lag. `None` when the overlap is too
 /// short or either side carries no energy there.
-fn ncc(a: &[f64], b: &[f64], lag: i64, min_overlap: usize) -> Option<f64> {
+fn ncc(a: &[f64], b: &[f64], lag: i64, min_overlap: usize, min_rms: f64) -> Option<f64> {
     let (lo, hi) = overlap(a.len(), b.len(), lag);
     if hi - lo < min_overlap as i64 {
         return None;
@@ -891,14 +1030,25 @@ fn ncc(a: &[f64], b: &[f64], lag: i64, min_overlap: usize) -> Option<f64> {
     let mut num = 0.0f64;
     let mut ea = 0.0f64;
     let mut eb = 0.0f64;
+    let mut sum_a = 0.0;
+    let mut sum_b = 0.0;
     for i in lo..hi {
         let x = a[i];
         let y = b[(i as i64 + lag) as usize];
+        sum_a += x;
+        sum_b += y;
         num += x * y;
         ea += x * x;
         eb += y * y;
     }
-    if ea <= f64::MIN_POSITIVE || eb <= f64::MIN_POSITIVE {
+    // A whole recording's mean can be far from the mean of its excerpt.
+    // Center both sides over the actual pairs, including at the search edges.
+    let count = (hi - lo) as f64;
+    num -= sum_a * sum_b / count;
+    ea -= sum_a * sum_a / count;
+    eb -= sum_b * sum_b / count;
+    let silence = count * min_rms * min_rms;
+    if ea <= silence || eb <= silence {
         return None;
     }
     Some((num / (ea * eb).sqrt()).clamp(-1.0, 1.0))
