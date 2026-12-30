@@ -18,8 +18,29 @@ pub fn music_plan(samples: &[f32], target: i64) -> OvpResult<(f64, filmcraft::re
         ));
     }
     let analysis = filmcraft::remix::analyze(&[samples], 48_000).map_err(invalid)?;
-    let plan = filmcraft::remix::plan(&analysis, target, Default::default()).map_err(invalid)?;
+    let plan = plan_music_edits(&analysis, target).map_err(invalid)?;
     Ok((analysis.bpm, plan))
+}
+
+fn plan_music_edits(
+    analysis: &filmcraft::remix::Analysis,
+    target: i64,
+) -> Result<filmcraft::remix::Plan, filmcraft::remix::RemixError> {
+    use filmcraft::remix::{plan, Params, RemixError};
+    let params = Params::default();
+    match plan(analysis, target, params) {
+        // A locally best first jump can leave no room for the second.
+        // Try a single cut on the same beat grid, keeping both end guards.
+        Err(RemixError::TargetTooShort) if target < analysis.len => plan(
+            analysis,
+            target,
+            Params {
+                segments: 0.,
+                ..params
+            },
+        ),
+        result => result,
+    }
 }
 
 /// Sample rate every helper in this module assumes.
@@ -490,6 +511,38 @@ fn apply_highpass(samples: &mut AudioBuffer48k, hz: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_plan_keeps_a_valid_single_join_when_two_joins_do_not_fit() {
+        use filmcraft::remix::{Analysis, RemixError};
+        // A strong match at beat 12 -> 17 leaves four seconds to split.
+        // Slightly late beats rule out a second join with both ends intact.
+        let mut beats: Vec<_> = (0..32).map(|i| i * 24_000).collect();
+        beats[21] += 1_000;
+        beats[28] += 1_000;
+        let mut sim = vec![0.; 32 * 32];
+        for i in 8..16 {
+            sim[i * 32 + i + 5] = 1.;
+            sim[(i + 5) * 32 + i] = 1.;
+        }
+        let analysis = Analysis {
+            sample_rate: 48_000,
+            len: 16 * 48_000,
+            beats,
+            period: 24_000.,
+            bpm: 120.,
+            sim,
+        };
+        let plan = plan_music_edits(&analysis, 10 * 48_000).unwrap();
+        assert_eq!(plan.pieces.len(), 2);
+        assert_eq!(plan.len(), 10 * 48_000);
+        assert_eq!(plan.pieces[0].src, 0);
+        assert_eq!(plan.pieces[1].src + plan.pieces[1].len, analysis.len);
+        assert_eq!(
+            plan_music_edits(&analysis, 3 * 48_000),
+            Err(RemixError::TargetTooShort)
+        );
+    }
 
     /// Deterministic pseudo-random noise in [-1, 1] (xorshift64, fixed seed).
     fn noise(len: usize, seed: u64) -> Vec<f32> {
