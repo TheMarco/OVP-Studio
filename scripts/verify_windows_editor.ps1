@@ -84,10 +84,15 @@ function Read-EditorProject {
     return ($json | ConvertFrom-Json)
 }
 
+function Wait-EditorRestorePreview([int]$Revision) {
+    # Match the exact accessible name. Use the code point for Windows PowerShell 5.1.
+    $null = Find-EditorControl ("Restore r$Revision" + [char]0x2026) ([ControlType]::Button) $true
+}
+
 function Wait-EditorSave([int]$Revision, [int]$ExpectedTakes, [int]$ParentRevision = -1) {
     if ($ParentRevision -ge 0) {
         # Observe a new commit in the Original Cut before checking the deferred save.
-        $null = Find-EditorControl "Restore r$ParentRevision" ([ControlType]::Button)
+        Wait-EditorRestorePreview $ParentRevision
         Write-Output "History shows a commit after r$ParentRevision."
     }
     $until = [DateTime]::UtcNow.AddSeconds(25)
@@ -124,12 +129,12 @@ Invoke-EditorButton 'Import Media'
 Set-EditorText 'Media file' $MediaPath
 Invoke-EditorButton 'Import'
 # WebView2 can split the visible revision badge into multiple text nodes.
-# Each commit adds a button for its parent. Restore must stay disabled on a draft.
+# The native editor offers a restore preview for each revision on its own cut.
 Select-EditorTab 'History'
-$null = Find-EditorControl 'Restore r0' ([ControlType]::Button) $false
+Wait-EditorRestorePreview 0
 Invoke-EditorButton 'Append Windows Take #1.wav (a_Windows_Take_1) to timeline'
-$null = Find-EditorControl 'Restore r1' ([ControlType]::Button) $false
-Write-Output 'Verified two draft commits with restore disabled.'
+Wait-EditorRestorePreview 1
+Write-Output 'Verified two draft commits with enabled restore previews.'
 Wait-EditorSave 0 0
 Select-EditorTab 'Cuts'
 Invoke-EditorButton 'Merge into Original Cut'

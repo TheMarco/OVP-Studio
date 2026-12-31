@@ -93,6 +93,7 @@ it('offers task recovery once per run and individual reversals on a draft', () =
   expect(html).toContain('Restore checkpoint');
   expect(html).toContain('Undo last agent edit');
   expect(html).toContain('Undo r1');
+  for (const revision of [0, 1, 2]) expect(html).toContain(`Restore r${revision}…`);
   expect(html).not.toContain('Undo r3');
   expect(html).not.toContain('disabled');
   const inherited = renderToStaticMarkup(<HistoryPanel native activeBranch="nested" history={history}
