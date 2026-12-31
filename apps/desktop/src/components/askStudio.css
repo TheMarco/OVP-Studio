@@ -1,6 +1,6 @@
 .ask-studio:modal {
   display:flex; flex-direction:column; width:min(596px,calc(100vw - 32px));
-  height:min(606px,calc(100vh - 40px)); max-height:none; overflow:hidden;
+  height:min(672px,calc(100vh - 40px)); max-height:none; overflow:hidden;
   font-size:14px; line-height:1.5; background:var(--bg-surface);
   padding:0; border-radius:14px; border:1px solid var(--border-strong);
 }
@@ -19,9 +19,9 @@
 .ask-studio h3 {font-weight:600;font-size:19px;line-height:1.3;letter-spacing:-.4px;margin:5px 0 10px}
 .ask-welcome h3 {font-size:25px;letter-spacing:-.7px}
 .ask-caption {font:600 11px var(--font-ui);letter-spacing:.065em;text-transform:uppercase;color:var(--accent-committed)}
-.ask-welcome {max-width:470px;margin:18px auto}
+.ask-welcome {max-width:470px;margin:6px auto 15px}
 .ask-welcome p,.ask-setup p,.ask-note,.ask-studio small,.ask-meta {color:var(--text-secondary)}
-.ask-welcome>div,.ask-scopes {display:grid;gap:7px;margin:22px 0 12px}
+.ask-welcome>div,.ask-scopes {display:grid;gap:7px;margin:16px 0 12px}
 .ask-welcome>div button,.ask-scopes button {display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 13px;gap:12px;text-align:left;background:var(--bg-elevated);border:1px solid var(--border-strong);color:var(--text-primary);font-size:13px;border-radius:7px;cursor:pointer}
 .ask-welcome>div button:hover,.ask-scopes button:hover,.ask-scopes button[aria-expanded=true] {background:var(--bg-hover);border-color:var(--accent-committed)}
 .ask-welcome>div button span {color:var(--accent-committed);font-size:15px}
@@ -59,3 +59,12 @@
   .ask-studio .ask-model {font-size:11px;padding:4px 7px}
   .ask-scroll {padding:16px}
 }
+
+.ask-invite {max-width:470px;margin:12px auto 0;padding:13px 16px;border-radius:10px;background:var(--accent-committed-dim);border:1px solid var(--border-strong)}
+.ask-invite p {font-size:13px;line-height:1.4;color:var(--text-secondary);margin:3px 0 10px}
+.ask-invite div {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ask-invite .btn {background:var(--bg-elevated);color:var(--accent-committed);border:1px solid var(--border-strong)}
+.ask-invite .btn:hover {border-color:var(--accent-committed)}
+.ask-setup h4 {font-size:14px;margin:12px 0 5px}
+.ask-setup strong {color:var(--text-primary)}
+.ask-setup > p {line-height:1.4;margin-bottom:10px}

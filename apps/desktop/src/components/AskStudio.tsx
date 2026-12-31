@@ -94,12 +94,17 @@ export function AskStudio({context=empty, onClose, onReveal}: {
   const [busy,setBusy] = useState<Busy|null>(null);
   const [cancelled,setCancelled] = useState(false);
   const [setup,setSetup] = useState(false);
+  const [inviteDismissed,setInviteDismissed] = useState(false);
   const [accepted,setAccepted] = useState(false);
   const [remove,setRemove] = useState(false);
   const [manual,setManual] = useState(false);
   const [problem,setProblem] = useState('');
   const [pending,setPending] = useState('');
   const local = !!info?.status.installed && !info.status.unavailable && !manual;
+  const modelLabel = local ? 'LFM3 · On device' : info?.status.installed ? 'LFM3 · Off' :
+    info?.status.unavailable ? 'Model details' : info?.status.incomplete ? 'Download options' : 'Add local AI…';
+  const showInvite = info && !info.status.installed && !info.status.unavailable && !info.status.incomplete &&
+    !inviteDismissed && !busy && turns.length <= 1;
   const contextKey = JSON.stringify(context);
   const job = info?.status.work;
 
@@ -138,7 +143,7 @@ export function AskStudio({context=empty, onClose, onReveal}: {
     const el=scroll.current;
     if(el) {
       const last=el.querySelector('article:last-child');
-      el.scrollTop=last && !busy
+      el.scrollTop=turns.length===0 && !busy ? 0 : last && !busy
         ? el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top - 16
         : el.scrollHeight;
     }
@@ -193,7 +198,7 @@ export function AskStudio({context=empty, onClose, onReveal}: {
     onClose();
   }
   function toggleSetup(){
-    setAccepted(false);setRemove(false);setSetup(!setup);setProblem('');
+    setInviteDismissed(true);setAccepted(false);setRemove(false);setSetup(!setup);setProblem('');
   }
   function reveal(panel:HelpPanel){
     if(waiting.current || !onReveal)return;
@@ -208,7 +213,7 @@ export function AskStudio({context=empty, onClose, onReveal}: {
     <header>
       <h2 id="ask-heading">Ask Studio</h2>
       {!setup && <button className="ask-model" disabled={!!busy || !info} onClick={toggleSetup}>
-        {local?'LFM3 · On device':'Local model'}
+        {modelLabel}
       </button>}
       <button className="ask-link" onClick={()=>void invoke('open_editor_help').catch(e=>setProblem(String(e)))}>Manual ↗</button>
       <button className="ask-close" aria-label="Close help" disabled={!!busy && !cancelled} onClick={close}>×</button>
@@ -217,12 +222,15 @@ export function AskStudio({context=empty, onClose, onReveal}: {
       {setup && info ? <section className="ask-setup">
         <span className="ask-caption">Optional · {(info.model.bytes/1e9).toFixed(2)} GB</span>
         <h3>{info.model.name}</h3>
-        <p>Use the model to pick relevant passages from the built-in manual. Questions stay on this device. The manual works without the model.</p>
+        <p><strong>Already included.</strong> Search the manual offline, with no download.</p>
+        <p><strong>What local AI adds.</strong> LFM3 reads your question and picks a step from the matching page. You see the manual’s exact words. The model can pick the wrong step, so check the source if unsure.</p>
+        <p>Questions stay on this device. LFM3 uses disk space, memory and power. Answers can take longer. You can remove it anytime.</p>
         {info.status.unavailable && <p role="status" className="ask-note">{info.status.unavailable}</p>}
         {info.status.installed ? <>
           <label><input type="checkbox" disabled={!!busy||!!info.status.unavailable} checked={!manual && !info.status.unavailable} onChange={e=>setManual(!e.target.checked)}/> Use LFM3 for this chat</label>
           <p>Installed on this computer. Removing the model keeps the manual and your projects.</p>
-        </> : <p>Download directly from {info.model.licensor} on Hugging Face. Only the download needs a connection.</p>}
+        </> : <p>Download directly from {info.model.licensor} on Hugging Face. Works offline after setup.</p>}
+        <h4>Who can use it?</h4>
         <p>{info.model.summary}</p>
         <details><summary>{info.model.license} · Full terms</summary>
           <pre tabIndex={0}>{info.licenseText}</pre>
@@ -242,10 +250,8 @@ export function AskStudio({context=empty, onClose, onReveal}: {
         {turns.length===0 && !busy && <section className="ask-welcome">
           <span className="ask-caption">Offline help · Read only</span>
           <h3>What are you working on?</h3>
-          <p>Ask about a tool or describe an edit. Every answer links back to the Studio manual.</p>
+          <p>Ask in your own words. Answers come from the Studio manual.</p>
           <div>{suggestions(context).map(q=><button type="button" key={q} onClick={()=>void run('ask',q)}>{q}<span aria-hidden>↗</span></button>)}</div>
-          {!info?.status.installed && info && !info.status.unavailable &&
-            <button className="ask-link" onClick={toggleSetup}>Set up optional on-device help with LFM3</button>}
         </section>}
         <div role="log" aria-label="Help conversation" aria-live="polite">
           {turns.map((turn,i)=><article key={turn.id}>
@@ -255,6 +261,14 @@ export function AskStudio({context=empty, onClose, onReveal}: {
           </article>)}
           {pending && <p className="ask-question">{pending}</p>}
         </div>
+        {showInvite && <aside className="ask-invite" aria-label="Optional on-device AI">
+          <strong>Let AI help find the right step</strong>
+          <p>Manual search already works offline. Add LFM3 to pick a passage that fits your question, right on this device.</p>
+          <div>
+            <button className="btn" onClick={toggleSetup}>Explore LFM3 · {(info.model.bytes/1e9).toFixed(2)} GB</button>
+            <button className="ask-link" onClick={()=>setInviteDismissed(true)}>Maybe later</button>
+          </div>
+        </aside>}
       </>}
     </div>
     {problem && <div role="alert" className="ask-error">{problem}</div>}

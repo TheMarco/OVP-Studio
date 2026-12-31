@@ -18,7 +18,7 @@ struct AskStudioView: View {
             header
             Divider()
             if session.setup, let info = session.info {
-                ScrollView { modelSetup(info).padding(24) }
+                ScrollView { modelSetup(info).padding(.horizontal, 24).padding(.vertical, 16) }
             } else {
                 conversation
             }
@@ -30,7 +30,7 @@ struct AskStudioView: View {
             Divider()
             footer
         }
-        .frame(width: 600, height: 590)
+        .frame(width: 600, height: 610)
         .foregroundStyle(StudioTheme.textPrimary)
         .background(StudioTheme.bgPanel)
         .interactiveDismissDisabled(session.busy != nil)
@@ -48,7 +48,7 @@ struct AskStudioView: View {
             Text("Ask Studio").font(.system(size: 16, weight: .semibold))
             Spacer()
             if !session.setup {
-                Button(session.useModel ? "LFM3 · On device" : "Local model") { session.toggleSetup() }
+                Button(session.modelLabel) { session.toggleSetup() }
                     .foregroundStyle(StudioTheme.studioCyan)
                     .disabled(session.busy != nil || session.info == nil)
             }
@@ -81,6 +81,11 @@ struct AskStudioView: View {
                         }.id(turn.id)
                     }
                     if !session.pending.isEmpty { question(session.pending).id("pending") }
+                    if let info = session.info, !info.status.installed, !info.status.incomplete,
+                       info.status.unavailable == nil, !session.inviteDismissed,
+                       session.busy == nil, session.turns.count <= 1 {
+                        invitation(info)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(24)
             }
@@ -105,7 +110,7 @@ struct AskStudioView: View {
             Text("OFFLINE HELP · READ ONLY").font(.caption.weight(.semibold)).tracking(0.8)
                 .foregroundStyle(StudioTheme.studioCyan)
             Text("What are you working on?").font(.system(size: 24, weight: .semibold))
-            Text("Ask about a tool or describe an edit. Every answer links back to the Studio manual.")
+            Text("Ask in your own words. Answers come from the Studio manual.")
                 .foregroundStyle(StudioTheme.textSecondary).padding(.bottom, 10)
             ForEach(context.suggestions, id: \.self) { prompt in
                 Button { submit(prompt) } label: {
@@ -120,13 +125,28 @@ struct AskStudioView: View {
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
-            if let status = session.info?.status, !status.installed && status.unavailable == nil {
-                Button("Set up optional on-device help with LFM3") { session.toggleSetup() }
-                    .buttonStyle(.plain).foregroundStyle(StudioTheme.textSecondary).padding(.top, 5)
-            }
         }
-        .frame(maxWidth: 470, alignment: .leading).padding(.top, 15)
+        .frame(maxWidth: 470, alignment: .leading)
         .frame(maxWidth: .infinity)
+    }
+
+    private func invitation(_ info: HelpInfo) -> some View {
+        let size = String(format: "%.2f GB", Double(info.model.bytes) / 1e9)
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("Let AI help find the right step").font(.body.weight(.semibold))
+            Text("Manual search already works offline. Add LFM3 to pick a passage that fits your question, right on this device.")
+                .foregroundStyle(StudioTheme.textSecondary)
+            HStack(spacing: 15) {
+                Button("Explore LFM3 · \(size)") { session.toggleSetup() }
+                Button("Maybe later") { session.inviteDismissed = true }
+                    .buttonStyle(.plain).foregroundStyle(StudioTheme.textSecondary)
+            }.padding(.top, 5)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(15)
+        .background(StudioTheme.studioCyan.opacity(0.075), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(StudioTheme.border))
+        .frame(maxWidth: 470).frame(maxWidth: .infinity)
     }
 
     private func submit(_ prompt: String) {
@@ -186,10 +206,12 @@ struct AskStudioView: View {
 
     private func modelSetup(_ info: HelpInfo) -> some View {
         let size = String(format: "%.2f GB", Double(info.model.bytes) / 1e9)
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 11) {
             Text("OPTIONAL · \(size)").font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(StudioTheme.studioCyan)
             Text(info.model.name).font(.title2.weight(.semibold))
-            Text("Use the model to pick relevant passages from the built-in manual. Questions stay on this device. The manual works without the model.")
+            Text("**Already included.** Search the manual offline, with no download.")
+            Text("**What local AI adds.** LFM3 reads your question and picks a step from the matching page. You see the manual’s exact words. The model can pick the wrong step, so check the source if unsure.")
+            Text("Questions stay on this device. LFM3 uses disk space, memory and power. Answers can take longer. You can remove it anytime.")
             if let message = info.status.unavailable {
                 Text(message).foregroundStyle(StudioTheme.pendingAmber)
             }
@@ -199,8 +221,9 @@ struct AskStudioView: View {
                     .disabled(info.status.unavailable != nil)
                 Text("Installed on this computer. Removing the model keeps the manual and your projects.")
             } else {
-                Text("Download directly from \(info.model.licensor) on Hugging Face. Only the download needs a connection.")
+                Text("Download directly from \(info.model.licensor) on Hugging Face. Works offline after setup.")
             }
+            Text("Who can use it?").font(.headline)
             Text(info.model.summary).foregroundStyle(StudioTheme.textSecondary).textSelection(.enabled)
             DisclosureGroup(info.model.license + " · Full terms") {
                 Text(verbatim: info.licenseText).font(.body).textSelection(.enabled)

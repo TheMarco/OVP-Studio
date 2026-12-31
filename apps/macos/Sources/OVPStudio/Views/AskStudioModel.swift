@@ -136,6 +136,14 @@ final class AskStudioModel {
     var accepted = false
     var confirmRemoval = false
     var manualOnly = false
+    var inviteDismissed = false
+
+    var modelLabel: String {
+        if useModel { return "LFM3 · On device" }
+        if info?.status.installed == true { return "LFM3 · Off" }
+        if info?.status.unavailable != nil { return "Model details" }
+        return info?.status.incomplete == true ? "Download options" : "Add local AI…"
+    }
     private var generation = 0
     private var closed = false
 
@@ -155,6 +163,7 @@ final class AskStudioModel {
 
     func toggleSetup() {
         guard busy == nil else { return }
+        inviteDismissed = true
         setup.toggle()
         accepted = false
         confirmRemoval = false

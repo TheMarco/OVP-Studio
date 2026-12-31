@@ -160,7 +160,11 @@ async function askStudio() {
   let opened;
   try {
     root.render(<AskStudio onClose={()=>{}} onReveal={panel=>{opened=panel}}/>);
-    await click('Local model');
+    await until(()=>document.querySelector('.ask-invite'),'Local model invitation');
+    if(!document.querySelector('.ask-invite').textContent.includes('1.10 GB'))throw Error('Model size missing');
+    await click('Maybe later');
+    await until(()=>!document.querySelector('.ask-invite'),'Dismissed model invitation');
+    await click('Add local AI');
     const download=await until(()=>document.querySelector('.ask-setup .btn-primary'),'License screen');
     if(!download.disabled || calls.some(q=>q.action!=='info')) throw Error('Download before opt-in');
     document.querySelector('.ask-setup input').click();
