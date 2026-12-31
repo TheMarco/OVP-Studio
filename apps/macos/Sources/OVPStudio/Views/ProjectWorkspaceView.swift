@@ -72,7 +72,7 @@ private struct ProjectTabs: View {
                 }
                 Button { workspace.showingHelp = true } label: {
                     Label("Ask Studio", systemImage: "questionmark.circle")
-                }.help("Ask Studio (⇧⌘K)")
+                }.help("Ask Studio (⌘J)")
             }
         }
         .font(.system(size: 11, weight: .medium))

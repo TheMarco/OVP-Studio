@@ -164,7 +164,7 @@ struct OVPStudioApp: App {
                           !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return }
                     workspace.showingHelp = true
                 }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .keyboardShortcut("j", modifiers: .command)
                 Button("OVP Studio Help") {
                     let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
                         ?? URL(string: "https://themarco.github.io/OVP-Studio/manual/")!
