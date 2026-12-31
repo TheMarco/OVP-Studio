@@ -162,6 +162,27 @@ pub(crate) fn respond(
     let mut destinations = Vec::new();
     let (hint, panel) = if !can_navigate {
         (None, None)
+    } else if let Some(lesson) =
+        target.filter(|_| topic.id == "templates" && question.context.project_open)
+    {
+        // Saving and loading have opposite prerequisites. Offer both actions
+        // for preset requests, with the direct question listed first.
+        for (control, label) in template_actions(text) {
+            let mut option = lesson;
+            option.begin_at(control);
+            option.label = label;
+            option.control = control;
+            destinations.push(option);
+        }
+        if destinations.is_empty() {
+            destinations.push(lesson);
+        }
+        let hint = if destinations.len() > 1 {
+            Some("Save layer makes a file from the selected title, graphic or still. Load layer places a preset you already have at the red line.")
+        } else {
+            None
+        };
+        (hint, Some(destinations[0].panel))
     } else if topic.id == "audio-balance" {
         if question.context.project_open {
             for (id, label) in [
@@ -220,6 +241,48 @@ pub(crate) fn respond(
         panel,
         notice,
     })
+}
+
+fn template_actions(text: &str) -> Vec<(&'static str, &'static str)> {
+    let lower = text.to_lowercase();
+    let words: Vec<_> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let start = words
+        .iter()
+        .rposition(|w| matches!(*w, "how" | "where"))
+        .unwrap_or_default();
+    let save = ("template-file", "Save a layer preset");
+    let load = ("template-load", "Use a saved preset");
+    let clause = &words[start..];
+    let noun = |w: &&str| matches!(*w, "preset" | "presets" | "template" | "templates");
+    let preset = words.iter().any(noun);
+    let from_preset = clause.iter().position(noun).is_some_and(|n| {
+        clause[..n].iter().rev().find_map(|w| match *w {
+            "from" | "using" | "with" | "use" => Some(true),
+            "create" | "make" | "build" | "save" => Some(false),
+            _ => None,
+        }) == Some(true)
+    });
+    let requested = words[start..]
+        .iter()
+        .chain(&words[..start])
+        .find_map(|word| match *word {
+            "save" | "saving" => Some(save),
+            "load" | "loading" | "import" | "reuse" | "reusing" => Some(load),
+            "use" | "using" | "create" | "make" | "build" if from_preset => Some(load),
+            "create" | "make" | "build" | "export" if preset => Some(save),
+            _ => None,
+        });
+    // A button explicitly names each direction. Even a bare “title preset”
+    // never forces the user through the wrong prerequisites.
+    match requested {
+        Some(choice) if choice == save => vec![save, load],
+        Some(_) => vec![load, save],
+        None if preset || words.contains(&"saved") => vec![load, save],
+        None => vec![],
+    }
 }
 
 fn select(

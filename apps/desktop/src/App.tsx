@@ -944,6 +944,8 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
 
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const selectedClip = sequence && selectedClipId ? sequence.clips[selectedClipId] ?? null : null;
+  const selectedStream = selectedClip?.source.kind==='asset'
+    ? project?.assets[selectedClip.source.assetId]?.streams[selectedClip.source.streamId] : undefined;
   const selectedTrack = selectedClip ? sequence?.tracks[selectedClip.trackId] : undefined;
   const helpTab = useRef<((tab:'Media'|'Tools'|'Captions'|'Source')=>void)|null>(null);
   function openHelpPanel(panel:HelpPanel) {
@@ -1043,7 +1045,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
     <>
       <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel}
         timeline={sequence ? {sequence,selected:selectedClipId,frame,inFrame,outFrame,
-          isVideo:selectedClip?.source.kind==='asset' && Object.values(project?.assets[selectedClip.source.assetId]?.streams ?? {}).some(s=>s.kind==='video')
+          isVideo:selectedStream?.kind==='video',isStill:selectedStream?.kind==='still'
         } : undefined} context={{
         projectOpen: !!project, hasMedia, hasClips, onOriginal: activeBranch === 'main',
         selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',

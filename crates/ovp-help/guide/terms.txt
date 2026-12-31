@@ -43,9 +43,9 @@ background-preview|realtime|render preview|preview storage|cache full|pre render
 stabilize|shaky footage|handheld video|camera shake|optical flow|stabilization|wobble|jitter|handheld|shake|stabilize|stabilise|stabilizing|stabilisation
 transitions|crossfade|dissolve|transition duration|add transition|transition|cross fade|crossfade video|crossfade two video clips|blend shots|fade one shot into another|fade clips together|blend two shots|blend clips|blend videos|blend two shots|blend together|fade into another|clips blend into each other|transition handles|extra frames|spare frames|what are handles|splice two shots
 media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal|png transition|transition from image
-templates|title template|reuse title|animate property|add title|title|text on video|add text|put text|title card|lower third|animate text|end credits|subheading|company name|name corner|name bottom|display name screen|intro card|subtitle my name|put words over video
-custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop
-copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation|same motion|motion curve|transfer to another shot|same animation|paste curve|copy curve
+templates|title template|reuse title|animate property|add title|title|text on video|add text|put text|title card|lower third|animate text|end credits|subheading|company name|name corner|name bottom|display name screen|intro card|subtitle my name|put words over video|put my name|put my name at bottom|name on screen|text at bottom|add text to my clip|text overlay|words on screen|end titles|credits at end|make an intro|put my title on the screen|write on the video|end card|put words on screen|load title|saved title|title preset|reuse saved layer|load layer|save layer|import title preset|saving a title|create a title preset|make a preset from title|use title preset|title font|font size|font family|typeface|title lettering|edit title|change text|change title|change words in title|fix typo in title|update text|edit the words|change title color|change text color|text size|title size|text bigger|text smaller|title smaller|title bigger|type bigger|text larger|larger lettering
+custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop|smooth animation|slow start|easing|smooth the movement|less robotic|smooth motion|motion stop gently|ease animation|curve handles
+copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation|same motion|motion curve|transfer to another shot|same animation|paste curve|copy curve|copy keys|paste keys|copy keyframes|same animation another clip
 masks|track moving mask|draw mask|polygon|spline|before after|compare frames
 captions|subtitle panel|closed captions|CC|import captions|read subtitles
 practice-captions|practice SRT|subtitle file|sample captions|load SRT|import SRT|SRT file|load caption file
@@ -60,13 +60,13 @@ clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice
 mix|mix audio tracks|mix audio|audio mixer|balance track|balance whole track|track volume|track gain|balance the tracks|audio routing|submix|bus|master volume|mixer|mixer controls|mix tracks|output bus
 stems|music and effects|export music|export mix|export stems|full mix|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone|one track|individual tracks|single track
 portrait|9 16|vertical video|phone format|social reel|portrait framing|reels|portrait reframe|reframe Instagram|instagram|reframe social video|TikTok|vertical version|phone screen|vertical copy|fit phone|tall video|shorts|make a reel
-motion|music video|motion panel|motion graphics
+motion|music video|motion panel|motion graphics|motion tab|make a music video|find motion|check next 240 frames|graphics panel|explore motion
 afterglow|Afterglow|afterglow sample
-layers|motion layer|add graphics|motion stack
-karaoke|lyrics|highlight words|sing along|karaoke timing
-adjustments|blend mode|adjustment layer|compositing
+layers|motion layer|add graphics|motion stack|graphic layer|shape|add a shape|arrow on video|pointer|place a badge|particles|add a graphic|motion graphic layer
+karaoke|lyrics|highlight words|sing along|karaoke timing|timed lyrics|light up words|word by word|make words change color|words with the beat|karaoke words|time words
+adjustments|blend mode|adjustment layer|compositing|one look several shots|affect all shots|grain|bloom|vignette|film texture|darken corners|film grain|glow around lights|same look across cuts|effect over several clips|change blend|blending mode|blend layers|blend two layers|layer blend
 shaders|shader studio|shader preset|custom shader|share shader
-beats|audio reactive|link to audio|pulse glow|beat markers
+beats|audio reactive|link to audio|pulse glow|beat markers|mark beats|mark beats music|beat grid|detect beat|analyze mix|beats per minute|bpm|glow pulse|pulse to music|react to bass|respond to music|music note button|glow on beat|add beat markers
 tracking|track mask|moving object|depth map|screen replacement|track motion
 vision|vision model|vision setup|local analysis|model dependencies
 skill|load skill|visual check
@@ -115,12 +115,12 @@ transform|transform|zoom into video|zoom on picture|zoom in on clip|scale video|
 crop|crop|crop video|crop image|remove edges|cut off sides|cut edges|cut sides|black edges|black bars|black borders|only middle of picture|sides picture|letterboxing|trim sides|hide border|remove border|crop out
 watermark|watermark|add logo|put logo|overlay logo|logo corner|brand logo
 overlay-video|put one video on top of another|video on top|another video|video inside another|picture in picture|pip|layer video|overlay video|video overlay|stack videos|top of each other|b roll|broll|cutaway|inset|split screen|stack shots|small video corner|video in corner|face corner|face over screen|screen recording face|facecam|webcam over video|reaction video|corner inset|smaller video|insert second video|cutaways|B roll footage
-keyframe|keyframe|add keyframe|create keyframe|set key|animate control|set a keyframe|animate position
-fade-picture|fade in|fade out|video fade|fade black|fade from black|fade to black|fade picture|opacity
+keyframe|add keyframe|create keyframe|set key|animate control|set a keyframe|animate position|move text|make title move|make words move|slide title|animate a title|key frame|two positions|change over time|moving text|move a word|diamond next to a number|little diamond|animate my title|make text slide
+fade-picture|fade in|fade out|video fade|fade black|fade from black|fade to black|fade picture|opacity|fade out black|fade in from black|fade in video|fade clip out|make the picture disappear|black at end|video opacity|see through video|layer blend mix|fade to black at the end
 remove-background|remove background|replace background|green screen|greenscreen|chroma key|key out|isolate subject|cut out person|transparent background|make background transparent|key out background
-hide-face|face blur|hide face|blur person|pixelate face|obscure face
+hide-face|face blur|hide face|blur person|pixelate face|obscure face|hide a person|cover a face|cover up a face|blur out faces|blur a face|protect identity|hide identity|censor someone|automatic face blur|hide a child|anonymous|hide someone
 add-subtitles|add subtitles|add captions|put subtitles on video|display subtitles|burn captions|make subtitles|subtitles on screen
-transcribe|transcribe|transcription|speech recognition|speech to text|automatic captions|speech transcript|transcribe speech|auto captions|auto subtitles|subtitles automatically|generate captions|automatic transcription|words on screen|captions from speech
+transcribe|transcribe|transcription|speech recognition|speech to text|automatic captions|speech transcript|transcribe speech|auto captions|auto subtitles|subtitles automatically|generate captions|automatic transcription|spoken words on screen|captions from speech
 audio-balance|music louder voice|voice quieter music|music loud voice quiet|loud soundtrack quiet dialogue|loud music soft speech|balance speech music|balance music voice|balance two sounds|volume voice music
 volume|volume|gain|louder|turn up volume|increase volume|make voice louder|audio gain|adjust volume|quiet voiceover|lower the sound|too quiet|turn clip up|turn sound up|turn down volume|turn down clip|turn louder|lower clip|lower volume|louder clip|sound too loud|audio too loud|too loud|barely hear|volume knob|db|decibel
 mute|mute|mute clip|mute track|mute audio|unmute|silence clip|disable clip|don't want sound clip|don't want audio clip|turn off audio|turn sound off|turn music off|switch off audio|silence audio|without sound|disable sound|disable audio

@@ -121,6 +121,42 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
     }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "templates"
+                if asks_about(&[
+                    "font",
+                    "lettering",
+                    "typeface",
+                    "color",
+                    "size",
+                    "bigger",
+                    "larger",
+                    "smaller",
+                ]) =>
+            {
+                "motion-font"
+            }
+            "templates"
+                if asks_about(&["wording", "typo", "rewrite", "update"])
+                    || (asks_about(&["edit", "change", "correct"])
+                        && asks_about(&["text", "title", "word", "words"])) =>
+            {
+                "motion-edit"
+            }
+            "layers"
+                if asks_about(&["badge", "arrow", "graphic", "pointer", "shape", "particle"]) =>
+            {
+                "motion-graphic"
+            }
+            "adjustments" if asks_about(&["blend", "blending", "compositing"]) => {
+                "motion:motion.blend:mode"
+            }
+            "beats"
+                if asks_about(&[
+                    "link", "react", "glow", "pulse", "kick", "bass", "rms", "respond",
+                ]) =>
+            {
+                "motion-link"
+            }
             "trim-tools" if asks_about(&["gap", "hole", "space"]) && !asks_about(&["ripple"]) => {
                 "close-gap"
             }
@@ -188,10 +224,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "marker", "Tools", "Markers",
             "Move the playhead to the frame you want to mark. Enter a name and choose the marker kind.",
         ),
-        "templates" | "copy-keys" | "custom-easing" => (
-            "titles", "Tools", "Titles and animation",
-            "Choose a title template, or select a timeline clip to work with its animation keys.",
-        ),
         "review-files" => (
             "notes", "Tools", "Share review notes",
             "Export notes for a reviewer or import notes as timeline markers. Check the revision before importing.",
@@ -203,10 +235,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         "add-subtitles" | "practice-captions" => (
             "captions", "Captions", "Import captions",
             "Choose Import to pick a timed subtitle file such as SRT or WebVTT.",
-        ),
-        "motion" | "layers" | "afterglow" => (
-            "motion", "Motion", "Motion",
-            "Use the Motion panel to work with titles, graphics and animation.",
         ),
         "still-frame" => (
             "still",

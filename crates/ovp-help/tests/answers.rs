@@ -507,6 +507,100 @@ fn turning_a_shot_and_moving_it_to_one_side_point_to_different_controls() {
 }
 
 #[test]
+fn loading_a_design_and_blending_do_not_require_creating_the_wrong_layer() {
+    for (text, control, need) in [
+        ("How do I load a saved title?", "template-load", None),
+        (
+            "How do I save a title so I can reuse it?",
+            "template-file",
+            Some("picture"),
+        ),
+        (
+            "Can I save this layer to reuse later?",
+            "template-file",
+            Some("picture"),
+        ),
+        ("Can I reuse a title preset?", "template-load", None),
+        (
+            "I want to reuse this title later. How do I save it?",
+            "template-file",
+            Some("picture"),
+        ),
+        (
+            "How do I reuse a title after saving it?",
+            "template-load",
+            None,
+        ),
+        (
+            "Where do I save a title preset?",
+            "template-file",
+            Some("picture"),
+        ),
+        (
+            "How do I change the blend mode?",
+            "motion:motion.blend:mode",
+            Some("picture"),
+        ),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"projectOpen": true,"editor":editor}));
+            let d = &a["destinations"][0];
+            let step = &d["steps"][d["start"].as_u64().expect(text) as usize];
+            assert_eq!(step["control"], control, "{text}");
+            assert_eq!(step["need"].as_str(), need, "{text}");
+        }
+    }
+}
+
+#[test]
+fn guide_offers_both_directions_if_the_question_mentions_both() {
+    for (text, first) in [
+        ("How do I reuse a title after I save it?", "template-load"),
+        ("After I save a title, how do I load it?", "template-load"),
+        ("How do I create a title preset?", "template-file"),
+        ("How do I use a template to make a title?", "template-load"),
+        (
+            "How do I use a title preset after I save it?",
+            "template-load",
+        ),
+        ("How do I use this title to make a preset?", "template-file"),
+        ("How do I use a title template?", "template-load"),
+        ("How do I create a title template?", "template-file"),
+        ("How do I make a title from a preset?", "template-load"),
+        (
+            "How do I create a title using a saved preset?",
+            "template-load",
+        ),
+        ("How do I make a preset from this title?", "template-file"),
+        ("Where do I use a title preset?", "template-load"),
+        (
+            "I want to load this title in another project. How do I save it?",
+            "template-file",
+        ),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"projectOpen":true,"editor":editor}));
+            let targets = a["destinations"].as_array().expect(text);
+            assert_eq!(targets.len(), 2, "{text} {}", a["source"]["id"]);
+            assert_eq!(targets[0]["control"], first, "{text}");
+            assert_ne!(targets[0]["control"], targets[1]["control"]);
+            for d in targets {
+                let step = &d["steps"][d["start"].as_u64().expect(text) as usize];
+                assert_eq!(step["control"], d["control"], "{text}");
+                assert_eq!(
+                    step["need"].as_str(),
+                    if d["control"] == "template-load" {
+                        None
+                    } else {
+                        Some("picture")
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn zooming_into_an_area_keeps_the_size_walkthrough() {
     for text in [
         "How do I enlarge the right side of my picture?",
@@ -676,6 +770,33 @@ fn competing_sounds_offer_real_controls_without_guessing_which_to_lower() {
             assert_eq!(
                 ask(question, json!({"editor":editor}))["destinations"],
                 json!([])
+            );
+        }
+    }
+}
+
+#[test]
+fn guide_starts_on_the_control_for_editing_existing_titles() {
+    for (text, control, panel) in [
+        (
+            "How do I change the words in a title?",
+            "motion-edit",
+            "Motion",
+        ),
+        ("How do I change the font size?", "motion-font", "Motion"),
+        ("How do I change the title color?", "motion-font", "Motion"),
+        ("How do I change the text size?", "motion-font", "Motion"),
+        ("How can I make the text smaller?", "motion-font", "Motion"),
+        ("How do I put words on the screen?", "titles", "Tools"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"projectOpen":true,"editor":editor}));
+            let d = &a["destinations"][0];
+            assert_eq!(d["panel"], panel, "{text} {}", a["source"]["id"]);
+            assert_eq!(a["panel"], d["panel"]);
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                control
             );
         }
     }

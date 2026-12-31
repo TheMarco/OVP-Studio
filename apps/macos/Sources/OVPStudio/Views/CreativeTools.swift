@@ -18,14 +18,16 @@ struct CreativeTools: View {
   var body: some View {
     LookPanel(store: store)
     FinishingTools(store: store)
-    HelpDisclosure("Titles and animation", "titles") {
+    HelpDisclosure("Titles and animation", "titles", reveals: [
+      "template-text", "template-add", "template-file", "template-load", "animation-keys", "animation-ease", "animation-copy", "animation-paste"
+    ]) {
       VStack(alignment: .leading, spacing: 8) {
         Picker("Layout", selection: $preset) {
           Text("Lower third").tag("lowerThird")
           Text("Intro").tag("intro")
           Text("End card").tag("endCard")
         }
-        TextField("Title", text: $title)
+        TextField("Title", text: $title).helpSpotlight("template-text")
         ColorPicker("Brand color", selection: $brand, supportsOpacity: false)
         Stepper("\(duration) frames", value: $duration, in: 1...3600)
         Button("Add title at playhead") {
@@ -39,17 +41,17 @@ struct CreativeTools: View {
               "text": title, "preset": preset, "brand": color, "start": store.currentFrame,
               "end": store.currentFrame + Int64(duration),
             ])
-        }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).helpSpotlight("template-add", alignment: 0.6)
         HStack {
-          Button("Save layer…") { save("exportTemplate") }.disabled(store.selectedClipId == nil)
-          Button("Load layer…") { loadTemplate() }
+          Button("Save layer…") { save("exportTemplate") }.disabled(store.selectedClipId == nil).helpSpotlight("template-file")
+          Button("Load layer…") { loadTemplate() }.helpSpotlight("template-load", alignment: 0.72)
         }
         Text(
           "Save a title, generator or still and its effects. Enter replacement text above or select a still to fill an image slot."
         ).foregroundStyle(.secondary)
         if let c = store.selectedClip {
           Divider()
-          AnimationControls(store: store, clip: c)
+          VStack(alignment: .leading, spacing: 6) { AnimationControls(store: store, clip: c) }.helpSpotlight("animation-keys")
         }
       }.padding(.vertical, 6)
     }
@@ -193,6 +195,7 @@ struct CurvePreview: View {
 private struct AnimationControls: View {
   @Bindable var store: StudioStore
   let clip: ClipModel
+  @Environment(\.helpSpot) private var spot
   @State private var curve = "both"
   @State private var points = [0.42, 0.0, 0.58, 1.0]
   @State private var target = ""
@@ -236,6 +239,13 @@ private struct AnimationControls: View {
       })) {
         ForEach(options) { item in Text("\(item.effect) · \(item.param)").tag(item.id) }
       }
+      if spot == "animation-ease" && c.anchors.count < 2 {
+        Text("Choose a property with at least two saved keys to see Easing.")
+          .helpSpotlight("animation-ease")
+      } else if spot == "animation-copy" && c.anchors.isEmpty {
+        Text("Choose a property with saved keys to see the First and Last menus.")
+          .helpSpotlight("animation-copy")
+      }
       if c.anchors.count > 1 {
         CurvePreview(keys: c.keys)
         Picker("Easing", selection: $curve) {
@@ -244,7 +254,7 @@ private struct AnimationControls: View {
           Text("Ease both").tag("both")
           Text("Linear").tag("linear")
           Text("Custom Bézier").tag("bezier")
-        }
+        }.helpSpotlight("animation-ease")
         if curve == "bezier" { BezierEditor(points: $points) }
         Button("Apply easing to \(c.param)") {
           var fields = c.fields
@@ -264,20 +274,22 @@ private struct AnimationControls: View {
     if let start = (anchors.first { $0.at == first } ?? anchors.first)?.at {
       let end = anchors.first { $0.at == last && $0.at >= start }?.at ?? start
       Text(store.sequence?.tracks[clip.trackId]?.kind == "audio" ? "Copy a key or range in audio samples" : "Copy a key or range in clip frames").foregroundStyle(.secondary)
-      Picker("First", selection: Binding(get: { start }, set: { first = $0; last = nil })) {
-        ForEach(anchors) { k in Text("\(k.at) · \(k.value, specifier: "%.3f")").tag(k.at) }
-      }
-      Picker("Last", selection: Binding(get: { end }, set: { last = $0 })) {
-        ForEach(anchors.filter { $0.at >= start }) { k in Text("\(k.at)").tag(k.at) }
-      }
-      Button("Copy") {
-        var fields = c.fields
-        fields["firstKey"] = start
-        fields["lastKey"] = end
-        store.editAction("copyKeyframes", fields) { report in
-          store.sourceViewer.keyCopy = report.filter { $0.key == "keyframes" || $0.key == "keyRate" }
+      VStack(alignment: .leading, spacing: 6) {
+        Picker("First", selection: Binding(get: { start }, set: { first = $0; last = nil })) {
+          ForEach(anchors) { k in Text("\(k.at) · \(k.value, specifier: "%.3f")").tag(k.at) }
         }
-      }
+        Picker("Last", selection: Binding(get: { end }, set: { last = $0 })) {
+          ForEach(anchors.filter { $0.at >= start }) { k in Text("\(k.at)").tag(k.at) }
+        }
+        Button("Copy") {
+          var fields = c.fields
+          fields["firstKey"] = start
+          fields["lastKey"] = end
+          store.editAction("copyKeyframes", fields) { report in
+            store.sourceViewer.keyCopy = report.filter { $0.key == "keyframes" || $0.key == "keyRate" }
+          }
+        }
+      }.helpSpotlight("animation-copy")
     }
     if !store.sourceViewer.keyCopy.isEmpty {
       HStack {
@@ -285,7 +297,7 @@ private struct AnimationControls: View {
           var fields = c.fields
           fields.merge(store.sourceViewer.keyCopy) { _, value in value }
           store.editAction("pasteKeyframes", fields)
-        }
+        }.helpSpotlight("animation-paste")
         Button("Clear copy") { store.sourceViewer.keyCopy = [:] }
       }
       Text("Choose a numeric property on this or another clip. Keys at matching frames are replaced.")

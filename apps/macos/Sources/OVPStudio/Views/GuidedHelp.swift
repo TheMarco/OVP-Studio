@@ -83,10 +83,30 @@ struct GuidedHelp {
         return nil
     }
 
+    // Resolve the named Motion parameter to a single row in the selected
+    // layer. A disabled effect must be enabled before its controls can work.
+    private var motionParameter: (kind: String, key: String)? {
+        let parts = step.control.split(separator: ":")
+        guard parts.count == 3, parts[0] == "motion" else { return nil }
+        return (String(parts[1]), String(parts[2]))
+    }
+
+    private func matchingMotionID(_ clip: ClipModel, _ kind: String) -> String? {
+        let ids = clip.effectOrder.filter {
+            clip.effects[$0]?.type == kind && (target.control != "hide-badge" || clip.effects[$0]?.params["kind"]?.stringValue == "badge")
+        }
+        return ids.last { clip.effects[$0]?.enabled == true } ?? ids.last
+    }
+
     @MainActor func spotlight(in store: StudioStore) -> String {
         if let setup = setup(in: store) { return setup.control }
         if step.control == "open-source", let asset = store.sourceViewer.asset, store.project?.assets[asset] != nil {
             return "source"
+        }
+        if step.control == "animation-destination" { return "animation-keys" }
+        if let motionParameter, let clip = store.selectedClip,
+           let id = matchingMotionID(clip, motionParameter.kind) {
+            return "motion-row:" + id + ":" + motionParameter.key
         }
         return parameterRow(in: store) ?? step.control
     }
@@ -109,6 +129,49 @@ struct GuidedHelp {
     @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
         if inExport && !store.showExportSheet {
             return ("export", "Click Export at the top right to continue with this step.")
+        }
+        if step.control == "template-file" && store.sequence?.clips.isEmpty != false {
+            return ("template-text", "Create a title first. Type a few words in Title, add the title at the red line and click its new strip.")
+        }
+        if step.control.hasPrefix("animation-"), let clip = store.selectedClip {
+            if step.control == "animation-paste" || step.control == "animation-destination" {
+                if store.sourceViewer.keyCopy.isEmpty {
+                    return ("animation-keys", "Select the source clip and click Copy under its First and Last key menus before pasting.")
+                }
+                if !clip.effects.values.contains(where: { effect in effect.params.contains(where: { key, v in
+                    key != "ovpMix" && (v.doubleValue != nil || !extractKeyframes(from: v).isEmpty)
+                }) }) {
+                    return ("animation-keys", "Choose a clip with the receiving effect. Add that effect in Motion or Inspector if it’s missing.")
+                }
+                if step.control == "animation-paste", let seq = store.sequence {
+                    let at = seq.tracks[clip.trackId]?.kind == "audio" ? frameSample(store.currentFrame, fps: seq.fps) : store.currentFrame
+                    if at < clip.start || at - clip.start >= clip.length {
+                        return ("ruler", "Click the ruler inside the receiving clip. The first copied key will go at the red line.")
+                    }
+                }
+            } else {
+                let count = clip.effects.values.flatMap { $0.params.values }.map { extractKeyframes(from: $0).count }.max() ?? 0
+                let ease = target.control == "ease"
+                if count < (ease ? 2 : 1) {
+                    return ("animation-keys", ease
+                        ? "Select a clip with two keys on one control. To make a first pair, ask “How do I add a keyframe?”"
+                        : "Select a clip with a saved key. To make one, ask “How do I add a keyframe?”")
+                }
+            }
+        }
+        if panel == "Motion" {
+            if (["motion-karaoke", "motion-edit", "motion-font-apply"].contains(step.control)
+                || motionParameter?.kind == "motion.type") && store.selectedClip?.source.kind != "text" {
+                return ("motion-title", "Click an existing title on the timeline. To make one, type a few words in Title or lyric and click Add title.")
+            }
+            if motionParameter?.kind == "motion.graphic",
+               store.selectedClip?.source.kind != "generator" || store.selectedClip.flatMap({ matchingMotionID($0, "motion.graphic") }) == nil {
+                return ("motion-graphic", "Click the graphic layer on the timeline. To create a shape, choose badge and click Add beside Shape.")
+            }
+            if target.control == "adjustment" && motionParameter?.kind == "motion.finish"
+                && store.selectedClip?.effects.values.contains(where: { $0.type == "motion.adjustment" }) != true {
+                return ("motion-adjustment", "Click the adjustment layer on the timeline, or click Adjustment to add one at the red line.")
+            }
         }
         let color = panel == "Color" && !["grade-scopes", "grade-close"].contains(step.control)
         if let need = step.need ?? (color ? "timeline" : nil) {
@@ -140,8 +203,14 @@ struct GuidedHelp {
             }
         }
         if let clip = store.selectedClip, step.need == "picture" {
+            let stream = clip.source.assetId.flatMap { store.project?.assets[$0] }.flatMap { asset in
+                clip.source.streamId.flatMap { asset.streams[$0] }
+            }
+            if step.control == "template-file", stream?.kind != "still", !["generator", "text"].contains(clip.source.kind) {
+                return ("timeline", "Select a title, generated graphic or still image. A video recording cannot be saved as a layer preset.")
+            }
             if ["scenes", "scenes-find", "stabilize", "stabilize-apply", "retime", "fx:core.timewarp:rate"].contains(step.control),
-               clip.source.assetId.flatMap({ store.project?.assets[$0] })?.streams.values.contains(where: { $0.kind == "video" }) != true {
+               stream?.kind != "video" {
                 return ("timeline", "Click a video recording on the timeline. This step needs moving footage. A title or still image has no recorded motion.")
             }
             if step.control == "transitions" || step.control.hasPrefix("transition-") {
@@ -149,7 +218,20 @@ struct GuidedHelp {
                     return ("timeline", "Choose two shots touching on the same picture track. Click the first one. If there’s a gap, move the second one against it first.")
                 }
             }
-            if parameter != nil || step.control == "monitor-mode" {
+            if let motionParameter {
+                let kind = motionParameter.kind
+                if kind == "motion.blend" && clip.effects.values.contains(where: { $0.type == "motion.adjustment" }) {
+                    return ("timeline", "Click the picture you want to fade. An adjustment layer changes the layers below and has its own mix control.")
+                }
+                guard let id = matchingMotionID(clip, kind) else {
+                    let title = ["motion.blend": "Layer blend", "motion.type": "Animated title", "motion.finish": "Light and film", "motion.graphic": "Motion graphics"][kind] ?? kind
+                    return ("motion-effects", "In Effect, choose " + title + " and click Add. This puts the effect on the selected clip.")
+                }
+                if clip.effects[id]?.enabled != true {
+                    return ("motion-toggle:" + id, "This effect is switched off. Click Enable to use it, or select a different clip.")
+                }
+            }
+            if parameter != nil || motionParameter != nil || step.control == "monitor-mode" {
                 if !clip.enabled || store.sequence?.tracks[clip.trackId]?.enabled != true {
                     return ("timeline", "Choose a visible clip on a visible picture track to see the result.")
                 }
@@ -394,6 +476,7 @@ private struct HelpSpotlight: ViewModifier {
     @Environment(\.helpScroll) private var scroll
     let name: String
     var repeated = false
+    var alignment: CGFloat = 0.04
 
     @ViewBuilder func body(content: Content) -> some View {
         let active = spot == name
@@ -416,7 +499,7 @@ private struct HelpSpotlight: ViewModifier {
                     // Wait for disclosure content to take its place in the stack.
                     await Task.yield()
                     if !Task.isCancelled {
-                        scroll.scrollTo("help-" + name, anchor: UnitPoint(x: 0.5, y: 0.04))
+                        scroll.scrollTo("help-" + name, anchor: UnitPoint(x: 0.5, y: alignment))
                     }
                 }
         }
@@ -426,7 +509,9 @@ private struct HelpSpotlight: ViewModifier {
 extension View {
     // A repeating row must not receive the same scroll ID as its neighbors.
     func helpAction(_ name: String) -> some View { modifier(HelpSpotlight(name: name, repeated: true)) }
-    func helpSpotlight(_ name: String) -> some View { modifier(HelpSpotlight(name: name)) }
+    func helpSpotlight(_ name: String, alignment: CGFloat = 0.04) -> some View {
+        modifier(HelpSpotlight(name: name, alignment: alignment))
+    }
     func helpDisclosure(_ name: String, expanded: Binding<Bool>, reveals: [String] = []) -> some View {
         modifier(HelpExpansion(name: name, expanded: expanded, reveals: reveals))
     }

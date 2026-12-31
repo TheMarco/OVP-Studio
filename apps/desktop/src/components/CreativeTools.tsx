@@ -97,18 +97,18 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <div><select value={preset} aria-label="Title template" onChange={e=>setPreset(e.target.value)}>
         <option value="lowerThird">Lower third</option><option value="intro">Intro</option><option value="endCard">End card</option>
       </select><input type="color" aria-label="Brand color" value={brand} onChange={e=>setBrand(e.target.value)}/></div>
-      <div><input value={text} placeholder="Title" onChange={e=>setText(e.target.value)}/></div>
+      <div><input data-help="template-text" value={text} placeholder="Title" onChange={e=>setText(e.target.value)}/></div>
       <div><input aria-label="Duration" type="number" value={duration} min={1} max={3600} onChange={e=>setDuration(+e.target.value)}/> frames
-      <button disabled={!text.trim()} onClick={()=>void run('template',{text,brand,preset,start:frame,end:frame+duration})}>Add title</button></div>
+      <button data-help="template-add" disabled={!text.trim()} onClick={()=>void run('template',{text,brand,preset,start:frame,end:frame+duration})}>Add title</button></div>
       <p>Save a title, generator or still with its effects. To reuse it, enter replacement text or select a still on the timeline.</p>
-      <button disabled={!clip} onClick={()=>save('exportTemplate','json')}>Save layer…</button>
-      <div>Load layer<input type="file" accept=".json" onChange={e=>{
+      <button data-help="template-file" disabled={!clip} onClick={()=>save('exportTemplate','json')}>Save layer…</button>
+      <div data-help="template-load">Load layer<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';
         if(!file)return;
         if(file.size>16777216){status('Choose a layer preset under 16 MB.');return}
         void file.text().then(raw=>run('importTemplate',{text:raw,label:text,assetId:clip?.source.kind==='asset'?clip.source.assetId:undefined})).catch(e=>status(String(e)));
       }}/></div>
-      {clip&&<AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/>}
+      {clip&&<section data-help="animation-keys"><AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/></section>}
     </details>
     <details data-help="beats"><summary>Beat edit and camera angles</summary>
       <div><select aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
@@ -161,7 +161,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
     </select>
     {anchors.length>1&&<>
       <Curve keys={keys}/>
-      <div>Easing <select aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
+      <div>Easing <select data-help="animation-ease" aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
         <option value="both">Ease both</option><option value="in">Ease in</option><option value="out">Ease out</option>
         <option value="linear">Linear</option><option value="bezier">Custom Bézier</option>
       </select></div>
@@ -170,7 +170,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
     </>}
     {anchors.length>0&&<>
       <p>Copy a key or range in {audio?'audio samples':'clip frames'}</p>
-      <div><select aria-label="First key" value={firstKey} onChange={e=>{setFirst(+e.target.value);setLast(undefined)}}>
+      <div data-help="animation-copy"><select aria-label="First key" value={firstKey} onChange={e=>{setFirst(+e.target.value);setLast(undefined)}}>
         {anchors.map(k=><option key={k.at} value={k.at}>{k.at} · {+k.value.toFixed(3)}</option>)}
       </select> to <select aria-label="Last key" value={lastKey} onChange={e=>setLast(+e.target.value)}>
         {anchors.filter(k=>k.at>=firstKey).map(k=><option key={k.at} value={k.at}>{k.at}</option>)}
@@ -178,7 +178,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
       <button onClick={()=>void run('copyKeyframes',{effectId,param,firstKey,lastKey},r=>setClipboard({keyframes:r.keyframes as unknown[],keyRate:r.keyRate}))}>Copy</button></div>
     </>}
     {clipboard&&<div>
-      <button onClick={()=>void run('pasteKeyframes',{effectId,param,...clipboard})}>Paste at playhead</button>
+      <button data-help="animation-paste" onClick={()=>void run('pasteKeyframes',{effectId,param,...clipboard})}>Paste at playhead</button>
       <button onClick={()=>setClipboard(undefined)}>Clear copy</button>
       <p>Choose a numeric property on this or another clip. Keys at matching frames are replaced.</p>
     </div>}

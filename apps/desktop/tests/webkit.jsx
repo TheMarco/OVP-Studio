@@ -1,6 +1,8 @@
 import inspectorRegistry from '../../../OVP-Developer-Kit-v5/schemas/inspector.json';
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useRef, useState } from 'react';
+import motionCatalog from '../../../crates/ovp-domain/src/motion.json';
+import { MotionPanel } from '../src/components/MotionPanel';
 import { Inspector } from '../src/components/Inspector';
 import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
 import { AskStudio } from '../src/components/AskStudio';
@@ -211,6 +213,7 @@ async function askStudio() {
     const unexpected=[];
     const invoke=async (key,args)=>{
       if(key==='proxy_status')return {ready:{},useProxies:false};
+      if(key==='studio_request' && args.body.action==='catalog')return {report:motionCatalog};
       if(key==='studio_request' && args?.body?.action==='previewRange' && args.body.command==='status')return {};
       unexpected.push(key+' '+JSON.stringify(args));
       throw Error(key);
@@ -367,6 +370,34 @@ async function askStudio() {
     if(!document.querySelector('.ask-guide').textContent.includes('same time'))throw Error('No overlap check');
     await click('Overlap');
     await focused('reference');
+
+    function FadeGuide(){
+      const [mode,set]=useState(0);
+      const mix={type:'motion.blend',enabled:mode===2,params:{mode:'normal',mix:1}};
+      const clip={name:'Intro',trackId:'v',start:0,length:48,source:{kind:'asset'},enabled:true,
+        effects:mode ? {blend:mix} : {},effectOrder:mode?['blend']:[]};
+      const sequence={tracks:{v:{kind:'video',enabled:true}},clips:{take:clip}};
+      const step={control:'motion:motion.blend:mix',panel:'Motion',need:'picture',instruction:'Check the mix value'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}
+          context={{selection:'picture',hasClips:true}} timeline={{sequence,selected:'take',frame:8,isVideo:true}}/>
+        <button onClick={()=>set(mode+1)}>Next test layer</button>
+        <div data-guide-host="right"/>
+        <ProjectIPC.Provider value={invoke}>
+          <MotionPanel project={{...project,sequences:{main:sequence}}} selected="take" frame={8} branch="main" snap="Off"/>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<FadeGuide/>);
+    await focused('motion-effects');
+    if(!document.querySelector('.ask-guide').textContent.includes('Layer blend'))throw Error('No blend setup hint');
+    await click('Next test layer');
+    await focused('motion-toggle:blend');
+    if(!document.querySelector('[data-help-active]').closest('details')?.open)throw Error('Disabled blend hidden');
+    await click('Next test layer');
+    await focused('motion-row:blend:mix');
+    if(!document.querySelector('[data-help-active] [aria-label="mix"]')||unexpected.length)
+      throw Error('Motion guide did not reveal mix without making a change');
 
     function PreviewGuide(){
       const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);

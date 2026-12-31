@@ -1,0 +1,361 @@
+{
+  "group": "Layers and music videos",
+  "lessons": [
+    {
+      "id": "motion",
+      "label": "Explore the Motion panel",
+      "question": "How do I use the Motion panel?",
+      "panel": "Motion",
+      "control": "motion",
+      "steps": [
+        {
+          "label": "Think in layers",
+          "instruction": "Open Motion on the right. Find New layer at playhead. Try the next steps to make a short background with a title, even in a new empty project.",
+          "detail": "A layer is one strip of picture, text or artwork. Layers can share the same time. A solid layer covers the ones below it. Start in a practice project if you want to keep your current edit as it is.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Pick the starting frame",
+          "instruction": "Click the time ruler where your scene should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Make a backdrop",
+          "instruction": "In an empty project, click Background once. Leave the red line where it is. Skip this step if you want to see your own video behind the words.",
+          "detail": "The background is a new layer. If it hides existing video, use Undo. It keeps the duration you just set. The next layer will start at the same time if you leave the red line in place.",
+          "control": "motion-background",
+          "panel": "Motion"
+        },
+        {
+          "label": "Try a short title",
+          "instruction": "In Title or lyric, type two or three words and click Add title. If you have a title already, click it on the timeline instead.",
+          "detail": "A title is an editable layer over the picture. You can change the words, color or timing later without changing the video underneath.",
+          "control": "motion-title",
+          "panel": "Motion"
+        },
+        {
+          "label": "Explore an effect",
+          "instruction": "Select the title strip on the timeline. Look under its name in Motion. Open Animated title and find x. Try 0.45, then press Return or Enter.",
+          "detail": "The center of the picture is 0.5. A smaller x moves the title left. Set it back to 0.5 to center it. Ask “How do I add a keyframe?” to make it move during playback.",
+          "control": "motion:motion.type:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Review a short section",
+          "instruction": "Click the ruler near the beginning of your edit. Choose Check next 240 frames and click a finding to see the frame it refers to.",
+          "detail": "At 24 frames per second this covers about ten seconds. Some flags might be intentional. Check that you can read a title at normal speed and that flashes and cuts make sense in context.",
+          "control": "motion-check",
+          "panel": "Motion",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "layers",
+      "label": "Add a graphic over a shot",
+      "question": "How do I add a graphic layer?",
+      "panel": "Motion",
+      "control": "motion-graphic",
+      "steps": [
+        {
+          "label": "Pick the starting frame",
+          "instruction": "Click the time ruler where the graphic should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Add a shape",
+          "instruction": "Pick badge in the shape list. Click the Add button beside the list to make a graphic layer. Look for it on the timeline.",
+          "detail": "A badge is a solid, round graphic with a decorative edge. Try arrow for a pointer or particles for a moving texture. Adding another graphic creates another strip.",
+          "control": "motion-graphic",
+          "panel": "Motion"
+        },
+        {
+          "label": "Set the size",
+          "instruction": "Click the badge strip. Find width. Try 0.25 for a quarter of the picture width. Press Return or Enter.",
+          "detail": "For a round badge both dimensions matter. It fits inside a box and uses the smaller side. Try an arrow or a panel shape if you want to see the width change more clearly.",
+          "control": "motion:motion.graphic:width",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Set the height",
+          "instruction": "Try 0.2 in height and press Return or Enter. Leave some breathing room between the graphic and the edge of the picture.",
+          "detail": "The dimensions describe the fraction of the whole picture. If an edge disappears, shrink the box or move it farther toward the middle.",
+          "control": "motion:motion.graphic:height",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Choose a side",
+          "instruction": "In x, try 0.25 for left or 0.75 for right. Press Return or Enter.",
+          "detail": "The center of the shape is positioned relative to the picture. Use the diamond at two different times if you want to animate it.",
+          "control": "motion:motion.graphic:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Set the height on screen",
+          "instruction": "In y, try 0.25 for near the top or 0.75 for near the bottom. Play the section to see how long the graphic stays on screen.",
+          "detail": "If it covers a face or caption, move the graphic. Trim its strip to change when it starts or stops. To remove just this new layer, select its strip and check the selection before deleting it.",
+          "control": "motion:motion.graphic:y",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "adjustments",
+      "label": "Give several shots one look",
+      "question": "How do I add an adjustment layer?",
+      "panel": "Motion",
+      "control": "adjustment",
+      "steps": [
+        {
+          "label": "Pick the starting frame",
+          "instruction": "Click the time ruler where the look should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Add a layer over the shots",
+          "instruction": "Click Adjustment. Find the new strip and check which shots are under it. Click the ruler over a shot it covers.",
+          "detail": "One adjustment changes the combined picture below it for as long as its strip lasts. If only one shot should change, apply an effect to that shot instead.",
+          "control": "motion-adjustment",
+          "panel": "Motion"
+        },
+        {
+          "label": "Soften bright lights",
+          "instruction": "In Light and film, try 0.15 for bloom. Press Return or Enter. Compare a window or a lamp. Use 0 if you want no glow.",
+          "detail": "Bloom adds a soft halo around highlights. On a dark shot without bright areas you may see very little. If faces start to look foggy, reduce it.",
+          "control": "motion:motion.finish:bloom",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Shade the edges",
+          "instruction": "Try 0.15 in vignette. Press Return or Enter. Watch the corners. Reduce it if the dark edges call attention to themselves.",
+          "detail": "A vignette changes the edges so your eye goes to the middle. Consider leaving it at 0 for screen recordings or shots with important details near the corners.",
+          "control": "motion:motion.finish:vignette",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Check the texture",
+          "instruction": "Try 0.03 for grain and press Return or Enter. Play two different shots. Set it back to 0 if fine details are harder to read.",
+          "detail": "Grain is a moving texture. A little can help a digital image feel less smooth. Too much may distract from text or get muddy when the movie is compressed.",
+          "control": "motion:motion.finish:grain",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Play across a cut under the adjustment. Then watch the end of the layer. Extend or shorten its strip if the look changes at the wrong moment.",
+          "detail": "Select the adjustment strip to revisit its settings. Disable Light and film to compare the picture without those effects. Enable it again to restore the look.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Blend two pictures",
+          "instruction": "Optional. Select the upper picture over another shot. Find mode in Layer blend. Try screen to lighten dark areas or multiply to darken.",
+          "detail": "Use an ordinary picture layer here. An adjustment acts on the combined image and cannot take Layer blend. Click the ruler where both shots overlap. Normal gives the usual picture.",
+          "control": "motion:motion.blend:mode",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Control the strength",
+          "instruction": "Set mix to 0.5 and press Return or Enter. Compare with 1 for full strength. Try different frames to see whether both pictures stay readable.",
+          "detail": "Mix changes how much of the top picture you see. At 0 the lower one shows through. If you want a gradual change over time, ask how to fade a picture.",
+          "control": "motion:motion.blend:mix",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "hide-face",
+      "label": "Cover a face with a graphic",
+      "question": "How can I hide a face?",
+      "panel": "Motion",
+      "control": "hide-badge",
+      "steps": [
+        {
+          "label": "Check before you share",
+          "instruction": "Studio has no automatic face blur. A graphic can cover a face, but you must check every frame. If someone must stay anonymous, cutting the shot is safer.",
+          "detail": "Follow face keeps a person in view. It does not conceal them. Reflections, names, sound and even a single uncovered frame can identify someone. Never rely on a tracking estimate for privacy.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Pick the starting frame",
+          "instruction": "Click the time ruler where the cover should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Add a shape",
+          "instruction": "Pick badge in the shape list. Click the Add button beside the list to make a graphic layer. Look for it on the timeline.",
+          "detail": "A badge is a solid, round graphic with a decorative edge. Try arrow for a pointer or particles for a moving texture. Adding another graphic creates another strip.",
+          "control": "motion-graphic",
+          "panel": "Motion"
+        },
+        {
+          "label": "Keep the badge fully drawn",
+          "instruction": "Click the badge strip. Set progress to 1 and press Return or Enter. Use an opaque color such as #1464FFFF.",
+          "detail": "For a solid color the last two characters should be FF. Watch for transparent edges, other effects or layers above the badge. Check that its strip lasts as long as the face is present.",
+          "control": "motion:motion.graphic:progress",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Cover a generous area",
+          "instruction": "Increase width until the solid center is wider than the face. The badge fits the smaller dimension, so you may also need to increase height.",
+          "detail": "The decorative edge leaves gaps. Leave enough margin for movement. If you cannot cover enough of the picture, remove that portion of footage before sharing.",
+          "control": "motion:motion.graphic:width",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Check the height",
+          "instruction": "Increase height until the solid center covers the whole face. Pause several times to check the outer edges too.",
+          "detail": "A circle will not fill the corners of a square. Allow generous space around the whole person. Watch for frames before and after the shot where the face can still be seen.",
+          "control": "motion:motion.graphic:height",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Follow the movement",
+          "instruction": "Set x for horizontal position and y for height. Click each diamond, move forward in time and set both again as the face moves.",
+          "detail": "Studio fills in the movement between keys. A sudden change of direction may leave a face visible between two covered frames. Add keys along the way as needed.",
+          "control": "motion:motion.graphic:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Step through every affected frame, including the first and last. Inspect the exported file frame by frame before you share it. Leave it private if in doubt.",
+          "detail": "Playback can skip frames. Check every visible angle and reflection and listen for spoken names. A successful export does not verify that anyone is anonymous.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "beats",
+      "label": "Follow music with the edit",
+      "question": "How do I mark beats in my music?",
+      "panel": "Motion",
+      "control": "motion-analyze",
+      "steps": [
+        {
+          "label": "Listen to the mix",
+          "instruction": "With your song on an audio track, click Analyze mix. Look for a tempo and a beat count. Play a few seconds and tap along.",
+          "detail": "The mix is everything you can hear together. Silence, speech and music that changes speed can confuse beat detection. A steady drum beat makes a good first test.",
+          "control": "motion-analyze",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Put beats on the ruler",
+          "instruction": "Set the number per bar. If you count ONE two three four as the music repeats, use 4. Click Mark beats.",
+          "detail": "Each little marker is a proposed beat. The start of each group is a bar. Listen at several points. Undo the marker change and try again if the strong beats are in the wrong places.",
+          "control": "motion-mark",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Snap cuts to the rhythm",
+          "instruction": "Try Beats in Snap. Drag the edge of a shot near a beat and watch where it lands. Choose Bars for larger intervals or Off to place it freely.",
+          "detail": "Snapping is a small pull toward a nearby mark when you drag. It helps you line up a visible cut with a sound. Changing Snap by itself leaves existing cuts alone.",
+          "control": "motion-snap",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Make a picture pulse",
+          "instruction": "Optional. Select a picture. Open Link to audio. To try a subtle glow, set Low to 0 and High to 0.5.",
+          "detail": "Low and High are the values the picture control will reach in quiet and loud moments. Start with a short passage of music. Keep the values within the range of the control you want to drive.",
+          "control": "motion-link",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Link the glow",
+          "instruction": "Right-click bloom under Light and film and choose Link to kick. Play the section to check that the glow follows the low drum hits.",
+          "detail": "Kick follows bass drum hits. Snare and hat follow other percussion. Beat follows the pulse and rms follows overall sound level. Band uses the frequency band set in Link to audio.",
+          "control": "motion:motion.finish:bloom",
+          "panel": "Motion",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Link the glow",
+          "instruction": "Use the music note beside bloom under Light and film and choose kick. Play the section to check that the glow follows the low drum hits.",
+          "detail": "Kick follows bass drum hits. Snare and hat follow other percussion. Beat follows the pulse and rms follows overall sound level. Band uses the frequency band set in Link to audio.",
+          "control": "motion:motion.finish:bloom",
+          "panel": "Motion",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Listen and watch for the glow. If you change the soundtrack, analyze the new mix and apply each link again.",
+          "detail": "A link remembers the measured sound. Changing the song or its timing can leave the glow on the old beat. Link settings affect the chosen control, so check any existing animation first.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "afterglow",
+      "label": "Explore the Afterglow example",
+      "question": "Where do I start with Afterglow?",
+      "panel": "Motion",
+      "control": "afterglow",
+      "steps": [
+        {
+          "label": "Open the example",
+          "instruction": "Download Afterglow from the manual, unzip it and open Afterglow.ovp. Then ask this question in that project to follow along.",
+          "detail": "Afterglow is a sample project with seven editable layers. Opening a different project changes which project gets help. Work on a copy if you want to keep the example as it came.",
+          "control": "motion",
+          "panel": "Motion"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Press Play. Watch for the background, particles, titles, panel and timed words. Pause where more than one appears.",
+          "detail": "The timeline shows where each layer starts and finishes. Look for Horizon, Dust, Signature, Afterglow, Backing, Words and Finish.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Inspect the lyrics",
+          "instruction": "Click Words in the timeline. Find Time words to beats in Motion. Look at the existing timing before applying any change.",
+          "detail": "This layer is a title with intervals for individual words. You can see them by opening Animated title and looking for words. Clicking Time words to beats replaces those intervals.",
+          "control": "motion",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Look behind the titles",
+          "instruction": "Click Horizon. In Motion, open its effects to see how the background, shader and camera movement work together.",
+          "detail": "A stack is a list of effects on one layer. In a practice copy, disable one effect at a time, then enable it again. Compare the same frame so you can see exactly what changed.",
+          "control": "motion-effects",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    }
+  ]
+}

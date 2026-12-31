@@ -98,15 +98,15 @@ struct MotionPanel: View {
     private var music: some View {
         VStack(alignment:.leading, spacing:8) {
             HStack {
-                Button("Analyze mix") { run(["action":"music"]) }
-                Button("Mark beats") { run(["action":"markers","meter":meter]) }
+                Button("Analyze mix") { run(["action":"music"]) }.helpSpotlight("motion-analyze")
+                Button("Mark beats") { run(["action":"markers","meter":meter]) }.helpSpotlight("motion-mark")
                 Stepper("\(meter) / bar",value:$meter,in:1...16)
             }
             Picker("Snap",selection:$store.beatSnap) {
                 ForEach(["Off","Beats","Bars"],id:\.self) { Text($0) }
-            }.pickerStyle(.segmented)
+            }.pickerStyle(.segmented).helpSpotlight("motion-snap")
             HStack {
-                Button("Check next 240 frames") { run(["action":"qc","start":store.currentFrame,"end":store.currentFrame+240]) }
+                Button("Check next 240 frames") { run(["action":"qc","start":store.currentFrame,"end":store.currentFrame+240]) }.helpSpotlight("motion-check")
                 Button("Import EDL…",action:loadCut)
             }
             ForEach(findings.indices,id:\.self) { i in
@@ -119,25 +119,25 @@ struct MotionPanel: View {
     }
     private var layers: some View {
         VStack(alignment:.leading,spacing:7) {
-            HStack { TextField("Duration",value:$frames,format:.number).frame(width:64); Text("frames") }
+            HStack { TextField("Duration",value:$frames,format:.number).frame(width:64); Text("frames") }.helpSpotlight("motion-duration")
             HStack {
                 TextField("Title or lyric",text:$title)
                 Button("Add title") { layer(title,[["type":"motion.type"]],text:title) }.disabled(title.isEmpty)
-            }
+            }.helpSpotlight("motion-title")
             HStack {
                 TextField("Font family",text:$family)
                 TextField("Size",value:$pointSize,format:.number).frame(width:48)
                 TextField("#RRGGBBAA",text:$ink).frame(width:84)
-            }
+            }.helpSpotlight("motion-font")
             HStack {
                 Picker("Shape",selection:$graphic) {
                     ForEach(["badge","bubble","lowerThird","endCard","arrow","diagram","bars","particles"],id:\.self){Text($0)}
                 }
                 Button("Add") { layer(graphic,[["type":"motion.graphic","params":["kind":graphic]]]) }
-            }
+            }.helpSpotlight("motion-graphic")
             HStack {
-                Button("Background") { layer("Background",[["type":"motion.background"]]) }
-                Button("Adjustment") { layer("Adjustment",[["type":"motion.adjustment"],["type":"motion.finish"]]) }
+                Button("Background") { layer("Background",[["type":"motion.background"]]) }.helpSpotlight("motion-background")
+                Button("Adjustment") { layer("Adjustment",[["type":"motion.adjustment"],["type":"motion.finish"]]) }.helpSpotlight("motion-adjustment")
             }
         }.padding(5)
     }
@@ -145,13 +145,13 @@ struct MotionPanel: View {
     private func stack(_ c:ClipModel)->some View {
         VStack(alignment:.leading,spacing:9) {
             if let text = c.source.text {
-                Button("Time words to beats") { selection("karaoke") }
+                Button("Time words to beats") { selection("karaoke") }.helpSpotlight("motion-karaoke")
                     .help("Use marked beats, or spread words evenly if there are too few beats.")
-                TextField("Edit title",text:$replacement).onAppear { replacement=text }
+                TextField("Edit title",text:$replacement).helpSpotlight("motion-edit").onAppear { replacement=text }
                     .onChange(of:text){_,v in replacement=v}
                 HStack {
                     Button("Update text"){selection("title",["text":replacement])}.disabled(replacement.isEmpty)
-                    Button("Use font settings"){selection("title",["family":family,"size":pointSize,"color":ink])}
+                    Button("Use font settings"){selection("title",["family":family,"size":pointSize,"color":ink])}.helpSpotlight("motion-font-apply")
                 }
             }
             HStack {
@@ -161,8 +161,8 @@ struct MotionPanel: View {
                     }
                 }
                 Button("Add") { selection("effect",["type":effect]) }
-            }
-            DisclosureGroup("Link to audio") {
+            }.helpSpotlight("motion-effects")
+            HelpDisclosure("Link to audio", "motion-link") {
                 VStack(alignment:.leading) {
                     Text("Right-click a numeric control to link it to the mix. Set the output range here first.")
                     HStack {
@@ -181,17 +181,18 @@ struct MotionPanel: View {
     }
     private func effectRow(_ id:String,_ fx:EffectModel,_ def:[String:Any],_ clip:ClipModel)->some View {
         let specs = def["params"] as? [String:[String:Any]] ?? [:]
-        return DisclosureGroup(def["title"] as? String ?? fx.type) {
+        let row = "motion-row:" + id
+        return HelpDisclosure(def["title"] as? String ?? fx.type, row, reveals: ["motion-toggle:" + id] + specs.keys.map { row + ":" + $0 }) {
             VStack(alignment:.leading,spacing:7) {
                 HStack {
-                    Button(fx.enabled ? "Disable" : "Enable") { selection("effect",["type":fx.type,"effectId":id,"enabled":!fx.enabled]) }
+                    Button(fx.enabled ? "Disable" : "Enable") { selection("effect",["type":fx.type,"effectId":id,"enabled":!fx.enabled]) }.helpSpotlight("motion-toggle:" + id)
                     Button("Remove") { selection("remove",["effectId":id]) }
                 }
                 ForEach(specs.keys.sorted().filter{!["maps","envelope"].contains($0)},id:\.self) { key in
                     if let spec = specs[key] {
                         MotionControl(key:key,spec:spec,value:fx.params[key],frame:store.localEffectTime(clip)) { v in
                             selection("effect",["effectId":id,"type":fx.type,"params":[key:v]])
-                        }.contextMenu {
+                        }.helpSpotlight(row + ":" + key).contextMenu {
                             if spec["type"] as? String == "number" && fx.type != "motion.link" {
                                 ForEach(["kick","snare","hat","beat","rms","band"],id:\.self) { channel in
                                     Button("Link to \(channel)") { selection("link",["target":id,"param":key,"source":channel,"band":band,"low":max(low, spec["min"] as? Double ?? low),"high":min(high, spec["max"] as? Double ?? high)]) }

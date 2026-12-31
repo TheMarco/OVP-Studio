@@ -13,8 +13,8 @@ type Report = { wordCount?: number; onGrid?:boolean; effects?: Record<string, De
 type Props = {project: Project; branch: string; frame:number; selected:string|null; onSelect:(id:string)=>void;
   onSeek:(frame:number)=>void; commit:(description:string,ops:Dictionary[])=>Promise<boolean|undefined>;
   snap:string; setSnap:(value:string)=>void };
-function Parameter({name,spec,value,frame,save,link}:{
-  name:string;spec:Spec;value:unknown;frame:number;save:(value:unknown)=>void;link?:(source:string)=>void;
+function Parameter({name,spec,value,frame,save,link,anchor}:{
+  anchor:string;name:string;spec:Spec;value:unknown;frame:number;save:(value:unknown)=>void;link?:(source:string)=>void;
 }) {
   const keys = keyframes(value);
   const current = sampleCurve(keys, frame) ?? value ?? spec.default;
@@ -36,7 +36,7 @@ function Parameter({name,spec,value,frame,save,link}:{
       save(setKeyframe(keys, frame, n));
     } catch { setError('Check the value and brackets.'); }
   }
-  return <div className="motion-param" onContextMenu={e=>{if(link){e.preventDefault();setAudio(true)}}}>
+  return <div className="motion-param" data-help={anchor} onContextMenu={e=>{if(link){e.preventDefault();setAudio(true)}}}>
     <span>{name}</span>
     {spec.values?<select aria-label={name} value={display} onChange={e=>save(e.target.value)}>
       {spec.values.map(v=><option key={v}>{v}</option>)}</select>:
@@ -107,10 +107,10 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
   <fieldset className="motion-panel" disabled={busy}>
     <output aria-live="polite">{busy?'Working…':message}</output>
     <h3>Music & review</h3>
-    <div><button onClick={()=>run('music')}>Analyze mix</button><button onClick={()=>run('markers',{meter})}>Mark beats</button>
+    <div><button data-help="motion-analyze" onClick={()=>run('music')}>Analyze mix</button><button data-help="motion-mark" onClick={()=>run('markers',{meter})}>Mark beats</button>
       <input aria-label="Beats per bar" type="number" min={1} max={16} value={meter} onChange={e=>setMeter(+e.target.value)}/>/ bar</div>
-    <div>Snap<select value={snap} onChange={e=>setSnap(e.target.value)}>{['Beats','Bars','Off'].map(k=><option key={k}>{k}</option>)}</select>
-      <button onClick={()=>run('qc',{start:frame,end:frame+240})}>Check next 240 frames</button></div>
+    <div>Snap<select data-help="motion-snap" value={snap} onChange={e=>setSnap(e.target.value)}>{['Beats','Bars','Off'].map(k=><option key={k}>{k}</option>)}</select>
+      <button data-help="motion-check" onClick={()=>run('qc',{start:frame,end:frame+240})}>Check next 240 frames</button></div>
     <div><button onClick={()=>setShaderOpen(true)}>Shader Studio</button></div>
     {report.findings?.map((f,i)=><button key={i} onClick={()=>onSeek(f.start)}>f{f.start} · {f.detail}</button>)}
     <details><summary>Import music video edit</summary>
@@ -118,28 +118,28 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
       <input type="file" multiple accept=".json" onChange={e=>void files(e.target.files)}/>
     </details>
     <h3>New layer at playhead</h3>
-    <div>Duration<input type="number" value={length} min={1} onChange={e=>setLength(+e.target.value)}/>frames</div>
-    <div><input placeholder="Title or lyric" value={name} onChange={e=>setName(e.target.value)}/>
+    <div data-help="motion-duration">Duration<input type="number" value={length} min={1} onChange={e=>setLength(+e.target.value)}/>frames</div>
+    <div data-help="motion-title"><input placeholder="Title or lyric" value={name} onChange={e=>setName(e.target.value)}/>
       <button disabled={!name} onClick={()=>layer(name,[{type:'motion.type'}],name)}>Add title</button></div>
-    <div>Font<input value={family} onChange={e=>setFamily(e.target.value)}/>
+    <div data-help="motion-font">Font<input value={family} onChange={e=>setFamily(e.target.value)}/>
       <button title="Use the font included with Studio on every platform" onClick={()=>setFamily('OVP Manrope')}>Use portable font</button></div>
     <div>Size<input type="number" value={size} onChange={e=>setSize(+e.target.value)}/>
       Ink<input aria-label="Text RGBA" value={color} onChange={e=>setColor(e.target.value)}/></div>
-    <div><select aria-label="Graphic" value={kind} onChange={e=>setKind(e.target.value)}>
+    <div data-help="motion-graphic"><select aria-label="Graphic" value={kind} onChange={e=>setKind(e.target.value)}>
       {defs['motion.graphic']?.params.kind.values?.map(k=><option key={k}>{k}</option>)}</select>
       <button onClick={()=>layer(kind,[{type:'motion.graphic',params:{kind}}])}>Add graphic</button></div>
-    <div><button onClick={()=>layer('Background',[{type:'motion.background'}])}>Background</button>
-      <button onClick={()=>layer('Adjustment',[{type:'motion.adjustment'},{type:'motion.finish'}])}>Adjustment</button></div>
+    <div><button data-help="motion-background" onClick={()=>layer('Background',[{type:'motion.background'}])}>Background</button>
+      <button data-help="motion-adjustment" onClick={()=>layer('Adjustment',[{type:'motion.adjustment'},{type:'motion.finish'}])}>Adjustment</button></div>
     {!clip||seq.tracks[clip.trackId].kind==='audio'?<p>Select a picture layer for effects and tracking.</p>:<>
       <h3>{clip.name}</h3>
-      {text&&<div><input value={replacement} onChange={e=>setReplacement(e.target.value)}/>
-        <button title="Use marked beats, or space the words evenly" onClick={()=>run('karaoke')}>Time words to beats</button>
+      {text&&<div><input data-help="motion-edit" value={replacement} onChange={e=>setReplacement(e.target.value)}/>
+        <button data-help="motion-karaoke" title="Use marked beats, or space the words evenly" onClick={()=>run('karaoke')}>Time words to beats</button>
         <button disabled={!replacement} onClick={()=>run('title',{text:replacement})}>Update text</button>
-        <button onClick={()=>run('title',{family,size,color})}>Use font settings</button></div>}
-      <div><select aria-label="Effect" value={type} onChange={e=>setType(e.target.value)}>
+        <button data-help="motion-font-apply" onClick={()=>run('title',{family,size,color})}>Use font settings</button></div>}
+      <div data-help="motion-effects"><select aria-label="Effect" value={type} onChange={e=>setType(e.target.value)}>
         {Object.entries(defs).filter(([k])=>!['motion.link','motion.adjustment','motion.depth'].includes(k)).map(([k,v])=><option key={k} value={k}>{v.title}</option>)}</select>
         <button onClick={()=>run('effect',{type})}>Add effect</button></div>
-      <details><summary>Link to audio</summary>
+      <details data-help="motion-link"><summary>Link to audio</summary>
         <p>Right-click a numeric control or choose ♫. Set the output range here first.</p>
         <div>Low<input type="number" step="any" value={low} onChange={e=>setLow(+e.target.value)}/>
           High<input type="number" step="any" value={high} onChange={e=>setHigh(+e.target.value)}/></div>
@@ -148,10 +148,10 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
       {clip.effectOrder.map(id=>{
         const fx=clip.effects[id],def=defs[fx.type];if(!def)return null;
         return <details key={selected+'_'+id}><summary>{def.title}</summary>
-          <div><button onClick={()=>run('effect',{type:fx.type,effectId:id,enabled:!fx.enabled})}>{fx.enabled?'Disable':'Enable'}</button>
+          <div><button data-help={'motion-toggle:'+id} onClick={()=>run('effect',{type:fx.type,effectId:id,enabled:!fx.enabled})}>{fx.enabled?'Disable':'Enable'}</button>
             <button onClick={()=>run('remove',{effectId:id})}>Remove</button></div>
           {Object.entries(def.params).filter(([k])=>!['maps','envelope'].includes(k)).map(([k,s])=>
-            <Parameter key={k} name={k} frame={clipFrame(frame, clip)} value={fx.params[k]} spec={s}
+            <Parameter anchor={'motion-row:'+id+':'+k} key={k} name={k} frame={clipFrame(frame, clip)} value={fx.params[k]} spec={s}
               save={value=>run('effect',{type:fx.type,effectId:id,params:{[k]:value}})}
               link={s.type==='number'&&fx.type!=='motion.link'?channel=>run('link',{target:id,param:k,source:channel,low:Math.max(low,s.min??low),high:Math.min(high,s.max??high),band}):undefined}/>)}
         </details>

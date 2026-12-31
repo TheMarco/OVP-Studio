@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { frameSample } from '../timecode';
 import type { Sequence } from '../types';
 import { createPortal } from 'react-dom';
 import { AskStudio, type AskResume, type HelpContext, type HelpPanel } from './AskStudio';
@@ -19,7 +20,7 @@ export interface HelpDestination extends HelpStep {
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number }
 // Only GuideBar reads this local snapshot. It is never sent to chat or the model.
-interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; isVideo:boolean; inFrame?:number|null; outFrame?:number|null }
+interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
 interface HostProps {
   timeline?:GuideTimeline;
   open:boolean;
@@ -72,6 +73,20 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
   if(!context)return;
   const need=step.need ?? (panel==='Color'?'picture':undefined);
   if(!need)return;
+  const current=timeline?.selected ? timeline.sequence.clips[timeline.selected] : undefined;
+  if(panel==='Motion' && timeline){
+    if((['motion-karaoke','motion-edit','motion-font-apply'].includes(step.control) ||
+      step.control.startsWith('motion:motion.type:')) && current?.source.kind!=='text')
+      return {control:'motion-title',message:'Click an existing title on the timeline. To make one, type a few words in Title or lyric and click Add title.'};
+    if(step.control.startsWith('motion:motion.graphic:') && (current?.source.kind!=='generator' ||
+      !Object.values(current.effects).some(fx=>fx.type==='motion.graphic' && (target.control!=='hide-badge' || fx.params.kind==='badge'))))
+      return {control:'motion-graphic',message:'Click the graphic layer on the timeline. To create a shape, choose badge and click Add graphic.'};
+    if(target.control==='adjustment' && step.control.startsWith('motion:motion.finish:') &&
+      !Object.values(current?.effects??{}).some(fx=>fx.type==='motion.adjustment'))
+      return {control:'motion-adjustment',message:'Click the adjustment layer on the timeline, or click Adjustment to add one at the red line.'};
+  }
+  if(step.control==='template-file' && context.hasClips===false)
+    return {control:'template-text',message:'Create a title first. Type a few words in Title, click Add title and click its new strip.'};
   if((need==='media'||context.hasClips===false) && context.hasMedia===false)
     return {control:'import',message:'Click Import at the top right. Choose a recording, then look for it in Media.'};
   if(need!=='media' && context.hasClips===false)
@@ -88,6 +103,21 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
     return {control:'timeline',message:'Click a picture strip on a video track like V1. Click its middle, away from the edges.'};
   if(context.selection==='none')return {control:'timeline',message:'Click a clip on the timeline to select it.'};
   if(context.locked)return {control:'timeline',message:'That track is locked. Choose a clip on an unlocked track to edit it.'};
+  if(step.control==='template-file' && current && !['generator','text'].includes(current.source.kind) && !timeline?.isStill)
+    return {control:'timeline',message:'Select a title, generated graphic or still image. A video recording cannot be saved as a layer preset.'};
+  if(current && timeline && step.control==='animation-paste'){
+    const at=timeline.sequence.tracks[current.trackId].kind==='audio' ? frameSample(timeline.frame,timeline.sequence.fps) : timeline.frame;
+    if(at<current.start || at>=current.start+current.length)
+      return {control:'ruler',message:'Click the ruler inside the receiving clip. The first copied key will go at the red line.'};
+  }
+  if(current && step.control.startsWith('animation-') && !['animation-paste','animation-destination'].includes(step.control)){
+    const ease=target.control==='ease';
+    const options=Object.values(current.effects).flatMap(fx=>Object.values(fx.params));
+    if(!options.some(v=>v && typeof v==='object' && 'keys' in v && Array.isArray(v.keys) && v.keys.length>=(ease?2:1)))
+      return {control:'animation-keys',message:ease?
+        'Select a clip with two keys on one control. To make a first pair, ask “How do I add a keyframe?”':
+        'Select a clip with a saved key. To make one, ask “How do I add a keyframe?”'};
+  }
   if((need==='picture' || panel==='Color') && timeline?.selected){
     const {sequence,selected,frame,isVideo}=timeline;
     const clip=sequence.clips[selected];
@@ -96,12 +126,30 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
     if(clip && (step.control==='transitions' || step.control.startsWith('transition-')) &&
       !Object.values(sequence.clips).some(c=>c.trackId===clip.trackId && c.start===clip.start+clip.length))
       return {control:'timeline',message:'Choose two shots touching on the same picture track. Click the first one. If there’s a gap, move the second one against it first.'};
-    if(clip && (step.control.startsWith('fx:') || panel==='Color')){
+    const motion=step.control.startsWith('motion:');
+    let row:string|undefined;
+    if(clip && motion){
+      const [,kind,key]=step.control.split(':');
+      if(kind==='motion.blend' && Object.values(clip.effects).some(fx=>fx.type==='motion.adjustment'))
+        return {control:'timeline',message:'Click the picture you want to fade. An adjustment layer changes the layers below and has its own mix control.'};
+      const ids=clip.effectOrder.filter(id=>clip.effects[id]?.type===kind &&
+        (target.control!=='hide-badge' || clip.effects[id].params.kind==='badge'));
+      const id=ids.filter(id=>clip.effects[id].enabled!==false).at(-1) ?? ids.at(-1);
+      if(!id){
+        const names:Record<string,string>={'motion.blend':'Layer blend','motion.type':'Animated title','motion.finish':'Light and film','motion.graphic':'Motion graphics'};
+        return {control:'motion-effects',message:'In Effect, choose '+(names[kind]??kind)+' and click Add effect. This puts the effect on the selected clip.'};
+      }
+      if(clip.effects[id].enabled===false)
+        return {control:'motion-toggle:'+id,message:'This effect is switched off. Click Enable to use it, or select a different clip.'};
+      row='motion-row:'+id+':'+key;
+    }
+    if(clip && (step.control.startsWith('fx:') || motion || panel==='Color')){
       if(!clip.enabled || !sequence.tracks[clip.trackId].enabled)
         return {control:'timeline',message:'Choose a visible clip on a visible picture track to see the result.'};
       if(frame<clip.start || frame>=clip.start+clip.length)
         return {control:'ruler',message:'Click the time ruler above your selected clip so the red line crosses it and you can see your changes.'};
     }
+    if(row)return {control:row,message:undefined};
   }
   const message=need==='audio' && timeline && soundSetup(target,step,timeline);
   if(message)return {control:'timeline',message};
@@ -130,7 +178,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const inExport=host?.dataset.guideHost==='export';
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inExport||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -162,14 +210,17 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       const find=(key:string)=>controls.find(el=>el.dataset.help===key);
       // If the view is one click away, explain how to get there without
       // opening any file or discarding the current Source marks.
+      const receiving=control==='animation-destination' && !!find('animation-paste');
       const node=find(control) ?? (
+        control.startsWith('animation-') ? find('animation-keys') :
         panel==='Color' && !setup ? find('effects-many') ?? find('grade-add') :
         control.startsWith('fx:') || control==='effects' ? find('effects-many') ?? find('effects') :
         panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
         ['ruler','zoom'].includes(control) ? find('tracks-view') : undefined);
       // Inspector can change a row’s role without replacing its element.
-      if(node && node===shown && node.dataset.help===shownKey)return;
-      shownKey=node?.dataset.help;
+      const key=receiving?'animation-destination':node?.dataset.help;
+      if(node && node===shown && key===shownKey)return;
+      shownKey=key;
       shown?.removeAttribute('data-help-active');
       shown=node;
       if(!node){setStatus(control==='relink'?'ready':'missing');return}
@@ -178,6 +229,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       }
       node.setAttribute('data-help-active','');
       setStatus(node.dataset.help==='grade-add' ? 'setup'
+        : node.dataset.help==='animation-keys' && control!=='animation-keys' &&
+          !receiving ? 'animation'
         : node.dataset.help==='effects-many' ? 'multiple'
         : node.dataset.help==='effects' && control.startsWith('fx:') ? 'effect'
         : node.dataset.help==='open-source' && control!=='open-source' ? 'source'
@@ -213,6 +266,9 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     : 'This control isn’t visible here. Check your selection or return to the answer.';
   const preparation=delivery && !inExport ? 'Click Export at the top right to continue with this step.' :
     inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    status==='animation' ? (step.control==='animation-ease' ? 'Choose a property with two saved keys to see Easing.'
+      : step.control==='animation-copy' ? 'Choose a property with saved keys to see the first and last key menus.'
+      : 'Copy keys on the source clip first. Select a receiving clip with a numeric control. Add the matching effect if it’s missing.') :
     status==='multiple' ? 'Click just one clip on the timeline so you only change that clip.' :
     status==='effect' ? 'In Effects, choose '+step.control.split(':')[1]+' and click + Add. Leave automatic curves in place. Adding an effect changes this clip.' :
     status==='source' ? 'Click Source beside a recording to open its own viewer.' :
