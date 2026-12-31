@@ -9,3 +9,5 @@ OVP-Developer-Kit-v5/Studio-Help.html text eol=lf
 licenses/** text eol=lf
 # Two upstream package headings use seven equals signs as underlines.
 licenses/windows/RuntimeNotices.txt conflict-marker-size=16
+# Preserve the exact upstream Liquid license, including the first line's space.
+licenses/ask-studio/LFM-Open-License-v1.0.txt -text whitespace=-blank-at-eol
