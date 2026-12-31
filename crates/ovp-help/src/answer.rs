@@ -1,0 +1,361 @@
+//! Extractive RAG. The optional model picks a passage within one retrieved
+//! manual section. Only the application's own text ever reaches a reader.
+use crate::{
+    model,
+    search::{search, words, Topic},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Question {
+    text: String,
+    previous_topic: Option<String>,
+    #[serde(default)]
+    pub(crate) use_model: bool,
+    #[serde(default)]
+    context: Context,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+struct Context {
+    project_open: bool,
+    selection: Selection,
+    locked: bool,
+    on_original: bool,
+    task_active: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Selection {
+    #[default]
+    None,
+    Picture,
+    Audio,
+    Other,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Scope {
+    pub label: &'static str,
+    pub instructions: &'static str,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub scopes: Vec<Scope>,
+    pub mode: &'static str,
+    pub source: Option<&'static Topic>,
+    pub excerpts: Vec<&'static str>,
+    // When several steps must be kept together, emphasize the one that
+    // most directly answers the question without reordering the procedure.
+    pub highlight: Option<usize>,
+    pub related: Vec<&'static Topic>,
+    pub hint: Option<&'static str>,
+    pub panel: Option<&'static str>,
+    pub notice: Option<String>,
+}
+
+pub fn ask(question: Question) -> Result<Answer, String> {
+    let runtime = question.use_model.then(model::local);
+    respond(question, runtime)
+}
+
+pub(crate) fn respond(
+    question: Question,
+    runtime: Option<Result<&model::Runtime, String>>,
+) -> Result<Answer, String> {
+    let text = question.text.trim();
+    if text.is_empty() || text.len() > 2048 || text.contains('\0') {
+        return Err("Enter a short question about editing in Studio.".into());
+    }
+    let hits = search(text, question.previous_topic.as_deref());
+    let Some(first) = hits.first() else {
+        return Ok(Answer {
+            mode: "unknown", scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            notice: Some("I couldn’t find that in the Studio manual. Try naming a tool or describing the edit you want.".into())
+        });
+    };
+    let topic = first.topic;
+    let mut focus = first.focus;
+    let mut notice = None;
+    let mut mode = "guide";
+    // This choice is never made by a search score, language parser or model.
+    let recovery = topic.id == "agent-recovery";
+    let scopes = if recovery {
+        topic.passages.iter().filter_map(|p| scope(p)).collect()
+    } else {
+        vec![]
+    };
+    if let Some(runtime) = runtime.filter(|_| !recovery) {
+        match runtime.and_then(|r| select(r, topic, text)) {
+            Ok(choice) => {
+                focus = choice;
+                mode = "local";
+            }
+            Err(e) if e == model::CANCELLED => return Err(e),
+            Err(e) => notice = Some(format!("{e} Showing the manual match.")),
+        }
+    }
+    let (hint, panel) = guidance(topic.id.as_str(), &question.context);
+    let excerpts = passages(topic, text, focus);
+    let highlight = (excerpts.len() > 1 && topic.id != "agent-recovery")
+        .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
+        .flatten();
+    Ok(Answer {
+        mode,
+        scopes,
+        source: Some(topic),
+        excerpts,
+        highlight,
+        related: hits.iter().skip(1).map(|h| h.topic).collect(),
+        hint,
+        panel,
+        notice,
+    })
+}
+
+fn select(runtime: &model::Runtime, topic: &Topic, text: &str) -> Result<usize, String> {
+    let status = runtime.status();
+    if let Some(reason) = status.unavailable {
+        return Err(reason.into());
+    }
+    if !status.installed {
+        return Err("The optional help model is not installed.".into());
+    }
+    if topic.passages.len() > 23 {
+        return Err("This section is too long for local selection.".into());
+    }
+    const INSTRUCTION: &str =
+        "Answer the multiple-choice question using just the letter of the best answer.";
+    let mut prompt = format!("Which of these excerpts from the OVP Studio manual would best help answer this question: {text}\n\n");
+    for (index, passage) in topic.passages.iter().enumerate() {
+        prompt.push((b'A' + index as u8) as char);
+        prompt.push_str(". ");
+        prompt.push_str(passage);
+        prompt.push('\n');
+    }
+    prompt.push_str("\nAnswer:");
+    let label = runtime.complete(INSTRUCTION, &prompt)?;
+    choice(&label, topic.passages.len())
+        .ok_or_else(|| "The model could not select a passage.".into())
+}
+
+fn choice(label: &str, count: usize) -> Option<usize> {
+    match label.as_bytes() {
+        [letter @ b'A'..=b'W'] if usize::from(*letter - b'A') < count => {
+            Some(usize::from(*letter - b'A'))
+        }
+        _ => None,
+    }
+}
+
+/// Selecting a rollback scope requires the reader's explicit choice.
+fn scope(line: &'static str) -> Option<Scope> {
+    line.split_once(" — ").map(|(label, instructions)| Scope {
+        label,
+        instructions,
+    })
+}
+
+fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str> {
+    let terms = words(text);
+    let has = |group: &[&str]| terms.iter().any(|w| group.contains(&w.as_str()));
+    let all: Vec<_> = topic.passages.iter().map(String::as_str).collect();
+    let with = |markers: &[&str]| {
+        all.iter()
+            .copied()
+            .filter(|p| markers.iter().any(|m| p.contains(m)))
+            .collect::<Vec<_>>()
+    };
+    // Keep procedures and their warnings intact. Split only sections
+    // that cover several independent actions.
+    let chosen = match topic.id.as_str() {
+        "agent-recovery" => all.iter().copied().filter(|p| scope(p).is_none()).collect(),
+        "review"
+            if has(&[
+                "pause",
+                "resume",
+                "cancel",
+                "stop",
+                "disconnect",
+                "kick",
+                "block",
+                "unpair",
+            ]) =>
+        {
+            let mut relevant = vec!["Use Pause", "Use Connect Agent to check"];
+            if has(&[
+                "original",
+                "touching",
+                "protect",
+                "permission",
+                "trusted",
+                "autonomous",
+                "supervised",
+            ]) {
+                relevant.extend(["For a first reel", "Both Trusted and Autonomous"]);
+            }
+            with(&relevant)
+        }
+        "review" if has(&["reinstall", "moved", "broke"]) => with(&["Reinstall"]),
+        "review"
+            if has(&[
+                "connect",
+                "install",
+                "pair",
+                "trusted",
+                "draft",
+                "original",
+                "protect",
+                "touching",
+                "supervised",
+                "autonomous",
+                "permission",
+            ]) || all[focus].starts_with(|c: char| c.is_ascii_digit()) =>
+        // Always describe the full permissions before the user grants access.
+        {
+            all.iter()
+                .copied()
+                .filter(|p| {
+                    p.starts_with(|c: char| c.is_ascii_digit())
+                        || p.contains("For a first reel")
+                        || p.contains("Both Trusted and Autonomous")
+                })
+                .collect()
+        }
+        "review" => vec![all[focus]],
+        "trim-tools" => {
+            let mut markers = vec![];
+            if has(&["slip"]) || (has(&["replace"]) && has(&["frame", "duration"])) {
+                markers.push("Slip changes");
+            }
+            if has(&["roll", "point"]) {
+                markers.push("Roll moves");
+            }
+            if has(&["slide"]) {
+                markers.push("Slide moves");
+            }
+            if has(&["ripple"]) || (has(&["trim"]) && has(&["gap"])) {
+                markers.push("ripple trim");
+            }
+            if has(&["gap"]) && (has(&["close"]) || !has(&["ripple", "trim"])) {
+                markers.push("Close gap before");
+            }
+            if markers.is_empty() {
+                vec![all[focus]]
+            } else {
+                if markers
+                    .iter()
+                    .any(|p| !p.contains("ripple") && !p.contains("gap"))
+                {
+                    markers.push("In Tools, select a clip");
+                }
+                with(&markers)
+            }
+        }
+        "background-preview" if has(&["clear", "remove", "storage", "space", "full"]) => {
+            with(&["Clear previews", "Clear all project previews"])
+        }
+        "interchange" if has(&["premiere", "prproj"]) => with(&["Import Premiere Pro"]),
+        "stems"
+            if has(&["whole", "full", "mix"])
+                && !has(&["bus", "track", "effect", "stem", "music", "dialogue"]) =>
+        {
+            with(&["full mix for everything", "Stems start"])
+        }
+        "stems"
+            if has(&["track", "single", "one"])
+                && !has(&[
+                    "mix", "whole", "full", "effect", "bus", "parent", "stem", "music", "dialogue",
+                ]) =>
+        {
+            with(&["Track WAV", "Stems start"])
+        }
+        _ if all.iter().any(|p| p.starts_with("1. ")) => return all,
+        _ if all.len() <= 2
+            || matches!(
+                topic.id.as_str(),
+                "dynamic-loudness"
+                    | "voiceover"
+                    | "media-transitions"
+                    | "queue"
+                    | "relink"
+                    | "upgrade"
+                    | "collect"
+                    | "restore"
+                    | "stems"
+            ) =>
+        {
+            return all
+        }
+        _ => vec![all[focus]],
+    };
+    if chosen.is_empty() {
+        return all;
+    }
+    chosen
+}
+
+fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str>) {
+    if !c.project_open {
+        return (None, None);
+    }
+    let panel = match id {
+        "agent-recovery" | "restore-revision" => "History",
+        "review" | "agent-same-cut" | "alternate" | "cuts" | "agent-first-cut" => "Cuts",
+        "relink" | "clip-usage" | "proxies" | "import-files" | "favorites" => "Media",
+        "practice-captions" | "cue-edit" | "captions" | "passage" => "Captions",
+        "motion" | "afterglow" | "layers" => "Motion",
+        "trim-tools" | "voiceover" | "ducking" | "clean" | "sync" | "dynamic-loudness"
+        | "music-fit" | "transitions" | "media-transitions" | "masks" | "stabilize"
+        | "copy-keys" | "custom-easing" | "background-preview" | "interchange" => "Tools",
+        _ => return (None, None),
+    };
+    let audio = matches!(id, "dynamic-loudness" | "music-fit" | "ducking" | "clean");
+    let picture = matches!(
+        id,
+        "transitions" | "media-transitions" | "masks" | "stabilize"
+    );
+    let hint =
+        if (audio || picture || id == "trim-tools") && c.locked && c.selection != Selection::None {
+            Some("The selected track is locked. Check the lock before editing this clip.")
+        } else if audio && c.selection != Selection::Audio {
+            Some("Select an audio clip on the timeline first.")
+        } else if picture && c.selection != Selection::Picture {
+            Some("Select a picture clip on the timeline first.")
+        } else if matches!(id, "agent-same-cut" | "review" | "agent-recovery") && c.task_active {
+            Some("An agent has an active task on this cut. Check its progress above the viewer.")
+        } else if id == "agent-same-cut" && !c.on_original {
+            Some("You’re viewing an alternate cut. The walkthrough starts on Original.")
+        } else {
+            None
+        };
+    (hint, Some(panel))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_model_cannot_supply_text_or_choose_a_nonexistent_passage() {
+        assert_eq!(choice("A", 1), Some(0));
+        for s in [
+            "B",
+            "",
+            "a",
+            "AB",
+            "A\n",
+            "A. click Delete",
+            "<think>",
+            "X",
+            "🧑",
+        ] {
+            assert_eq!(choice(s, 1), None);
+        }
+    }
+}

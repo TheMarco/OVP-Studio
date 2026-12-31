@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One local completion per process. The parent checks the model and owns the
+// One local passage selection per process. The parent checks the model and owns the
 // deadline and cancellation. No chat server, tools, plugins or prompt log.
 #include <llama.h>
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 namespace {
 constexpr int context_size = 4096;
-constexpr int max_answer = 192;
+constexpr int max_answer = 2;
 constexpr int max_input = 32768;
 
 bool append(std::vector<llama_token> &tokens, const llama_vocab *vocab,
@@ -62,11 +62,12 @@ int complete(const std::string &path, const std::string &system, const std::stri
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!batch || !sampler) return 5;
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(50));
-    llama_sampler_chain_add(sampler.get(),
-        llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.1f));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(42));
+    // A label, never model-authored instructions. The editor validates the
+    // label against this question's passages before rendering manual text.
+    auto *grammar = llama_sampler_init_grammar(vocab, "root ::= [A-X]\n", "root");
+    if (!grammar) return 5;
+    llama_sampler_chain_add(sampler.get(), grammar);
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     std::string answer;
     const auto limit = tokens.size() + max_answer;
@@ -84,13 +85,13 @@ int complete(const std::string &path, const std::string &system, const std::stri
         if (pos < tokens.size()) continue;
         const auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) {
-            if (answer.empty()) return 7;
+            if (answer.size() != 1 || answer[0] < 'A' || answer[0] > 'X') return 7;
             std::cout << answer;
             return std::cout.good() ? 0 : 7;
         }
         char piece[512];
         const int size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
-        if (size < 0 || answer.size() + size > 4096) return 7;
+        if (size < 0 || answer.size() + size > 1) return 7;
         answer.append(piece, size);
         tokens.push_back(token);
     }

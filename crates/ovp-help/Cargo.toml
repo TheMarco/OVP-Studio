@@ -9,7 +9,8 @@ dirs.workspace = true
 hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
+# 0.11 uses native ARM SHA instructions when verifying the 1.10 GB model.
+sha2 = "0.11"
 
 [dev-dependencies]
 tempfile.workspace = true

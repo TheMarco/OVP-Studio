@@ -1,10 +1,10 @@
 //! Offline, field-weighted retrieval over the actual manual. Grouping by
 //! anchor keeps ordered instructions intact and gives each result a real link.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct Topic {
     pub id: String,
     pub title: String,
@@ -129,6 +129,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
     while !remaining.is_empty() {
         let (word, skip) = match remaining {
             ["get", "rid", "of", ..] => ("remove", 3),
+            ["take" | "taking", "out", ..] => ("remove", 2),
             ["real", "time", ..] => ("realtime", 2),
             ["back", "out", ..]
                 if !normalized.iter().any(|&s| {
@@ -205,6 +206,9 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "vertical" | "portrait" => "portrait",
                 "fps" => "framerate",
                 "undoing" | "undone" => "undo",
+                "discarding" | "discard" => "remove",
+                "hole" | "holes" => "gap",
+                "runtime" | "length" => "duration",
                 "subtitles" | "subtitle" | "captions" => "caption",
                 "quieter" | "softer" | "reduce" | "lowering" => "lower",
                 "delete" | "remove" | "removing" => "remove",
@@ -382,6 +386,20 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         {
             continue;
         }
+        // An editing concept can include intervening words ("restart one
+        // failed export") or appear in reverse order ("quiet, then loud").
+        let concept = e
+            .names
+            .iter()
+            .filter(|tag| {
+                tag.len() >= 2 && tag.iter().all(|w| query.contains(w)) && tag[0] != tag[1]
+            })
+            .map(Vec::len)
+            .max()
+            .unwrap_or_default();
+        if concept >= 2 {
+            score += 4. * concept as f32;
+        }
         if matched > 1 {
             score += 4.0 * matched as f32;
         }
@@ -404,6 +422,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
             && (coverage < 1.3
                 || (coverage < max * 0.46
                     && matched < 2
+                    && concept < 2
                     && !(exact_name && coverage >= max * 0.25)))
         {
             continue;

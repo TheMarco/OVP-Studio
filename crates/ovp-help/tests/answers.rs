@@ -1,0 +1,258 @@
+use ovp_help::{request, Question};
+use serde_json::{json, Value};
+
+fn ask(text: &str, context: Value) -> Value {
+    request(&json!({"action":"ask","question":{"text":text,"context":context}}).to_string())
+        .unwrap()
+}
+
+#[test]
+fn answers_cite_the_right_section_and_include_the_control() {
+    let mut misses = vec![];
+    for line in include_str!("answers.tsv").lines() {
+        let mut fields = line.split('\t');
+        let (target, want, text) = (
+            fields.next().unwrap(),
+            fields.next().unwrap(),
+            fields.next().unwrap(),
+        );
+        let q: Question = serde_json::from_value(json!({"text":text})).unwrap();
+        let a = ovp_help::ask(q).unwrap();
+        assert_eq!(a.mode, "guide", "{text}");
+        let source = a.source.unwrap();
+        assert!(a
+            .excerpts
+            .iter()
+            .all(|p| source.passages.iter().any(|s| s == p)));
+        if source.id != target
+            || !a
+                .excerpts
+                .iter()
+                .copied()
+                .chain(a.scopes.iter().map(|scope| scope.instructions))
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                .contains(&want.to_lowercase())
+        {
+            misses.push((
+                text,
+                target,
+                want,
+                source.id.as_str(),
+                a.excerpts[0].chars().take(60).collect::<String>(),
+            ));
+        }
+    }
+    assert!(misses.is_empty(), "{misses:?}");
+}
+
+#[test]
+fn recovery_never_assumes_scope_even_with_an_installed_model() {
+    for q in [
+        "Undo just Claude’s mix",
+        "Undo the agent's mix but keep everything else",
+        "Undo the agent's entire audio mix",
+        "Undo the agent's sound changes, including fades.",
+        "Restore my audio from before the agent's mix",
+        "Undo the agent's picture trim, not the audio",
+        "Undo the trim but don't remove the music",
+        "The agent's mix is good, but undo its trim.",
+        "Undo the agent’s picture trim but keep its audio mix.",
+        "Undo everything the agent did, including the audio",
+        "Keep my video cuts but take out the audio work my agent did",
+        "I don't like the agent's mix, undo it",
+        "Don't touch the picture, undo the agent's audio mix",
+        "Without changing my cuts, undo the agent's mix",
+        "Undo everything the agent did to the audio",
+        "Keep my picture edits but restore the audio from before the agent's mix",
+    ] {
+        let a = request(
+            &json!({"action":"ask","question":{"text":q,"useModel":true,
+            "context":{"projectOpen":true,"taskActive":true}}})
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(a["panel"], "History", "{q} {}", a["source"]["id"]);
+        assert_eq!(a["mode"], "guide");
+        assert!(a["highlight"].is_null() && a["notice"].is_null());
+        assert!(a["hint"].as_str().unwrap().contains("active task"));
+        let base = a["excerpts"].to_string();
+        assert!(base.contains("preview before confirming"));
+        for action in [
+            "Revert mix",
+            "Revert task",
+            "Restore checkpoint",
+            "individual picture revision",
+        ] {
+            assert!(!base.contains(action));
+        }
+        let choices = a["scopes"].as_array().unwrap();
+        assert_eq!(choices.len(), 6);
+        for (label, expected, warning) in [
+            ("Keep picture", "Revert mix", "combines picture"),
+            ("Keep the sound", "individual picture revision", "cancel it"),
+            ("Undo one", "Undo last agent edit", "one change"),
+            ("Undo an entire", "Revert task", "picture and sound"),
+            ("Compare without", "Compare task", "other people"),
+            (
+                "Restore the whole",
+                "Restore checkpoint",
+                "everyone’s later changes",
+            ),
+        ] {
+            let c = choices
+                .iter()
+                .find(|c| c["label"].as_str().unwrap().starts_with(label))
+                .unwrap();
+            let body = c["instructions"].as_str().unwrap();
+            assert!(body.contains(expected) && body.contains(warning));
+            assert!(a["source"]["passages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p.as_str().unwrap().ends_with(body)));
+            for control in [
+                "Revert mix",
+                "Revert task",
+                "Restore checkpoint",
+                "individual picture revision",
+            ] {
+                assert_eq!(body.contains(control), expected == control);
+            }
+        }
+    }
+}
+
+#[test]
+fn context_only_adds_applicable_hints_and_never_leaks_into_the_manual() {
+    let q = "How can I duck my music under speech?";
+    let base = ask(q, json!({}));
+    assert!(base["panel"].is_null());
+    let audio = ask(
+        q,
+        json!({"projectOpen":true,"selection":"audio","locked":true}),
+    );
+    assert_eq!(audio["source"], base["source"]);
+    assert_eq!(audio["panel"], "Tools");
+    assert!(audio["hint"].as_str().unwrap().contains("locked"));
+    let picture = ask(q, json!({"projectOpen":true,"selection":"picture"}));
+    assert!(picture["hint"].as_str().unwrap().contains("audio"));
+    let no_match = ask("What is the capital of Peru?", json!({"projectOpen":true}));
+    assert_eq!(no_match["mode"], "unknown");
+    assert!(no_match["panel"].is_null());
+    assert_eq!(no_match["excerpts"], json!([]));
+}
+
+#[test]
+fn fixed_api_rejects_unknown_fields_and_unsafe_requests() {
+    for req in [
+        json!({"action":"commit"}),
+        json!({"action":"install","licenseSha256":"no","url":"file:///no"}),
+        json!({"action":"ask","question":{"text":"question","context":{"projectPath":"private"}}}),
+        json!({"action":"ask","question":{"text":"oops\0extra"}}),
+        json!({"action":"ask","question":{"text":"n".repeat(2050)}}),
+        json!({"action":"ask","question":{"text":"  "}}),
+    ] {
+        assert!(request(&req.to_string()).is_err(), "{req}");
+    }
+}
+
+#[test]
+fn answers_include_scope_and_safety_information() {
+    let mut failures = vec![];
+    for (q, required, excluded) in [
+        (
+            "How do I export stems for the final mix?",
+            vec!["Stem WAV"],
+            vec![],
+        ),
+        (
+            "Export just the music mix",
+            vec!["Music and effects WAV"],
+            vec![],
+        ),
+        (
+            "How do I stop the agent touching my original?",
+            vec!["Use Pause", "Trusted", "Original Cut"],
+            vec![],
+        ),
+        (
+            "What's the difference between ripple and close gap?",
+            vec!["ripple trim", "Close gap before"],
+            vec![],
+        ),
+        (
+            "How do I collect my project and media?",
+            vec!["Including history shares every cut", "private drafts"],
+            vec![],
+        ),
+        (
+            "How do I recover my project?",
+            vec!["pending portable save"],
+            vec![],
+        ),
+        (
+            "What can a Trusted agent do without asking?",
+            vec!["selected folder", "shader installation", "Exports folder"],
+            vec![],
+        ),
+        (
+            "How do I connect Codex?",
+            vec![
+                "Connect Agent",
+                "selected folder",
+                "shader installation",
+                "Exports folder",
+            ],
+            vec![],
+        ),
+        (
+            "How do I upgrade Studio on Windows?",
+            vec![
+                "Back up important projects",
+                "Update every computer",
+                "extract the whole ZIP",
+            ],
+            vec![],
+        ),
+        (
+            "What is the keyboard shortcut for match frame?",
+            vec!["F to match"],
+            vec![],
+        ),
+        (
+            "What's the shortcut to duplicate?",
+            vec!["Command-D"],
+            vec![],
+        ),
+        (
+            "What's the difference between slip and slide?",
+            vec!["Slip changes", "Slide moves"],
+            vec![],
+        ),
+        (
+            "Difference between ripple and roll",
+            vec!["ripple trim", "Roll moves"],
+            vec![],
+        ),
+        (
+            "Can I export the full mix as a single WAV?",
+            vec!["full mix for everything"],
+            vec!["Track WAV isolates"],
+        ),
+    ] {
+        let result = ask(q, json!({}));
+        let excerpts = result["excerpts"].to_string();
+        if !required.iter().all(|p| excerpts.contains(p))
+            || excluded.iter().any(|p| excerpts.contains(p))
+        {
+            failures.push((
+                q,
+                result["source"]["id"].clone(),
+                excerpts.chars().take(55).collect::<String>(),
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}

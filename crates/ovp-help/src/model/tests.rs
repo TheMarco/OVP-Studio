@@ -120,8 +120,63 @@ fn approved_download_answer_and_remove() {
     local.install(&terms).unwrap();
     assert!(!local.status().incomplete);
     assert!(local.status().installed);
-    let reply=local.complete("Use only this Studio manual excerpt. Open History. Choose Revert mix to remove the agent's separate audio edits while keeping independent picture edits. Preview before confirming. Answer in one sentence.", "How can I keep my trim but undo the agent's audio?").unwrap();
-    assert!(reply.to_lowercase().contains("revert mix"), "{reply}");
+    let reply = local.complete("Answer the multiple-choice question using just the letter of the best answer.",
+        "How do I keep my trim but undo the agent’s sound?\nA. Preview Revert mix in History.\nB. Export a movie.\nAnswer:").unwrap();
+    assert_eq!(reply, "A");
     local.remove().unwrap();
     assert!(!local.status().installed);
+}
+
+#[test]
+#[ignore = "offline evaluation with an existing, separately licensed OVP_TEST_GGUF and OVP_TEST_HELPER"]
+fn real_model_guide_answers() {
+    let root = tempfile::tempdir().unwrap();
+    let mut local = runtime(root.path());
+    local.helper = PathBuf::from(std::env::var_os("OVP_TEST_HELPER").unwrap());
+    fs::create_dir_all(local.folder()).unwrap();
+    let file = local.folder().join(&manifest().file);
+    let gguf = PathBuf::from(std::env::var_os("OVP_TEST_GGUF").unwrap());
+    if fs::hard_link(&gguf, &file).is_err() {
+        fs::copy(gguf, file).unwrap();
+    }
+    fs::write(local.folder().join(TERMS_FILE), LICENSE).unwrap();
+    fs::write(local.folder().join("model.json"), MANIFEST).unwrap();
+    let mut failures = vec![];
+    let mut total = 0;
+    for line in include_str!("../../tests/answers.tsv").lines() {
+        let mut fields = line.split('\t');
+        let (target, want, text) = (
+            fields.next().unwrap(),
+            fields.next().unwrap(),
+            fields.next().unwrap(),
+        );
+        let question =
+            serde_json::from_value(serde_json::json!({"text":text,"useModel":true})).unwrap();
+        let a = crate::answer::respond(question, Some(Ok(&local))).unwrap();
+        total += 1;
+        let expected_mode = if target == "agent-recovery" {
+            "guide"
+        } else {
+            "local"
+        };
+        if a.mode != expected_mode
+            || a.source.unwrap().id != target
+            || !a
+                .excerpts
+                .iter()
+                .copied()
+                .chain(a.scopes.iter().map(|scope| scope.instructions))
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                .contains(&want.to_lowercase())
+        {
+            failures.push((text, target, want, a.mode, a.notice));
+        }
+    }
+    eprintln!(
+        "{} of {total} model-enabled answer checks passed",
+        total - failures.len()
+    );
+    assert!(failures.is_empty(), "{failures:?}");
 }

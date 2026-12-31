@@ -1,0 +1,36 @@
+agent-recovery	Revert mix	Keep my video cuts but take out the audio work my agent did
+agent-recovery	Revert mix	How do I remove just the mix changes a connected agent made and keep the trim?
+dynamic-loudness	Apply leveling	My voice recording is loud one moment and quiet the next. What should I try?
+ducking	voice clip	How can I hear the dialogue better without turning the entire soundtrack down?
+trim-tools	Ripple	My trim leaves a hole. How do I bring everything after it earlier?
+review	Connect Agent	How do I connect Codex so it can work on a draft?
+voiceover	Voiceover	How do I record a voice over?
+media-transitions	transparen	How do I make a wipe with a PNG, and what happens with transparency?
+clip-usage	Find clip usage	How can I tell where else the same take appears?
+keys	Press B	How do I cut a clip at the current position?
+stems	Track WAV	Can I export a separate wav for one track?
+trim-tools	Close gap before	How can I get rid of the gap before a selected clip?
+keys	Press B	What letter splits my footage?
+review	Pause	How do I stop the next agent change?
+agent-recovery	Compare task	How do I see all work done during that run?
+agent-recovery	Restore checkpoint	What does Restore checkpoint do?
+review	Trusted	Is there a way to keep the agent from touching my original cut?
+agent-recovery	independent	Can I reverse a bot edit without erasing my own changes?
+review	Disconnect	How do I kick an agent off this project?
+dynamic-loudness	pause	Will leveling crank up the room tone between sentences?
+relink	Relink	My source drive letter changed and the files are missing
+music-fit	Check fit	Can I shorten a song to match the pictures?
+copy-keys	Paste at playhead	How do I put the same motion curve on another shot?
+sync	Waveform	I have a camera track and good audio from a field recorder. How do I line them up?
+practice-captions	Import	How do I load captions someone sent as SRT?
+range-export	In and Out	I want a movie of only the part between my marks
+trim-tools	Slip	I need to replace the frames in a shot without changing its length
+trim-tools	Roll	Can I shift the cut point and keep the total runtime?
+proxies	Batch proxies	My computer struggles with these huge camera originals. What will help?
+queue	Retry	Can I restart one failed export without doing the rest again?
+background-preview	Clear all project previews	Can I clear out the previews I rendered?
+keys	Editing shortcuts	Where can I change my key bindings?
+timeline-zoom	Tracks	I'm in Accessible List and can't find the zoom bar
+appearance	Appearance	Does the Mac UI have a light theme?
+interchange	Premiere	Can I bring in a Premiere sequence?
+review	Reinstall	I moved the app and my Codex connection broke

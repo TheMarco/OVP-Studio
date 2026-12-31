@@ -16,7 +16,7 @@ alternate|duplicate timeline|new alternate|merge draft|different ending|separate
 import-files|import video|bulk import|add footage|media batch|multiple files|import videos
 favorites|organize|tagging|bins|favorite ranges|favourite
 clip-usage|source references|reference footage|used anywhere|appearances|where used|uses of clip|using this take|which cuts|occurrences
-proxies|proxy|proxy clips|lower resolution copies|choppy|stutter|slow playback|lightweight media|dropping frames|low performance|playback lag
+proxies|proxy|proxy clips|lower resolution copies|choppy|stutter|slow playback|lightweight media|dropping frames|low performance|playback lag|camera originals|huge files|large footage|computer struggles|sluggish editing
 relink|moved media|lost footage|offline files|missing media|reconnect files|moved drive|offline|media disconnected|renamed folder|lost sources
 creator|source viewer|mark in out|source range
 source-modes|three point edit|replace shot|insert overwrite|picture only
@@ -24,10 +24,10 @@ source-dialogue|transcript search|find dialogue|spoken line|search caption text|
 visual-search|look alike|similar footage|match by color|looks like
 timeline-zoom|timeline scale|zoom|zooming|zoom slider
 editing|timeline selection|select clips|move clip
-trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap
+trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap|trim gap|remove gap|ripple edit|cut point|replace frames|slide cut|move boundary|same duration|shift cut|different frames
 copy-edit|copy effects|paste attributes|transfer grade|duplicate clips
 groups|nested clips|compound clip|group copy
-keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split
+keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split|cut clip|cut at playhead|current position|split footage|split shot|scissors
 reverse-freeze|freeze frame|reverse video|play backwards
 appearance|dark mode|light mode|dark theme|light theme
 cameras|camera tools|beats and camera angles
@@ -41,7 +41,7 @@ transitions|crossfade|dissolve|transition duration
 media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal
 templates|title template|reuse title|animate property
 custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop
-copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation
+copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation|same motion|motion curve|transfer to another shot|same animation|paste curve|copy curve
 masks|track moving mask|draw mask|polygon|spline|before after|compare frames
 captions|subtitle panel|closed captions|CC|import captions|read subtitles
 practice-captions|practice SRT|subtitle file|sample captions
@@ -49,12 +49,12 @@ cue-edit|subtitle format|import subtitles|TTML|SCC|MCC|subtitle timing|caption l
 passage|word video|remove sentence|text based editing|cut dialogue|delete passage|transcript removal|remove word|remove dialogue|edit transcript|remove video
 voiceover|record microphone|record narration|voice over|voiceover input|narrate|record commentary
 sync|external recorder|align microphone|sync audio|clapper|separate mic|sound separately|align audio|synchronization|field recorder
-dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume
+dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume|loud quiet|uneven recording|room tone|level volume|inconsistent volume
 music-fit|shorten song|remix music|fit soundtrack|music length|music end|song duration
-ducking|audio ducking|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech
+ducking|audio ducking|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech|hear dialogue|speech over music|hear voice|dialogue obscured|talk over music
 clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice|noise|hum|background noise
 mix|audio routing|submix|bus|master volume|mixer
-stems|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone
+stems|music and effects|export music|export mix|export stems|full mix|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone|one track|individual tracks|single track
 portrait|9 16|vertical video|phone format|social reel|portrait framing
 motion|music video|motion panel|motion graphics
 afterglow|Afterglow|afterglow sample
@@ -66,16 +66,16 @@ beats|audio reactive|link to audio|pulse glow|beat markers
 tracking|track mask|moving object|depth map|screen replacement|track motion
 vision|vision model|vision setup|local analysis|model dependencies
 skill|load skill|visual check
-review|connect agent|pair agent|Codex|Claude|Cursor|MCP|permission|trusted|supervised|autonomous|grant access|revoke|disconnect|pause agent|cancel task|dashed outline|dotted outline|reservation|targets changed|trust|permissions|agent access|watch draft|view draft|working draft|stop agent|pause|cancel
+review|connect agent|pair agent|Codex|Claude|Cursor|MCP|permission|trusted|supervised|autonomous|grant access|revoke|disconnect|pause agent|cancel task|dashed outline|dotted outline|reservation|targets changed|trust|permissions|agent access|watch draft|view draft|working draft|stop agent|pause|cancel|kick agent|stop access|block agent|protect original|keep agent from touching|unpair|reconnect agent
 agent-same-cut|surf|work together|simultaneous editing|live collaboration|mix while trimming|voice commands|talk to Studio|promo demo|spoken commands
-agent-recovery|undo agent|revert mix|roll back task|restore checkpoint|compare task|agent history|undo AI|undo|undo task|undo agent work|reverse changes|roll back|undo everything
+agent-recovery|undo agent|revert mix|roll back task|restore checkpoint|compare task|agent history|undo AI|undo|undo task|undo agent work|reverse changes|roll back|undo everything|remove mix|undo mix|remove agent work|agent audio work|undo audio|revert audio|discard changes|compare run|see work during run|task changes
 agent-first-cut|proposal preview|agent review walkthrough
 agent-prompt|sample request|example prompt
 markers|timeline note|add marker|chapter marker
 review-files|share notes|exchange feedback|review notes
-range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline
+range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline|between marks|export part|in out marks|movie part|selected portion|export selection
 presets|delivery format|export codec|ProRes|H264|quality preset
-queue|batch export|export queue|queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export
+queue|batch export|export queue|queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export|failed export|restart failed|retry export|retry job|queue stuck
 interchange|Premiere Pro|import project|OTIO|FCPXML|AAF|EDL|timeline exchange|prproj|Resolve|DaVinci Resolve|Final Cut|FCP|Premiere
 handoff|send frame|send clip|external editor
 collect|project archive|package media|share project|portable copy|include history|private cuts|send project|move to another computer|hand off project|take project to laptop|share film|transfer film

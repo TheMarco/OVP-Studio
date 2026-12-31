@@ -21,7 +21,7 @@ const UNAVAILABLE: &str =
 const INVALID: &str =
     "The local model or its license failed verification. Remove the model and install it again.";
 const BUSY: &str = "Ask Studio is busy. Wait for it to finish or cancel first.";
-const CANCELLED: &str = "Cancelled.";
+pub(crate) const CANCELLED: &str = "Cancelled.";
 const LOCAL_ERROR: &str =
     "Studio could not access the local help folder. Check permissions and free space.";
 const MODEL_ERROR: &str =
