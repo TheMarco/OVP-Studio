@@ -543,6 +543,21 @@ pub unsafe extern "C" fn ovp_engine_destroy(eng: *mut OvpEngine) {
     }
 }
 
+/// Standalone help can run off the UI thread, even before a project opens.
+/// No editor or project handle is accepted. Use ovp_string_free on the reply.
+///
+/// # Safety
+/// `body` must be null or a valid NUL-terminated string for this call.
+#[no_mangle]
+pub unsafe extern "C" fn ovp_help_request_json(body: *const c_char) -> *mut c_char {
+    guard_json(|| {
+        wrap_result(
+            ovp_help::request(&cstr_or(body, ""))
+                .map_err(|message| OvpError::new(ErrorCode::InvalidInput, message)),
+        )
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ovp_string_free(s: *mut c_char) {
     if !s.is_null() {
@@ -3138,6 +3153,19 @@ mod tests {
         let s = CStr::from_ptr(p).to_str().unwrap().to_string();
         ovp_string_free(p);
         serde_json::from_str(&s).unwrap()
+    }
+
+    #[test]
+    fn help_is_standalone() {
+        let body = c"{\"action\":\"ask\",\"question\":{\"text\":\"How do I split a clip?\"}}";
+        let answer = unsafe { take(ovp_help_request_json(body.as_ptr())) };
+        assert_eq!(answer["data"]["source"]["id"], "keys");
+        let edit = unsafe { take(ovp_help_request_json(c"{\"action\":\"commit\"}".as_ptr())) };
+        assert_eq!(edit["ok"], false);
+        assert_eq!(
+            unsafe { take(ovp_help_request_json(std::ptr::null())) }["ok"],
+            false
+        );
     }
 
     #[test]

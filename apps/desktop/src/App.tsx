@@ -1,3 +1,4 @@
+import { AskStudio, type HelpPanel } from './components/AskStudio';
 import {queueKey} from './deliveryQueue';
 import { useCollaboration } from './useCollaboration';
 import { CollaborationBar } from './components/CollaborationBar';
@@ -54,7 +55,7 @@ export function App() {
   return <ProjectWorkspace Editor={Editor}/>;
 }
 
-function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
+function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
   const {client, opened, tab} = session;
   const invoke = useProjectInvoke();
   const {view,dir: projectDir} = tab;
@@ -940,6 +941,16 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
 
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const selectedClip = sequence && selectedClipId ? sequence.clips[selectedClipId] ?? null : null;
+  const selectedTrack = selectedClip ? sequence?.tracks[selectedClip.trackId] : undefined;
+  const helpTab = useRef<((tab:'Media'|'Tools'|'Captions')=>void)|null>(null);
+  function openHelpPanel(panel:HelpPanel) {
+    switch(panel){
+      case 'History': setRightTab('history'); break;
+      case 'Cuts': setRightTab('cuts'); break;
+      case 'Motion': setRightTab('motion'); break;
+      case 'Media': case 'Tools': case 'Captions': helpTab.current?.(panel);break;
+    }
+  }
   const isUnderlay = client.isTauri && hostMode === 'underlay';
 
   const library = (matches:(id:string)=>boolean,openSource:(id:string)=>void) => <>
@@ -1025,6 +1036,12 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
 
   return (
     <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''} ${live.participants.length ? 'with-presence' : ''}`}>
+      {askOpen && <AskStudio key={activeBranch} onClose={closeSettings} onReveal={openHelpPanel} context={{
+        projectOpen: !!project, onOriginal: activeBranch === 'main',
+        selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',
+        locked: !!selectedTrack?.locked,
+        taskActive: live.participants.some(p=>!p.cancelled && !p.paused),
+      }}/>}
       {/* Header Top Bar */}
       <header className="topbar">
         <div className="brand-lockup">
@@ -1119,7 +1136,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       <main className="workspace-upper">
         {/* Left: Media Library & BS.1770 Loudness */}
         <section className="panel" aria-label="Media Library">
-          {project && client.isTauri ? <EditDesk directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
+          {project && client.isTauri ? <EditDesk helpTab={helpTab} directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
             project={project} branch={activeBranch} frame={frame} inFrame={inFrame} out={outFrame} selected={selectedClipId} selection={selection}
             revealUse={async use=>{
               if(changingCut||merging||requestedBranch.current!==activeBranch)return;

@@ -1,3 +1,4 @@
+import { AskStudio } from './AskStudio';
 import { invoke } from '@tauri-apps/api/core';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
@@ -38,6 +39,7 @@ interface Session {
 export interface EditorProps {
   session: Session;
   settings: boolean;
+  askOpen: boolean;
   closeSettings: () => void;
   onCut: (cut: string) => void;
   onBusy: (busy: boolean) => void;
@@ -70,6 +72,7 @@ function WelcomeArt() {
 
 const icons = {
   film: 'M3 4h18v16H3zM7 4v16m10-16v16M3 9h4m10 0h4M3 15h4m10 0h4M7 12h10',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.4 2.7Q12 12.3 12 14M12 17v.1',
   plus: 'M5 12h14M12 5v14',
   folder: 'M2 18V5a1 1 0 0 1 1-1h6l3 3h9v12H3a1 1 0 0 1-1-1ZM2 10h19',
   demo: 'M3 5h18v14H3zM10 9l5 3-5 3z',
@@ -87,7 +90,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
   const [active,setActive] = useState<Session | null>(null);
   const [recent,setRecent] = useState(recentProjects);
   const [message,setMessage] = useState('');
-  const [modal,setModal] = useState<'new' | 'settings' | 'about' | null>(null);
+  const [modal,setModal] = useState<'new' | 'settings' | 'about' | 'help' | null>(null);
   const [busy,setBusy] = useState(false);
   const [navigating,setNavigating] = useState(false);
   const navigation = useRef(false);
@@ -220,6 +223,11 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
+      if (native && e.key==='F1' && !e.defaultPrevented && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        if(!busy && !navigation.current) setModal('help');
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
       // WebKitGTK reports Shift+Tab as "Unidentified". Shift also changes
       // the comma key to "<" on US keyboards. Both keep their physical code.
@@ -263,11 +271,13 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
       <button disabled={disabled} title="Open Project" aria-label="Open Project" onClick={() => void openProject()}><Icon name="folder"/>Open…</button>
       {active && <button disabled={disabled} title="Project Settings (Ctrl+Shift+,)" aria-keyshortcuts="Control+Shift+,"
         onClick={() => setModal('settings')}><Icon name="settings"/>Project Settings</button>}
+      {native && active && <button disabled={disabled} title="Ask Studio (F1)" aria-keyshortcuts="F1"
+        onClick={() => setModal('help')}>Ask Studio</button>}
     </nav>}
     {message && <div className="project-error" role="alert">{message}<button aria-label="Dismiss message" onClick={() => setMessage('')}>×</button></div>}
     {active ? <ProjectIPC.Provider value={active.ipc}>
       <Editor key={active.key} session={active}
-        settings={modal === 'settings'} closeSettings={() => setModal(null)} onCut={rememberCut} onBusy={setBusy}
+        askOpen={modal==='help'} settings={modal === 'settings'} closeSettings={() => setModal(null)} onCut={rememberCut} onBusy={setBusy}
         resetDemo={() => void demo(true)}/>
     </ProjectIPC.Provider> : <main className="projects-home">
       <section className="project-start">
@@ -276,6 +286,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
           <button aria-label="New Project" disabled={disabled} onClick={() => setModal('new')}><Icon name="plus"/>New Project</button>
           <button aria-label="Open Project" disabled={disabled} onClick={() => void openProject()}><Icon name="folder"/>Open Project</button>
           <button aria-label="Open Demo" disabled={disabled} onClick={() => void demo()}><Icon name="demo"/>Open Demo</button>
+          {native && <button disabled={disabled} aria-label="Ask Studio" aria-keyshortcuts="F1" onClick={()=>setModal('help')}><Icon name="help"/>Ask Studio</button>}
           <button className="welcome-about" onClick={() => setModal('about')}>About OVP Studio</button>
         </div>
         <div className="project-list">
@@ -297,6 +308,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
       </section>
     </main>}
     {modal === 'new' && <ProjectSettings onClose={() => setModal(null)} onApply={create}/>}
+    {!active && modal === 'help' && <AskStudio onClose={()=>setModal(null)}/>}
     {modal === 'about' && <AboutDialog onClose={() => setModal(null)}/>}
   </div>;
 }

@@ -258,6 +258,7 @@ fn near(a: &str, b: &str) -> bool {
 pub struct Hit {
     pub topic: &'static Topic,
     pub focus: usize,
+    pub(crate) continuation: bool,
     score: f32,
 }
 
@@ -449,6 +450,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         score += 0.7 * best;
         hits.push(Hit {
             topic: &e.topic,
+            continuation: same && navigation,
             focus,
             score,
         });

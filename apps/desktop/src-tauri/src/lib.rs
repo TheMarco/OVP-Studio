@@ -1504,6 +1504,15 @@ fn open_studio_link(link: &str) -> Result<(), String> {
     open_document(studio_link(link)?)
 }
 
+// Help stays separate from studio_request and all project state. Inference
+// and file operations must not block playback or delivery of a cancel request.
+#[tauri::command]
+async fn help_request(request: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || ovp_help::request(&request))
+        .await
+        .map_err(|_| "The help worker stopped.".to_owned())?
+}
+
 #[tauri::command]
 fn open_editor_help() -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -2290,6 +2299,7 @@ pub fn run() {
             audio_summary,
             preview_configure,
             open_editor_help,
+            help_request,
             open_studio_link,
             preview_detach,
             preview_render_frame,
@@ -2310,13 +2320,29 @@ pub fn run() {
             pairing_create_grant,
             pairing_revoke_grant,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running OVP Studio desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building OVP Studio desktop application")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                ovp_help::cancel();
+            }
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_is_standalone() {
+        let ask = r#"{"action":"ask","question":{"text":"How do I split a clip?"}}"#;
+        let answer = tauri::async_runtime::block_on(help_request(ask.to_owned())).unwrap();
+        assert_eq!(answer["source"]["id"], "keys");
+        assert!(
+            tauri::async_runtime::block_on(help_request(r#"{"action":"commit"}"#.to_owned()))
+                .is_err()
+        );
+    }
 
     #[test]
     fn about_links_are_limited_to_the_bundled_credits() {

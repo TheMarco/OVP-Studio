@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useProjectInvoke } from '../projectIPC';
 import type { Project, Transaction, WireRational } from '../types';
 import { messageFor, cutName } from '../projectFormat';
@@ -23,6 +23,7 @@ export type MediaUse = {
   role:string; enabled:boolean; sourceStartSeconds?:number; sourceEndSeconds?:number;
 };
 type Props = {
+  helpTab?: Ref<(tab: 'Media'|'Tools'|'Captions')=>void>;
   revealUse:(use:MediaUse)=>void;
   directory:string;
   playing:boolean; play:()=>void;
@@ -33,7 +34,7 @@ type Props = {
 };
 const seconds = (x:WireRational)=>x.n/x.d;
 
-export function EditDesk({revealUse,directory,playing,play,portrait,project,inFrame,out,branch,frame,selected,selection,refresh,seek,pause,commit,children}:Props) {
+export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,project,inFrame,out,branch,frame,selected,selection,refresh,seek,pause,commit,children}:Props) {
   const invoke = useProjectInvoke();
   const seq=project.sequences[project.mainSequenceId];
   const [tab,setTab]=useState('Media');
@@ -131,6 +132,7 @@ export function EditDesk({revealUse,directory,playing,play,portrait,project,inFr
     setSourceRequest({asset:id});setAt(pos);setLength(0);setStart(0);setEnd(0);setTab('Source');
   }
   function go(next:string){stop();setTab(next);setMessage('')}
+  useImperativeHandle(helpTab,()=>next=>{if(tab!==next)go(next)});
   useEffect(()=>{current.current=true;return()=>{current.current=false;++generation.current;sound.current?.pause()}},[]);
   const scanId=useRef(0);
   useEffect(()=>{++scanId.current;setCuts([])},[selected,project.revision,branch,sensitivity]);

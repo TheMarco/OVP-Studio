@@ -15,6 +15,7 @@ ovp-format = { path = "../ovp-format" }
 ovp-domain = { path = "../ovp-domain" }
 ovp-store = { path = "../ovp-store" }
 ovp-session = { path = "../ovp-session" }
+ovp-help = { path = "../ovp-help" }
 ovp-media = { path = "../ovp-media" }
 ovp-metal = { path = "../ovp-metal" }
 ovp-audio = { path = "../ovp-audio" }

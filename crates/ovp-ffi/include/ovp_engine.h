@@ -15,6 +15,10 @@ OvpEngine *ovp_engine_create(void);
 void ovp_engine_destroy(OvpEngine *eng);
 void ovp_string_free(char *s);
 
+// Local help, independent of the editor session. Run install and ask off the
+// main thread. The returned JSON envelope is freed with ovp_string_free.
+char *ovp_help_request_json(const char *body);
+
 // All JSON-returning calls return a newly allocated UTF-8 JSON envelope:
 //   {"ok": true, "data": ...}   or   {"ok": false, "error": {"code": "...", "message": "..."}}
 // Caller must free returned char* with ovp_string_free().

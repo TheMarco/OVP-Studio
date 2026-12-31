@@ -1,5 +1,6 @@
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useState } from 'react';
+import { AskStudio } from '../src/components/AskStudio';
 import { Timeline } from '../src/components/Timeline';
 import { HistoryPanel } from '../src/components/CutsPanel';
 import { CollaborationBar } from '../src/components/CollaborationBar';
@@ -130,6 +131,57 @@ async function collaborationTimeline() {
   pointer('pointerup', 64);
   await wait(40);
   if (events.join('|') !== 'start shot|6 shot 6 drag|end') throw Error('Drag blocked after scrolling back');
+}
+
+async function askStudio() {
+  const saved=window.__TAURI_INTERNALS__;
+  let counter=0, stopped=false, finish;
+  const calls=[];
+  const model={name:'LiquidAI LFM3-1.7B',license:'Test terms',licenseSha256:'current',bytes:1099627808,summary:'Optional'};
+  const status={installed:false,unavailable:null,incomplete:false,work:null};
+  window.__TAURI_INTERNALS__={invoke:async (name,args)=>{
+    if (name!=='help_request') throw Error('Help sent an editor command');
+    const req=JSON.parse(args.request);
+    calls.push(req);
+    if(req.action==='info') return {model,licenseText:'full test terms',status};
+    if(req.action==='status') return status;
+    if(req.action==='install'){
+      if(req.licenseSha256!=='current') throw Error('Wrong license');
+      return new Promise((_,reject)=>{finish=reject});
+    }
+    if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
+    if(req.action==='ask'){
+      if(counter++ && (req.question.previousTopic!=='trim-tools' || req.question.previousPassages[0]!==2)) throw Error('Lost follow-up');
+      return {mode:'guide',source:{id:'trim-tools',title:'Trim',chapter:'Edit',passages:['First','Roll','Ripple']},
+        passageIds:[2],excerpts:['Ripple'],highlight:null,scopes:[],related:[],panel:'Tools'};
+    }
+    throw Error('Unexpected request');
+  }};
+  let opened;
+  try {
+    root.render(<AskStudio onClose={()=>{}} onReveal={panel=>{opened=panel}}/>);
+    await click('Local model');
+    const download=await until(()=>document.querySelector('.ask-setup .btn-primary'),'License screen');
+    if(!download.disabled || calls.some(q=>q.action!=='info')) throw Error('Download before opt-in');
+    document.querySelector('.ask-setup input').click();
+    await click('Download model');
+    await click('Cancel');
+    await until(()=>stopped&&!document.querySelector('.ask-progress'),'Download cancelled');
+    if(!download.disabled || document.querySelector('.ask-setup input').checked) throw Error('License decision retained');
+    await click('Back to chat');
+    for(const [i,q] of ['How do I ripple trim?', 'Where is that on Windows?'].entries()){
+      type(document.querySelector('.ask-studio form input'),q);
+      await click('Ask');
+      await until(()=>document.querySelectorAll('.ask-reply h3').length===i+1,'Manual reply');
+    }
+    await click('Open Tools');
+    if(opened!=='Tools')throw Error('Wrong help destination');
+  } finally {
+    root.render(null);
+    await wait(50);
+    if(saved===undefined)delete window.__TAURI_INTERNALS__;
+    else window.__TAURI_INTERNALS__=saved;
+  }
 }
 
 async function collaborationPanels() {
@@ -574,7 +626,7 @@ async function proxies(cancel) {
 
 window.addEventListener('error', e => { document.title = 'FAILED ' + e.message; });
 (async () => {
-  const tests = [collaborationTimeline, collaborationPanels, bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
+  const tests = [collaborationTimeline, collaborationPanels, askStudio, bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
   const failures = [];
   for(const test of tests) {
     try { await test(); } catch(error) { failures.push(String(error)); }

@@ -12,6 +12,8 @@ pub struct Question {
     text: String,
     previous_topic: Option<String>,
     #[serde(default)]
+    previous_passages: Vec<usize>,
+    #[serde(default)]
     pub(crate) use_model: bool,
     #[serde(default)]
     context: Context,
@@ -48,6 +50,7 @@ pub struct Scope {
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
     pub scopes: Vec<Scope>,
+    pub passage_ids: Vec<usize>,
     pub mode: &'static str,
     pub source: Option<&'static Topic>,
     pub excerpts: Vec<&'static str>,
@@ -76,7 +79,7 @@ pub(crate) fn respond(
     let hits = search(text, question.previous_topic.as_deref());
     let Some(first) = hits.first() else {
         return Ok(Answer {
-            mode: "unknown", scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            mode: "unknown", passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
             notice: Some("I couldn’t find that in the Studio manual. Try naming a tool or describing the edit you want.".into())
         });
     };
@@ -91,7 +94,15 @@ pub(crate) fn respond(
     } else {
         vec![]
     };
-    if let Some(runtime) = runtime.filter(|_| !recovery) {
+    // Platform-only follow-ups refer to the same procedure. Reuse just the
+    // prior passage numbers. No transcript is stored or sent to inference.
+    let prior = &question.previous_passages;
+    let replay = first.continuation
+        && !recovery
+        && !prior.is_empty()
+        && prior.windows(2).all(|pair| pair[0] < pair[1])
+        && prior.iter().all(|i| *i < topic.passages.len());
+    if let Some(runtime) = runtime.filter(|_| !recovery && !first.continuation) {
         match runtime.and_then(|r| select(r, topic, text)) {
             Ok(choice) => {
                 focus = choice;
@@ -102,13 +113,24 @@ pub(crate) fn respond(
         }
     }
     let (hint, panel) = guidance(topic.id.as_str(), &question.context);
-    let excerpts = passages(topic, text, focus);
-    let highlight = (excerpts.len() > 1 && topic.id != "agent-recovery")
+    let excerpts = if replay {
+        prior.iter().map(|i| topic.passages[*i].as_str()).collect()
+    } else {
+        passages(topic, text, focus)
+    };
+    let passage_ids = topic
+        .passages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| excerpts.contains(&p.as_str()).then_some(i))
+        .collect();
+    let highlight = (excerpts.len() > 1 && !recovery && !replay)
         .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
         .flatten();
     Ok(Answer {
         mode,
         scopes,
+        passage_ids,
         source: Some(topic),
         excerpts,
         highlight,

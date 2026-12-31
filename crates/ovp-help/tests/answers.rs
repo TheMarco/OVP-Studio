@@ -256,3 +256,23 @@ fn answers_include_scope_and_safety_information() {
     }
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+#[test]
+fn a_platform_followup_preserves_the_exact_action_in_a_multi_tool_section() {
+    for initial in [
+        "How do I ripple trim a shot?",
+        "How can I get rid of the gap before a selected clip?",
+    ] {
+        let first = ask(initial, json!({}));
+        for on in ["Where is that on Windows?", "What about on Mac?"] {
+            let q = json!({"action":"ask","question":{"text":on,"previousTopic":first["source"]["id"],
+                  "previousPassages":first["passageIds"],"useModel":true}});
+            let reply = request(&q.to_string()).unwrap();
+            assert_eq!(reply["excerpts"], first["excerpts"]);
+            assert!(reply["notice"].is_null());
+        }
+    }
+    let malicious = json!({"action":"ask","question":{"text":"What about Mac?","previousTopic":"agent-recovery","previousPassages":[1,2,3,4]}});
+    let reply = request(&malicious.to_string()).unwrap();
+    assert!(!reply["excerpts"].to_string().contains("Revert mix"));
+}
