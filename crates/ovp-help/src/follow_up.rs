@@ -26,6 +26,22 @@ pub(crate) struct Place {
     state: State,
 }
 
+impl Place {
+    pub(crate) fn audio_context(&self, editor: Editor) -> Option<bool> {
+        let guide = lessons::find(&self.lesson, editor)?;
+        let step = guide.steps.get(self.index)?;
+        match (
+            step.panel.as_str(),
+            step.need.as_str(),
+            self.lesson.as_str(),
+        ) {
+            ("Color", _, _) | (_, _, "color" | "color-match") => Some(false),
+            (_, "audio", _) | (_, _, "mix" | "stems" | "mute") => Some(true),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct StepReply {
     pub title: String,
@@ -267,6 +283,7 @@ pub(crate) fn respond(text: &str, place: &Place, editor: Editor) -> Option<Answe
         lines.push(&step.instruction);
     }
     Some(Answer {
+        definition: None,
         step_reply: Some(StepReply {
             title: format!("Step {} of {total} · {}", index + 1, step.label),
             button: if waiting {

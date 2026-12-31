@@ -146,13 +146,14 @@ async function askStudio() {
   let counter=0, stopped=false, finish;
   const calls=[];
   const model={name:'LiquidAI LFM3-1.7B',license:'Test terms',licenseSha256:'current',bytes:1099627808,summary:'Optional'};
+  const gamma={term:'Gamma',meaning:'Middle tones.',example:'Watch a face.'};
   const starter={id:'quick-start',label:'Make my first video',question:'How do I make my first video?',count:4,group:'Start here'};
   const status={installed:false,unavailable:null,incomplete:false,work:null};
   window.__TAURI_INTERNALS__={invoke:async (name,args)=>{
     if (name!=='help_request') throw Error('Help sent an editor command');
     const req=JSON.parse(args.request);
     calls.push(req);
-    if(req.action==='info') return {model,lessons:[starter],licenseText:'full test terms',status};
+    if(req.action==='info') return {model,lessons:[starter],glossary:[{term:gamma.term,aliases:['midtones']}],licenseText:'full test terms',status};
     if(req.action==='status') return status;
     if(req.action==='install'){
       if(req.licenseSha256!=='current') throw Error('Wrong license');
@@ -160,6 +161,8 @@ async function askStudio() {
     }
     if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
     if(req.action==='ask'){
+      if(req.question.text==='Explain “Gamma”')return {mode:'guide',source:{id:'color',title:'Color grading',chapter:'Picture',passages:['Open Color.']},
+        definition:gamma,excerpts:['Open Color.'],scopes:[],related:[],passageIds:[0],destinations:[]};
       if(req.question.text==='Brew espresso?')return {mode:'unknown',source:null,notice:'Unknown question',
         passageIds:[],destinations:[],excerpts:[],scopes:[],related:[]};
       if(req.question.text===starter.question || req.question.step?.lesson===starter.id){
@@ -269,7 +272,8 @@ async function askStudio() {
     // Once available, the same guide should follow the individual sliders.
     const controls=['temp','tint','saturation','contrast','lift','gamma','gain'];
     const target={control:'color',panel:'Color',label:'Color grading',steps:controls.map(name=>({
-      control:'grade-'+name,label:name,instruction:'Look at '+name,detail:'Why adjust '+name
+      control:'grade-'+name,label:name,instruction:'Look at '+name,detail:'Why adjust '+name,
+      terms:name==='temp'?[{term:'Temp',meaning:'Temperature.',example:'Watch white.'},gamma]:[gamma]
     }))};
     const registry={'color.grade':inspectorRegistry['color.grade'],'color.lut':inspectorRegistry['color.lut']};
     let adds=0;
@@ -294,6 +298,12 @@ async function askStudio() {
     await click('+ Add');
     await focused('grade-temp');
     if(!document.querySelector('[data-guide-host="right"] .ask-guide'))throw Error('Guide is away from the inspector');
+    const words=document.querySelector('select[aria-label="Explain a word in this step"]');
+    words.value='1';
+    words.dispatchEvent(new Event('change',{bubbles:true}));
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('Watch a face.'),'Inline example');
+    await click('Show step');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Look at temp'),'Resume after word');
     await click('Why?');
     await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Why adjust temp'),'Explain this step');
     for(const next of controls.slice(1)){
@@ -304,6 +314,11 @@ async function askStudio() {
     await click('Previous');
     await focused('grade-gamma');
     if(!document.querySelector('.ask-guide')?.textContent.includes('Look at gamma'))throw Error('Explanation carried over');
+    await click('Gamma?');
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('Middle tones.'),'One-click definition');
+    await click('Next');
+    await focused('grade-gain');
+    if(document.querySelector('.ask-guide')?.innerText.includes('Watch a face.'))throw Error('Word carried over');
     if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
 
     const gain={control:'fx:audio.gain:db',label:'Clip volume',panel:'Inspector',instruction:'Find db'};
@@ -597,6 +612,11 @@ async function askStudio() {
       </div>
     }
     root.render(<Starter/>);
+    await click('Guides');
+    const lookup=await until(()=>document.querySelector('.ask-guides input'),'Find a word');
+    type(lookup,'midtones');
+    await click('Gamma');
+    await until(()=>document.querySelector('.ask-reply')?.innerText.includes('Watch a face.'),'Glossary answer with example');
     await click('Guides');
     const search=await until(()=>document.querySelector('.ask-guides input'),'Find a guide');
     type(search,'nothing');

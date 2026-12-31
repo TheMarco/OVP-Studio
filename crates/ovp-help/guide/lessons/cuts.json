@@ -542,9 +542,10 @@
         },
         {
           "label": "Change your mind",
-          "instruction": "Use Shift-Command-Z to redo the edit you just undid. Check which version you prefer before making a new change.",
+          "instruction": "Click outside any text field. Choose Edit → Redo in the menu bar or press Shift-Command-Z to put back the edit you just undid.",
           "detail": "If a later edit relies on yours, Studio may block Undo. Review the named change in History before removing anything. Restoring an older revision has a wider effect.",
-          "editor": "mac"
+          "editor": "mac",
+          "control": "redo"
         },
         {
           "label": "Change your mind",
@@ -733,6 +734,32 @@
           "panel": "Source",
           "need": "media",
           "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "track-lock",
+      "label": "Lock or unlock a track",
+      "question": "How do I lock a track?",
+      "panel": "Timeline",
+      "control": "track-lock",
+      "steps": [
+        {
+          "label": "Find the padlock",
+          "instruction": "Look to the left of the track you want to protect. A closed red padlock means the track is locked. Click the padlock to change it.",
+          "detail": "The lock protects the whole row from edits. You can still watch or hear it. The visibility and sound buttons are separate.",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the lock button",
+          "instruction": "On the left of the row, click Lock to protect it. If the red button says Locked, click it to allow changes.",
+          "detail": "The lock protects the whole row from edits. You can still watch or hear it. The On and Mute control is separate.",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the linked track",
+          "instruction": "If a move is still blocked, check the lock on the linked picture or sound track too. Leave finished tracks locked if they should stay put.",
+          "detail": "A linked edit can affect two rows at once. Moving just one side can put words out of sync with a speaker’s lips."
         }
       ]
     },

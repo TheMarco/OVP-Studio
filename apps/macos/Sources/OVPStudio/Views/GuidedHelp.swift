@@ -1,6 +1,11 @@
 import SwiftUI
 
+struct HelpWord: Decodable, Equatable, Sendable {
+    let term, meaning, example: String
+}
+
 struct HelpStep: Decodable, Equatable {
+    var terms: [HelpWord]?
     let control, label, instruction: String
     var panel, detail, need: String?
     var checks: [String: String]?
@@ -404,6 +409,12 @@ struct HelpGuideBar: View {
     var inSheet = false
     var showPanel: (() -> Void)?
     @State private var readingDetail = false
+    @State private var readingWord: HelpWord?
+
+    private func returnToStep() {
+        readingDetail = false
+        readingWord = nil
+    }
 
     func card(inSheet: Bool = false, prerequisite: String? = nil) -> Self {
         var copy = self
@@ -417,7 +428,12 @@ struct HelpGuideBar: View {
         guide.target.steps.indices.filter { !inSheet || guide.target.steps[$0].sheetOpener == guide.step.sheetOpener }
     }
 
-    private var expanded: Bool { readingDetail && preparation == nil && guide.step.detail != nil }
+    private var word: HelpWord? {
+        guard preparation == nil, let readingWord, guide.step.terms?.contains(readingWord) == true else { return nil }
+        return readingWord
+    }
+
+    private var expanded: Bool { word != nil || (readingDetail && preparation == nil && guide.step.detail != nil) }
 
     private var navigation: some View {
         HStack(spacing: 6) {
@@ -452,20 +468,44 @@ struct HelpGuideBar: View {
     @ViewBuilder private var detailButton: some View {
         if let showPanel {
             Button("Show panel", action: showPanel).fixedSize()
-        } else if preparation == nil && guide.step.detail != nil {
-            Button(expanded ? "Show step" : "Why?") { readingDetail.toggle() }
-                .fixedSize()
-                .help(expanded ? "Return to the instruction" : "Explain this step and what to watch for")
+        } else if expanded {
+            Button("Show step", action: returnToStep).fixedSize()
+        } else if preparation == nil {
+            if let terms = guide.step.terms, let first = terms.first {
+                if terms.count == 1 && first.term.count <= 10 {
+                    Button(first.term + "?") { readingWord = first }
+                        .fixedSize().help("Explain " + first.term + " with an example")
+                } else {
+                    Menu("Words") {
+                        ForEach(terms, id: \.term) { term in
+                            Button(term.term) { readingWord = term }
+                        }
+                    }
+                    .fixedSize().help("Explain a word in this step with an example")
+                }
+            }
+            if guide.step.detail != nil {
+                Button("Why?") { readingDetail = true }
+                    .fixedSize().help("Explain this step and what to watch for")
+            }
         }
     }
 
-    private var heading: some View {
-        Label(preparation == nil ? guide.step.label : "Get ready", systemImage: "scope")
+    @ViewBuilder private var heading: some View {
+        if preparation == nil && guide.step.control == "redo" {
+            // Redo lives in the macOS Edit menu, outside this SwiftUI tree.
+            Text("⇧⌘Z").monospaced().fontWeight(.medium)
+                .accessibilityLabel("Shift Command Z")
+                .padding(.vertical, 3).padding(.horizontal, 7)
+                .helpSpotlight("redo")
+        }
+        Label(preparation == nil ? word?.term ?? guide.step.label : "Get ready", systemImage: word == nil ? "scope" : "book")
             .fontWeight(.semibold).foregroundStyle(StudioTheme.studioCyan)
     }
 
     private var instruction: some View {
-        Text(preparation ?? (expanded ? guide.step.detail ?? guide.step.instruction : observation ?? guide.step.instruction))
+        let body = word.map { $0.meaning + " " + $0.example } ?? (expanded ? guide.step.detail ?? guide.step.instruction : observation ?? guide.step.instruction)
+        return Text(preparation ?? body)
             .foregroundStyle(StudioTheme.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -526,8 +566,8 @@ struct HelpGuideBar: View {
         }
         .background(StudioTheme.bgHeader)
         .overlay(alignment: .bottom) { Divider() }
-        .onChange(of: guide.index) { readingDetail = false }
-        .onChange(of: preparation) { readingDetail = false }
+        .onChange(of: guide.step) { returnToStep() }
+        .onChange(of: preparation) { returnToStep() }
     }
 }
 

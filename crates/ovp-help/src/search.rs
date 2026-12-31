@@ -1245,6 +1245,16 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     if question.len() > 2048 || question.trim().is_empty() {
         return vec![];
     }
+    if let Some(entry) = crate::glossary::lookup(question) {
+        if let Some(topic) = topic(&entry.topic) {
+            return vec![Hit {
+                topic,
+                focus: 0,
+                score: 1.0,
+                continuation: false,
+            }];
+        }
+    }
     // The manual cannot identify a user's projects, clips, or people.
     let lower = question.trim().to_lowercase();
     if [

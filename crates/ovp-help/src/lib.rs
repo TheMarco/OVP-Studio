@@ -1,6 +1,7 @@
 //! Read-only Studio help. No reducer, project file or MCP dependency.
 mod answer;
 mod follow_up;
+mod glossary;
 mod guide;
 mod lessons;
 pub mod model;
@@ -38,6 +39,7 @@ pub fn request(input: &str) -> Result<Value, String> {
         Request::Info { editor } => {
             let mut info = json!(model::local()?.info());
             info["lessons"] = lessons::catalog(editor.unwrap_or_default());
+            info["glossary"] = glossary::catalog();
             return Ok(info);
         }
         Request::Status => return Ok(json!(model::local()?.status())),

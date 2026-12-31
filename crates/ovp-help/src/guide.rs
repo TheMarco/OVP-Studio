@@ -22,7 +22,7 @@ impl Destination {
         self.begin_where(|step| step.control == control)
     }
 
-    fn begin_where(&mut self, choose: impl Fn(&Step) -> bool) {
+    pub(crate) fn begin_where(&mut self, choose: impl Fn(&Step) -> bool) {
         if let Some((index, step)) = self.steps.iter().enumerate().find(|(_, step)| choose(step)) {
             self.start = index;
             self.panel = &step.panel;
@@ -34,6 +34,8 @@ impl Destination {
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub terms: Vec<&'static crate::glossary::Definition>,
     #[serde(default)]
     pub control: String,
     #[serde(default)]
@@ -270,6 +272,7 @@ pub(crate) fn target(
     }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "undo" if asks_about(&["redo"]) && !asks_about(&["undo"]) => "redo",
             "silent-playback"
                 if asks_about(&["speaker", "headphone", "device", "output"])
                     && !asks_about(&["hear", "no", "silent", "nothing"]) =>

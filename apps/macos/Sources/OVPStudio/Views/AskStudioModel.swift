@@ -59,6 +59,12 @@ struct HelpInfo: Decodable, Sendable {
         let id, group, label, question: String
         let count: Int
     }
+    struct Entry: Decodable, Identifiable, Sendable {
+        let term: String
+        let aliases: [String]
+        var id: String { term }
+    }
+    let glossary: [Entry]
     let lessons: [Lesson]
     let model: Model
     let licenseText: String
@@ -75,6 +81,7 @@ struct HelpAnswer: Decodable, Sendable {
         let waiting: Bool
     }
     let stepReply: StepReply?
+    let definition: HelpWord?
     var localHint: String?
 
     // The playhead and range marks can change without changing the

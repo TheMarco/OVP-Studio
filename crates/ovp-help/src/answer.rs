@@ -54,6 +54,8 @@ pub struct Scope {
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub definition: Option<&'static crate::glossary::Definition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub step_reply: Option<crate::follow_up::StepReply>,
     pub destinations: Vec<crate::Destination>,
     pub scopes: Vec<Scope>,
@@ -90,14 +92,22 @@ pub(crate) fn respond(
             }
         }
     }
+    let audio = question
+        .step
+        .as_ref()
+        .filter(|_| question.context.project_open)
+        .and_then(|step| step.audio_context(question.context.editor))
+        .unwrap_or(question.context.selection == Selection::Audio);
+    let text = crate::glossary::contextual_question(text, audio);
     let hits = search(text, question.previous_topic.as_deref());
     let Some(first) = hits.first() else {
         return Ok(Answer {
-            step_reply: None, mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            definition: None, step_reply: None, mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
             notice: Some("I couldn’t find that in the Studio manual. Try describing what you see or what you want to change, like “My voice is too quiet.”".into())
         });
     };
     let topic = first.topic;
+    let definition = crate::glossary::lookup(text);
     // A platform question can ask about an editor other than the one
     // running here. Show its instructions but never navigate the wrong UI.
     let native = question.context.editor;
@@ -158,7 +168,10 @@ pub(crate) fn respond(
         }
     }
     let mut target = can_navigate
-        .then(|| crate::guide::target(&topic.id, native, &terms, text))
+        .then(|| match definition {
+            Some(term) => term.destination(native),
+            None => crate::guide::target(&topic.id, native, &terms, text),
+        })
         .flatten();
     // Begin at the next useful step and leave earlier steps reachable.
     // Only presence flags cross the boundary, never media or filenames.
@@ -270,6 +283,7 @@ pub(crate) fn respond(
         .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
         .flatten();
     Ok(Answer {
+        definition,
         step_reply: None,
         mode,
         destinations,
@@ -386,6 +400,7 @@ fn playback_choices(primary: &'static Topic, text: &str, c: &Context) -> Option<
         }
     }
     Some(Answer {
+        definition: None,
         step_reply: None,
         mode: "guide",
         destinations,

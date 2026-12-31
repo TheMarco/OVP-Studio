@@ -24,9 +24,9 @@ struct AskStudioView: View {
             if session.setup, let info = session.info {
                 ScrollView { modelSetup(info).padding(.horizontal, 24).padding(.vertical, 16) }
             } else if browsing, let info = session.info {
-                LessonBrowser(lessons: info.lessons, projectOpen: context.projectOpen) { lesson in
+                LessonBrowser(lessons: info.lessons, glossary: info.glossary, projectOpen: context.projectOpen) { question in
                     browsing = false
-                    submit(lesson.question)
+                    submit(question)
                 }
             } else {
                 if let guide = pinned, let store, let onGuide {
@@ -334,9 +334,15 @@ private struct HelpReply: View {
         VStack(alignment: .leading, spacing: 11) {
             if let notice = answer.notice { Text(notice).foregroundStyle(StudioTheme.textSecondary) }
             if let source = answer.source {
-                Text(answer.stepReply != nil ? "STEP-BY-STEP GUIDE" : answer.mode == "local" ? "LFM3 · LOCAL SELECTION" : "STUDIO MANUAL")
+                Text(answer.definition != nil ? "STUDIO GLOSSARY" : answer.stepReply != nil ? "STEP-BY-STEP GUIDE" : answer.mode == "local" ? "LFM3 · LOCAL SELECTION" : "STUDIO MANUAL")
                     .font(.caption.weight(.semibold)).tracking(0.7).foregroundStyle(StudioTheme.studioCyan)
-                Text(answer.stepReply?.title ?? source.title).font(.title2.weight(.semibold))
+                Text(answer.definition?.term ?? answer.stepReply?.title ?? source.title).font(.title2.weight(.semibold))
+                if let word = answer.definition {
+                    Text(word.meaning).textSelection(.enabled)
+                    Text(word.example).textSelection(.enabled)
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) { Rectangle().fill(StudioTheme.studioCyan).frame(width: 2) }
+                }
                 if current, let local = answer.localHint { Text(local).textSelection(.enabled) }
                 if current, let hint = answer.hint { Text(hint).foregroundStyle(StudioTheme.studioCyan) }
                 if canGuide, !answer.destinations.isEmpty {
@@ -348,12 +354,15 @@ private struct HelpReply: View {
                 } else if current, answer.destinations.isEmpty, let panel = answer.panel {
                     Button("Open \(panel == "Captions" ? "CC" : panel) ↗") { reveal(panel) }
                 }
-                ForEach(Array(answer.excerpts.enumerated()), id: \.offset) { index, line in
-                    Text(verbatim: line).textSelection(.enabled).lineSpacing(3)
-                        .padding(.leading, index == answer.highlight ? 12 : 0)
-                        .overlay(alignment: .leading) {
-                            if index == answer.highlight { Rectangle().fill(StudioTheme.studioCyan).frame(width: 2) }
+                if answer.definition != nil && !answer.excerpts.isEmpty {
+                    DisclosureGroup(answer.mode == "local" ? "In Studio · selected by LFM3" : "In Studio") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            excerpts
                         }
+                        .padding(.vertical, 7)
+                    }
+                } else {
+                    excerpts
                 }
                 if !answer.scopes.isEmpty {
                     Text("Which instructions do you want to see?").foregroundStyle(StudioTheme.textSecondary)
@@ -374,6 +383,16 @@ private struct HelpReply: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var excerpts: some View {
+        ForEach(Array(answer.excerpts.enumerated()), id: \.offset) { index, line in
+            Text(verbatim: line).textSelection(.enabled).lineSpacing(3)
+                .padding(.leading, index == answer.highlight ? 12 : 0)
+                .overlay(alignment: .leading) {
+                    if index == answer.highlight { Rectangle().fill(StudioTheme.studioCyan).frame(width: 2) }
+                }
+        }
+    }
+
     private func citation(_ topic: HelpAnswer.Topic, primary: Bool) -> some View {
         VStack(alignment: .leading) {
             Divider()
@@ -392,12 +411,25 @@ private struct HelpReply: View {
 
 private struct LessonBrowser: View {
     let lessons: [HelpInfo.Lesson]
+    let glossary: [HelpInfo.Entry]
     let projectOpen: Bool
-    let choose: (HelpInfo.Lesson) -> Void
+    let choose: (String) -> Void
+    private enum Filter { case all, guides, glossary }
+    @State private var section = Filter.all
     @State private var filter = ""
     @FocusState private var searching: Bool
 
+    private var definitions: [HelpInfo.Entry] {
+        guard section != .guides else { return [] }
+        let words = filter.split(whereSeparator: \.isWhitespace)
+        return glossary.filter { entry in
+            let text = ([entry.term] + entry.aliases).joined(separator: " ")
+            return words.allSatisfy { text.localizedCaseInsensitiveContains(String($0)) }
+        }
+    }
+
     private var results: [HelpInfo.Lesson] {
+        guard section != .glossary else { return [] }
         let words = filter.split(whereSeparator: \.isWhitespace)
         return lessons.filter { item in
             let text = [item.label, item.group, item.question].joined(separator: " ")
@@ -406,27 +438,33 @@ private struct LessonBrowser: View {
     }
 
     var body: some View {
-        let found = results
+        let found = results, terms = definitions
         var groups: [String] { found.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } } }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Step-by-step guides").font(.title2.weight(.semibold))
+            Text("Guides and glossary").font(.title2.weight(.semibold))
             Text(projectOpen ? "Choose a topic, then Show me to follow along. You make every edit."
                  : "Choose a topic to read the instructions. Open a project to follow along in the editor.")
                 .foregroundStyle(StudioTheme.textSecondary)
-            TextField("Find a guide", text: $filter)
+            Picker("Browse", selection: $section) {
+                Text("All").tag(Filter.all)
+                Text("Guides").tag(Filter.guides)
+                Text("Glossary").tag(Filter.glossary)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            TextField("Find a guide or a word", text: $filter)
                 .textFieldStyle(.roundedBorder).focused($searching)
                 .onAppear { searching = true }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    if found.isEmpty {
-                        Text("No matching guide. Try one word, or ask in your own words in chat.")
+                    if found.isEmpty && terms.isEmpty {
+                        Text("No match in this list. Try one word, or ask in your own words in chat.")
                             .foregroundStyle(StudioTheme.textSecondary).padding(.vertical, 12)
                     }
                     ForEach(groups, id: \.self) { group in
                         Text(group).font(.headline).foregroundStyle(StudioTheme.studioCyan)
                             .padding(.top, 12).padding(.bottom, 4)
                         ForEach(found.filter { $0.group == group }) { item in
-                            Button { choose(item) } label: {
+                            Button { choose(item.question) } label: {
                                 HStack {
                                     Text(item.label).multilineTextAlignment(.leading)
                                     Spacer()
@@ -439,8 +477,25 @@ private struct LessonBrowser: View {
                             }.buttonStyle(.plain).help(item.question)
                         }
                     }
+                    if !terms.isEmpty {
+                        Text("Glossary").font(.headline).foregroundStyle(StudioTheme.studioCyan)
+                            .padding(.top, 12).padding(.bottom, 4)
+                        ForEach(terms) { entry in
+                            Button { choose("Explain “\(entry.term)”") } label: {
+                                HStack {
+                                    Text(entry.term)
+                                    Spacer()
+                                    Text("Definition and example").font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }
+                                .padding(10)
+                                .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 7))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
                 }.padding(.trailing, 8)
-            }
+            }.id(section)
         }.padding(.horizontal, 24).padding(.vertical, 16)
     }
 }

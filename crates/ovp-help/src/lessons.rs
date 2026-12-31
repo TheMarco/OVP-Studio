@@ -55,6 +55,7 @@ fn books(editor: Editor) -> Vec<Book> {
                     .retain(|step| step.editor.is_none_or(|target| target == editor));
                 assert!(!lesson.steps.is_empty(), "empty lesson {}", lesson.id);
                 for step in &mut lesson.steps {
+                    step.terms = crate::glossary::words(step);
                     if step.control.is_empty() {
                         step.control.clone_from(&lesson.control);
                     }

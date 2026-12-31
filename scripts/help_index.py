@@ -17,6 +17,10 @@ class Guide(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "section":
             self.section = dict(attrs)["id"]
+        # Glossary terms have their own exact matcher in ovp-help. Adding
+        # them as competing procedures would dilute ordinary task search.
+        elif self.section == "glossary":
+            return
         elif self.section and tag == "ol":
             self.order = 1
         elif self.section and tag in ("h2", "h3", "p", "li"):

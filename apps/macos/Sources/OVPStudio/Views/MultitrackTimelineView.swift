@@ -147,6 +147,7 @@ struct MultitrackTimelineView: View {
                             .background(StudioTheme.bgPanel.opacity(0.6))
                         }
                         .frame(width: headerWidth)
+                        .helpSpotlight("track-lock")
                         .overlay(alignment: .trailing) { Rectangle().fill(StudioTheme.border).frame(width: 1) }
 
                         // Right Horizontal Scrollable Timeline Lanes
@@ -533,6 +534,8 @@ private struct TrackHeaderRow: View {
                             .background(track.locked ? StudioTheme.dangerRed : StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 3))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel((track.locked ? "Unlock " : "Lock ") + track.name)
+                    .help(track.locked ? "Unlock this track to edit it" : "Lock this track to protect it from edits")
 
                     if let mix = track.mix {
                         Spacer()

@@ -86,13 +86,16 @@
 .ask-step-questions {display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
 .ask-step-questions .ask-link {color:var(--accent-committed);font-size:12px}
 .ask-guide .ask-guide-steps select {width:74px;max-width:100%;background:var(--bg-surface);color:var(--text-primary);font:inherit;border:1px solid var(--border-strong);border-radius:5px;padding:3px}
-.ask-guide .ask-why {order:1}
+.ask-guide .ask-why,.ask-guide .ask-word {order:1}
+.ask-guide select.ask-word {flex:none;width:75px;background:var(--bg-surface);color:var(--text-primary);font:inherit;border:1px solid var(--border-strong);border-radius:5px;padding:3px}
+.ask-browse {display:flex;align-items:center;gap:10px}
+.ask-browse select {padding:6px;border-radius:5px;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-strong)}
 .ask-guide span~* {order:2}
 [data-guide-host]:empty {display:none}
 [data-guide-host] {flex:none;max-height:48%;overflow:auto;overscroll-behavior:contain}
 .ask-side-guide {flex-wrap:wrap;gap:6px 9px;padding:9px 11px;font-size:12px}
 .ask-side-guide strong {flex:1 1 auto}
-.ask-side-guide .ask-why {order:0}
+.ask-side-guide .ask-why,.ask-side-guide .ask-word {order:0}
 .ask-side-guide span {flex-basis:100%}
 .ask-side-guide .ask-guide-steps {width:100%;justify-content:space-between;gap:4px}
 .ask-side-guide .btn {padding:4px 7px;min-height:23px;font-size:12px}

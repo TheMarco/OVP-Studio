@@ -432,7 +432,7 @@ export function Timeline({
         </div>
       ) : (
         <div className="timeline-body">
-          <div className="track-headers">
+          <div className="track-headers" data-help="track-lock">
             <div className="ruler-corner">
               <span>TRACK</span>
               <span>UNITS</span>
@@ -461,9 +461,12 @@ export function Timeline({
                     <button
                       type="button"
                       className={`btn btn-sm ${tr.locked ? 'btn-danger' : ''}`}
+                      aria-label={'Lock '+tr.name}
+                      aria-pressed={tr.locked}
+                      title={tr.locked?'Unlock this track to edit it':'Lock this track to protect it from edits'}
                       onClick={() => onToggleTrackState(tid, 'locked')}
                     >
-                      {tr.locked ? 'Locked' : 'Unlock'}
+                      {tr.locked ? 'Locked' : 'Lock'}
                     </button>
                   </div>
                 </div>

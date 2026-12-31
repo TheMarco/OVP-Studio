@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { HelpDestination } from './GuidedHelp';
+import type { HelpDestination, HelpWord } from './GuidedHelp';
 import './askStudio.css';
 
 export type HelpPanel = 'Source' | 'Timeline' | 'Toolbar' | 'Media' | 'Tools' | 'Captions' | 'Agent Review' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
@@ -16,7 +16,9 @@ export interface HelpContext {
 type Progress = { stage: 'verify' | 'answer' | 'download'; bytes: number };
 type Status = { installed: boolean; incomplete: boolean; unavailable: string | null; work: Progress | null };
 type Lesson = {id:string; group:string; label:string; question:string; count:number};
+type Entry = {term:string;aliases:string[]};
 type Info = {
+  glossary?:Entry[];
   lessons?: Lesson[];
   status: Status;
   model: { name: string; bytes: number; license: string; licenseSha256: string; summary: string; licensor: string };
@@ -24,6 +26,7 @@ type Info = {
 };
 type Topic = { id: string; title: string; chapter: string; passages: string[] };
 export type Answer = {
+  definition?:HelpWord;
   destinations?:HelpDestination[];
   stepReply?:{title:string;button:string;waiting:boolean};
   localHint?:string;
@@ -58,20 +61,30 @@ export function suggestions(c: HelpContext) {
     c.taskActive ? 'How do I undo only the agent’s mix?' : 'How do I export an MP4?'];
 }
 
-function Guides({lessons,projectOpen,choose}:{lessons:Lesson[];projectOpen:boolean;choose:(question:string)=>void}) {
+function Guides({lessons,glossary=[],projectOpen,choose}:{lessons:Lesson[];glossary?:Entry[];projectOpen:boolean;choose:(question:string)=>void}) {
   const [filter,setFilter]=useState('');
+  const [section,setSection]=useState('All');
   const terms=filter.toLowerCase().trim().split(/\s+/);
-  const results=lessons.filter(item=>{
+  const words=section==='Guides'?[]:glossary.filter(entry=>{
+    const text=[entry.term,...entry.aliases].join(' ').toLowerCase();
+    return terms.every(term=>text.includes(term));
+  });
+  const results=section==='Glossary'?[]:lessons.filter(item=>{
     const text=[item.label,item.question,item.group].join(' ').toLowerCase();
     return terms.every(term=>text.includes(term));
   });
   return <section className="ask-welcome ask-guides">
-    <h3>Step-by-step guides</h3>
+    <h3>Guides and glossary</h3>
     <p>{projectOpen ? 'Choose a topic, then Show me to follow along. You make every edit.'
       : 'Choose a topic to read the instructions. Open a project to follow along in the editor.'}</p>
-    <input type="search" className="text-input" autoFocus aria-label="Find a guide" placeholder="Find a guide"
-      value={filter} onChange={e=>setFilter(e.target.value)}/>
-    {!results.length && <p>No matching guide. Try one word, or ask in your own words in chat.</p>}
+    <div className="ask-browse">
+      <input type="search" className="text-input" autoFocus aria-label="Find a guide or a word" placeholder="Find a guide or a word"
+        value={filter} onChange={e=>setFilter(e.target.value)}/>
+      <select aria-label="Browse" value={section} onChange={e=>setSection(e.target.value)}>
+        <option>All</option><option>Guides</option><option>Glossary</option>
+      </select>
+    </div>
+    {!results.length && !words.length && <p>No match in this list. Try one word, or ask in your own words in chat.</p>}
     {Array.from(new Set(results.map(item=>item.group)), group=><div key={group}>
       <h4>{group}</h4>
       {results.filter(item=>item.group===group).map(item=>
@@ -79,6 +92,12 @@ function Guides({lessons,projectOpen,choose}:{lessons:Lesson[];projectOpen:boole
           {item.label}<small>{item.count} steps ›</small>
         </button>)}
     </div>)}
+    {words.length>0 && <div>
+      <h4>Glossary</h4>
+      {words.map(entry=><button key={entry.term} type="button" onClick={()=>choose('Explain “'+entry.term+'”')}>
+        {entry.term}<small>Definition and example ›</small>
+      </button>)}
+    </div>}
   </section>;
 }
 
@@ -97,11 +116,13 @@ export function Reply({answer:a, current, reveal, guide}: {
   const [scope,setScope] = useState<number | null>(null);
   const panel = a.panel;
   const guideButton=a.stepReply?.waiting && !current ? 'Show me this step' : a.stepReply?.button;
+  const excerpts=a.excerpts.map((line,i)=><p key={i} className={a.highlight===i?'ask-highlight':undefined}>{line}</p>);
   return <section className="ask-reply">
     {a.notice && <p className="ask-note" role="status">{a.notice}</p>}
     {a.source && <>
-      <span className="ask-caption">{a.stepReply ? 'Step-by-step guide' : a.mode === 'local' ? 'LFM3 · Local selection' : 'Studio manual'}</span>
-      <h3>{a.stepReply?.title??a.source.title}</h3>
+      <span className="ask-caption">{a.definition ? 'Studio glossary' : a.stepReply ? 'Step-by-step guide' : a.mode === 'local' ? 'LFM3 · Local selection' : 'Studio manual'}</span>
+      <h3>{a.definition?.term??a.stepReply?.title??a.source.title}</h3>
+      {a.definition && <><p>{a.definition.meaning}</p><p className="ask-highlight">{a.definition.example}</p></>}
       {current && a.localHint && <p>{a.localHint}</p>}
       {current && a.hint && <p className="ask-hint">{a.hint}</p>}
       {guide && !!a.destinations?.length ?
@@ -109,7 +130,9 @@ export function Reply({answer:a, current, reveal, guide}: {
           <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>{guideButton ?? ('Show me · '+target.label+(target.steps && target.steps.length>1 ? ' · '+target.steps.length+' steps' : ''))}</button>
         )}</div> :
         current && !a.destinations?.length && panel && reveal && <button type="button" className="btn ask-reveal" onClick={()=>reveal(panel)}>Open {panel} ↗</button>}
-      {a.excerpts.map((line,i)=><p key={i} className={a.highlight===i?'ask-highlight':undefined}>{line}</p>)}
+      {a.definition && excerpts.length>0 ? <details>
+        <summary>{a.mode==='local'?'In Studio · selected by LFM3':'In Studio'}</summary>{excerpts}
+      </details> : excerpts}
       {a.scopes.length>0 && <div className="ask-scopes" role="group" aria-label="Choose recovery instructions">
         <small>Which instructions do you want to see?</small>
         {a.scopes.map((s,i)=><div key={s.label}>
@@ -294,7 +317,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
           Resume guide</button>
       </div>}
     <div className="ask-scroll" ref={scroll}>
-      {browsing && info?.lessons ? <Guides lessons={info.lessons} projectOpen={context.projectOpen}
+      {browsing && info?.lessons ? <Guides lessons={info.lessons} glossary={info.glossary} projectOpen={context.projectOpen}
         choose={question=>{setBrowsing(false);void run('ask',question)}}/>
         : setup && info ? <section className="ask-setup">
         <span className="ask-caption">Optional · {(info.model.bytes/1e9).toFixed(2)} GB</span>

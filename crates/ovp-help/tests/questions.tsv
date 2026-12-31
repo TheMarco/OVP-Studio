@@ -535,3 +535,7 @@ mute	I want these tracks muted
 black-gap	How do I make the screen black between clips?
 missing-picture	When I add a title the screen is black.
 mute	I don't want to delete the video, just the sound.
+track-lock	How do I lock a track?
+track-lock	How do I unlock the audio track?
+track-lock	What is the padlock on the track?
+undo	How do I redo my last change?

@@ -4,6 +4,7 @@ import html
 import json
 import re
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -11,6 +12,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from guide_content import glossary
 KIT = ROOT / "OVP-Developer-Kit-v5"
 OUT = HERE / "dist"
 TPL = HERE / "templates"
@@ -194,6 +197,7 @@ def build(args):
     variables["studio_version"] = STUDIO_VERSION
     variables["chapters"] = (variables["chapters"].replace("@linux_deb@", ESC(deb))
                              .replace("@studio_version@", STUDIO_VERSION))
+    variables["chapters"] += "\n" + glossary(variables["chapters"])
     chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', variables["chapters"])
     if not chapters or len(chapters) != variables["chapters"].count("<section"):
         raise ValueError("Check manual chapter titles")

@@ -106,6 +106,17 @@ struct VerifyAskStudio {
         precondition(range.step.control == "delivery-range")
         store.inFrame = nil
         store.outFrame = nil
+        precondition(info.glossary.contains { $0.term == "LUFS" })
+        let words = AskStudioModel()
+        await words.ask("What is gamma?", context: context)
+        guard let meaning = words.turns.last?.answer.definition,
+              let lesson = words.turns.last?.answer.destinations.first else {
+            throw StudioError(message: "No direct definition and guide for Gamma")
+        }
+        let wordGuide = GuidedHelp(target: lesson, chat: words)
+        precondition(meaning.term == "Gamma" && wordGuide.step.control == "grade-gamma")
+        precondition(wordGuide.step.terms?.contains(meaning) == true && !meaning.example.isEmpty)
+        precondition(store.project?.revision == revision && store.selectedClipId == "opening")
         let grading = "how do I do color grading?"
         await chat.ask(grading, context: context)
         guard let target = chat.turns.last?.answer.destinations.first,

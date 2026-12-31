@@ -110,6 +110,7 @@ manage-effects|add effects|remove effect|remove video effect|delete effect|take 
 move-clip|drag video left|drag video right|drag left|drag clip start|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
 remove-clip|delete a clip|remove clip|remove shot|delete clip timeline|delete music clip|delete audio clip|remove clip without gap|delete clip without leaving gap
 undo|undo|redo|recover deleted clip|bring back deleted shot|back shot deleted|undo delete|undo my last change|undo my change|undo last edit|go back a step|take back edit|mistake
+track-lock|lock track|unlock track|track locked|unlock audio track|unlock video track|track padlock|protect a track
 tracks|audio track|video track|new track|add track|add audio track|add video track
 linked-sound|unlink|unlink sound|split audio video|split audio from video|separate picture sound|detach audio|remove sound from clip|remove audio video|video only|separate sound|linked selection|remove audio|remove sound|remove sound shot|remove audio clip|remove sound clip|lose audio keep video|delete audio only|strip sound
 playhead|playhead|play head|time ruler|vertical line|red line|understand timeline|what is a track|what is a clip|how to play|play video|play pause|move playhead|timeline basics

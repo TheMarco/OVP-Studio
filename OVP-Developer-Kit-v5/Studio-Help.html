@@ -35,7 +35,8 @@ p,li{overflow-wrap:anywhere}
 <a href="#feedback">Review notes and chapters</a>
 <a href="#export">Share and export</a>
 <a href="#recovery">Recover when things go wrong</a>
-<a href="#credits">Open-source credits</a></nav>
+<a href="#credits">Open-source credits</a>
+<a href="#glossary">Editing glossary</a></nav>
 <p>The practice SRT is included. Sample movies and tool downloads require a connection.
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
@@ -287,6 +288,10 @@ p,li{overflow-wrap:anywhere}
 <h3 id="tracks">Add an audio or video track</h3>
 <p data-editor="mac">On Mac, choose <strong>Sequence → Add Audio Track (48 kHz)</strong> or <strong>Sequence → Add Video Track</strong>. In Source, choose the new track before placing your take.</p>
 <p data-editor="portable">On Windows and Ubuntu, choose an existing unlocked track in <strong>Source</strong>. If you need an extra track, a <a href="#review">connected editing agent</a> can add a video or audio track. Ask it to add one empty track and leave existing clips in place.</p>
+<h3 id="track-lock">Lock or unlock a track</h3>
+<p data-editor="mac">On Mac, find the padlock to the left of the track. Click it to lock or unlock the whole row. A closed red padlock means edits are blocked.</p>
+<p data-editor="portable">On Windows and Ubuntu, choose <strong>Tracks</strong> above the timeline. Click <strong>Lock</strong> to protect a row or the red <strong>Locked</strong> button to unlock it.</p>
+<p>Locks protect clips from changes while still allowing playback. If a linked move or trim is blocked, check both the picture and sound rows. Keep a finished track locked if you want it to stay put.</p>
 <h3 id="linked-sound">Separate picture and sound</h3>
 <p data-editor="mac">On Mac, use <strong>Picture</strong> or <strong>Sound</strong> in Source to take a single stream. For a linked pair already on the timeline, turn off the chain button, <strong>Linked Selection</strong>, to edit the sound alone. Turn it back on for linked edits. Check sync before continuing.</p>
 <p data-editor="portable">On Windows and Ubuntu, open the take in Source. Choose <strong>Video only</strong> or <strong>Audio only</strong> and place the streams separately. Moving, trimming, splitting or deleting an existing linked clip also affects its partner.</p>
@@ -818,7 +823,680 @@ p,li{overflow-wrap:anywhere}
 <p>The development build uses llama.cpp and ggml for offline help. Liquid AI, Inc. provides the optional LFM3-1.7B download under the <a href="#help-license">LFM Open License v1.0</a>. The app includes runtime notices. The model is downloaded separately.</p>
 <p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.9.0">0.9.0 source and notice index</a> for build instructions and component records.</p>
 </section>
-</main>
+
+<section id="glossary">
+<h2>Editing glossary</h2>
+<p>Look up a word you see in Studio. Each example links to a task you can try.</p>
+<nav aria-label="Glossary by letter"><a href="#term-aaf-manifest">A</a> · <a href="#term-b-roll">B</a> · <a href="#term-canvas">C</a> · <a href="#term-db">D</a> · <a href="#term-easing">E</a> · <a href="#term-fade">F</a> · <a href="#term-gain-color">G</a> · <a href="#term-h-264">H</a> · <a href="#term-import">I</a> · <a href="#term-karaoke">K</a> · <a href="#term-layer">L</a> · <a href="#term-marker">M</a> · <a href="#term-opacity">O</a> · <a href="#term-pan">P</a> · <a href="#term-queue">Q</a> · <a href="#term-range">R</a> · <a href="#term-sample-rate">S</a> · <a href="#term-temperature">T</a> · <a href="#term-undo">U</a> · <a href="#term-vectorscope">V</a> · <a href="#term-wav">W</a></nav>
+<h3 id="term-aaf-manifest" data-search="aaf aaf file">AAF manifest</h3>
+<p>A description of timeline material for an AAF handoff. Confirm what the receiving editor needs before delivery.</p>
+<p>If someone requested an .aaf file, check with them first. A manifest by itself doesn’t supply an AAF session and all its media.</p>
+<p><a href="#interchange">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-adjustment-layer" data-search="adjustment layers adjustment adjustments">Adjustment layer</h3>
+<p>A layer that changes the picture below it for as long as it lasts.</p>
+<p>Give three shots the same finish with one adjustment above them. Shorten the adjustment to stop before the fourth shot.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-agent" data-search="editing agent ai agent agents connected agent">Agent</h3>
+<p>An editing assistant in a separate chat app that you connect to a project. Ask Studio itself answers questions and leaves edits to you.</p>
+<p>Try a small request such as proposing a marker. Review the suggested change before approving it. Only allow connections you started.</p>
+<p><a href="#review">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-agent-task" data-search="live task agent run agent tasks run id task id">Agent task</h3>
+<p>A connected agent can announce a piece of work, report progress and group its edits together.</p>
+<p>When an agent is lowering music, look for its name and the clips it plans to touch. Check History before reverting the task.</p>
+<p><a href="#agent-same-cut">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-alternate-cut" data-search="alternate cuts alternative cut alternate branch branches draft cut agent draft">Alternate cut</h3>
+<p>Another version of the movie inside the same project. You can try a different edit while keeping Original intact.</p>
+<p>Create a short trailer as an alternate. Switch back to Original to compare before deciding whether to merge anything.</p>
+<p><a href="#cuts">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-append" data-search="appending">Append</h3>
+<p>Put a new piece at the end of an edit.</p>
+<p>To make a simple sequence, append a wide shot and then a close-up. Play from the start to check the order.</p>
+<p><a href="#place-media">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-ask-studio" data-search="studio help ai help help chat">Ask Studio</h3>
+<p>Studio’s built-in help. It finds instructions in the manual and can point out controls while you work. You decide whether to make an edit.</p>
+<p>Ask “How do I make my first video?” In an open project choose Show me. Use Why? if an instruction doesn’t make sense.</p>
+<p><a href="#ask-studio">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-aspect-ratio" data-search="aspect ratios 16:9 9:16 1:1 picture shape">Aspect ratio</h3>
+<p>The shape of the picture, expressed as width compared with height.</p>
+<p>16:9 is wide like a TV. 9:16 is tall like a phone held upright. A square is 1:1.</p>
+<p><a href="#settings">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-asset" data-search="assets media asset media assets">Asset</h3>
+<p>A piece of media Studio knows about. It can be a whole recording, a picture or a sound file.</p>
+<p>Import one interview and use three different moments from it. You have one asset and three clips.</p>
+<p><a href="#media-layout">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-attack" data-search="attack time duck attack">Attack</h3>
+<p>In ducking, how quickly the music goes down when someone starts speaking.</p>
+<p>If music masks the start of “hello,” try a shorter attack. If the dip is too sudden, make the attack longer.</p>
+<p><a href="#ducking">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-audio-gain" data-search="gain in audio sound gain music gain volume gain audio.gain clip gain volume volume level">Audio gain</h3>
+<p>A change in the strength of a sound. Positive gain makes it louder. Negative gain makes it quieter.</p>
+<p>If an interview is quiet throughout, try +3 dB on its sound clip. Replay a loud word and listen for distortion.</p>
+<p><a href="#volume">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-autonomous" data-search="autonomous access autonomous mode autonomous agent">Autonomous</h3>
+<p>This allows an agent to save edits directly to Original. It also grants the import, shader and export permissions of Trusted access.</p>
+<p>Use it only when you want live changes to the main movie. Choose a more restricted level if you want to review changes first.</p>
+<p><a href="#review">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-b-roll" data-search="b roll broll cutaway cutaways">B-roll</h3>
+<p>Extra shots that help tell the story while the main sound continues.</p>
+<p>Keep someone talking about a recipe and show their hands chopping vegetables over the voice.</p>
+<p><a href="#overlay-video">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-beat" data-search="beats beat marker beat markers downbeat">Beat</h3>
+<p>A recurring pulse in the music. Matching a picture change to one can help a cut feel intentional.</p>
+<p>Tap along to the song. Try placing a new shot at one strong beat, then play across the change.</p>
+<p><a href="#beats">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bin" data-search="bins">Bin</h3>
+<p>A folder for organizing media inside Studio.</p>
+<p>Put interviews in one bin and outdoor shots in another. Choose All to find a recording you can’t see.</p>
+<p><a href="#media-layout">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bit-depth" data-search="8 bit 10 bit bitdepth banding">Bit depth</h3>
+<p>How many steps are available to represent a value such as brightness. More steps can make smooth gradients look cleaner.</p>
+<p>A blue sky can show bands where the color should change gradually. A larger picture size alone won’t restore missing shades.</p>
+<p><a href="#settings">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bitrate" data-search="bit rate mbps data rate video bitrate">Bitrate</h3>
+<p>How much data a movie uses per second. Mbps means millions of bits per second. A higher rate usually means a larger file.</p>
+<p>One minute of video at 8 Mbps uses roughly 60 MB before sound and file overhead. If size matters, try the Review preset.</p>
+<p><a href="#presets">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-blend-mode" data-search="blend modes blending mode layer blend blend blending">Blend mode</h3>
+<p>A rule for combining one layer’s colors with the picture below it.</p>
+<p>Try Screen on a bright pattern against black. The dark parts let more of the underlying shot show through.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bloom" data-search="glow bloom effect">Bloom</h3>
+<p>A soft glow that spreads out from bright parts of a picture.</p>
+<p>Add a little glow around streetlights. Reduce it if letters on a bright sign become hard to read.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bus" data-search="buses busses audio bus mix bus bus routing audio buses submix">Bus</h3>
+<p>A place where several sound tracks are combined so you can change or export them together.</p>
+<p>Send two microphones and a narration track to one Dialogue bus. You can then adjust all three voices together.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-bezier-curve" data-search="bezier bézier bezier curve bezier easing bézier easing custom bézier custom bezier">Bézier curve</h3>
+<p>A curve shaped by control points. In Easing, left to right is time and bottom to top is how far through the change you are.</p>
+<p>To make a title wait, move quickly, then settle, try a curve that is flat at the start and end and steep in the middle.</p>
+<p><a href="#custom-easing">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-canvas" data-search="project canvas canvas size">Canvas</h3>
+<p>The space your finished picture fills. What lies outside its edges is cut off in the movie.</p>
+<p>For a vertical movie, use a tall canvas and move the picture until the person fits inside it.</p>
+<p><a href="#settings">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-caption" data-search="captions closed captions cc subtitle subtitles caption track subtitling">Caption</h3>
+<p>Timed text for what viewers hear, such as speech and important sounds. Subtitles often focus on dialogue or translation.</p>
+<p>Play with the sound off. If a doorbell matters to the story, include that sound in the captions as well as the spoken words.</p>
+<p><a href="#add-subtitles">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-chapter" data-search="chapters chapter markers chapter marker">Chapter</h3>
+<p>A named point in a longer video that helps a viewer find a section.</p>
+<p>Use meaningful names such as “Ingredients” and “Bake the bread.” Check which chapter format your player accepts.</p>
+<p><a href="#markers">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-checkpoint" data-search="checkpoints restore point">Checkpoint</h3>
+<p>A point in the history of a cut that you can return to. Restoring a checkpoint can affect work done afterward.</p>
+<p>If you want to remove just one edit, inspect that revision first. Check everything that would change before confirming a restore.</p>
+<p><a href="#restore-revision">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-chroma-key" data-search="green screen greenscreen key out color key chroma keying keying chroma">Chroma key</h3>
+<p>Remove a chosen color from the foreground so another picture shows through. This is how a green screen works.</p>
+<p>Place the green-screen shot above the new background. Sample the green, then check hair and clothes for missing pieces.</p>
+<p><a href="#remove-background">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-clip" data-search="clips video clip audio clip">Clip</h3>
+<p>One piece of picture or sound on the timeline. You can move or shorten it while keeping the original file.</p>
+<p>Use the first five seconds of a long recording, then add a second clip from near its end.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-clipping" data-search="audio clipping clipped audio clipped peaks distortion clipping audio">Clipping</h3>
+<p>In sound, peaks are cut off when the level is too high. In pictures, detail can disappear into pure white or black.</p>
+<p>If a loud word sounds crunchy, turn the clip down and listen again. If the original recording is already distorted, try another take.</p>
+<p><a href="#volume">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-codec" data-search="codecs video codec compression container encoding encoder decoder">Codec</h3>
+<p>The method used to store and read the picture or sound inside a file. The file ending alone may not tell you which one is used.</p>
+<p>H.264 is a video codec. MP4 is a container that can hold H.264 video and audio together.</p>
+<p><a href="#mp4">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-collect" data-search="collect media collect project and media collected project collect project">Collect</h3>
+<p>Make a copy of the Original Cut and its media for another computer. Keep the original project and any alternate cuts.</p>
+<p>When a collaborator needs editable footage, collect into a new folder. Check that the copy opens before sending it.</p>
+<p><a href="#collect">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-color-grading" data-search="colour grading grade color grade colour grade grading color correction colour correction">Color grading</h3>
+<p>Adjusting the light and color of a shot to make it look right, match the next shot or create a mood.</p>
+<p>Make a white shirt look neutral, brighten a dark face with Gamma, then decide whether warmer highlights suit the story.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-color-wheel" data-search="color wheels colour wheels colour wheel three way grade 3 way grade">Color wheel</h3>
+<p>A control that adds a color to part of the picture’s brightness range. On Mac you drag its center dot toward the color you want.</p>
+<p>On Mac, cool shadows by nudging the Lift dot toward blue. On Windows and Ubuntu, try a small increase to liftB in the color.grade effect.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-contrast" data-search="contrast ratio">Contrast</h3>
+<p>How far apart light and dark parts look. Increasing contrast can make shadows darker and highlights brighter.</p>
+<p>If an image looks gray and flat, add a little contrast. Back off if folds in a dark jacket disappear.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-crop" data-search="cropping crop tool cropped">Crop</h3>
+<p>Hide part of a picture by trimming its visible edges. The recording itself keeps the full picture.</p>
+<p>If a microphone peeks in from above, crop a little from the top. Check whether you also need to enlarge the result.</p>
+<p><a href="#crop">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-crossfade" data-search="crossfades audio crossfade cross fade cross fading">Crossfade</h3>
+<p>A handover between two sounds. One fades down while the other comes up.</p>
+<p>Listen where two pieces of a song join. A short crossfade can make the join less abrupt.</p>
+<p><a href="#music-fit">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-cue" data-search="cues caption cue subtitle cue cue timing subtitle cues">Cue</h3>
+<p>One timed unit of captions. It has text, a start and an end.</p>
+<p>When a subtitle disappears too soon, select that cue and check its end time. Keep it clear of the next line.</p>
+<p><a href="#cue-edit">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-cut" data-search="hard cut straight cut edit point cut point">Cut</h3>
+<p>The instant one shot gives way to the next. In the Cuts panel, a cut can also mean a whole version of your movie.</p>
+<p>Play two touching shots. Where the picture switches from the first to the second, you’re looking at a cut.</p>
+<p><a href="#editing">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-db" data-search="decibel decibels">dB</h3>
+<p>A decibel measures a difference in level. On a volume control, 0 dB leaves the sound alone. A minus sign means quieter.</p>
+<p>If music covers a voice, try −3 dB on the music clip. Replay the same sentence to hear the difference.</p>
+<p><a href="#volume">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-depth-map" data-search="depth depth maps">Depth map</h3>
+<p>An image that represents distance from the camera. It lets an effect treat near and far areas differently.</p>
+<p>Compare the map of a person in front of a wall. If they blend together, a depth effect may touch the wall too.</p>
+<p><a href="#tracking">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-dissolve" data-search="dissolves cross dissolve video crossfade">Dissolve</h3>
+<p>One picture gradually disappears while the next takes its place. During the change both pictures are visible.</p>
+<p>Use a short dissolve between two shots of the same street, one at noon and one at night, to suggest time passing.</p>
+<p><a href="#transitions">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-ducking" data-search="audio ducking duck auto ducking sidechain ducking auto duck">Ducking</h3>
+<p>Automatically lower one sound while another is present, then bring it back when the other stops.</p>
+<p>Choose music as the sound to lower and your voice as the reference. Try a 6 dB dip and listen for the first word of each sentence.</p>
+<p><a href="#ducking">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-dynamic-loudness" data-search="loudness leveling loudness levelling leveling levelling dynamic leveling loudness loudness target">Dynamic loudness</h3>
+<p>Adjusts volume over time to bring quiet and loud passages closer to a target while limiting how much quiet sound gets boosted.</p>
+<p>Try it on a speaker who moves away from a microphone. Check a quiet phrase, a pause and a loud word before keeping it.</p>
+<p><a href="#dynamic-loudness">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-easing" data-search="ease ease in ease out ease in out ease in and out interpolation">Easing</h3>
+<p>How a change speeds up or slows down between saved values.</p>
+<p>Make a title slow down as it reaches its final position. The start and end can stay at the same times.</p>
+<p><a href="#custom-easing">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-edl" data-search="edit decision list edl file">EDL</h3>
+<p>An edit decision list. It describes cuts and their source times. It’s best suited to straightforward edits.</p>
+<p>For a simple sequence of shots, compare the cut points after transfer. Send a viewing copy for complex titles or effects.</p>
+<p><a href="#interchange">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-effect" data-search="effects fx filter filters">Effect</h3>
+<p>A change you can apply to a clip. Some effects change the picture and others change the sound.</p>
+<p>To make one shot brighter, add exposure to that shot. Switch the effect off and on to compare.</p>
+<p><a href="#manage-effects">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-export" data-search="exporting export file video export">Export</h3>
+<p>Make a movie or other file from your edit. You can watch the exported video outside Studio.</p>
+<p>To send a video to a friend, export a Share MP4. Keep the project as well so you can change it later.</p>
+<p><a href="#mp4">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-exposure" data-search="stops exposure stop stops of light overexposed underexposed linear exposure quarter stop half a stop">Exposure</h3>
+<p>The overall light level of a picture. Studio’s exposure adjustment changes it in steps called stops.</p>
+<p>A shot taken indoors looks dark everywhere. Try a small positive adjustment, then watch bright windows for lost detail.</p>
+<p><a href="#exposure">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-fade" data-search="fade in fade out fading fades audio fade sound fade">Fade</h3>
+<p>A gradual change from silence to sound or back again. The same idea works for a picture appearing or disappearing.</p>
+<p>Fade music down at the end so it finishes gently. If you want the picture to go black too, ask how to fade a picture.</p>
+<p><a href="#fade-audio">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-fcpxml" data-search="final cut xml fcpxml file fcp xml">FCPXML</h3>
+<p>A file describing an edit for Final Cut Pro. It can carry timing and links to media.</p>
+<p>Send the media and a reference movie along with the FCPXML. Check transitions after opening the edit in Final Cut.</p>
+<p><a href="#interchange">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-feather" data-search="feathering feathered edge">Feather</h3>
+<p>A soft edge between the inside and outside of a mask.</p>
+<p>If the outline looks cut out with scissors, increase Feather a little. Stop before the edge looks blurry.</p>
+<p><a href="#masks">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-footage" data-search="take takes">Footage</h3>
+<p>Video you recorded or received that you can use in an edit.</p>
+<p>A ten-minute interview is footage. You can use just one answer from it.</p>
+<p><a href="#place-media">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-frame" data-search="frames frame of video video frame">Frame</h3>
+<p>One still picture in a video. Seeing many frames in quick succession gives the impression of movement.</p>
+<p>In a movie running at 24 frames a second, moving 12 frames takes you half a second ahead.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-frame-rate" data-search="fps framerate frames per second frame rates project fps">Frame rate</h3>
+<p>How many pictures play in a second. FPS means frames per second.</p>
+<p>A 30 fps project shows 30 pictures each second. Choose the rate before editing if you know what you need to deliver.</p>
+<p><a href="#settings">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-freeze-frame" data-search="freeze still frame frame hold hold frame freezing">Freeze frame</h3>
+<p>Hold a single picture still instead of showing the next part of the action.</p>
+<p>Pause on the winning jump and use a freeze to give people time to read a label.</p>
+<p><a href="#reverse-freeze">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-gain-color" data-search="gain gain in color color gain gain in colour picture gain highlights gain wheel highlight highs whites video gain gainr gaing gainb">Gain (color)</h3>
+<p>In Color, Gain mainly changes highlights, the brightest parts of the picture. For audio, gain means a change in volume.</p>
+<p>If a white cloud looks almost blank, lower Gain a little. Detail lost in the original recording can’t be brought back.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-gamma" data-search="midtones middle tones gammar gammag gammab">Gamma</h3>
+<p>The Gamma control changes the brightness of middle tones, the shades between very dark and very bright.</p>
+<p>If a face looks dim but the sky looks right, raise Gamma a little. Watch the face and check that the sky still looks natural.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-gap" data-search="gaps empty space blank gap">Gap</h3>
+<p>Empty time on a track. If there is no visible picture on any track there, the viewer can be black.</p>
+<p>If your video starts with black, check whether the first picture begins to the right of zero.</p>
+<p><a href="#black-gap">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-grain" data-search="film grain">Grain</h3>
+<p>A fine speckled texture that can give an image a film-like appearance.</p>
+<p>Check the effect on a smooth area such as a wall, then play the shot. Too much grain can distract from faces.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-group" data-search="nested sequence nesting grouped clip grouped clips clip group grouping">Group</h3>
+<p>Clips you can work with as one unit while keeping the parts available inside.</p>
+<p>Group a title and its background to move both together, then open the group to adjust just the title.</p>
+<p><a href="#groups">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-h-264" data-search="h264 avc h 264 h264 video">H.264</h3>
+<p>A common way to compress video so the file is small enough to share and easy to play on many devices.</p>
+<p>For a viewing copy, choose Share and save an MP4. Keep your project and original footage for future edits.</p>
+<p><a href="#mp4">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-handles" data-search="transition handles extra frames spare frames media handles">Handles</h3>
+<p>Unused pictures just beyond the edges of a trimmed clip. A transition can use those extra pictures to overlap two shots.</p>
+<p>For a 12-frame dissolve leave six spare frames after the first shot and six before the second. If there aren’t enough, try a shorter dissolve.</p>
+<p><a href="#transitions">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-hdr" data-search="high dynamic range">HDR</h3>
+<p>High dynamic range can describe a wider span from dark to very bright. It needs compatible footage, processing and a suitable display.</p>
+<p>A phone clip can be HDR even if you choose an SDR export. Check bright areas in the delivered movie on the screen people will use.</p>
+<p><a href="#presets">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-import" data-search="importing">Import</h3>
+<p>Bring a file into a project so you can edit with it. You decide when and where it appears in the movie.</p>
+<p>Import a phone video. When you see it in Media, use + on Mac or Append on Windows and Ubuntu to put it on the timeline.</p>
+<p><a href="#import-files">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-in-point" data-search="in mark mark in source in in points in and out in and out points in out in out points range marks">In point</h3>
+<p>The start of a section you want to use. A source mark chooses part of a recording. A timeline mark chooses part of the movie.</p>
+<p>Open Source and set In just before someone starts speaking. Set Out after the last word.</p>
+<p><a href="#creator">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-insert" data-search="insert edit inserting">Insert</h3>
+<p>Make room for a clip by moving later material on the target tracks to the right.</p>
+<p>Insert a two-second shot between two others. The later shot starts two seconds later. Check any sound on other tracks.</p>
+<p><a href="#source-modes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-inspector" data-search="clip inspector properties panel">Inspector</h3>
+<p>The panel that shows settings for the clip you select. What you see depends on whether you pick picture or sound.</p>
+<p>Click a video strip on the timeline and check its name in Inspector before changing a setting.</p>
+<p><a href="#manage-effects">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-interchange" data-search="timeline interchange interchange file">Interchange</h3>
+<p>Passing the structure of an edit to another editor so the receiving person can keep editing it. Some effects may change or be lost.</p>
+<p>Preview losses before delivery. Include a reference movie so the other editor can see the intended result.</p>
+<p><a href="#interchange">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-karaoke" data-search="karaoke timing word highlighting">Karaoke</h3>
+<p>Text that changes emphasis along with the words being spoken or sung.</p>
+<p>On a short phrase, check that the emphasis reaches each word when you hear it. Adjust any words that light up late.</p>
+<p><a href="#karaoke">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-key" data-search="animation keys animation keyframe a key">Key</h3>
+<p>In animation, a key stores a value at a moment. In other panels, a key can mean a keyboard shortcut or a color to remove.</p>
+<p>Click a diamond to save one position. Move to another moment and save a different position to create a move.</p>
+<p><a href="#keyframe">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-keyframe" data-search="keyframes key frame key frames animation key keyframing keyframed keyframe diamond diamond keys">Keyframe</h3>
+<p>A saved setting at one moment. Studio can fill in the values between two keyframes to create movement.</p>
+<p>Set a title’s position on the left, move one second ahead and set it on the right. Play to see it travel.</p>
+<p><a href="#keyframe">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-layer" data-search="layers video layer picture layer motion layer">Layer</h3>
+<p>A picture, shape or text placed over other parts of your movie. You can adjust one layer without rebuilding the rest.</p>
+<p>Put a title on a row above a video. Move the title and the video stays put.</p>
+<p><a href="#layers">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-lift" data-search="shadows blacks shadow detail lift wheel liftr liftg liftb">Lift</h3>
+<p>Lift adjusts the darkest parts of a shot, also called shadows. The rest of the picture can shift a little too.</p>
+<p>If a black coat looks like a solid shape, raise Lift slightly. Stop if the blacks start to look gray.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-linked-clips" data-search="link group linked linked editing linking linked sound link clips linked audio">Linked clips</h3>
+<p>Clips associated with each other, often the picture and sound from one recording. Linked editing helps them move together.</p>
+<p>When you move a talking shot, keep the voice linked so the words still match the lips.</p>
+<p><a href="#linked-sound">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-local-model" data-search="model local ai on device model on device ai lfm3 lfm3 1.7b llm language model local llm ai model">Local model</h3>
+<p>An optional AI model running on your own computer. In Ask Studio it picks a passage from the manual that fits your question.</p>
+<p>Ask how to trim a shot. With the model on, it can help choose which instruction to emphasize. The manual and guides also work without it.</p>
+<p><a href="#why-model">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-lock" data-search="locked track track lock locked track locks padlock">Lock</h3>
+<p>A way to protect a track from editing. The clips on it can still play.</p>
+<p>Lock the finished interview track while arranging pictures on another row. Unlock it before trying to trim the interview.</p>
+<p><a href="#track-lock">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-lower-third" data-search="lower thirds">Lower third</h3>
+<p>A label near the bottom of the picture, often a person’s name and role.</p>
+<p>Use a lower third when a speaker first appears. Check that it leaves space for subtitles.</p>
+<p><a href="#templates">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-lufs" data-search="">LUFS</h3>
+<p>Loudness units relative to full scale. They describe how loud a recording sounds over time. A number closer to zero sounds louder.</p>
+<p>At the same speaker volume, a voice at −18 LUFS sounds louder than one at −26 LUFS. Compare them without touching your volume knob.</p>
+<p><a href="#dynamic-loudness">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-luma" data-search="luma scope luma waveform luminance waveform monitor">Luma</h3>
+<p>A measure of how light or dark the picture looks. The Luma display puts dark values low and bright values high.</p>
+<p>In the Mac Color workspace, check whether a bright window sits against the top of the graph. Ease off the brightness and check the window again.</p>
+<p><a href="#color-scopes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-lut" data-search="luts 3d lut cube file cube lut lookup table look up table 3d luts cube">LUT</h3>
+<p>A look-up table maps input colors to new ones. A .cube file can hold a ready-made color treatment.</p>
+<p>If a look is too strong, lower LUT Mix on Mac. On Windows or Ubuntu, adjust intensity on an existing color.lut in Inspector. Check skin and bright areas.</p>
+<p><a href="#color-lut">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-marker" data-search="markers timeline marker edit marker marker note">Marker</h3>
+<p>A note tied to a moment in your edit. It helps you find a spot again.</p>
+<p>Mark the start of a good answer. Come back to it later without replaying the interview from the beginning.</p>
+<p><a href="#markers">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mask" data-search="masking masks cutout mask video mask cutout">Mask</h3>
+<p>An outline or image that limits where a change appears. You can treat one part of a picture differently from the rest.</p>
+<p>Draw around a sign, check the outline and soften its edge. Play the shot to make sure the sign stays inside.</p>
+<p><a href="#masks">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-master" data-search="master file video master master movie master export">Master</h3>
+<p>A finished, high-quality version of your movie that you can keep or use to make viewing copies.</p>
+<p>Save a master at your project size, check it from start to finish, then make a smaller version for comments.</p>
+<p><a href="#presets">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-matte" data-search="mattes matte mask show matte">Matte</h3>
+<p>A picture that shows which areas a mask keeps. White and black mark the two sides. Gray creates a partial edge.</p>
+<p>Use Show matte to inspect the edge of a person’s hair. Look for holes in the area you meant to keep.</p>
+<p><a href="#masks">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-max-gain" data-search="maximum gain gain limit">Max gain</h3>
+<p>The most extra volume the loudness tool is allowed to add. Very quiet words may stay below your target.</p>
+<p>A voice at −31 LUFS with 9 dB of extra gain can reach about −22 LUFS. More gain can also bring up room noise.</p>
+<p><a href="#dynamic-loudness">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mcp" data-search="model context protocol mcp server mcp bridge">MCP</h3>
+<p>Model Context Protocol. It’s how a compatible chat app can ask Studio for information or propose an edit with your permission.</p>
+<p>Use Connect Agent if you want an external assistant to work on a project. You can use Ask Studio without connecting an agent.</p>
+<p><a href="#review">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-media-pool" data-search="media bin media library media">Media Pool</h3>
+<p>The collection of recordings and pictures in your project. Bringing a file here makes it available to use.</p>
+<p>If Media shows your video but the viewer is empty, add it to the timeline with + on Mac or Append on Windows and Ubuntu.</p>
+<p><a href="#media-layout">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-merge" data-search="merge into original merging merge cut">Merge</h3>
+<p>Bring the work from an alternate cut into Original. Review the version you’re bringing in first.</p>
+<p>Play an agent’s draft all the way through. If you want it to become the main edit, review the merge into Original before confirming.</p>
+<p><a href="#alternate">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mixer" data-search="audio mixer mixing audio mix sound mix">Mixer</h3>
+<p>The controls for balancing whole sound tracks and sending them to an output.</p>
+<p>If all the music is on one row and all of it is too loud, lower that row once in the mixer.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mov" data-search="mov file quicktime quicktime movie">MOV</h3>
+<p>A QuickTime movie file. The .mov ending tells you the type of container. The picture inside can be stored in different ways.</p>
+<p>Studio can make a ProRes MOV for another editor. For a small viewing copy, try a Share MP4.</p>
+<p><a href="#mov">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mp4" data-search="mp4 file mpeg 4 mp4 movie">MP4</h3>
+<p>A common type of movie file. It can hold video and sound together in one file.</p>
+<p>For a movie you can send to a friend, choose an H.264 preset and save with a name ending in .mp4.</p>
+<p><a href="#mp4">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-multicam" data-search="multi camera multicamera camera angles camera angle multicam editing">Multicam</h3>
+<p>Editing between cameras that recorded the same event. You choose which view to show at different times.</p>
+<p>In a two-camera interview, stay on the speaker for the question, then switch to the listener’s reaction while the sound continues.</p>
+<p><a href="#angles">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-mute" data-search="silence a clip muted muting mute track unmute">Mute</h3>
+<p>Silence a clip or track while leaving its position in the movie unchanged.</p>
+<p>Mute the camera sound when you want to use a separate microphone recording. Play a few words to check the right voice is left.</p>
+<p><a href="#mute">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-opacity" data-search="transparency alpha alpha channel opaque transparent">Opacity</h3>
+<p>How solid a layer appears. Reducing it lets more of the picture underneath show through.</p>
+<p>For a softer overlay, lower the blend Mix a little. Watch how much of the original shot comes through.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-original-cut" data-search="original version main cut original timeline">Original Cut</h3>
+<p>The main version of your movie. Other cuts can hold experiments or work by a connected agent.</p>
+<p>Check the name in Cuts before you start. Editing Original changes the main version. Try a new alternate for an experiment.</p>
+<p><a href="#cuts">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-otio" data-search="opentimelineio open timeline io otio file">OTIO</h3>
+<p>OpenTimelineIO is a format for passing a timeline between editing tools, with references to the footage.</p>
+<p>Check that the other editor supports OTIO. Preview what may be lost and send the original media separately.</p>
+<p><a href="#interchange">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-out-point" data-search="out mark mark out source out out points">Out point</h3>
+<p>The other end of a chosen section. In and Out together tell Studio which stretch you want.</p>
+<p>To take just one answer from an interview, set Out where the answer ends and preview the section.</p>
+<p><a href="#creator">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-overlay" data-search="overlays inset picture in picture pip">Overlay</h3>
+<p>A picture, graphic or text shown in front of another picture.</p>
+<p>Place a second video above an interview and make it smaller. Both pictures can show at once.</p>
+<p><a href="#overlay-video">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-overwrite" data-search="overwrite edit overwriting">Overwrite</h3>
+<p>Write over the chosen time on the target tracks. Later material keeps its position.</p>
+<p>A two-second overwrite at five seconds replaces what was there from five to seven seconds. Check the preview before applying it.</p>
+<p><a href="#source-modes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-pan" data-search="panning audio pan pan control stereo pan">Pan</h3>
+<p>Where you hear a sound between left and right. Center keeps it balanced.</p>
+<p>Keep a speaker’s voice in the middle. Try moving a background sound a little toward the side where it happens.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-place-mode" data-search="place place edit">Place mode</h3>
+<p>An editing mode that leaves later clips where they are when you shorten a clip.</p>
+<p>Trim a second off the end of a shot in Place. The space stays empty, so the next shot still lines up with the music.</p>
+<p><a href="#trim-tools">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-playhead" data-search="play head red line vertical line timeline cursor scrubber">Playhead</h3>
+<p>The vertical line showing where you are in the movie. The viewer shows the picture at that moment.</p>
+<p>Click the time numbers above a clip to move the line over it. Press Space to watch from there.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-preset" data-search="presets export preset delivery preset delivery presets export presets">Preset</h3>
+<p>A named group of settings that gives you a starting point.</p>
+<p>A title preset can save the same layout for several names. An export preset sets options like the picture size for a viewing copy.</p>
+<p><a href="#presets">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-program-monitor" data-search="viewer preview monitor program viewer">Program Monitor</h3>
+<p>The viewer for the movie you’re making. It shows how your layers look together at the current moment.</p>
+<p>If you put a title above an interview, this viewer shows both. The original interview still has no title.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-project" data-search="projects project file ovp ovp project">Project</h3>
+<p>Your workspace for a movie. Studio remembers your clips, their order and the changes you make.</p>
+<p>Open a project to keep editing. To send a video someone can watch on a phone, export an MP4.</p>
+<p><a href="#new-project">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-proposal" data-search="proposals agent proposal proposed edit agent review">Proposal</h3>
+<p>A suggested change waiting for your review. Read what will change before deciding.</p>
+<p>If you requested one marker, check that the proposal adds just that marker. Reject it if it also changes a clip.</p>
+<p><a href="#agent-first-cut">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-prores" data-search="apple prores prores 422 prores 422 hq apple prores 422 hq mezzanine">ProRes</h3>
+<p>A family of video formats often used when another person needs a high-quality file for more editing.</p>
+<p>Choose ProRes 422 HQ when a finishing editor requests it. Allow extra disk space and use a .mov filename.</p>
+<p><a href="#mov">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-proxy" data-search="proxies proxy file proxy files proxy media">Proxy</h3>
+<p>A lighter copy of a recording that helps the editor play it smoothly. Keep the original file for the final movie.</p>
+<p>If a large camera file stutters, make a proxy. Switch back to the original when checking fine detail.</p>
+<p><a href="#proxies">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-queue" data-search="export queue render queue batch export queued job export jobs">Queue</h3>
+<p>A list of exports waiting to be made. Each job has its own settings and destination.</p>
+<p>Add a small review movie and a separate audio file. Check both names before starting the queue.</p>
+<p><a href="#queue">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-range" data-search="timeline range export range marked range in out range">Range</h3>
+<p>A stretch of the movie between a start and an end. Mark In and Out on the timeline to choose it.</p>
+<p>To share just one scene, mark its beginning and end. Check that Export uses the marked range before saving.</p>
+<p><a href="#range-export">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-redo" data-search="redoing">Redo</h3>
+<p>Put back an edit you just undid, while that option is still available.</p>
+<p>You undo a split and then decide you needed it. Try Redo before making a new edit.</p>
+<p><a href="#undo">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-reference-clip" data-search="reference recording reference sound reference audio audio reference reference track">Reference clip</h3>
+<p>The recording used as a guide for another one. During sync it stays put. In ducking it tells Studio when to lower the other sound.</p>
+<p>To line a microphone up with a camera, select the sound you want to move and use the camera sound as the reference.</p>
+<p><a href="#sync">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-release" data-search="release time duck release">Release</h3>
+<p>In ducking, how gradually the music returns after the voice stops.</p>
+<p>If music surges between words, lengthen the release and listen to the same phrase again.</p>
+<p><a href="#ducking">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-relink" data-search="relinking missing media offline media">Relink</h3>
+<p>Tell Studio where to find a source file that has moved. This reconnects the clips that depend on it.</p>
+<p>If you moved an interview to another drive, reconnect that same recording, then check a familiar moment.</p>
+<p><a href="#relink">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-render" data-search="rendering render preview rendered preview preview cache preview render rendered frames">Render</h3>
+<p>Calculate finished pictures from your clips, effects and layers. A preview saves some of that work for smoother playback.</p>
+<p>For a short section that stutters, set In and Out and render a preview. Export when you need a file to send.</p>
+<p><a href="#background-preview">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-replace" data-search="replace edit replacing">Replace</h3>
+<p>Swap the contents of a selected timeline clip while keeping its duration.</p>
+<p>Choose a different take that has enough footage to fill the clip. The next shot still begins at the same time.</p>
+<p><a href="#source-modes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-reservation" data-search="reservations reserved clips target reservation">Reservation</h3>
+<p>A temporary claim an agent can make on part of a cut to coordinate work with other agents.</p>
+<p>If you change a clip the agent was measuring, the agent may need to check it again before saving.</p>
+<p><a href="#agent-same-cut">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-resolution" data-search="dimensions picture size pixels pixel 1080p hd full hd 4k uhd">Resolution</h3>
+<p>The width and height of a picture measured in tiny dots called pixels.</p>
+<p>1920 × 1080 means 1,920 dots across and 1,080 down. That’s a wide picture. Turning those numbers around makes it tall.</p>
+<p><a href="#settings">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-retiming" data-search="retime time remapping speed ramp">Retiming</h3>
+<p>Changing which moment in a recording is shown at each moment of the movie.</p>
+<p>Make a short action take longer to play. In Studio check the end frame after changing rate, because the space on the timeline can stay the same.</p>
+<p><a href="#speed">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-revision" data-search="revisions history edit history revision number">Revision</h3>
+<p>A saved state of a cut at a point in its editing history. The number helps you identify which state you’re looking at.</p>
+<p>If you want to check when a title changed, open History and compare earlier entries before restoring anything.</p>
+<p><a href="#restore-revision">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-rgb-parade" data-search="rgb rgb channels parade rgb scope red green blue">RGB Parade</h3>
+<p>A display that separates the red, green and blue levels of the picture. RGB stands for those three colors.</p>
+<p>In the Mac Color workspace, compare the three graphs for a gray wall. Much more blue than red may explain a cold cast.</p>
+<p><a href="#color-scopes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-ripple" data-search="ripple trim ripple edit ripple editing ripple mode ripple delete ripple trimming">Ripple</h3>
+<p>An edit that shifts later clips on the affected tracks to follow a change in length.</p>
+<p>Shorten the first shot by a second in Ripple. The next shot moves one second earlier. Check whether the sound still lines up.</p>
+<p><a href="#trim-tools">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-roll" data-search="roll edit rolling edit roll tool rolling trim">Roll</h3>
+<p>Move the meeting point between two touching clips. One gets longer while the other gets shorter by the same amount.</p>
+<p>Keep the total running time but stay on the speaker a moment longer before showing the listener.</p>
+<p><a href="#trim-tools">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-ruler" data-search="timeline ruler time ruler">Ruler</h3>
+<p>The row of time numbers above your clips. Click it to look at a moment without moving a clip.</p>
+<p>To see the first frame, click at the start of the ruler, above the left end of the first clip.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-sample-rate" data-search="khz hz 48khz 48 khz audio sample rate sampling rate 44.1 khz sample rates">Sample rate</h3>
+<p>The number of tiny sound measurements made per second, per channel. Hz means per second and kHz means thousands per second.</p>
+<p>48 kHz means 48,000 samples per second. Studio runs its project sound at that rate, even if the source has another rate.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-saturation" data-search="sat saturated desaturated desaturation">Saturation</h3>
+<p>The strength of colors. Lower it for softer colors and raise it for more vivid ones. At zero there is no color.</p>
+<p>If a red jacket looks unnaturally bright, ease Saturation down. Check that faces still have color.</p>
+<p><a href="#color">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-scale" data-search="scaling picture scale">Scale</h3>
+<p>The size of a picture compared with its starting size. A value of 1 keeps that size.</p>
+<p>Try 0.5 to make a layer half as wide and half as tall. Move it toward a corner for a small inset.</p>
+<p><a href="#transform">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-scene" data-search="scenes scene detection">Scene</h3>
+<p>Part of a story, often taking place at one time and location. It can include many shots.</p>
+<p>A dinner scene might contain ten camera changes. Scene detection looks for picture changes. It can find several cuts in that one scene.</p>
+<p><a href="#scenes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-scopes" data-search="scope video scopes gpu video scopes video scope">Scopes</h3>
+<p>Graphs that measure the picture. They help you check brightness and color when the screen or room lighting is misleading.</p>
+<p>On Mac, choose Luma and watch the graph while changing contrast. A wide flat patch on an edge can mean lost detail.</p>
+<p><a href="#color-scopes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-sdr" data-search="standard dynamic range master sdr">SDR</h3>
+<p>Standard dynamic range is a common way to show light and color on ordinary screens.</p>
+<p>For a regular viewing copy, check how a bright window and a dark coat look in your exported file.</p>
+<p><a href="#presets">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-shader" data-search="shaders shader studio">Shader</h3>
+<p>A small program that draws or changes the picture. Shader Studio lets you try built-in looks without writing code.</p>
+<p>Preview a glow on your clip. Lower Mix to see a gentler version before you apply it.</p>
+<p><a href="#shaders">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-shot" data-search="shots close up wide shot">Shot</h3>
+<p>One continuous view of the action. A new camera view usually starts a new shot.</p>
+<p>An interview can cut from someone speaking to a close-up of their hands. That’s two shots, even when the sound continues.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-slide" data-search="slide edit slide tool sliding edit">Slide</h3>
+<p>Move a clip between two neighbors and trim the neighbors to make room. The middle clip keeps its length and content.</p>
+<p>Move a two-second reaction earlier. You see less of the previous shot and more of the next one.</p>
+<p><a href="#trim-tools">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-slip" data-search="slipping slip edit slip tool">Slip</h3>
+<p>Choose a different part of the same recording without changing the clip’s position or length.</p>
+<p>The shot lasts three seconds and already fits the music. Slip it to show a smile a little later in the recording.</p>
+<p><a href="#trim-tools">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-snapping" data-search="snap magnet snapping tool">Snapping</h3>
+<p>A moving clip catches nearby timing points to help you line things up.</p>
+<p>Turn snapping on to line up an edge. Turn it off if the edge keeps jumping past the place you want.</p>
+<p><a href="#snapping">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-solo" data-search="solo track soloing solo button">Solo</h3>
+<p>Listen to one sound track on its own. Studio mutes the others in a single edit.</p>
+<p>Solo the voice to check a strange noise. Undo the solo before making more changes to restore the other tracks.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-source" data-search="source viewer source clip source monitor source footage raw footage">Source</h3>
+<p>The recording you start with. Its own viewer lets you find a moment before putting it in the movie.</p>
+<p>Open Source on a long video and choose only the few seconds where the dog jumps.</p>
+<p><a href="#creator">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-speed" data-search="playback rate timewarp slow motion time warp speed change">Speed</h3>
+<p>How quickly a clip travels through its recording. A speed of 1 is normal, 0.5 is half speed, and 2 is double speed.</p>
+<p>Try 0.5 for a slow replay. In Studio, changing rate can leave the clip’s length unchanged. Check the last picture too.</p>
+<p><a href="#speed">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-spline" data-search="splines polygon polygons mask path">Spline</h3>
+<p>A smooth curve through or around points you place. A polygon joins points with straight lines.</p>
+<p>Choose Spline around a curved shoulder. Use Polygon for a flat sign with straight sides.</p>
+<p><a href="#masks">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-split" data-search="splitting split clip razor razor tool">Split</h3>
+<p>Divide one clip into two at the current moment. Both pieces stay until you move or remove one.</p>
+<p>To remove a cough in the middle, split before and after it. Select only the short middle piece before removing it.</p>
+<p><a href="#editing">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-srt" data-search="srt file subrip subrip subtitles srt subtitles">SRT</h3>
+<p>A subtitle file that lists lines of text with start and end times. You may see the name SubRip.</p>
+<p>If your interview comes with an .srt file, load it under Captions and check the first and last lines against the voice.</p>
+<p><a href="#add-subtitles">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-stabilization" data-search="stabilisation stabilize stabilise stabilizer stabiliser stabilized">Stabilization</h3>
+<p>Reducing unwanted camera shake by moving the picture in the opposite direction. It may trim the edges.</p>
+<p>On a shaky walking shot, compare straight lines near the edges before and after. Watch for a crop that cuts off someone’s head.</p>
+<p><a href="#stabilize">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-stem" data-search="stems audio stem audio stems stem wav music and effects wav">Stem</h3>
+<p>A separate sound file for one part of the mix, such as all the voices or all the music.</p>
+<p>To let someone change the music later, send separate dialogue, music and effects files that all begin at the same moment.</p>
+<p><a href="#stems">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-stereo" data-search="mono stereo sound mono sound left and right channels">Stereo</h3>
+<p>Two sound channels, left and right. Mono uses one.</p>
+<p>With headphones, a centered voice seems to come from the middle. A stereo recording can place passing traffic to one side.</p>
+<p><a href="#mix">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-supervised" data-search="supervised access supervised mode supervised agent">Supervised</h3>
+<p>An agent access level for close review. Changes to Original require approval. Studio also asks about each import batch, shader installation and export.</p>
+<p>Choose this for a first experiment. Check the project name and the exact request before granting access.</p>
+<p><a href="#review">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-sync" data-search="synchronization synchronisation syncing in sync out of sync synchronizing">Sync</h3>
+<p>Keeping sound and picture lined up in time, or aligning two recordings of the same event.</p>
+<p>Watch a clap. The sound should happen when the hands meet. If it’s late, check sync at the start and end.</p>
+<p><a href="#sync">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-temperature" data-search="temp color temperature colour temperature warmth">Temperature</h3>
+<p>Temp changes the balance between blue and yellow in the whole picture.</p>
+<p>If everything looks blue under indoor lights, increase Temp a little. Stop when a white surface looks neutral.</p>
+<p><a href="#white-balance">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-timecode" data-search="time code time codes timecodes">Timecode</h3>
+<p>A time address for a picture. Studio’s four-part display reads hours, minutes, seconds and frames.</p>
+<p>At exactly 24 frames per second, 00:00:02:12 is two and a half seconds from the start.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-timeline" data-search="time line">Timeline</h3>
+<p>The map of your movie. Time runs from left to right. The left edge of each block is where it starts playing.</p>
+<p>To see what happens five seconds in, click the time numbers above the clips at five seconds.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-tint" data-search="color tint colour tint">Tint</h3>
+<p>Adjusts the balance between green and pink across the picture.</p>
+<p>If a gray wall looks green, nudge Tint toward pink. Watch skin too. Leave it alone if the colors already look natural.</p>
+<p><a href="#white-balance">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-title" data-search="titles text layer title card title layer">Title</h3>
+<p>Text that you place in the picture. You choose the words, appearance and how long they stay visible.</p>
+<p>Put a person’s name over the start of an interview. Leave enough time to read it twice.</p>
+<p><a href="#templates">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-track" data-search="tracks video track audio track lane lanes">Track</h3>
+<p>One horizontal row of the timeline. It can hold a succession of clips. Different rows can play at the same time.</p>
+<p>Keep your interview on one row and put background music on another so you can lower it separately.</p>
+<p><a href="#playhead">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-tracking" data-search="motion tracking track a face face tracking object tracking tracking shot">Tracking</h3>
+<p>Following a subject or surface as it moves through a shot. Check the result across several frames.</p>
+<p>If a face moves toward the edge, try Follow face and check the framing before and after the move.</p>
+<p><a href="#tracking">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-transcript" data-search="transcripts transcribe transcription timed transcript speech to text speech recognition">Transcript</h3>
+<p>Speech written out as words. When the words have times attached, you can use them to find a moment in a recording.</p>
+<p>Search for a name from an interview and jump to that answer. Add captions separately if viewers should see words on screen.</p>
+<p><a href="#transcribe">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-transform" data-search="transforms core transform transform tool">Transform</h3>
+<p>Move, resize or rotate a picture inside the movie’s frame.</p>
+<p>To put a presenter in a corner, reduce the scale, then move the smaller picture sideways and up.</p>
+<p><a href="#transform">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-transition" data-search="transitions wipe transition video transition">Transition</h3>
+<p>How the viewer gets from one shot to the next. A plain cut switches at once. A transition can blend, push or wipe between shots.</p>
+<p>For a gentle change of scene, put two shots edge to edge on one track and try a short Dissolve.</p>
+<p><a href="#transitions">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-trim" data-search="trimming trim head trim tail head and tail head tail">Trim</h3>
+<p>Shorten or extend a clip by changing where it starts or ends in its recording.</p>
+<p>Trim the pause before a person starts talking. You can extend the clip again if the recording has room.</p>
+<p><a href="#shorten">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-true-peak" data-search="true peaks dbtp true peak level audio peak peaks">True peak</h3>
+<p>An estimate of the highest level the sound can reach during playback, including between recorded samples. The meter may label it dBTP.</p>
+<p>A true peak of −1 dBTP leaves a little space before zero. If loud words crackle, check the original and lower the level.</p>
+<p><a href="#clean">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-trusted" data-search="trusted access trusted mode trusted agent">Trusted</h3>
+<p>An agent can build a separate cut. Saving changes to Original still needs approval. Some actions can run without another prompt.</p>
+<p>Select only the media folder you want to share. Trusted can import from that folder and its subfolders, install validated shaders and export into the project’s Exports folder.</p>
+<p><a href="#review">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-undo" data-search="undoing">Undo</h3>
+<p>Step back from an edit. Check what changed before pressing it again, especially when an agent is working with you.</p>
+<p>If you just trimmed too much, choose Undo once and watch the end of the clip again.</p>
+<p><a href="#undo">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-vectorscope" data-search="vector scope vectorscopes hue">Vectorscope</h3>
+<p>A color display. Direction shows which color you have. Distance from the center shows how strong it is.</p>
+<p>On Mac, lower Saturation and watch the dots move toward the center. A gray picture has very little spread.</p>
+<p><a href="#color-scopes">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-vfr" data-search="variable frame rate variable framerate">VFR</h3>
+<p>Variable frame rate means a recording can have different amounts of time between pictures. A phone or screen recorder may do this.</p>
+<p>A clip can say VFR while the project shows 24 fps. One describes the source. The other is the pace of the movie you’re making.</p>
+<p><a href="#media-layout">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-vignette" data-search="vignetting">Vignette</h3>
+<p>A change around the edges of the picture, often a gentle darkening that draws attention toward the middle.</p>
+<p>Try a small amount on a centered portrait. If you notice the corners more than the face, use less.</p>
+<p><a href="#adjustments">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-voiceover" data-search="voice over narration vo">Voiceover</h3>
+<p>A voice recorded to play over the picture, often after filming.</p>
+<p>Record a short explanation while a map is on screen. Use headphones so your microphone doesn’t pick up the movie.</p>
+<p><a href="#voiceover">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-wav" data-search="wave file wav file wave audio">WAV</h3>
+<p>A sound file format commonly used to send high-quality audio between editors.</p>
+<p>Send the full mix as WAV to share all the sound. Send a single track as WAV if the person only needs the narrator.</p>
+<p><a href="#stems">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-waveform" data-search="waveforms sound wave audio waveform sound waveform">Waveform</h3>
+<p>The pattern showing sound over time. Tall peaks often mean a louder moment and flat areas may mean silence.</p>
+<p>A hand clap makes a short spike in two recordings. You can use that common sound to line them up.</p>
+<p><a href="#sync">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-webvtt" data-search="vtt vtt file web vtt webvtt file">WebVTT</h3>
+<p>A timed text format often used with web video. Its files usually end in .vtt.</p>
+<p>Import a .vtt file under Captions. Play across a line break to check the timing and wording.</p>
+<p><a href="#add-subtitles">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+<h3 id="term-white-balance" data-search="">White balance</h3>
+<p>White balance corrects an unwanted color across the picture. Temp adjusts blue and yellow. Tint adjusts green and pink.</p>
+<p>If a white shirt looks blue, increase Temp a little. Stop when the shirt looks white. Keep the warmth if it’s a sunset.</p>
+<p><a href="#white-balance">Related instructions</a> · <a href="#glossary">Back to glossary</a></p>
+</section></main>
 <script>// The packaged manual runs this same script from a local file, without a server.
 (() => {
   const panel = document.getElementById('manual-search');
@@ -829,7 +1507,7 @@ p,li{overflow-wrap:anywhere}
   const entries = Array.from(document.querySelectorAll('section[id] > :is(h2, h3)'), heading => {
     const id = heading.id || heading.parentElement.id;
     const title = heading.textContent.trim();
-    let body = '';
+    let body = ' ' + (heading.dataset.search || '');
     for (let next = heading.nextElementSibling; next && !next.matches('h2,h3'); next = next.nextElementSibling) {
       body += ' ' + next.textContent;
     }
@@ -850,7 +1528,7 @@ p,li{overflow-wrap:anywhere}
     results.hidden = !query;
     if (!query) return;
     const words = query.split(/\s+/);
-    const score = entry => Number(entry.heading.includes(query)) * 4 +
+    const score = entry => Number(entry.heading === query) * 8 + Number(entry.heading.includes(query)) * 4 +
       Number(words.every(word => entry.heading.includes(word))) * 2 +
       Number(entry.text.includes(query));
     const matches = entries.filter(entry => words.every(word => entry.text.includes(word)))

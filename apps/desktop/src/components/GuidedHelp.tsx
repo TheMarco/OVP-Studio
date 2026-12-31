@@ -4,7 +4,9 @@ import type { Sequence } from '../types';
 import { createPortal } from 'react-dom';
 import { AskStudio, type AskResume, type HelpContext, type HelpPanel } from './AskStudio';
 
+export interface HelpWord {term:string;meaning:string;example:string}
 interface HelpStep {
+  terms?:HelpWord[];
   control:string;
   label:string;
   instruction:string;
@@ -207,7 +209,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const anchor=useRef<HTMLSpanElement>(null);
   const [host,setHost]=useState<HTMLElement|null>(null);
   const [index,setIndex]=useState(start);
-  const [detail,setDetail]=useState(false);
+  const [detail,setDetail]=useState<boolean|HelpWord>(false);
   const step=target.steps?.[index] ?? target;
   const count=target.steps?.length ?? 0;
   const panel=step.panel ?? target.panel;
@@ -271,7 +273,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         panel==='Color' && !setup ? find('effects-many') ?? find('grade-add') :
         control.startsWith('fx:') || control==='effects' ? find('effects-many') ?? find('effects') :
         panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
-        ['ruler','zoom'].includes(control) ? find('tracks-view') : undefined);
+        ['ruler','zoom','track-lock'].includes(control) ? find('tracks-view') : undefined);
       // Inspector can change a row’s role without replacing its element.
       const formatBlocked=sheet==='settings' && !!node?.closest('dialog')?.querySelector('[data-format-blocked="true"]');
       const key=formatBlocked?'restricted':receiving?'animation-destination':node?.dataset.help;
@@ -353,19 +355,30 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     status==='multiple' ? 'Click just one clip on the timeline so you only change that clip.' :
     status==='effect' ? 'In Effects, choose '+step.control.split(':')[1]+' and click + Add. Leave automatic curves in place. Adding an effect changes this clip.' :
     status==='source' ? 'Click Source beside a recording to open its own viewer.' :
-    status==='tracks' ? 'Choose Tracks above the timeline to see the ruler and zoom control.' :
+    status==='tracks' ? 'Choose Tracks above the timeline to see the track controls and ruler.' :
     setup?.message;
   const blocker=preparation ?? (status==='missing'?missing:status==='setup'?instruction:undefined);
   useLayoutEffect(()=>{remember?.(index,blocker)},[index,blocker,remember]);
-  const showingDetail=detail && status==='ready' && !preparation && !!step.detail;
+  useLayoutEffect(()=>{setDetail(false)},[index,blocker,target.lesson]);
+  const word=typeof detail==='object' && step.terms?.includes(detail) && !blocker && status==='ready' ? detail : undefined;
+  const showingDetail=(detail===true && status==='ready' && !preparation && !!step.detail) || !!word;
+  const terms=step.terms;
   const available=(i:number)=> i>=0 && i<count && (!inside || opener(target.steps?.[i]?.control)===sheet);
   const compact=host && host.dataset.guideHost!=='timeline';
   const guide=<aside className={'ask-guide'+(compact?' ask-side-guide':'')} aria-label="Guided help">
-    <strong>{preparation?'Get ready':status==='ready'?step.label:target.label}</strong>
-    {step.detail && status==='ready' && !preparation &&
+    <strong>{preparation?'Get ready':word?.term??(status==='ready'?step.label:target.label)}</strong>
+    {terms && terms.length>0 && status==='ready' && !preparation && !showingDetail &&
+      (terms.length===1 && terms[0].term.length<=10 ?
+        <button type="button" className="btn btn-sm ask-word" onClick={()=>setDetail(terms[0])}>{terms[0].term}?</button> :
+        <select className="ask-word" aria-label="Explain a word in this step" value=""
+          onChange={e=>setDetail(terms[Number(e.target.value)])}>
+          <option value="" disabled>Words</option>
+          {terms.map((term,i)=><option key={term.term} value={i}>{term.term}</option>)}
+        </select>)}
+    {(showingDetail || step.detail) && status==='ready' && !preparation &&
       <button type="button" className="btn btn-sm ask-why" aria-pressed={showingDetail}
-        onClick={()=>setDetail(!detail)}>{showingDetail?'Show step':'Why?'}</button>}
-    <span role="status">{preparation ?? (status==='missing'?missing:showingDetail?step.detail:instruction)}
+        onClick={()=>setDetail(!showingDetail)}>{showingDetail?'Show step':'Why?'}</button>}
+    <span role="status">{preparation ?? (status==='missing'?missing:word ? word.meaning+' '+word.example:showingDetail?step.detail:instruction)}
       {!preparation && status==='ready' && !showingDetail && /^(fx:|key:|grade-(temp|tint|saturation|contrast|lift|gamma|gain)$)/.test(step.control) &&
         ' Press Enter to apply a typed number.'}</span>
     {count>1 && !inImport && <div className="ask-guide-steps">

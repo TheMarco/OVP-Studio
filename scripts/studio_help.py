@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from check_versions import workspace_version
 from help_index import index
+from guide_content import glossary
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "OVP-Developer-Kit-v5/Studio-Help.html"
@@ -24,6 +25,7 @@ def manual():
     search = (ROOT / "website/manual-search.js").read_text(encoding="utf-8")
     source = source.replace('../assets/', 'https://themarco.github.io/OVP-Studio/assets/')
     source = source.replace('../files/', 'https://themarco.github.io/OVP-Studio/files/')
+    source += "\n" + glossary(source)
     chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', source)
     if len(chapters) != source.count("<section") or not any(k == "motion" for k, _ in chapters):
         raise ValueError("Check offline help chapter titles")
