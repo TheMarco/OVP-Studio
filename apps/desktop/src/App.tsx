@@ -1,4 +1,5 @@
-import { AskStudio, type HelpPanel } from './components/AskStudio';
+import type { HelpPanel } from './components/AskStudio';
+import { HelpHost } from './components/GuidedHelp';
 import {queueKey} from './deliveryQueue';
 import { useCollaboration } from './useCollaboration';
 import { CollaborationBar } from './components/CollaborationBar';
@@ -55,7 +56,7 @@ export function App() {
   return <ProjectWorkspace Editor={Editor}/>;
 }
 
-function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
+function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
   const {client, opened, tab} = session;
   const invoke = useProjectInvoke();
   const {view,dir: projectDir} = tab;
@@ -945,6 +946,7 @@ function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, reset
   const helpTab = useRef<((tab:'Media'|'Tools'|'Captions')=>void)|null>(null);
   function openHelpPanel(panel:HelpPanel) {
     switch(panel){
+      case 'Color': case 'Inspector': setRightTab('inspector'); break;
       case 'History': setRightTab('history'); break;
       case 'Cuts': setRightTab('cuts'); break;
       case 'Motion': setRightTab('motion'); break;
@@ -1035,13 +1037,14 @@ function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, reset
   </>;
 
   return (
-    <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''} ${live.participants.length ? 'with-presence' : ''}`}>
-      {askOpen && <AskStudio key={activeBranch} onClose={closeSettings} onReveal={openHelpPanel} context={{
+    <>
+      <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel} context={{
         projectOpen: !!project, onOriginal: activeBranch === 'main',
         selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',
         locked: !!selectedTrack?.locked,
         taskActive: live.participants.some(p=>!p.cancelled && !p.paused),
-      }}/>}
+      }}/>
+    <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''} ${live.participants.length ? 'with-presence' : ''}`}>
       {/* Header Top Bar */}
       <header className="topbar">
         <div className="brand-lockup">
@@ -1224,7 +1227,7 @@ function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, reset
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'history'} onClick={() => setRightTab('history')}>History</button>
           </div>
-          <div className="panel-scroll" id="editing-panel" key={rightTab}>
+          <div className="panel-scroll" id="editing-panel" key={rightTab} data-help={rightTab}>
             {rightTab === 'motion' && project && sequence ? (
               <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}
                 onSelect={id=>{setSelectedClipId(id);setSelection([id])}} onSeek={setFrame}
@@ -1527,5 +1530,6 @@ function Editor({session, askOpen, settings, closeSettings, onBusy, onCut, reset
           await refreshState(activeBranch).catch(e => notify('err',messageFor(e)));
         }}/>}
     </div>
+    </>
   );
 }

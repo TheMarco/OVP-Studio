@@ -369,7 +369,7 @@ struct StudioRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if store.workspaceMode == .color {
-                ColorGradingDockView(store: store)
+                ColorGradingDockView(store: store).helpSpotlight("color")
             }
 
             BottomTransportView(store: store)

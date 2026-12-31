@@ -568,10 +568,10 @@ struct EditorialPanel: View {
           Text("Mix and track files start at zero and run to the final picture boundary.")
             .foregroundStyle(.secondary)
         }
-        DisclosureGroup("Record voiceover") { VoiceoverPanel(store: store) }
+        HelpDisclosure("Record voiceover", "voiceover") { VoiceoverPanel(store: store) }
         markers
       }.padding(10).font(.system(size: 11)).controlSize(.small)
-    }.onChange(of: store.selectedClipId) { _, _ in
+    }.helpViewport().onChange(of: store.selectedClipId) { _, _ in
       cuts = []
       message = ""
       reference = ""

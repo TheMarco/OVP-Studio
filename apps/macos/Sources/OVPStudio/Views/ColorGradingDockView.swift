@@ -208,6 +208,7 @@ struct ColorGradingDockView: View {
                             Text(m.rawValue).tag(m)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .controlSize(.mini)
                     .frame(width: 204)

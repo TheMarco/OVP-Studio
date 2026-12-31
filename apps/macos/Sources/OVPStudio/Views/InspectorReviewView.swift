@@ -43,7 +43,7 @@ struct InspectorReviewView: View {
 
             Group {
                 switch store.activeRightTab {
-                case .inspector: inspectorBody
+                case .inspector: inspectorBody.helpSpotlight("inspector")
                 case .motion: MotionPanel(store: store)
                 case .review:    agentReviewBody
                 }

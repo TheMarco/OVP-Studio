@@ -200,7 +200,7 @@ struct LookPanel: View {
   }
 
   var body: some View {
-    DisclosureGroup("Compare shots and draw a mask") {
+    HelpDisclosure("Compare shots and draw a mask", "compare") {
       VStack(alignment: .leading) {
         HStack {
           Button("Pin reference") { capture(store.currentFrame, pin: true) }

@@ -180,6 +180,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "narrating" | "narration" => "narrate",
                 "entire" => "whole",
                 "cutting" | "editing" => "edit",
+                "colour" | "colours" | "colors" => "color",
+                "grading" | "graded" => "grade",
                 "proxies" => "proxy",
                 "renaming" => "renamed",
                 "recorded" => "record",

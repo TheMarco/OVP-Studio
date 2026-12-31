@@ -465,7 +465,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
           <KeyboardPanel/>
           <details><summary>Batch proxies</summary><ProxyBatchPanel batch={proxyBatch}/></details>
           <CreativeTools clipboard={keyCopy} setClipboard={setKeyCopy} playing={playing} play={play} pause={pause} branch={branch} portrait={portrait} project={project} out={out} selected={selected} frame={frame} run={run} status={setMessage}/>
-          <details><summary>Voiceover</summary><VoiceoverPanel scope={JSON.stringify([directory,project.projectId,branch,project.mainSequenceId])} frame={frame} branch={branch} revision={project.revision} onTake={placeTake}/></details>
+          <details data-help="voiceover"><summary>Voiceover</summary><VoiceoverPanel scope={JSON.stringify([directory,project.projectId,branch,project.mainSequenceId])} frame={frame} branch={branch} revision={project.revision} onTake={placeTake}/></details>
           <details><summary>Mixer and delivery</summary>
             {seq.trackOrder.map(tid=>{
               const t=seq.tracks[tid];

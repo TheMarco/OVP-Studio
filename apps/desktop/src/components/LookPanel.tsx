@@ -59,7 +59,7 @@ export function LookPanel({selected,start,frame,revision,run}:Props){
     const i=drag.current;
     draw(old=>old.map((p,j)=>j===i?[x,y] as Point:p));
   }
-  return <details><summary>Compare shots and draw a mask</summary>
+  return <details data-help="compare"><summary>Compare shots and draw a mask</summary>
     <div><button onClick={()=>capture(frame,true)}>Pin reference</button>
       <button onClick={()=>capture(frame)}>Grab current</button>
       {start!==undefined&&<button onClick={()=>capture(start)}>Shot start</button>}</div>

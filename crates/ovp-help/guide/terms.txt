@@ -86,3 +86,8 @@ restore|recover project|reopen project|lost changes
 credits|FilmCraft|craft libs|attribution
 workflow-credits|OpenCut|Kdenlive|OpenShot|MLT
 component-credits|open source licenses|acknowledgements|copyright|third party notices
+color|color|grade|grading|color grading|color correction|color correct|grade footage|color tab|color wheels|white balance|temperature|tint|shadows|midtones|highlights|saturation|contrast|color cast|black and white|warm up footage
+color-lut|lut|luts|cube|apply lut|lut mix|look up table
+color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|video scopes
+color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference
+exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed

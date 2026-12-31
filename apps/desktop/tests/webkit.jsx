@@ -1,5 +1,6 @@
 // Run by scripts/verify_webkit.py with the packaged media policy.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { HelpHost } from '../src/components/GuidedHelp';
 import { AskStudio } from '../src/components/AskStudio';
 import { Timeline } from '../src/components/Timeline';
 import { HistoryPanel } from '../src/components/CutsPanel';
@@ -151,6 +152,11 @@ async function askStudio() {
     }
     if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
     if(req.action==='ask'){
+      if(req.question.text==='Where can I record a voiceover?'){
+        return {mode:'guide',source:{id:'voiceover',title:'Record a voiceover',chapter:'Sound',passages:['Choose Voiceover.']},
+          passageIds:[0],excerpts:['Choose Voiceover.'],hint:'Original selection',highlight:null,scopes:[],related:[],panel:'Tools',
+          destinations:[{panel:'Tools',control:'voiceover',label:'Voiceover',instruction:'Set your start frame.'}]};
+      }
       if(counter++ && (req.question.previousTopic!=='trim-tools' || req.question.previousPassages[0]!==2)) throw Error('Lost follow-up');
       return {mode:'guide',source:{id:'trim-tools',title:'Trim',chapter:'Edit',passages:['First','Roll','Ripple']},
         passageIds:[2],excerpts:['Ripple'],highlight:null,scopes:[],related:[],panel:'Tools'};
@@ -180,6 +186,48 @@ async function askStudio() {
     }
     await click('Open Tools');
     if(opened!=='Tools')throw Error('Wrong help destination');
+
+    const project = {projectId:'guide',revision:2,assets:{},mainSequenceId:'main',
+      sequences:{main:{fps:{n:24,d:1},tracks:{},trackOrder:[],clips:{},markers:{}}}};
+    const unexpected=[];
+    const invoke=async (key,args)=>{
+      if(key==='proxy_status')return {ready:{},useProxies:false};
+      if(key==='studio_request' && args?.body?.action==='previewRange' && args.body.command==='status')return {};
+      unexpected.push(key+' '+JSON.stringify(args));
+      throw Error(key);
+    };
+    function Guided(){
+      const [open,setOpen]=useState(true);
+      const [selected,selectClip]=useState(false);
+      const tab=useRef(null);
+      return <div className="projects-workspace">
+        <HelpHost open={open} onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)} onReveal={panel=>tab.current(panel)}
+          context={{projectOpen:true,selection:selected?'picture':'none',taskActive:false,locked:false,onOriginal:true}}/>
+        <button onClick={()=>selectClip(true)}>Select test clip</button>
+        <ProjectIPC.Provider value={invoke}>
+          <EditDesk helpTab={tab} directory="doc" project={project} branch="main" frame={0} selection={[]}
+            pause={()=>{}} commit={()=>unexpected.push('commit')}>{()=>null}</EditDesk>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<Guided/>);
+    await until(()=>document.querySelector('.projects-workspace dialog[open]'),'Guided help');
+    const field=document.querySelector('.ask-studio form input');
+    type(field,'Where can I record a voiceover?');
+    await click('Ask');
+    await until(()=>document.querySelector('.ask-show'),'Specific voiceover link');
+    type(field,'Follow-up draft');
+    await click('Show me · Voiceover');
+    const section=await until(()=>document.querySelector('details[data-help-active]'),'Highlighted recording section');
+    if(!section.open || !section.querySelector('summary')?.textContent.includes('Voiceover'))throw Error('Wrong section');
+    await click('Select test clip');
+    await click('Back to answer');
+    await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Return to help draft');
+    if(!document.querySelector('.ask-reply') || document.querySelector('[data-help-active],.ask-hint'))throw Error('Lost answer or stale highlight');
+    await click('Show me · Voiceover');
+    await click('Done');
+    if(document.querySelector('.ask-guide,[data-help-active],.ask-studio')||unexpected.length)throw Error('Guide leaked state or took action '+unexpected);
+
   } finally {
     root.render(null);
     await wait(50);

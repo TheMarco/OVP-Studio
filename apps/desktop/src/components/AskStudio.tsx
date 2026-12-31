@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import type { HelpDestination } from './GuidedHelp';
 import './askStudio.css';
 
-export type HelpPanel = 'Media' | 'Tools' | 'Captions' | 'History' | 'Cuts' | 'Motion';
+export type HelpPanel = 'Media' | 'Tools' | 'Captions' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
 export interface HelpContext {
   projectOpen: boolean;
   onOriginal: boolean;
@@ -19,6 +20,7 @@ type Info = {
 };
 type Topic = { id: string; title: string; chapter: string; passages: string[] };
 export type Answer = {
+  destinations?:HelpDestination[];
   mode: 'local' | 'guide' | 'unknown';
   source: Topic | null;
   passageIds: number[];
@@ -31,6 +33,12 @@ export type Answer = {
   notice: string | null;
 };
 type Turn = { id: number; text: string; answer: Answer; context: string };
+export interface AskResume {
+  turns:Turn[];
+  text:string;
+  manual:boolean;
+  inviteDismissed:boolean;
+}
 type Busy = 'ask' | 'install' | 'remove';
 
 const request = <T,>(value: object) => invoke<T>('help_request', {request: JSON.stringify(value)});
@@ -53,7 +61,8 @@ function Citation({topic, primary}: {topic: Topic; primary: boolean}) {
   </details>;
 }
 
-export function Reply({answer:a, current, reveal}: {
+export function Reply({answer:a, current, reveal, guide}: {
+  guide?:(target:HelpDestination)=>void;
   answer: Answer; current: boolean; reveal?: (panel: HelpPanel)=>void;
 }) {
   const [scope,setScope] = useState<number | null>(null);
@@ -64,6 +73,11 @@ export function Reply({answer:a, current, reveal}: {
       <span className="ask-caption">{a.mode === 'local' ? 'LFM3 · Local selection' : 'Studio manual'}</span>
       <h3>{a.source.title}</h3>
       {current && a.hint && <p className="ask-hint">{a.hint}</p>}
+      {guide && !!a.destinations?.length ?
+        <div className="ask-links">{a.destinations.map(target=>
+          <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>Show me · {target.label}</button>
+        )}</div> :
+        current && !a.destinations?.length && panel && reveal && <button type="button" className="btn ask-reveal" onClick={()=>reveal(panel)}>Open {panel} ↗</button>}
       {a.excerpts.map((line,i)=><p key={i} className={a.highlight===i?'ask-highlight':undefined}>{line}</p>)}
       {a.scopes.length>0 && <div className="ask-scopes" role="group" aria-label="Choose recovery instructions">
         <small>Which instructions do you want to see?</small>
@@ -72,14 +86,15 @@ export function Reply({answer:a, current, reveal}: {
           {scope===i && <p>{s.instructions}</p>}
         </div>)}
       </div>}
-      {current && panel && reveal && <button type="button" className="btn ask-reveal" onClick={()=>reveal(panel)}>Open {panel} ↗</button>}
       <Citation topic={a.source} primary/>
       {a.related.map(topic=><Citation topic={topic} key={topic.id} primary={false}/>)}
     </>}
   </section>;
 }
 
-export function AskStudio({context=empty, onClose, onReveal}: {
+export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
+  onGuide?:(target:HelpDestination,chat:AskResume)=>void;
+  resume?:AskResume;
   context?: HelpContext; onClose:()=>void; onReveal?:(panel:HelpPanel)=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,17 +102,17 @@ export function AskStudio({context=empty, onClose, onReveal}: {
   const scroll = useRef<HTMLDivElement>(null);
   const waiting = useRef<Busy|null>(null);
   const stopping = useRef(false);
-  const nextTurn = useRef(0);
+  const nextTurn = useRef((resume?.turns.at(-1)?.id??-1)+1);
   const [info,setInfo] = useState<Info>();
-  const [turns,setTurns] = useState<Turn[]>([]);
-  const [text,setText] = useState('');
+  const [turns,setTurns] = useState<Turn[]>(resume?.turns??[]);
+  const [text,setText] = useState(resume?.text??'');
   const [busy,setBusy] = useState<Busy|null>(null);
   const [cancelled,setCancelled] = useState(false);
   const [setup,setSetup] = useState(false);
-  const [inviteDismissed,setInviteDismissed] = useState(false);
+  const [inviteDismissed,setInviteDismissed] = useState(resume?.inviteDismissed??false);
   const [accepted,setAccepted] = useState(false);
   const [remove,setRemove] = useState(false);
-  const [manual,setManual] = useState(false);
+  const [manual,setManual] = useState(resume?.manual??false);
   const [problem,setProblem] = useState('');
   const [pending,setPending] = useState('');
   const local = !!info?.status.installed && !info.status.unavailable && !manual;
@@ -257,6 +272,7 @@ export function AskStudio({context=empty, onClose, onReveal}: {
           {turns.map((turn,i)=><article key={turn.id}>
             <p className="ask-question">{turn.text}</p>
             <Reply answer={turn.answer} current={turn.context===contextKey && i===turns.length-1 && !busy}
+              guide={onGuide && context.projectOpen && i===turns.length-1 && !busy ? target=>{if(!waiting.current)onGuide(target,{turns,text,manual,inviteDismissed})}:undefined}
               reveal={onReveal?reveal:undefined}/>
           </article>)}
           {pending && <p className="ask-question">{pending}</p>}

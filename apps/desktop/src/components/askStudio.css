@@ -68,3 +68,10 @@
 .ask-setup h4 {font-size:14px;margin:12px 0 5px}
 .ask-setup strong {color:var(--text-primary)}
 .ask-setup > p {line-height:1.4;margin-bottom:10px}
+.ask-links {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.ask-links .ask-show {border:1px solid var(--accent-committed);color:var(--accent-committed);background:var(--accent-committed-dim)}
+.ask-guide {flex:none;display:flex;align-items:center;gap:12px;min-height:42px;font-size:13px;line-height:1.35;padding:6px 15px;background:var(--bg-elevated);border-bottom:1px solid var(--border-strong)}
+.ask-guide strong {color:var(--accent-committed)}
+.ask-guide span {flex:1}
+.ask-guide button {flex-shrink:0}
+[data-help-active] {outline:2px solid var(--accent-committed) !important;outline-offset:-1px;border-radius:5px;scroll-margin:10px}

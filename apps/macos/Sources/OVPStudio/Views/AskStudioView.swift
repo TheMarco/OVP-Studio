@@ -3,14 +3,17 @@ import SwiftUI
 @MainActor
 struct AskStudioView: View {
     let store: StudioStore?
+    let onGuide: ((GuidedHelp) -> Void)?
     @State private var session: AskStudioModel
     @FocusState private var writing: Bool
     @Environment(\.dismiss) private var dismiss
     private var context: HelpContext { HelpContext(store) }
 
-    init(store: StudioStore?, model: AskStudioModel? = nil) {
+    init(store: StudioStore?, model: AskStudioModel? = nil, resuming: GuidedHelp? = nil,
+         onGuide: ((GuidedHelp) -> Void)? = nil) {
+        self.onGuide = onGuide
         self.store = store
-        _session = State(initialValue: model ?? AskStudioModel())
+        _session = State(initialValue: model ?? AskStudioModel(resuming: resuming))
     }
 
     var body: some View {
@@ -72,10 +75,16 @@ struct AskStudioView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if session.turns.isEmpty && session.pending.isEmpty { welcome }
                     ForEach(session.turns) { turn in
-                        let current = session.turns.last?.id == turn.id && turn.context == context && session.busy == nil
+                        let latest = session.turns.last?.id == turn.id && session.busy == nil
                         VStack(alignment: .leading, spacing: 14) {
                             question(turn.text)
-                            HelpReply(answer: turn.answer, current: current) { panel in
+                            HelpReply(answer: turn.answer, current: latest && turn.context == context,
+                                      canGuide: latest && onGuide != nil && context.projectOpen, guide: { target in
+                                guard let onGuide, let store,
+                                      AskStudioModel.reveal(target.panel, in: store) else { return }
+                                onGuide(GuidedHelp(target: target, chat: session))
+                                dismiss()
+                            }) { panel in
                                 if let store, AskStudioModel.reveal(panel, in: store) { dismiss() }
                             }
                         }.id(turn.id)
@@ -88,6 +97,9 @@ struct AskStudioView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
+            .onAppear {
+                if let id = session.turns.last?.id { reader.scrollTo(id, anchor: .top) }
             }
             .onChange(of: session.turns.last?.id) {
                 if let id = session.turns.last?.id { reader.scrollTo(id, anchor: .top) }
@@ -259,6 +271,8 @@ struct AskStudioView: View {
 private struct HelpReply: View {
     let answer: HelpAnswer
     let current: Bool
+    let canGuide: Bool
+    let guide: (HelpDestination) -> Void
     let reveal: (String) -> Void
     @State private var scope: String?
 
@@ -270,6 +284,15 @@ private struct HelpReply: View {
                     .font(.caption.weight(.semibold)).tracking(0.7).foregroundStyle(StudioTheme.studioCyan)
                 Text(source.title).font(.title2.weight(.semibold))
                 if current, let hint = answer.hint { Text(hint).foregroundStyle(StudioTheme.studioCyan) }
+                if canGuide, !answer.destinations.isEmpty {
+                    ForEach(answer.destinations) { target in
+                        Button { guide(target) } label: {
+                            Label("Show me · " + target.label, systemImage: "scope")
+                        }
+                    }
+                } else if current, answer.destinations.isEmpty, let panel = answer.panel {
+                    Button("Open \(panel == "Captions" ? "CC" : panel) ↗") { reveal(panel) }
+                }
                 ForEach(Array(answer.excerpts.enumerated()), id: \.offset) { index, line in
                     Text(verbatim: line).textSelection(.enabled).lineSpacing(3)
                         .padding(.leading, index == answer.highlight ? 12 : 0)
@@ -288,9 +311,6 @@ private struct HelpReply: View {
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                         }
                     }
-                }
-                if current, let panel = answer.panel {
-                    Button("Open \(panel == "Captions" ? "CC" : panel) ↗") { reveal(panel) }
                 }
                 citation(source, primary: true)
                 ForEach(answer.related) { topic in citation(topic, primary: false) }

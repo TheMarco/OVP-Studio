@@ -10,7 +10,7 @@ driver=apps/macos/scripts/verify_ui_scale.swift
 if [[ "${1:-}" == "--ask-studio" ]]; then driver=apps/macos/scripts/verify_ask_studio.swift; fi
 swiftc -O -whole-module-optimization -swift-version 5 -I apps/macos/Sources/COvpEngine -L "$lib" \
     -Xlinker -rpath -Xlinker "$lib" "$base"/Models/*.swift "$base"/Engine/*.swift \
-    "$base"/Views/{AskStudioModel,AskStudioView,CollaborationBar,MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BezierEditor,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,PreviewRangePanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift "$driver" -o "$dir/check"
+    "$base"/Views/{AskStudioModel,AskStudioView,GuidedHelp,CollaborationBar,MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BezierEditor,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,PreviewRangePanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift "$driver" -o "$dir/check"
 if [[ "${1:-}" == "--branch-import" || "${1:-}" == "--collaboration" || "${1:-}" == "--ask-studio" ]]; then
     mkdir "$dir/home" "$dir/tmp"
     HOME="$dir/home" CFFIXED_USER_HOME="$dir/home" TMPDIR="$dir/tmp" "$dir/check" "$1"

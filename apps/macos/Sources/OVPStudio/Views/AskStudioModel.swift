@@ -62,6 +62,7 @@ struct HelpAnswer: Decodable, Sendable {
     }
     let mode: String
     let source: Topic?
+    let destinations: [HelpDestination]
     let scopes: [Scope]
     let excerpts: [String]
     let passageIds: [Int]
@@ -146,6 +147,14 @@ final class AskStudioModel {
     }
     private var generation = 0
     private var closed = false
+
+    init(resuming guide: GuidedHelp? = nil) {
+        guard let guide else { return }
+        turns = guide.turns
+        text = guide.draft
+        manualOnly = guide.manualOnly
+        inviteDismissed = guide.inviteDismissed
+    }
 
     var useModel: Bool {
         info?.status.installed == true && info?.status.unavailable == nil && !manualOnly
@@ -265,6 +274,11 @@ final class AskStudioModel {
         case "History": left = .history
         case "Cuts": left = .cuts
         case "Captions": left = .captions
+        case "Color", "Inspector":
+            if panel == "Color" { store.workspaceMode = .color }
+            store.showRightSidebar = true
+            store.activeRightTab = .inspector
+            return true
         case "Motion":
             store.showRightSidebar = true
             store.activeRightTab = .motion

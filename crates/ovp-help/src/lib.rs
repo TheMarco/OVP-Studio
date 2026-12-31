@@ -1,9 +1,11 @@
 //! Read-only Studio help. No reducer, project file or MCP dependency.
 mod answer;
+mod guide;
 pub mod model;
 pub mod search;
 
 pub use answer::{ask, Answer, Question};
+pub use guide::Destination;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

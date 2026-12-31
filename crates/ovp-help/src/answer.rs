@@ -49,6 +49,7 @@ pub struct Scope {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
+    pub destinations: Vec<crate::Destination>,
     pub scopes: Vec<Scope>,
     pub passage_ids: Vec<usize>,
     pub mode: &'static str,
@@ -79,7 +80,7 @@ pub(crate) fn respond(
     let hits = search(text, question.previous_topic.as_deref());
     let Some(first) = hits.first() else {
         return Ok(Answer {
-            mode: "unknown", passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
             notice: Some("I couldn’t find that in the Studio manual. Try naming a tool or describing the edit you want.".into())
         });
     };
@@ -129,6 +130,7 @@ pub(crate) fn respond(
         .flatten();
     Ok(Answer {
         mode,
+        destinations: crate::guide::links(&topic.id, question.context.project_open),
         scopes,
         passage_ids,
         source: Some(topic),
@@ -325,7 +327,9 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
 
 fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str>) {
     if !c.project_open {
-        return (None, None);
+        let hint = (!crate::guide::links(id, true).is_empty())
+            .then_some("Open a project and ask again to see this control in the editor.");
+        return (hint, None);
     }
     let panel = match id {
         "agent-recovery" | "restore-revision" => "History",
@@ -333,6 +337,9 @@ fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str
         "relink" | "clip-usage" | "proxies" | "import-files" | "favorites" => "Media",
         "practice-captions" | "cue-edit" | "captions" | "passage" => "Captions",
         "motion" | "afterglow" | "layers" => "Motion",
+        "color" => "Color",
+        "exposure" => "Inspector",
+        "color-match" => "Tools",
         "trim-tools" | "voiceover" | "ducking" | "clean" | "sync" | "dynamic-loudness"
         | "music-fit" | "transitions" | "media-transitions" | "masks" | "stabilize"
         | "copy-keys" | "custom-easing" | "background-preview" | "interchange" => "Tools",
@@ -341,7 +348,13 @@ fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str
     let audio = matches!(id, "dynamic-loudness" | "music-fit" | "ducking" | "clean");
     let picture = matches!(
         id,
-        "transitions" | "media-transitions" | "masks" | "stabilize"
+        "transitions"
+            | "media-transitions"
+            | "masks"
+            | "stabilize"
+            | "color"
+            | "exposure"
+            | "color-match"
     );
     let hint =
         if (audio || picture || id == "trim-tools") && c.locked && c.selection != Selection::None {

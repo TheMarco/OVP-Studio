@@ -1,4 +1,4 @@
-import { AskStudio } from './AskStudio';
+import { HelpHost } from './GuidedHelp';
 import { invoke } from '@tauri-apps/api/core';
 import { open, save, confirm } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
@@ -40,6 +40,7 @@ export interface EditorProps {
   session: Session;
   settings: boolean;
   askOpen: boolean;
+  openHelp: () => void;
   closeSettings: () => void;
   onCut: (cut: string) => void;
   onBusy: (busy: boolean) => void;
@@ -277,7 +278,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
     {message && <div className="project-error" role="alert">{message}<button aria-label="Dismiss message" onClick={() => setMessage('')}>×</button></div>}
     {active ? <ProjectIPC.Provider value={active.ipc}>
       <Editor key={active.key} session={active}
-        askOpen={modal==='help'} settings={modal === 'settings'} closeSettings={() => setModal(null)} onCut={rememberCut} onBusy={setBusy}
+        askOpen={modal==='help'} openHelp={()=>setModal('help')} settings={modal === 'settings'} closeSettings={() => setModal(null)} onCut={rememberCut} onBusy={setBusy}
         resetDemo={() => void demo(true)}/>
     </ProjectIPC.Provider> : <main className="projects-home">
       <section className="project-start">
@@ -308,7 +309,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
       </section>
     </main>}
     {modal === 'new' && <ProjectSettings onClose={() => setModal(null)} onApply={create}/>}
-    {!active && modal === 'help' && <AskStudio onClose={()=>setModal(null)}/>}
+    {!active && native && <HelpHost open={modal === 'help'} onOpen={()=>setModal('help')} onClose={()=>setModal(null)}/>}
     {modal === 'about' && <AboutDialog onClose={() => setModal(null)}/>}
   </div>;
 }

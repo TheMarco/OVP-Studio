@@ -47,6 +47,19 @@ struct VerifyAskStudio {
         precondition(!AskStudioModel.reveal("Export", in: store))
         precondition(AskStudioModel.reveal(panel, in: store) && store.activeSidebarTab == .history)
         precondition(store.project?.revision == revision && store.selectedClipId == "opening")
+        let grading = "how do I do color grading?"
+        await chat.ask(grading, context: context)
+        guard let target = chat.turns.last?.answer.destinations.first,
+              target.control == "color", target.panel == "Color" else {
+            throw StudioError(message: "Missing color guidance")
+        }
+        chat.text = "Next question"
+        let saved = GuidedHelp(target: target, chat: chat)
+        precondition(AskStudioModel.reveal(target.panel, in: store))
+        precondition(store.workspaceMode == .color && store.activeRightTab == .inspector && store.showRightSidebar)
+        precondition(store.project?.revision == revision && store.selectedClipId == "opening")
+        let resumed = AskStudioModel(resuming: saved)
+        precondition(resumed.turns.last?.text == grading && resumed.text == "Next question")
         chat.text = "Private text"
         chat.close()
         await chat.ask("How do I split a clip?", context: context)

@@ -48,6 +48,7 @@ export function Inspector({
 
   const track = sequence.tracks[clip.trackId];
   const isAudio = track?.kind === 'audio';
+  const grade = clip.effectOrder.find(id => clip.effects[id]?.type === 'color.grade');
   const eligibleEffects = Object.entries(registry).filter(([, spec]) =>
     isAudio ? spec.target === 'audio' : spec.target === 'video'
   );
@@ -141,7 +142,7 @@ export function Inspector({
           <span className="pill">{clip.effectOrder.length} active</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+        <div data-help={!isAudio && !grade ? 'color' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
           <label htmlFor="add-effect-select" className="sr-only">
             Choose effect to add
           </label>
@@ -177,7 +178,7 @@ export function Inspector({
             if (!fx) return null;
             const spec = registry[fx.type];
             return (
-              <div key={fxId} className="card" style={{ background: 'var(--bg-surface)' }}>
+              <div key={fxId} data-help={grade === fxId ? 'color' : undefined} className="card" style={{ background: 'var(--bg-surface)' }}>
                 <div className="card-title-row">
                   <strong className="mono" style={{ fontSize: '12px' }}>
                     {fx.type}

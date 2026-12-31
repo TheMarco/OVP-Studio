@@ -23,6 +23,7 @@ p,li{overflow-wrap:anywhere}
 <a href="#creator">Choose a source range</a>
 <a href="#editing">Edit the cut</a>
 <a href="#cameras">Beat edits and camera angles</a>
+<a href="#color">Color grading</a>
 <a href="#finishing">Finish a shot</a>
 <a href="#captions">Captions and dialogue edits</a>
 <a href="#sound">Record and sync sound</a>
@@ -214,6 +215,32 @@ p,li{overflow-wrap:anywhere}
 <li>Choose <strong>Apply switches</strong> to create ordinary clips in one undoable edit, or <strong>Discard</strong> to leave the timeline alone. Stop before seeking, changing offsets or starting another pass.</li>
 </ol>
 </section>
+<section id="color">
+<h2>Color grading</h2>
+<ol>
+<li>Select one video clip and move the playhead over it. On Mac, choose <strong>Color</strong> in the top bar. Check the clip ID above the wheels. A selected video clip takes priority over the one under the playhead.</li>
+<li>On Windows or Ubuntu, open <strong>Inspector → Effects</strong>. If the clip has no <code>color.grade</code> effect, choose it in the list and click <strong>+ Add</strong>.</li>
+<li>Start with white balance. Find something that should look neutral. Adjust <strong>Temp</strong> (temperature) for blue or orange casts and <strong>Tint</strong> for green or magenta.</li>
+<li>Adjust <strong>Lift</strong> for shadows, <strong>Gamma</strong> for midtones and <strong>Gain</strong> for highlights. On Mac, drag a wheel’s center to add color or use the slider below it for brightness. Release to save each change.</li>
+<li>Finish with <strong>Contrast</strong> and <strong>Saturation</strong>. Play through the shot and check skin tones. On Mac, <strong>Reset Grade</strong> returns the grading controls to neutral. A separate LUT stays in place.</li>
+</ol>
+<h3 id="exposure">Brighten or darken a shot</h3>
+<p>Select the video clip and open <strong>Inspector</strong>. Look for <code>color.exposure</code>. To add it on Mac, right-click the clip and choose <strong>Add Linear Exposure Grade</strong>. On Windows or Ubuntu, choose <code>color.exposure</code> in Effects and click <strong>+ Add</strong>.</p>
+<p>Increase <strong>stops</strong> to brighten the whole shot or decrease it to darken it. Try a small change such as 0.25. For dark shadows with bright highlights, use <a href="#color">Lift</a> instead.</p>
+<h3 id="color-lut">Apply a 3D LUT</h3>
+<p>On Mac, select the shot, move the playhead over it and choose <strong>Color → Load .cube LUT…</strong>. Pick a .cube file. If a LUT is already present, click its filename to replace it.</p>
+<p>Lower <strong>LUT Mix</strong> to soften the look. Use <strong>Remove 3D LUT</strong> to keep the grade without the LUT. On Windows and Ubuntu, adjust <strong>intensity</strong> on an existing <code>color.lut</code> in Inspector. The .cube file picker is available on Mac.</p>
+<h3 id="color-scopes">Read the video scopes</h3>
+<p>On Mac, choose <strong>Color</strong> and look at <strong>GPU Video Scopes</strong> on the right of the grading controls. Choose <strong>Luma</strong> to see dark and bright areas. A trace pressed flat against the top or bottom can indicate lost detail.</p>
+<p>Choose <strong>RGB Parade</strong> to compare red, green and blue in a neutral area. Choose <strong>Vectorscope</strong> to check hue and saturation. More saturated colors reach farther from the center.</p>
+<h3 id="color-match">Match the color of two shots</h3>
+<ol>
+<li>Open <strong>Tools → Compare shots and draw a mask</strong>. Park on the shot whose look you want to keep and choose <strong>Pin reference</strong>.</li>
+<li>Select the shot to adjust, move the playhead over it and choose <strong>Grab current</strong>. Move the wipe to compare the two frames.</li>
+<li>Adjust <a href="#color">the grade</a> to match brightness, white balance and saturation. Grab the current frame again to compare the result.</li>
+</ol>
+</section>
+
 <section id="finishing">
 <h2>Finish a shot</h2>
 <h3 id="scenes">Recover cuts from a flattened movie</h3>
