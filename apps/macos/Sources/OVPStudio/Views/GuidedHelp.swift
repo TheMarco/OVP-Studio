@@ -3,6 +3,7 @@ import SwiftUI
 struct HelpStep: Decodable, Equatable {
     let control, label, instruction: String
     var panel, detail, need: String?
+    var checks: [String: String]?
 
     var sheetOpener: String? {
         if control.hasPrefix("format-") { return "settings" }
@@ -128,6 +129,30 @@ struct GuidedHelp {
         guard step.control == opener, target.steps.indices.contains(index + 1),
               target.steps[index + 1].sheetOpener == opener else { return }
         move(by: 1)
+    }
+
+    // A paused playhead covers one video frame or its corresponding
+    // half-open interval of audio samples. At least one enabled clip on
+    // an active track is enough to rule out a completely muted section.
+    func playbackCheck(in sequence: SequenceModel, frame: Int64) -> String? {
+        guard let checks = step.checks else { return nil }
+        let sound = target.control == "check-sound"
+        let start = sound ? frameSample(frame, fps: sequence.fps) : frame
+        let end = sound ? frameSample(frame + 1, fps: sequence.fps) : frame + 1
+        var any = false, overlaps = false, active = false
+        for clip in sequence.clips.values {
+            guard let track = sequence.tracks[clip.trackId],
+                  track.kind == (sound ? "audio" : "video") else { continue }
+            if !sound && clip.effects.values.contains(where: { $0.enabled && $0.type == "motion.adjustment" }) { continue }
+            any = true
+            guard clip.start < end && start - clip.start < clip.length else { continue }
+            overlaps = true
+            if track.enabled {
+                if clip.enabled { return checks["ready"] }
+                active = true
+            }
+        }
+        return checks[!any ? "empty" : !overlaps ? "gap" : !active ? "muted" : "disabled"]
     }
 
     @MainActor func preparation(in store: StudioStore?) -> String? {
@@ -369,6 +394,7 @@ struct GuidedHelp {
 struct HelpGuideBar: View {
     let guide: GuidedHelp
     var preparation: String?
+    var observation: String?
     let move: (Int) -> Void
     let back, done: () -> Void
 
@@ -437,7 +463,7 @@ struct HelpGuideBar: View {
     }
 
     private var instruction: some View {
-        Text(preparation ?? (expanded ? guide.step.detail ?? guide.step.instruction : guide.step.instruction))
+        Text(preparation ?? (expanded ? guide.step.detail ?? guide.step.instruction : observation ?? guide.step.instruction))
             .foregroundStyle(StudioTheme.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

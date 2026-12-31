@@ -198,6 +198,50 @@ struct VerifyAskStudio {
         }
         audio.trackId = audioTrack
         audio.length = 48_000
+        await resumed.ask("I don’t hear anything", context: HelpContext(store))
+        guard let silent = resumed.turns.last?.answer.destinations.first,
+              silent.control == "check-sound", let checks = silent.steps.first?.checks,
+              checks.count == 5 else { throw StudioError(message: "Missing playback checks") }
+        let listen = GuidedHelp(target: silent, chat: resumed)
+        var probe = sequence
+        probe.clips = [:]
+        precondition(listen.playbackCheck(in: probe, frame: 0) == checks["empty"])
+        var tick = audio
+        tick.start = frameSample(1, fps: probe.fps) - 1
+        tick.length = 1
+        tick.enabled = true
+        probe.clips = ["tick": tick]
+        probe.tracks[audioTrack]?.enabled = true
+        precondition(listen.playbackCheck(in: probe, frame: 0) == checks["ready"])
+        precondition(listen.playbackCheck(in: probe, frame: 1) == checks["gap"])
+        probe.tracks[audioTrack]?.enabled = false
+        precondition(listen.playbackCheck(in: probe, frame: 0) == checks["muted"])
+        probe.tracks[audioTrack]?.enabled = true
+        probe.clips["tick"]?.enabled = false
+        precondition(listen.playbackCheck(in: probe, frame: 0) == checks["disabled"])
+        probe.clips["second"] = tick
+        precondition(listen.playbackCheck(in: probe, frame: 0) == checks["ready"])
+        await resumed.ask("Why can't I see my video?", context: HelpContext(store))
+        guard let blank = resumed.turns.last?.answer.destinations.first,
+              blank.control == "check-picture", let pictureChecks = blank.steps.first?.checks,
+              let videoTrack = probe.tracks.first(where: { $0.value.kind == "video" })?.key else {
+            throw StudioError(message: "Missing video guide fixture")
+        }
+        let watch = GuidedHelp(target: blank, chat: resumed)
+        var layer = tick
+        layer.start = 0
+        layer.trackId = videoTrack
+        layer.effects = ["a": EffectModel(type: "motion.adjustment", version: "1.0.0", enabled: true, params: [:])]
+        probe.tracks[videoTrack]?.enabled = true
+        probe.clips = ["layer": layer]
+        precondition(watch.playbackCheck(in: probe, frame: 0) == pictureChecks["empty"])
+        var film = layer
+        film.effects = [:]
+        film.enabled = false
+        probe.clips["film"] = film
+        precondition(watch.playbackCheck(in: probe, frame: 0) == pictureChecks["disabled"])
+        probe.clips["film"]?.enabled = true
+        precondition(watch.playbackCheck(in: probe, frame: 0) == pictureChecks["ready"])
         let gain = EffectModel(type: "audio.gain", version: "1.0.0", enabled: true, params: ["db": .int(0)])
         var curve = gain
         curve.params["db"] = .object(["keys": .array([.object(["at": .int(0), "value": .int(-4)])])])

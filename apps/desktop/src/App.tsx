@@ -1045,7 +1045,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   return (
     <>
       <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel}
-        timeline={sequence ? {sequence,selected:selectedClipId,frame,inFrame,outFrame,
+        timeline={sequence ? {sequence,selected:selectedClipId,frame,inFrame,outFrame,playing,
           isVideo:selectedStream?.kind==='video',isStill:selectedStream?.kind==='still'
         } : undefined} context={{
         projectOpen: !!project, hasMedia, hasClips, onOriginal: activeBranch === 'main',

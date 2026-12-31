@@ -37,10 +37,24 @@ pub struct Step {
     pub label: String,
     pub instruction: String,
     pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<PlaybackChecks>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub need: String,
     #[serde(skip_serializing)]
     pub(crate) editor: Option<Editor>,
+}
+
+/// A paused viewer can choose a more useful line locally. No sequence,
+/// recording, position or diagnostic result is needed by the answer engine.
+#[derive(Deserialize, Serialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackChecks {
+    empty: String,
+    gap: String,
+    muted: String,
+    disabled: String,
+    ready: String,
 }
 
 pub(crate) fn target(
@@ -250,6 +264,24 @@ pub(crate) fn target(
     }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "silent-playback"
+                if asks_about(&["speaker", "headphone", "device", "output"])
+                    && !asks_about(&["hear", "no", "silent", "nothing"]) =>
+            {
+                lesson.begin_where(|s| s.label == "Check the speakers");
+                return Some(lesson);
+            }
+            "black-gap"
+                if asks_about(&["after", "end", "ends", "ending", "last"])
+                    && !asks_about(&["between"]) =>
+            {
+                "import"
+            }
+            "mute" if asks_about(&["track", "row"]) && !asks_about(&["clip"]) => "mixer",
+            "silent-playback" if asks_about(&["unmute"]) && asks_about(&["track", "row"]) => {
+                "mixer"
+            }
+            "silent-playback" if asks_about(&["unmute", "enable"]) => "clip-enable",
             "save-project"
                 if asks_about(&["open", "reopen", "restore", "recover", "find", "backup"]) =>
             {

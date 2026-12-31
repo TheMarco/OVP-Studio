@@ -5,7 +5,7 @@ whats-new	What changed in 0.9.0?
 upgrade	Can I upgrade without converting my old project?
 first-pass	How do I try North Atlantic?
 finder	Can I open a movie straight from Finder?
-playback	No picture on Linux, what should I check?
+missing-picture	No picture on Linux, what should I check?
 demo	How can I keep the changes to my demo?
 new-project	Where do I create a blank project?
 tabs	Can I have two projects open at once?
@@ -144,8 +144,8 @@ range-export	Do I have to render the entire timeline?
 stems,queue	My sound engineer wants the sound by itself.
 proxies	On this laptop my originals are too heavy. How do I switch to proxies?
 install	Does Studio run on an Intel Mac?
-playback	How do I change the playback output?
-playback	I DON'T hear any sound output.
+silent-playback	How do I change the playback output?
+silent-playback	I DON'T hear any sound output.
 relink	I moved my media to an SSD and now it's offline.
 range-export	How do I export a movie to an SSD?
 queue	My export WON'T start
@@ -476,3 +476,62 @@ settings	What does fps mean?
 restore-revision	How do I see my past changes?
 cuts	How do I go back to the original?
 alternate	How can I compare cuts?
+silent-playback	I don't hear anything
+silent-playback	Where did my audio go?
+silent-playback	Why is my movie silent?
+silent-playback	I can see the picture but can't hear anything
+silent-playback	How do I unmute one audio clip?
+silent-playback	How do I unmute the whole track?
+silent-playback	Which speakers is Studio using?
+silent-playback	no sound
+silent-playback	why is the audio muted?
+missing-picture	I can hear the video but I can't see it
+missing-picture	The screen is black
+missing-picture	Black preview
+playback	Why does the picture look blurry during playback?
+playback	How can I check video decoding?
+silent-playback	Why can't I hear anything?
+missing-picture	Why can't I see my video?
+mute	How do I make this clip have no sound?
+mute	I want this track muted
+black-gap	How do I add a black screen between clips?
+black-gap	Put black between shots
+mute	I don't want any sound
+mute	How do I make this clip silent?
+silent-playback	Why is my track muted?
+silent-playback	I want to hear my muted clip again
+silent-playback	I don't want this track muted
+missing-picture	I don't want a black screen between clips
+silent-playback	There is no sound when I add a clip
+missing-picture	When I add a video the screen is black
+missing-picture	I want to keep audio but my screen is black
+color	How do I make this clip black and white?
+color	Black and white screen
+templates	How do I add a title on a black screen?
+templates	How do I put text on a black screen?
+black-gap	How do I add a black screen after this clip?
+black-gap	How do I add a black screen when the song ends?
+black-gap	How do I put a black screen between two still images?
+mute	How do I make this clip silent but keep the video?
+mute	I want to keep the video but with no sound.
+templates	How do I put white text on a black screen?
+templates	How do I add a white title on a black screen?
+missing-picture	How do I make the black screen go away?
+missing-picture	How do I keep the screen from going black?
+silent-playback	How do I keep my clip from being muted?
+add-music	How do I add sound to a silent video?
+add-music	How do I add music to a silent clip?
+silent-playback	I add a clip and there is no sound
+missing-picture	If I add a video the screen is black.
+keep-sound	I don't want to lose the sound
+keep-sound	I don't want to change the audio
+black-gap	I don't know how to add a black screen between clips
+mute	I can't figure out how to make this clip silent.
+add-music	How do I add background music to a silent video?
+add-music	How do I add a song to a silent clip?
+silent-playback	When I add music there is no sound
+mute	I want to keep the picture but with no sound
+mute	I want these tracks muted
+black-gap	How do I make the screen black between clips?
+missing-picture	When I add a title the screen is black.
+mute	I don't want to delete the video, just the sound.

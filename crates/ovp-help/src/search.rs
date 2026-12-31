@@ -128,6 +128,14 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     }
 });
 
+pub(crate) fn topic(id: &str) -> Option<&'static Topic> {
+    INDEX
+        .entries
+        .iter()
+        .map(|entry| &entry.topic)
+        .find(|topic| topic.id == id)
+}
+
 fn literal(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -706,6 +714,266 @@ fn backup_topic(raw: &[String]) -> &'static str {
 
 /// Disambiguate workflows whose words overlap. An editing agent and
 /// optional help inference have separate permissions and setup.
+// “I don't know how to” negates knowing, not the operation after it.
+// Both the result ordering and the button choices use the same clause.
+fn after_how_to<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
+    let from = words
+        .windows(2)
+        .rposition(|p| p == ["how", "to"])
+        .map_or(0, |i| i + 2);
+    &words[from..]
+}
+
+// "At the end" and "when I try to play" describe playback. Only
+// treat these words as requests when a command or question uses the verb.
+pub(crate) fn requests_verb(words: &[&str], verb: &str) -> bool {
+    words
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| **w == verb)
+        .any(|(i, _)| {
+            let before = after_how_to(&words[..i]);
+            if matches!(words.get(i + 1), Some(&"of" | &"up"))
+                || before.iter().any(|w| {
+                    matches!(
+                        *w,
+                        "why"
+                            | "fix"
+                            | "troubleshoot"
+                            | "not"
+                            | "dont"
+                            | "avoid"
+                            | "stop"
+                            | "prevent"
+                    )
+                })
+            {
+                return false;
+            }
+            matches!(
+                before,
+                [] | [.., "please"]
+                    | [.., "how" | "way" | "possible", "to"]
+                    | [
+                        ..,
+                        "do" | "can" | "should" | "would" | "could",
+                        "i" | "we" | "you"
+                    ]
+            ) || verb == "end"
+                && matches!(
+                    before,
+                    [.., "trying", "to"]
+                        | [
+                            ..,
+                            "can" | "should" | "would" | "could",
+                            "my" | "the" | "our",
+                            "video" | "movie" | "project"
+                        ]
+                )
+        })
+}
+
+// For ambiguous playback requests this only orders buttons in the
+// answer. A reader can always choose the opposite result without being
+// told to move a picture or silence a track.
+fn playback_topic(terms: &[String], raw: &[String], competing: bool) -> Option<&'static str> {
+    let contains = |words: &[&str]| has(terms, words);
+    if contains(&[
+        "caption",
+        "fade",
+        "transition",
+        "border",
+        "bar",
+        "edge",
+        "crop",
+        "wipe",
+        "color",
+        "mask",
+        "voiceover",
+    ]) {
+        return None;
+    }
+    let missing = |verb: &str| {
+        raw.windows(2).any(|p| {
+            matches!(
+                p[0].as_str(),
+                "t" | "cannot" | "not" | "never" | "cant" | "dont"
+            ) && p[1] == verb
+        }) || raw.windows(3).any(|p| {
+            matches!(p[0].as_str(), "t" | "cannot" | "cant" | "dont")
+                && matches!(p[1].as_str(), "i" | "we" | "you")
+                && p[2] == verb
+        })
+    };
+    let words = raw.iter().map(String::as_str).collect::<Vec<_>>();
+    let words = after_how_to(&words);
+    let negated = words
+        .windows(2)
+        .position(|p| matches!(p[0], "t" | "not" | "dont") && p[1] == "want")
+        .map(|i| &words[i + 2..]);
+    let asks_for = |before: &[&str], verbs: &[&str]| {
+        let Some(verb) = before.iter().rposition(|w| verbs.contains(w)) else {
+            return false;
+        };
+        negated.is_none()
+            && !before[..verb].iter().any(|w| {
+                matches!(
+                    *w,
+                    "why"
+                        | "when"
+                        | "after"
+                        | "since"
+                        | "if"
+                        | "once"
+                        | "whenever"
+                        | "not"
+                        | "dont"
+                        | "t"
+                        | "stop"
+                        | "avoid"
+                        | "prevent"
+                        | "without"
+                )
+            })
+            && !before[verb + 1..].iter().any(|w| {
+                matches!(
+                    *w,
+                    "is" | "are"
+                        | "was"
+                        | "has"
+                        | "there"
+                        | "from"
+                        | "hear"
+                        | "fix"
+                        | "see"
+                        | "disappear"
+                        | "became"
+                        | "went"
+                )
+            })
+    };
+    if let Some(i) = words.iter().position(|w| matches!(*w, "black" | "blank")) {
+        if contains(&["title", "text"])
+            && asks_for(
+                &words[..i],
+                &["add", "put", "create", "make", "insert", "want"],
+            )
+        {
+            return Some("templates");
+        }
+        if matches!(
+            &words[i..],
+            ["black", "and", "white", ..] | ["black", "white", ..]
+        ) {
+            return Some("color");
+        }
+        if (asks_for(
+            &words[..i],
+            &[
+                "add", "insert", "make", "put", "leave", "create", "want", "need", "turn", "place",
+                "like", "cut",
+            ],
+        ) || requests_verb(&words[..i], "end"))
+            && contains(&["screen", "gap", "space", "pause", "between", "end"])
+            && !has(
+                raw,
+                &[
+                    "away",
+                    "remove",
+                    "disappear",
+                    "close",
+                    "export",
+                    "white",
+                    "stop",
+                    "prevent",
+                ],
+            )
+        {
+            return Some("black-gap");
+        }
+        if contains(&[
+            "screen", "viewer", "monitor", "playback", "preview", "between", "video", "picture",
+        ]) {
+            return Some("missing-picture");
+        }
+    }
+    if missing("see") && contains(&["video", "picture", "screen", "hear"])
+        || raw.windows(2).any(|p| p == ["no", "picture"])
+    {
+        return Some("missing-picture");
+    }
+    if competing {
+        return None;
+    }
+    if let Some(rest) = negated {
+        if let ["to", "lose" | "change" | "affect" | "remove" | "delete" | "mute" | "touch", object @ ..] =
+            rest
+        {
+            let first = object
+                .iter()
+                .find(|w| !matches!(**w, "my" | "the" | "this" | "original" | "any" | "its"));
+            match first.copied() {
+                Some("sound" | "audio" | "voice" | "music") => return Some("keep-sound"),
+                Some("video" | "picture" | "clip") if contains(&["sound", "audio"]) => {
+                    return Some("mute")
+                }
+                _ => (),
+            }
+        }
+        if matches!(
+            rest,
+            ["any" | "the" | "this", "sound" | "audio", ..]
+                | ["sound" | "audio", ..]
+                | ["to", "hear", ..]
+        ) && !has(
+            raw,
+            &[
+                "muted", "silent", "missing", "removed", "lost", "off", "gone", "disabled", "lose",
+                "change", "stop",
+            ],
+        ) && !rest
+            .windows(2)
+            .any(|p| matches!(p[0], "sound" | "audio") && p[1] == "to")
+        {
+            return Some("mute");
+        }
+    }
+    if let Some(i) = words.iter().enumerate().find_map(|(i, w)| {
+        (matches!(*w, "muted" | "silent") || matches!(&words[i..], ["no", "sound" | "audio", ..]))
+            .then_some(i)
+    }) {
+        let before = &words[..i];
+        if matches!(
+            before,
+            [.., "to" | "on"] | [.., "to" | "on", "a" | "the" | "my" | "this"]
+        ) && asks_for(before, &["add", "import", "put"])
+            && contains(&["music", "sound", "audio", "song"])
+        {
+            return Some("add-music");
+        }
+        if asks_for(before, &["want", "make", "leave", "keep", "need", "like"])
+            && !has(
+                raw,
+                &[
+                    "away", "again", "restore", "unmute", "enable", "hear", "export", "stop",
+                    "prevent",
+                ],
+            )
+        {
+            return Some("mute");
+        }
+        return Some("silent-playback");
+    }
+    if (contains(&["unmute"])
+        || missing("hear")
+        || contains(&["missing", "disappeared"]) && contains(&["audio", "sound"]))
+        && !contains(&["without", "silence", "remove", "mute"])
+    {
+        return Some("silent-playback");
+    }
+    None
+}
+
 fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
     let contains = |options: &[&str]| has(terms, options);
     if contains(&["agent", "codex", "claude", "cursor"])
@@ -889,7 +1157,11 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         {
             return Some("dynamic-loudness");
         }
-        return None;
+        if contains(&["hiss", "hum", "rumble"]) && contains(&["hear", "noise", "speaker", "remove"])
+        {
+            return Some("clean");
+        }
+        return playback_topic(terms, raw, competing);
     }
     let setup = asks_to(&[
         "download",
@@ -1090,6 +1362,16 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     // and a follow-up like "what’s next?" keep their specific subject.
     let plain = raw.join(" ");
     let plain = plain.strip_prefix("please ").unwrap_or(&plain);
+    // Otherwise the only indexed word here is "audio" or "sound".
+    if matches!(
+        plain,
+        "where did my audio go"
+            | "where did my sound go"
+            | "where did the sound go"
+            | "where did the audio go"
+    ) {
+        query.push("missing".to_owned());
+    }
     if matches!(
         plain,
         "i have no idea what to do"

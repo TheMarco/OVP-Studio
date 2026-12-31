@@ -117,7 +117,7 @@ export function ProgramMonitor({
           )}
           <button
             type="button"
-            className="btn btn-sm view-options-btn"
+            data-help="monitor-options" className="btn btn-sm view-options-btn"
             popoverTarget="monitor-view-popover"
             aria-label="Viewer display and playback options"
           >

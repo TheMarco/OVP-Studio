@@ -1205,3 +1205,204 @@ fn delivery_opens_the_right_step_before_any_file_dialog() {
         }
     }
 }
+
+#[test]
+fn trouble_with_playback_never_opens_a_guide_to_silencing_sound() {
+    for editor in ["mac", "portable"] {
+        for (q, control) in [
+            ("I can’t hear anything", "check-sound"),
+            ("I hear the music but can’t see my video", "check-picture"),
+            (
+                "I can see the picture but can’t hear anything",
+                "check-sound",
+            ),
+            ("How can I mute a clip?", "clip-enable"),
+            ("How do I make this clip have no sound?", "clip-enable"),
+            ("I want this track muted", "clip-enable"),
+            ("How do I add a black screen between clips?", "timeline"),
+            ("How do I add a black screen after this clip?", "timeline"),
+            (
+                "How do I put a black screen between two still images?",
+                "timeline",
+            ),
+        ] {
+            let a = ask(q, json!({"editor":editor,"projectOpen":true}));
+            let d = &a["destinations"][0];
+            assert_eq!(d["control"], control, "{q} {}", a["source"]["id"]);
+            if control == "timeline" {
+                assert_eq!(
+                    d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                    if q.contains("after") {
+                        "import"
+                    } else {
+                        "timeline"
+                    },
+                    "{q}"
+                );
+            }
+            if q == "I want this track muted" {
+                assert_eq!(
+                    d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                    "mixer"
+                );
+            }
+            if control.starts_with("check-") {
+                for check in ["ready", "disabled", "muted", "gap", "empty"] {
+                    assert!(d["steps"][0]["checks"][check]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty() && s.chars().count() < 170));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_choice_of_outcomes_precedes_any_conflicting_playback_advice() {
+    for editor in ["mac", "portable"] {
+        let info = request(&json!({"action":"info","editor":editor}).to_string()).unwrap();
+        for (id, choices, questions) in [
+            (
+                "sound-choices",
+                &["silent-playback", "mute", "add-music", "keep-sound"][..],
+                &[
+                    "When I add music there is no sound",
+                    "Make this clip silent but keep the picture",
+                    "I don't want to change the audio",
+                    "I want to add music to a silent clip",
+                    "I need this track muted",
+                    "How can I play my video with no sound?",
+                    "How to play my video with no sound?",
+                    "I’m not sure how to play my video with no sound",
+                    "Is there a way to play my video with no sound?",
+                    "I’d like this track muted",
+                    "How do I make it so I can't hear the original audio?",
+                ][..],
+            ),
+            (
+                "picture-choices",
+                &["missing-picture", "black-gap", "templates"][..],
+                &[
+                    "Make the black screen go away",
+                    "When I add a title the screen is black",
+                    "When I add a title the video goes black",
+                    "I want to add white text on a black screen",
+                    "Put black between shots",
+                    "I need a black screen between clips",
+                    "How do I end on black?",
+                    "I’m not sure how to end my video on a black screen",
+                    "I do not know how to end my video on black",
+                    "I dont know how to end my video on black",
+                    "Is there a way to end my video on a black screen?",
+                    "What's the best way to end my video on black?",
+                    "I'm trying to end my video on black",
+                    "Can my video end on a black screen?",
+                    "At the end of my video, can I end on a black screen?",
+                    "How do I end my video on a black screen?",
+                    "I’d like a black screen between clips",
+                    "How do I cut to a black screen between clips?",
+                    "How do I turn the screen black between clips?",
+                ][..],
+            ),
+        ] {
+            for q in questions {
+                let a = ask(q, json!({"editor":editor,"projectOpen":true}));
+                assert_eq!(a["source"]["id"], id, "{q}");
+                assert_eq!(a["excerpts"], a["source"]["passages"]);
+                assert!(a["hint"].is_null() && a["panel"].is_null());
+                let buttons = a["destinations"].as_array().unwrap();
+                assert_eq!(buttons.len(), choices.len(), "{q}");
+                let keys: std::collections::HashSet<_> = buttons
+                    .iter()
+                    .map(|d| d["control"].as_str().unwrap())
+                    .collect();
+                assert_eq!(keys.len(), choices.len(), "{q}");
+                if q.split_whitespace().any(|word| word == "end") {
+                    let ending = buttons
+                        .iter()
+                        .find(|d| d["label"] == "Add a black ending")
+                        .unwrap();
+                    assert_eq!(
+                        ending["steps"][ending["start"].as_u64().unwrap() as usize]["control"],
+                        "import"
+                    );
+                }
+                for expected in choices {
+                    let lesson = info["lessons"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|card| card["id"] == *expected)
+                        .unwrap();
+                    assert!(
+                        buttons.iter().any(|d| d["label"] == lesson["label"]
+                            || *expected == "black-gap" && d["label"] == "Add a black ending"),
+                        "{q} {expected}"
+                    );
+                }
+                let closed = ask(q, json!({"editor":editor}));
+                assert!(closed["destinations"].as_array().unwrap().is_empty());
+                assert_eq!(closed["related"].as_array().unwrap().len(), choices.len());
+                for (i, choice) in choices.iter().enumerate() {
+                    assert_eq!(closed["related"][i]["id"], *choice);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn unambiguous_edits_keep_their_direct_instructions() {
+    for (text, id) in [
+        ("I want to add music", "add-music"),
+        ("How do I add music with no gap?", "add-music"),
+        ("My video is silent", "silent-playback"),
+        ("Why do I end up with a black screen?", "missing-picture"),
+        (
+            "Why do I end up with black between clips?",
+            "missing-picture",
+        ),
+        ("At the end the screen is black", "missing-picture"),
+        (
+            "At the end of my video the screen goes black",
+            "missing-picture",
+        ),
+        (
+            "My video is silent when I try to play it",
+            "silent-playback",
+        ),
+        (
+            "There is no sound when I try to play my video",
+            "silent-playback",
+        ),
+        ("End of my video is black", "missing-picture"),
+        ("My video is silent when I play it", "silent-playback"),
+        ("The screen is black at the end", "missing-picture"),
+        (
+            "Why is there black at the end of my video?",
+            "missing-picture",
+        ),
+        (
+            "Why is the screen black when I play my video?",
+            "missing-picture",
+        ),
+        ("Why is my video silent when I play it?", "silent-playback"),
+        ("How do I fix a black screen?", "missing-picture"),
+        ("Why is there black between my clips?", "missing-picture"),
+        (
+            "How do I put a title on black and white footage?",
+            "templates",
+        ),
+        ("How do I add a black title?", "templates"),
+        ("How do I change the title color to black?", "templates"),
+        ("I want to mute this clip.", "mute"),
+        ("I can't hear anything", "silent-playback"),
+    ] {
+        for open in [true, false] {
+            let a = ask(text, json!({"projectOpen":open}));
+            assert_eq!(a["source"]["id"], id, "{text}");
+            assert_eq!(a["destinations"].as_array().unwrap().len(), open as usize);
+            assert!(!a["excerpts"].as_array().unwrap().is_empty());
+        }
+    }
+}

@@ -11,6 +11,7 @@ interface HelpStep {
   detail?:string;
   panel?:HelpPanel;
   need?:string;
+  checks?:Record<'ready'|'empty'|'gap'|'muted'|'disabled',string>;
 }
 export interface HelpDestination extends HelpStep {
   panel:HelpPanel;
@@ -20,7 +21,7 @@ export interface HelpDestination extends HelpStep {
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number }
 // Only GuideBar reads this local snapshot. It is never sent to chat or the model.
-interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
+interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; playing?:boolean; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
 interface HostProps {
   timeline?:GuideTimeline;
   open:boolean;
@@ -44,6 +45,30 @@ export function HelpHost({open,onOpen,onClose,onReveal,context,timeline}:HostPro
   if(!tour)return null;
   return <GuideBar target={tour.target} start={tour.index} context={context} timeline={timeline} reveal={onReveal}
     back={index=>{setTour({...tour,index});onOpen()}} done={()=>setTour(undefined)}/>;
+}
+
+// No project data leaves the editor. Check the whole frame so a sound
+// clip that starts partway through this picture is still detected.
+function playbackCheck(target:HelpDestination, step:HelpStep, timeline?:GuideTimeline) {
+  if(!timeline || !step.checks || timeline.playing)return;
+  const {frame,sequence}=timeline;
+  const sound=target.control==='check-sound';
+  const start=sound?frameSample(frame,sequence.fps):frame;
+  const end=sound?frameSample(frame+1,sequence.fps):frame+1;
+  let any=false,overlaps=false,active=false;
+  for(const clip of Object.values(sequence.clips)){
+    const track=sequence.tracks[clip.trackId];
+    if(track?.kind!==(sound?'audio':'video'))continue;
+    if(!sound && Object.values(clip.effects).some(fx=>fx.enabled && fx.type==='motion.adjustment'))continue;
+    any=true;
+    if(clip.start>=end || start-clip.start>=clip.length)continue;
+    overlaps=true;
+    if(track.enabled){
+      if(clip.enabled)return step.checks.ready;
+      active=true;
+    }
+  }
+  return step.checks[!any?'empty':!overlaps?'gap':!active?'muted':'disabled'];
 }
 
 function soundSetup(target:HelpDestination, step:HelpStep, {sequence,selected}:GuideTimeline) {
@@ -285,7 +310,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   },[panel,step.control,index,target,sheet,setup?.control]);
   const instruction=status==='setup'
     ? 'In Effects, choose color.grade and click + Add to see the sliders. Adding it changes the selected clip.'
-    : step.instruction;
+    : playbackCheck(target,step,timeline) ?? step.instruction;
   const missing = step.control==='group-options' ? 'In Tools, select a picture group to see its contents. Return to the previous step to make one.'
     : ['reverse','freeze','playback-speed'].includes(step.control) ? 'Select a recording or a picture group. Titles have no moving footage to reverse or freeze.'
     : panel==='Source' ? (step.control==='source-similar'

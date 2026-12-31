@@ -9,6 +9,9 @@ struct ProjectWorkspaceView: View {
         let away = !guide.isShowing(in: store)
         return HelpGuideBar(guide: guide,
                             preparation: away ? "Return to \(guide.panel) to follow this step." : guide.preparation(in: store),
+                            observation: guide.step.checks == nil || store.playing ? nil : store.sequence.flatMap {
+                                guide.playbackCheck(in: $0, frame: store.currentFrame)
+                            },
                             move: { offset in
                                 self.guide?.move(by: offset)
                                 if let next = self.guide, next.panel != guide.panel || !next.isShowing(in: store) {

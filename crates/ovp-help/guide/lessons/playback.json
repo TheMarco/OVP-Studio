@@ -1,0 +1,280 @@
+{
+  "group": "Playback and practice",
+  "lessons": [
+    {
+      "id": "silent-playback",
+      "label": "Find missing sound",
+      "question": "Why can’t I hear anything?",
+      "panel": "Timeline",
+      "control": "check-sound",
+      "steps": [
+        {
+          "label": "Check the red line",
+          "instruction": "Pause and click the time ruler over a sound strip. Studio will check what crosses the red line.",
+          "detail": "These checks use the positions and switches on this timeline. They cannot tell what is inside a recording or whether an effect has changed it. This step never alters the cut.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline",
+          "checks": {
+            "empty": "There are no sound clips on this timeline. In Media, look for a recording with audio. Add it where you want to hear it.",
+            "gap": "No sound strip crosses the red line. Click the ruler over a strip on an audio row such as A1.",
+            "muted": "The sound tracks under the red line are muted. Check the switch at the left of the row or use Unmute in the mixer.",
+            "disabled": "The sound clips on active tracks here are disabled. Select the sound strip and check Disabled in Inspector.",
+            "ready": "A sound clip and its track are on here. Try normal playback. If it is still silent, check the mix and output next."
+          }
+        },
+        {
+          "label": "Listen at normal speed",
+          "instruction": "Pause if the red line is moving. Click Play once. Listen as it crosses the sound strip, then pause again.",
+          "detail": "Fast and backward playback are silent. Pressing Play from a pause returns to normal speed. If several recordings overlap, check which one should be audible.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Check the audio row",
+          "instruction": "At the left of the sound strip, look for ON. If you see MUTE, click it only if that whole row should play.",
+          "detail": "A track is a row of clips. Switching this row on affects all those clips, including the exported mix. Use Undo to reverse a change.",
+          "control": "timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Check the audio row",
+          "instruction": "At the left of the sound strip, look for On. If you see Mute, click it only if that whole row should play.",
+          "detail": "A track is a row of clips. Switching this row on affects all those clips, including the exported mix. Use Undo to reverse a change.",
+          "control": "timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the mix",
+          "instruction": "Find the track under Mixer and delivery. If the button says Unmute, that row is silent. Check its gain and which other tracks play.",
+          "detail": "Mute is an action here. Clicking it silences the row. Solo can mute other rows. Gain controls the volume. Note the original value before trying a small adjustment.",
+          "control": "mixer",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Check one sound clip",
+          "instruction": "Click the sound strip itself. In Inspector, Enabled means it is on. If it says Disabled, click once to turn that clip back on.",
+          "detail": "A disabled clip stays in its original position. Its effects and fades can also make it quiet. Play a section away from the edges, where fades may lower the sound.",
+          "control": "clip-enable",
+          "panel": "Inspector",
+          "need": "audio"
+        },
+        {
+          "label": "Check the speakers",
+          "instruction": "Check the output and volume in your computer’s sound settings. Play a known recording in another app. Restart Studio if you switched outputs.",
+          "detail": "Studio uses your system’s default audio device. Make sure your headphones or display are the chosen output. If Studio warns about a pending save, resolve it before restarting.",
+          "control": "play",
+          "panel": "Timeline"
+        }
+      ]
+    },
+    {
+      "id": "missing-picture",
+      "label": "Find a missing picture",
+      "question": "Why is the screen black?",
+      "panel": "Timeline",
+      "control": "check-picture",
+      "steps": [
+        {
+          "label": "Check the red line",
+          "instruction": "Pause and click the time ruler over a picture strip. Studio will check what crosses the red line.",
+          "detail": "These checks use the positions and switches on this timeline. They cannot tell what is inside a recording or whether an effect has changed it. This step never alters the cut.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline",
+          "checks": {
+            "empty": "There are no picture clips on this timeline. Open Media and add a video or still image.",
+            "gap": "No picture clip crosses the red line. Click the time ruler above a strip on a video row such as V1.",
+            "muted": "The picture tracks under the red line are switched off. Check the switch at the left of the row before changing the clip.",
+            "disabled": "The picture clips on visible tracks here are disabled. Select one and check Disabled in Inspector.",
+            "ready": "A picture clip and its track are on here. Check the viewer. If it still looks black, continue to check the recording and layers."
+          }
+        },
+        {
+          "label": "Check the picture row",
+          "instruction": "Look at the left of the video row. VIS means visible. Click MUTE only if you want to bring the entire row back.",
+          "detail": "This changes every clip on that row, including your exported video. If several clips overlap, another picture, title or effect can cover the one you want.",
+          "control": "timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Check the picture row",
+          "instruction": "Look at the left of the video row. On means visible. Click Mute only if you want to bring the entire row back.",
+          "detail": "This changes every clip on that row, including your exported video. If several clips overlap, another picture, title or effect can cover the one you want.",
+          "control": "timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Check a picture clip",
+          "instruction": "Click the picture strip. In Inspector, leave Enabled alone. If it says Disabled, click once to bring this clip back.",
+          "detail": "Click in the middle of the clip, away from its trim handles. If another clip covers it, check that layer too. Black can also be part of a fade, transition or the recording itself.",
+          "control": "clip-enable",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Try a different moment",
+          "instruction": "Click the ruler a little later. Try another shot. If Studio reports missing media, ask how to relink it.",
+          "detail": "A black picture on one shot suggests checking the recording. Look in Media and open its Source view. A picture that goes black only on playback can be a preview problem.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "playback",
+      "label": "Check playback performance",
+      "question": "How do I check playback performance?",
+      "panel": "Timeline",
+      "control": "play",
+      "steps": [
+        {
+          "label": "Find a busy section",
+          "instruction": "Click the time ruler over part of the movie with several layers. Press Play, then pause. Compare another part with fewer layers.",
+          "detail": "A smooth preview shows each frame on time. If only a few moments stutter, ask how to render a background preview. If every shot stutters, ask about proxies.",
+          "control": "play",
+          "need": "timeline"
+        },
+        {
+          "label": "Try a smaller copy",
+          "instruction": "Above the viewer, check Orig and Proxy. Orig shows the original recording. Proxy uses a smaller working copy when available.",
+          "detail": "A proxy can make playback easier on the computer. Ask how to generate proxies if needed. Switch back to the original to judge focus and detail. Keep the original for export.",
+          "control": "proxy-mode",
+          "panel": "Toolbar",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Read View Options",
+          "instruction": "Open View Options above the picture. Look for Video decoding and Frame time. Compare the time on the left with the target on the right.",
+          "detail": "A higher time than the target means that frame took too long for smooth playback. Software decoding is normal for some recordings. Studio can use a smaller preview than the final movie.",
+          "control": "monitor-options",
+          "panel": "Toolbar",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Compare the result",
+          "instruction": "Play the same section again after making one change. If the problem is missing sound or a black screen, ask for that specific check.",
+          "detail": "Keep the original media connected. A short test export can help you check the result in another player before making a long movie.",
+          "control": "play",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "first-pass",
+      "label": "Practice with North Atlantic",
+      "question": "How do I try the North Atlantic first edit?",
+      "panel": "Toolbar",
+      "control": "project-tabs",
+      "steps": [
+        {
+          "label": "Use a practice copy",
+          "instruction": "Check the tab for North Atlantic. If needed, unzip the sample from the manual, click Open and choose North Atlantic.ovp. Reopen this guide there.",
+          "detail": "The sample and the Open Demo project are different. Use a fresh copy of North Atlantic to follow the times here. Studio saves changes as you work.",
+          "control": "project-open"
+        },
+        {
+          "label": "Watch the first cut",
+          "instruction": "In the original sample, click the ruler at three seconds. Press Play and watch the change of shot at four seconds. Pause on the close-up.",
+          "detail": "A cut is the instant one shot gives way to another. Watch once for the picture and again for the sound. Notice whether the soundtrack crosses the cut.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Find the matching frame",
+          "instruction": "Select the close-up and click the ruler inside it. Press F with the timeline active. Look for the matching picture in Source.",
+          "detail": "Source shows one recording. The main viewer shows your edited movie. A shortcut can change if you customize the keyboard. Click the timeline to return to it.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Try a safe experiment",
+          "instruction": "Click near the end of the first shot and pause. Ask how to shorten a clip. Try a small trim on your practice copy, then use Undo.",
+          "detail": "If you want to keep another version, try an alternate cut. For a second exercise, ask about practice captions or a vertical video.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "black-gap",
+      "label": "Put black between shots",
+      "question": "How do I add a black screen between clips?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Start with two shots",
+          "instruction": "Try the last two shots on a practice cut. Select only the last picture strip. Find its linked sound and check for free space to the right.",
+          "detail": "Empty time appears black if no other picture, title or caption covers it. Another sound track can keep playing underneath. An alternate cut gives you a place to experiment.",
+          "control": "timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Open a small space",
+          "instruction": "Drag the middle of that strip a little to the right on its row. Leave room for sound. Check that any linked sound moved with it.",
+          "detail": "Grab the middle because the edge may shorten the shot. On Mac turn Linked Selection on before moving a linked pair. If later shots block the move, stop and try the last pair.",
+          "control": "timeline",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the pause",
+          "instruction": "Click the ruler a moment before the gap and play across it. Check the pause and the sound. Use Undo to try a different length.",
+          "detail": "The first picture should cut to black, then the next should start. If another image appears, look for a strip on another row. For a gradual change, ask how to fade to black.",
+          "control": "play",
+          "need": "timeline"
+        },
+        {
+          "label": "For a black ending",
+          "instruction": "If there’s no next shot, import a solid black PNG. Open it in Source, set its duration and place it after the last shot.",
+          "detail": "An empty gap between pictures lasts until the next one. Empty space after all your clips ends the movie. A still image gives you an exact ending length. For two seconds at 24 frames per second, use 48 frames.",
+          "control": "import",
+          "panel": "Media"
+        }
+      ]
+    },
+    {
+      "id": "keep-sound",
+      "label": "Keep the original sound",
+      "question": "How do I keep the original sound while I experiment?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Find the sound strip",
+          "instruction": "Look below the picture on a row like A1. Does the sound have a matching picture strip? Check whether the clips are linked.",
+          "detail": "Linked clips can move, split or disappear together. Moving the sound separately can make voices stop matching lips. Leave the clips where they are for now.",
+          "control": "timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Listen before you edit",
+          "instruction": "Click the ruler before the section you want to change. Play a few seconds. Pause where you can see a speaker or a sound such as a hand clap.",
+          "detail": "You now have a moment you can recognize. Compare the words, timing and volume before and after a change. If there is no sound already, ask why you can’t hear anything.",
+          "control": "play",
+          "need": "timeline"
+        },
+        {
+          "label": "Keep the current version",
+          "instruction": "For a safe experiment, check Viewing in Cuts. Click New Alternate Cut, give it a name and choose Create Cut. Check the new name before editing.",
+          "detail": "Switching cuts closes this guide. Each cut keeps its own timeline. Listen to the same moment in your new version. Return to the earlier cut in Cuts to compare.",
+          "control": "cut-create",
+          "panel": "Cuts",
+          "need": "timeline"
+        }
+      ]
+    }
+  ]
+}

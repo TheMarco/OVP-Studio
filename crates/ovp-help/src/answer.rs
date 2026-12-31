@@ -101,6 +101,11 @@ pub(crate) fn respond(
         _ => Some(native),
     };
     let can_navigate = requested == Some(native);
+    if can_navigate {
+        if let Some(answer) = playback_choices(topic, text, &question.context) {
+            return Ok(answer);
+        }
+    }
     let visible: Vec<_> = (0..topic.passages.len())
         .filter(
             |&i| match (topic.editors.get(i).copied().flatten(), requested) {
@@ -266,6 +271,121 @@ pub(crate) fn respond(
         hint,
         panel,
         notice,
+    })
+}
+
+// “I add a clip and there's no sound” and “I want to add a clip
+// with no sound” overlap almost completely. Pair the possible outcomes
+// with explicit, read-only guide links. Never start either edit on a guess.
+fn playback_choices(primary: &'static Topic, text: &str, c: &Context) -> Option<Answer> {
+    let lower = text.to_lowercase();
+    let words: Vec<_> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let negated = words
+        .windows(2)
+        .any(|p| matches!(p[0], "t" | "not" | "dont") && p[1] == "want");
+    let has = |set: &[&str]| words.iter().any(|w| set.contains(w));
+    let requested =
+        crate::search::requests_verb(&words, "end") || crate::search::requests_verb(&words, "play");
+    let editing = !has(&["why", "fix", "troubleshoot"])
+        && (requested
+            || has(&[
+                "add", "insert", "create", "make", "keep", "put", "want", "leave", "remove",
+                "delete", "change", "import", "need", "turn", "show", "place", "get", "have",
+                "set", "use", "include", "give", "display", "start", "cut", "like",
+            ]));
+    const SOUND: &[&str] = &["silent-playback", "mute", "add-music", "keep-sound"];
+    const PICTURE: &[&str] = &["missing-picture", "black-gap", "templates"];
+    let id = primary.id.as_str();
+    // Bind ambiguous adjectives to the object. “No gap” is not
+    // “no sound”, and black lettering isn't a black screen.
+    let no_sound = words
+        .windows(2)
+        .any(|p| matches!(p, ["no", "audio" | "sound"]));
+    let monochrome = words.windows(3).any(|p| p == ["black", "and", "white"])
+        || words.windows(2).any(|p| p == ["black", "white"]);
+    let black_screen = !monochrome
+        && (words.windows(2).any(|p| {
+            matches!(
+                p,
+                ["black" | "blank", "screen" | "background"] | ["on" | "over", "black"]
+            )
+        }) || words.windows(3).any(|p| {
+            matches!(
+                p,
+                [
+                    "screen" | "video" | "picture" | "preview",
+                    "is" | "goes" | "went" | "turns" | "turned",
+                    "black" | "blank"
+                ]
+            )
+        }));
+    let (section, choices) = if id == "sound-choices"
+        || SOUND.contains(&id)
+            && (negated
+                || editing
+                    && !has(&["unmute"])
+                    && (no_sound || has(&["silent", "muted", "hear", "missing"])))
+    {
+        ("sound-choices", SOUND)
+    } else if id == "picture-choices"
+        || PICTURE.contains(&id)
+            && editing
+            && (if id == "templates" {
+                black_screen
+            } else {
+                has(&["black", "blank"])
+            })
+    {
+        ("picture-choices", PICTURE)
+    } else {
+        return None;
+    };
+    // A named Guide card already states the intended result.
+    if crate::lessons::is_prompt(id, c.editor, text) {
+        return None;
+    }
+    let source = crate::search::topic(section)?;
+    let mut destinations = vec![];
+    let mut related = vec![];
+    if !c.project_open {
+        // The text-only welcome screen can expand the original instructions
+        // for each outcome without offering unavailable navigation.
+        related.extend(choices.iter().filter_map(|id| crate::search::topic(id)));
+    } else {
+        for id in choices {
+            let mut guide = crate::lessons::find(id, c.editor)?;
+            if *id == "mute" && has(&["track", "tracks", "row"]) && !has(&["clip", "clips"]) {
+                guide.begin_at("mixer");
+            }
+            if *id == "black-gap"
+                && has(&["after", "end", "last", "ends", "ending"])
+                && !has(&["between"])
+            {
+                guide.begin_at("import");
+                guide.label = "Add a black ending";
+            }
+            if primary.id == *id {
+                destinations.insert(0, guide)
+            } else {
+                destinations.push(guide)
+            }
+        }
+    }
+    Some(Answer {
+        mode: "guide",
+        destinations,
+        source: Some(source),
+        scopes: vec![],
+        excerpts: source.passages.iter().map(String::as_str).collect(),
+        passage_ids: (0..source.passages.len()).collect(),
+        related,
+        hint: None,
+        panel: None,
+        notice: None,
+        highlight: None,
     })
 }
 

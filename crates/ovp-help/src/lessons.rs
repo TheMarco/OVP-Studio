@@ -20,6 +20,7 @@ const BOOKS: &[&str] = &[
     include_str!("../guide/lessons/agents.json"),
     include_str!("../guide/lessons/delivery.json"),
     include_str!("../guide/lessons/project.json"),
+    include_str!("../guide/lessons/playback.json"),
 ];
 
 #[derive(Deserialize)]
@@ -89,11 +90,19 @@ pub(crate) fn catalog(editor: Editor) -> Value {
     Value::Array(cards)
 }
 
-pub(crate) fn find(id: &str, editor: Editor) -> Option<Destination> {
-    let lesson = library(editor)
+fn by_id(id: &str, editor: Editor) -> Option<&'static Lesson> {
+    library(editor)
         .iter()
         .flat_map(|b| &b.lessons)
-        .find(|s| s.id == id)?;
+        .find(|s| s.id == id)
+}
+
+pub(crate) fn is_prompt(id: &str, editor: Editor, text: &str) -> bool {
+    by_id(id, editor).is_some_and(|lesson| lesson.question == text)
+}
+
+pub(crate) fn find(id: &str, editor: Editor) -> Option<Destination> {
+    let lesson = by_id(id, editor)?;
     Some(Destination {
         start: 0,
         control: &lesson.control,

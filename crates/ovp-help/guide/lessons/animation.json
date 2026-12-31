@@ -11,7 +11,7 @@
         {
           "label": "Choose a design",
           "instruction": "Click the time ruler where the text should appear. In Titles and animation, choose Lower third, Intro or End card.",
-          "detail": "A lower third is a name or short label near the bottom. Use it to introduce a speaker. Intro opens a video and End card finishes it. Each design stays editable.",
+          "detail": "A lower third is a name or short label near the bottom. Use it to introduce a speaker. Intro opens a video and End card finishes it. For text on black, choose a space with no other picture underneath for the whole title.",
           "control": "titles",
           "panel": "Tools"
         },

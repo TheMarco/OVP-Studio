@@ -481,6 +481,25 @@ async function askStudio() {
     await click('Grab the frame');
     await focused('mask-frame');
 
+    function ListenGuide({frame=0,absent,muted,disabled,second,playing,picture}){
+      const step={control:'ruler',panel:'Timeline',instruction:'Pause first',detail:'Explanation',
+        checks:{empty:'No recording',gap:'In a gap',muted:'Row off',disabled:'Clip off',ready:'Recording here'}};
+      const tick={trackId:'a1',start:picture?0:2001,length:1,enabled:!disabled,effects:{}};
+      const layer={...tick,enabled:true,effects:{a:{enabled:true,type:'motion.adjustment'}}};
+      const sequence={fps:{n:24000,d:1001},tracks:{a1:{kind:picture?'video':'audio',enabled:!muted}},
+        clips:{...(picture?{layer}:{}),...(absent?{}:{tick}),...(second?{second:{...tick,enabled:true}}:{})}};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,control:picture?'check-picture':'check-sound',steps:[step]}} timeline={{frame,sequence,playing}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="timeline"/><button data-help="ruler">Time ruler</button>
+      </div>;
+    }
+    for(const [props,expected] of [[{absent:true},'No recording'],[{},'Recording here'],[{frame:1},'In a gap'],
+      [{muted:true},'Row off'],[{disabled:true},'Clip off'],[{disabled:true,second:true},'Recording here'],[{playing:true},'Pause first'],
+      [{picture:true,absent:true},'No recording'],[{picture:true,disabled:true},'Clip off'],[{picture:true},'Recording here']]){
+      root.render(<ListenGuide {...props}/>);
+      await until(()=>document.querySelector('.ask-guide [role="status"]')?.textContent===expected,'Playback advice '+expected);
+    }
+
     function CompareGuide({branches}){
       const step={panel:'Cuts',control:'cut-alternates',instruction:'Check the comparison.'};
       return <div className="projects-workspace">
