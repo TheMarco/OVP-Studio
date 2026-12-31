@@ -23,6 +23,26 @@ struct AskStudioView: View {
             if session.setup, let info = session.info {
                 ScrollView { modelSetup(info).padding(.horizontal, 24).padding(.vertical, 16) }
             } else {
+                if let saved = session.bookmark, let store, let onGuide {
+                    let guide = GuidedHelp(target: saved.target, chat: session, startingAt: saved.index)
+                    HStack(spacing: 12) {
+                        Image(systemName: "scope").foregroundStyle(StudioTheme.studioCyan)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(guide.step.label).fontWeight(.semibold)
+                            Text(guide.step.instruction).font(.callout).foregroundStyle(StudioTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Button("Resume guide") {
+                            guard AskStudioModel.reveal(guide.panel, in: store) else { return }
+                            onGuide(guide)
+                            dismiss()
+                        }
+                        .disabled(session.busy != nil).fixedSize()
+                    }
+                    .padding(.vertical, 10).padding(.horizontal, 20)
+                    .background(StudioTheme.bgHeader)
+                }
                 conversation
             }
             if let problem = session.problem {

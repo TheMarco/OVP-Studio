@@ -1228,6 +1228,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'history'} onClick={() => setRightTab('history')}>History</button>
           </div>
+          <div data-guide-host="right"/>
           <div className="panel-scroll" id="editing-panel" key={rightTab} data-help={rightTab}>
             {rightTab === 'motion' && project && sequence ? (
               <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}

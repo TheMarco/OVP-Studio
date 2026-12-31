@@ -298,6 +298,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
   const av=source&&Object.values(source.streams).some(s=>s.kind==='audio')&&Object.values(source.streams).some(s=>s.kind!=='audio');
   return <>
     <div className="panel-header">{['Media','Tools','Captions'].map(t=><button key={t} className="tab-btn" type="button" aria-pressed={t===tab} onClick={()=>go(t)}>{t}</button>)}</div>
+    <div data-guide-host="left"/>
     {tab==='Media'?<>
       <div data-help="media" className="motion-panel" style={{padding:'0 8px'}}><div><input type="search" value={query} placeholder="Find media, bins or tags" onChange={e=>setQuery(e.target.value)}/>
         <select aria-label="Show media" value={filter} onChange={e=>setFilter(e.target.value)}>{['All','Used','Unused','Favorites'].map(f=><option key={f}>{f}</option>)}</select></div></div>

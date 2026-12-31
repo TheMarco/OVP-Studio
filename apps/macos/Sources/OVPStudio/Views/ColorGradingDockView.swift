@@ -62,6 +62,7 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-lift")
 
                         ColorWheelControl(
                             title: "GAMMA (MIDS)",
@@ -77,6 +78,7 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-gamma")
 
                         ColorWheelControl(
                             title: "GAIN (HIGHS)",
@@ -92,6 +94,7 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-gain")
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -239,6 +242,7 @@ struct ColorGradingDockView: View {
                     .controlSize(.small).fixedSize()
                     .help("Close Color and return to Edit. Your adjustments are kept.")
                     .accessibilityLabel("Close Color and return to Edit")
+                    .helpSpotlight("grade-close")
                 }
 
                 MetalScopeCanvasView(scopes: store.videoScopes, mode: store.activeScopeMode)

@@ -400,14 +400,29 @@ fn beginner_color_guide_names_controls_in_order_and_closes_without_resetting() {
             .map(|s| s["control"].as_str().unwrap())
             .collect();
         assert_eq!(
-            targets,
+            &targets[..7],
             [
                 "grade-temp",
                 "grade-tint",
                 "grade-saturation",
-                "grade-contrast"
+                "grade-contrast",
+                "grade-lift",
+                "grade-gamma",
+                "grade-gain"
             ]
         );
+        assert_eq!(targets.len(), 9);
+        assert_eq!(
+            targets[8],
+            if editor == "mac" {
+                "grade-close"
+            } else {
+                "color"
+            }
+        );
+        assert!(steps
+            .iter()
+            .all(|s| s["detail"].as_str().unwrap().len() > 35));
         assert!(steps[0]["instruction"]
             .as_str()
             .unwrap()

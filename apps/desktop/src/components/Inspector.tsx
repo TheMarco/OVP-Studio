@@ -210,8 +210,8 @@ export function Inspector({
                     const sliderMax = Math.min(ctrl.max, paramKey === 'stops' ? 4 : paramKey === 'scale' ? 3 : paramKey === 'rotation' ? 180 : ctrl.max);
                     return (
                       <div key={paramKey} className="control-row"
-                        data-help={grade === fxId && ['temp','tint','saturation','contrast'].includes(paramKey)
-                          ? 'grade-' + paramKey : undefined}>
+                        data-help={grade === fxId && ['temp','tint','saturation','contrast','liftR','gammaR','gainR'].includes(paramKey)
+                          ? 'grade-' + paramKey.replace(/R$/,'') : undefined}>
                         <div className="control-head">
                           <label htmlFor={inputId} style={{ color: 'var(--text-secondary)' }}>
                             {paramKey}{mixed ? ' · Mixed' : ''}{values.length > 1 ? ' × ' + values.length : ''}

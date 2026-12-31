@@ -1,6 +1,7 @@
 //! Read-only Studio help. No reducer, project file or MCP dependency.
 mod answer;
 mod guide;
+mod lessons;
 pub mod model;
 pub mod search;
 
@@ -19,7 +20,7 @@ use serde_json::{json, Value};
     deny_unknown_fields
 )]
 enum Request {
-    Info,
+    Info { editor: Option<search::Editor> },
     Status,
     Install { license_sha256: String },
     Remove,
@@ -33,7 +34,11 @@ pub fn request(input: &str) -> Result<Value, String> {
     }
     let req: Request = serde_json::from_str(input).map_err(|_| "Invalid help request.")?;
     match req {
-        Request::Info => return Ok(json!(model::local()?.info())),
+        Request::Info { editor } => {
+            let mut info = json!(model::local()?.info());
+            info["lessons"] = lessons::catalog(editor.unwrap_or_default());
+            return Ok(info);
+        }
         Request::Status => return Ok(json!(model::local()?.status())),
         Request::Cancel => cancel(),
         Request::Install { license_sha256 } => model::local()?.install(&license_sha256)?,

@@ -92,11 +92,13 @@ export function Reply({answer:a, current, reveal, guide}: {
   </section>;
 }
 
-export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
-  onGuide?:(target:HelpDestination,chat:AskResume)=>void;
+export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bookmark:initialStep}: {
+  onGuide?:(target:HelpDestination,chat:AskResume,index?:number)=>void;
+  bookmark?:{target:HelpDestination;index:number};
   resume?:AskResume;
   context?: HelpContext; onClose:()=>void; onReveal?:(panel:HelpPanel)=>void;
 }) {
+  const [bookmark,setBookmark]=useState(initialStep);
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -128,7 +130,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
     let current=true;
     el.showModal();
     field.current?.focus();
-    void request<Info>({action:'info'}).then(v=>{if(current)setInfo(v)})
+    void request<Info>({action:'info',editor:'portable'}).then(v=>{if(current)setInfo(v)})
       .catch(()=>{if(current)setProblem('Model settings are unavailable. You can still ask the manual.')});
     return ()=>{
       current=false;
@@ -194,7 +196,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
       setPending('');
       if(action!=='ask'){
         setAccepted(false);setRemove(false);
-        await request<Info>({action:'info'}).then(setInfo).catch(()=>setProblem('Reopen Ask Studio to refresh the model status.'));
+        await request<Info>({action:'info',editor:'portable'}).then(setInfo).catch(()=>setProblem('Reopen Ask Studio to refresh the model status.'));
       } else {
         setInfo(v=>v&&{...v,status:{...v.status,work:null}});
       }
@@ -233,6 +235,14 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
       <button className="ask-link" onClick={()=>void invoke('open_editor_help').catch(e=>setProblem(String(e)))}>Manual ↗</button>
       <button className="ask-close" aria-label="Close help" disabled={!!busy && !cancelled} onClick={close}>×</button>
     </header>
+    {!setup && bookmark && turns.length>0 && onGuide &&
+      <div className="ask-resume">
+        <div><strong>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).label}</strong>
+          <p>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).instruction}</p></div>
+        <button type="button" className="btn btn-sm" disabled={!!busy}
+          onClick={()=>{if(!waiting.current)onGuide(bookmark.target,{turns,text,manual,inviteDismissed},bookmark.index)}}>
+          Resume guide</button>
+      </div>}
     <div className="ask-scroll" ref={scroll}>
       {setup && info ? <section className="ask-setup">
         <span className="ask-caption">Optional · {(info.model.bytes/1e9).toFixed(2)} GB</span>
@@ -300,7 +310,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
           <button className="btn btn-primary" disabled={!text.trim()||!!busy}>Ask</button>
         </form>
         <div className="ask-meta"><span>Local to this device · Chat clears when closed</span>
-          {!!turns.length && <button disabled={!!busy} className="ask-link" onClick={()=>{setTurns([]);setText('');setProblem('')}}>Clear chat</button>}</div>
+          {!!turns.length && <button disabled={!!busy} className="ask-link" onClick={()=>{setBookmark(undefined);setTurns([]);setText('');setProblem('')}}>Clear chat</button>}</div>
       </footer>}
   </dialog>;
 }

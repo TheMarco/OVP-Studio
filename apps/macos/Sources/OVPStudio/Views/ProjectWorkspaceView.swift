@@ -41,7 +41,7 @@ struct ProjectWorkspaceView: View {
                 .onAppear { guide = nil }
         }
         .onChange(of: workspace.active?.workspaceMode) { _, mode in
-            if (guide?.target.panel == "Color" && mode != .color)
+            if (guide?.panel == "Color" && mode != .color)
                 || (guide?.target.control == "edit-mode" && mode == .edit) {
                 guide = nil
             }

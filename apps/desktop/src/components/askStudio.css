@@ -78,3 +78,20 @@
 .ask-guide strong {flex-shrink:0}
 .control-row[data-help-active] {outline-offset:3px}
 [data-help-active] {outline:2px solid var(--accent-committed) !important;outline-offset:-1px;border-radius:5px;scroll-margin:10px}
+
+.ask-resume {display:flex;align-items:center;gap:14px;background:var(--bg-elevated);padding:11px 20px;font-size:12px;border-bottom:1px solid var(--border-strong)}
+.ask-resume strong,.ask-guide .ask-why {color:var(--accent-committed)}
+.ask-resume p {margin:2px 0 0;color:var(--text-secondary)}
+.ask-resume .btn {flex:none}
+.ask-guide .ask-guide-steps select {width:74px;max-width:100%;background:var(--bg-surface);color:var(--text-primary);font:inherit;border:1px solid var(--border-strong);border-radius:5px;padding:3px}
+.ask-guide .ask-why {order:1}
+.ask-guide span~* {order:2}
+[data-guide-host]:empty {display:none}
+[data-guide-host] {flex:none;max-height:48%;overflow:auto;overscroll-behavior:contain}
+.ask-side-guide {flex-wrap:wrap;gap:6px 9px;padding:9px 11px;font-size:12px}
+.ask-side-guide strong {flex:1 1 auto}
+.ask-side-guide .ask-why {order:0}
+.ask-side-guide span {flex-basis:100%}
+.ask-side-guide .ask-guide-steps {width:100%;justify-content:space-between;gap:4px}
+.ask-side-guide .btn {padding:4px 7px;min-height:23px;font-size:12px}
+.ask-side-guide button:last-child {margin-left:auto}

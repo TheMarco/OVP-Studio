@@ -1,0 +1,158 @@
+{
+  "group": "Color and light",
+  "lessons": [
+    {
+      "id": "color",
+      "label": "Color grading",
+      "question": "How do I do color grading?",
+      "panel": "Color",
+      "control": "color",
+      "steps": [
+        {
+          "label": "White balance · Temp",
+          "instruction": "Find something white or gray. Too blue? Move Temp a little right. Too yellow? Move it left. Looks natural? Skip this step.",
+          "detail": "White balance removes an unwanted tint from the whole shot. Try a white shirt or a gray wall lit by the same light as your subject. Leave intentional warmth, such as a sunset, alone.",
+          "control": "grade-temp"
+        },
+        {
+          "label": "White balance · Tint",
+          "instruction": "Watch that same object. If it looks green, move Tint right. If it looks pink, move it left. Stop when it looks neutral.",
+          "detail": "Tint corrects the green or pink cast that Temp cannot fix. If you already like the whites, leave this alone. A new grade starts both sliders at zero.",
+          "control": "grade-tint"
+        },
+        {
+          "label": "Saturation",
+          "instruction": "Move Saturation a little left to fade color or right to strengthen it. Watch a face or a colorful object. 1.00 keeps the original strength.",
+          "detail": "At 0.00 the picture becomes black and white. If a face starts to look orange or red, move back toward 1.00. Use a camera shot to practice. A white screen recording changes very little.",
+          "control": "grade-saturation"
+        },
+        {
+          "label": "Contrast",
+          "instruction": "Move Contrast a little right for deeper darks and brighter lights. Watch for details disappearing. Move left if the picture looks harsh.",
+          "detail": "Look at a dark jacket and a bright shirt. Can you still see the folds in both? Stop before either becomes one flat patch. 1.00 is the starting value.",
+          "control": "grade-contrast"
+        },
+        {
+          "label": "Lift · dark areas",
+          "instruction": "Look at a dark part of the picture. Move the small slider below Lift left to deepen it or right to reveal more detail.",
+          "detail": "Lift moves the black level. Watch the darkest area that still has texture. If the picture looks foggy, pull back. The slider changes brightness. The dot in the wheel changes color.",
+          "control": "grade-lift",
+          "editor": "mac"
+        },
+        {
+          "label": "Lift · dark areas",
+          "instruction": "Find liftR, liftG and liftB. Nudge all three equally upward to brighten dark areas or down to deepen them. Keep texture in dark fabrics.",
+          "detail": "R, G and B mean red, green and blue. Equal changes keep a neutral gray neutral. A new grade starts all three lift values at zero. Use small increments such as 0.01.",
+          "control": "grade-lift",
+          "editor": "portable"
+        },
+        {
+          "label": "Gamma · middle tones",
+          "instruction": "Watch a face or a mid-gray wall. Nudge the slider below Gamma right to brighten it or left to darken it.",
+          "detail": "Middle tones are the shades between the darkest and brightest parts of the shot. Gamma helps bring out a face without making such a big change to the extremes. Check the background too.",
+          "control": "grade-gamma",
+          "editor": "mac"
+        },
+        {
+          "label": "Gamma · middle tones",
+          "instruction": "Watch a face or a gray wall. Raise gammaR, gammaG and gammaB equally to brighten it. Lower them to darken it.",
+          "detail": "Gamma has most effect between dark and bright. A new grade starts all three channels at 1.00. If the whites are fine but a face looks dark, try 1.05 on each.",
+          "control": "grade-gamma",
+          "editor": "portable"
+        },
+        {
+          "label": "Gain · bright areas",
+          "instruction": "Watch the brightest part with detail, such as a cloud. Move the slider below Gain left to soften it or right to brighten it.",
+          "detail": "Highlights are the brightest parts. Stop before a patterned shirt or cloud becomes solid white. If detail was never recorded, reducing Gain can darken that area but cannot restore the detail.",
+          "control": "grade-gain",
+          "editor": "mac"
+        },
+        {
+          "label": "Gain · bright areas",
+          "instruction": "Watch a bright shirt or cloud. Change gainR, gainG and gainB by the same small amount. Preserve the detail in the brightest areas.",
+          "detail": "Raise the three values to brighten the picture or lower them to soften it. They begin at 1.00. Changing just one channel also adds a tint.",
+          "control": "grade-gain",
+          "editor": "portable"
+        },
+        {
+          "label": "Try a look",
+          "instruction": "For cool shadows, move the dot in Lift a tiny distance toward blue. Try a hint of orange in Gain for warmer light. Watch skin tones.",
+          "detail": "Color correction makes the shot look natural. Grading also lets you suggest a mood. This is one optional look. Make one change at a time. Command-Z undoes the last saved edit.",
+          "control": "grade-wheels",
+          "editor": "mac"
+        },
+        {
+          "label": "Try a look",
+          "instruction": "Try a very small increase to liftB for cooler shadows. Increase gainR slightly for warmer light. Watch the skin tones.",
+          "detail": "This is an optional creative look. For natural colors, keep the red, green and blue values in each set equal. If you changed only one value, you can type its previous value back.",
+          "control": "grade-lift",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the whole shot",
+          "instruction": "Play the shot and the cut into the next one. If the color jumps, compare the shots. When you’re happy, click Close to keep the grade and return to Edit.",
+          "detail": "Watch the beginning, middle and end. Lighting can change as a person moves. Close keeps the changes. Reset Grade clears the adjustments. For a closer comparison, ask how to match two shots.",
+          "control": "grade-close",
+          "editor": "mac"
+        },
+        {
+          "label": "Check the whole shot",
+          "instruction": "Play the shot and its cut into the next shot. Watch for a sudden change in brightness or color. Leave color.grade in place to keep the look.",
+          "detail": "A grade that works on a still frame may be too strong when the camera moves. To compare two shots at once, ask how to match shots using a reference wipe.",
+          "control": "color",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "color-scopes",
+      "editor": "mac",
+      "label": "Read the video scopes",
+      "question": "How do I read the video scopes?",
+      "panel": "Color",
+      "control": "grade-scopes",
+      "steps": [
+        {
+          "label": "Luma · brightness",
+          "instruction": "In GPU Video Scopes choose Luma. Find a bright area in the picture. Look for a high trace in the same horizontal position.",
+          "detail": "Luma is brightness. The left of the graph corresponds to the left of the frame. Shadows sit toward the bottom. A pileup along the top or bottom can signal lost detail. Check the picture too."
+        },
+        {
+          "label": "RGB Parade · balance",
+          "instruction": "Choose RGB Parade. Find a white or gray object. Compare its height in the red, green and blue graphs.",
+          "detail": "These graphs separate the three color channels. On a neutral object their levels should be similar. If blue is high, try a small move to the right on Temp. Colored objects should stay different."
+        },
+        {
+          "label": "Vectorscope · intensity",
+          "instruction": "Choose Vectorscope. Move Saturation a little left and watch the points pull toward the center. Return to your starting value.",
+          "detail": "The direction of the trace indicates the color. Its distance from the center shows how intense the color is. A gray picture sits near the center. The graph helps compare shots, but the look is your choice."
+        }
+      ]
+    },
+    {
+      "id": "color-lut",
+      "editor": "mac",
+      "label": "Try a 3D LUT",
+      "question": "How do I apply a .cube file?",
+      "panel": "Color",
+      "control": "grade-lut",
+      "steps": [
+        {
+          "label": "Choose a starting look",
+          "instruction": "Note how the shot looks before adding a preset. Click Load .cube LUT or the existing filename and choose a .cube file.",
+          "detail": "A LUT is a table that converts colors. Some are made for one specific camera profile. Use a matching file. If you just want to fix a color cast, start with Temp and Tint instead."
+        },
+        {
+          "label": "Blend it in",
+          "instruction": "With a LUT loaded, lower LUT Mix to zero to see the image without it. Bring it back slowly while looking at faces and bright detail.",
+          "detail": "Mix controls how much of the preset you keep. If shadows lose detail or skin looks unnatural, back off or pick a more suitable LUT. Selecting another file replaces the current one."
+        },
+        {
+          "label": "Keep or remove",
+          "instruction": "Play through the shot. Keep the mix you like or use Remove 3D LUT to remove the preset while keeping the other grading controls.",
+          "detail": "Removing a LUT and resetting the whole grade are different actions. You can return to the Color workspace later and change the mix again."
+        }
+      ]
+    }
+  ]
+}

@@ -71,16 +71,21 @@ struct VerifyAskStudio {
         precondition(AskStudioModel.reveal(target.panel, in: store))
         precondition(store.workspaceMode == .color && store.activeRightTab == .inspector && store.showRightSidebar)
         precondition(store.project?.revision == revision && store.selectedClipId == "opening")
-        precondition(saved.step.control == "grade-temp" && saved.target.steps.count == 4)
+        precondition(saved.step.control == "grade-temp" && saved.target.steps.count == 9)
         saved.move(by: -1)
         precondition(saved.index == 0)
         saved.move(by: 1)
         precondition(saved.step.control == "grade-tint")
         saved.move(by: 1)
         precondition(saved.step.control == "grade-saturation")
+        for control in ["grade-contrast", "grade-lift", "grade-gamma", "grade-gain", "grade-wheels", "grade-close"] {
+            saved.move(by: 1)
+            precondition(saved.step.control == control && saved.step.detail != nil)
+        }
         saved.move(by: 1)
-        saved.move(by: 1)
-        precondition(saved.step.control == "grade-contrast" && store.project?.revision == revision)
+        precondition(saved.step.control == "grade-close" && store.project?.revision == revision)
+        saved.move(by: -3)
+        precondition(saved.step.control == "grade-gamma")
         let originalFrame = store.currentFrame
         guard let shot = store.selectedClip else { throw StudioError(message: "Missing test clip") }
         store.currentFrame = shot.start + shot.length
@@ -89,6 +94,7 @@ struct VerifyAskStudio {
         precondition(saved.preparation(in: store) == nil)
         store.currentFrame = originalFrame
         let resumed = AskStudioModel(resuming: saved)
+        precondition(resumed.bookmark?.index == saved.index && resumed.bookmark?.target == saved.target)
         precondition(resumed.turns.last?.text == grading && resumed.text == "Next question")
         store.sourceViewer.asset = store.project?.assets.keys.first
         precondition(store.sourceViewer.asset != nil)

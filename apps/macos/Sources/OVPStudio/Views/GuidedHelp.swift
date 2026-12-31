@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HelpStep: Decodable, Equatable {
     let control, label, instruction: String
+    var panel, detail, need: String?
 }
 
 struct HelpDestination: Decodable, Equatable, Identifiable {
@@ -28,6 +29,8 @@ struct GuidedHelp {
         return target.steps[index]
     }
 
+    var panel: String { step.panel ?? target.panel }
+
     mutating func move(by offset: Int) {
         guard target.steps.indices.contains(index + offset) else { return }
         index += offset
@@ -36,7 +39,7 @@ struct GuidedHelp {
     // The Color workspace can still be showing a selected shot outside
     // the playhead range. Don't suggest moving a slider the viewer can't show.
     @MainActor func preparation(in store: StudioStore?) -> String? {
-        guard target.panel == "Color", target.control != "grade-scopes", let store else { return nil }
+        guard panel == "Color", !["grade-scopes", "grade-close"].contains(step.control), let store else { return nil }
         guard let shot = store.activeVideoClipAtPlayhead,
               let track = store.sequence?.tracks[shot.clip.trackId] else {
             return "Click a video clip, then click the time ruler above it so the red line crosses the clip."
@@ -51,7 +54,8 @@ struct GuidedHelp {
         return nil
     }
 
-    @MainActor init(target: HelpDestination, chat: AskStudioModel) {
+    @MainActor init(target: HelpDestination, chat: AskStudioModel, startingAt stepIndex: Int = 0) {
+        if target.steps.indices.contains(stepIndex) { index = stepIndex }
         self.target = target
         turns = chat.turns
         draft = chat.text
@@ -66,33 +70,83 @@ struct HelpGuideBar: View {
     let move: (Int) -> Void
     let back, done: () -> Void
 
-    var body: some View {
-        let multiple = guide.target.steps.count > 1
-        HStack(spacing: 12) {
-            Label(preparation == nil ? guide.step.label : "Choose a shot", systemImage: "scope")
-                .fontWeight(.semibold).foregroundStyle(StudioTheme.studioCyan)
+    @State private var readingDetail = false
+
+    private var expanded: Bool { readingDetail && preparation == nil && guide.step.detail != nil }
+
+    private var navigation: some View {
+        HStack(spacing: 6) {
+            Button("Previous") { move(-1) }.disabled(guide.index == 0)
+            Menu {
+                ForEach(guide.target.steps.indices, id: \.self) { index in
+                    Button {
+                        move(index - guide.index)
+                    } label: {
+                        if index == guide.index {
+                            Label(guide.target.steps[index].label, systemImage: "checkmark")
+                        } else {
+                            Text(guide.target.steps[index].label)
+                        }
+                    }
+                }
+            } label: {
+                Text("\(guide.index + 1) of \(guide.target.steps.count)").monospacedDigit()
+            }
+            .fixedSize()
+            .help("Jump to a step. This only moves the guide.")
+            Button("Next") { move(1) }
+                .disabled(guide.index + 1 >= guide.target.steps.count || preparation != nil)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var detailButton: some View {
+        if preparation == nil && guide.step.detail != nil {
+            Button(expanded ? "Show step" : "Why?") { readingDetail.toggle() }
                 .fixedSize()
-            Text(preparation ?? guide.step.instruction)
-                .foregroundStyle(StudioTheme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if multiple {
-                HStack(spacing: 8) {
-                    Button("Previous") { move(-1) }.disabled(guide.index == 0)
-                    Text("\(guide.index + 1) of \(guide.target.steps.count)")
-                        .monospacedDigit().foregroundStyle(StudioTheme.textSecondary)
-                    Button("Next") { move(1) }
-                        .disabled(guide.index + 1 >= guide.target.steps.count || preparation != nil)
-                }.fixedSize()
+                .help(expanded ? "Return to the instruction" : "Explain this step and what to watch for")
+        }
+    }
+
+    private var heading: some View {
+        Label(preparation == nil ? guide.step.label : "Get ready", systemImage: "scope")
+            .fontWeight(.semibold).foregroundStyle(StudioTheme.studioCyan)
+    }
+
+    private var instruction: some View {
+        Text(preparation ?? (expanded ? guide.step.detail ?? guide.step.instruction : guide.step.instruction))
+            .foregroundStyle(StudioTheme.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var finish: some View {
+        HStack(spacing: 8) {
+            Button("Back to answer", action: back)
+                .help("Ask a question. You can resume this step from the answer.")
+            Button("Done", action: done)
+                .help("End the guide and clear the chat. The panel stays open.")
+        }.fixedSize()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            heading.fixedSize()
+            instruction
+            detailButton
+            if guide.target.steps.count > 1 {
+                navigation
                 Divider().frame(height: 18)
             }
-            Button("Back to answer", action: back).fixedSize()
-            Button("Done", action: done).fixedSize()
-                .help("End the guide and clear the chat. The panel stays open.")
+            finish
         }
-        .padding(.horizontal, 16).padding(.vertical, 7)
+        .font(.system(size: 12))
+        .controlSize(.small)
+        .padding(.horizontal, 14).padding(.vertical, 7)
         .background(StudioTheme.bgHeader)
         .overlay(alignment: .bottom) { Divider() }
+        .onChange(of: guide.index) { readingDetail = false }
+        .onChange(of: preparation) { readingDetail = false }
     }
 }
 

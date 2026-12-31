@@ -139,6 +139,7 @@ final class AskStudioModel {
     var confirmRemoval = false
     var manualOnly = false
     var inviteDismissed = false
+    private(set) var bookmark: (target: HelpDestination, index: Int)?
 
     var modelLabel: String {
         if useModel { return "LFM3 · On device" }
@@ -151,6 +152,7 @@ final class AskStudioModel {
 
     init(resuming guide: GuidedHelp? = nil) {
         guard let guide else { return }
+        bookmark = (guide.target, guide.index)
         turns = guide.turns
         text = guide.draft
         manualOnly = guide.manualOnly
@@ -181,6 +183,7 @@ final class AskStudioModel {
     }
 
     func clear() {
+        bookmark = nil
         turns = []
         text = ""
         problem = nil

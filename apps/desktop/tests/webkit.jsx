@@ -231,6 +231,10 @@ async function askStudio() {
     await click('Back to answer');
     await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Return to help draft');
     if(!document.querySelector('.ask-reply') || document.querySelector('[data-help-active],.ask-hint'))throw Error('Lost answer or stale highlight');
+    await click('Resume guide');
+    await until(()=>document.querySelector('details[data-help-active=""]')?.open,'Return to the same control');
+    await click('Back to answer');
+    await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Saved draft after resume');
     type(document.querySelector('.ask-studio form input'),'Save a single frame?');
     await click('Ask');
     await until(()=>document.querySelector('.ask-show')?.textContent.includes('Still PNG'),'New guided answer');
@@ -241,9 +245,9 @@ async function askStudio() {
     if(document.querySelector('.ask-guide,[data-help-active],.ask-studio')||unexpected.length)throw Error('Guide leaked state or took action '+unexpected);
     // A guide can explain adding an effect, but only the user can add it.
     // Once available, the same guide should follow the individual sliders.
-    const controls=['temp','tint','saturation','contrast'];
-    const target={control:'color',label:'Color grading',steps:controls.map(name=>({
-      control:'grade-'+name,label:name,instruction:'Look at '+name
+    const controls=['temp','tint','saturation','contrast','lift','gamma','gain'];
+    const target={control:'color',panel:'Color',label:'Color grading',steps:controls.map(name=>({
+      control:'grade-'+name,label:name,instruction:'Look at '+name,detail:'Why adjust '+name
     }))};
     const registry={'color.grade':inspectorRegistry['color.grade'],'color.lut':inspectorRegistry['color.lut']};
     let adds=0;
@@ -254,6 +258,7 @@ async function askStudio() {
       const sequence={tracks:{v1:{kind:'video',name:'Picture'}},clips:{take:clip}};
       return <div className="projects-workspace">
         <GuideBar target={target} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
         <Inspector sequence={sequence} clip={clip} selection={['take']} clipId="take" registry={registry}
           onAddEffect={()=>{adds++;add(true)}} onUpdateParam={()=>unexpected.push('parameter change')}
           onRemoveEffect={()=>unexpected.push('effect removal')}/>
@@ -266,13 +271,17 @@ async function askStudio() {
     if(adds || !document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Skipped required grade setup');
     await click('+ Add');
     await focused('grade-temp');
-    for(const next of ['tint','saturation','contrast']){
+    if(!document.querySelector('[data-guide-host="right"] .ask-guide'))throw Error('Guide is away from the inspector');
+    await click('Why?');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Why adjust temp'),'Explain this step');
+    for(const next of controls.slice(1)){
       await click('Next');
       await focused('grade-'+next);
       if(document.querySelectorAll('[data-help-active]').length!==1)throw Error('Stale highlight');
     }
     await click('Previous');
-    await focused('grade-saturation');
+    await focused('grade-gamma');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('Look at gamma'))throw Error('Explanation carried over');
     if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
 
   } finally {
