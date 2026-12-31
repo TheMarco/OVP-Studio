@@ -952,6 +952,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
     switch(panel){
       case 'Toolbar': case 'Timeline': break;
       case 'Color': case 'Inspector': setRightTab('inspector'); break;
+      case 'Agent Review': setRightTab('review'); break;
       case 'History': setRightTab('history'); break;
       case 'Cuts': setRightTab('cuts'); break;
       case 'Motion': setRightTab('motion'); break;

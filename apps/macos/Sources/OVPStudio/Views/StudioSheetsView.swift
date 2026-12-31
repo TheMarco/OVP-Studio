@@ -226,6 +226,7 @@ struct ExportStudioSheetView: View {
 
 struct PairingSheetView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var minutes = 0
     @State private var accessMode: AgentAccessMode = .trusted
@@ -255,6 +256,17 @@ struct PairingSheetView: View {
                 approval(request)
                     .id(request.id)
                     .onAppear { minutes = 0; accessMode = .trusted; mediaFolder = nil }
+            } else if let guideBar {
+                // Permission requests above never host a tour or change a
+                // default. Only the user-opened setup page can show help.
+                setupHeader
+                guideBar.card(inSheet: true, prerequisite: store.bridgeError == nil ? nil : "Check the connection error and choose Try Again before installing.")
+                ScrollView {
+                    setup.padding(4)
+                }
+                .frame(height: 360)
+                .helpViewport()
+                .environment(\.helpSpot, guideBar.guide.step.control)
             } else {
                 setup
             }
@@ -407,15 +419,19 @@ struct PairingSheetView: View {
         .frame(height: 470)
     }
 
+    private var setupHeader: some View {
+        HStack {
+            Label("Connect an agent", systemImage: "link")
+                .font(.title2.bold())
+            Spacer()
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
     private var setup: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label("Connect an agent", systemImage: "link")
-                    .font(.title2.bold())
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
+            if guideBar == nil { setupHeader }
             if let error = store.bridgeError {
                 Text(error).foregroundStyle(StudioTheme.pendingAmber)
                 Button("Try Again") { store.startAgentBridge() }
@@ -432,6 +448,8 @@ struct PairingSheetView: View {
                 .padding(.horizontal, 12)
                 .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 9))
 
+                .helpSpotlight("pair-install")
+
                 if let feedback = store.agentFeedback {
                     Text(feedback)
                         .font(.callout.weight(.medium))
@@ -442,7 +460,7 @@ struct PairingSheetView: View {
                         .foregroundStyle(StudioTheme.studioCyan)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Restart your agent and paste the prompt below into its chat. Click Allow in Studio when asked.")
+                    Text("Restart your agent and send a request in its chat. Check the agent, project and permissions before allowing access.")
                         .foregroundStyle(StudioTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -455,6 +473,7 @@ struct PairingSheetView: View {
                         copied = NSPasteboard.general.setString(firstPrompt, forType: .string)
                     }
                 }
+                .helpSpotlight("pair-prompt")
                 Text(firstPrompt)
                     .font(.callout)
                     .textSelection(.enabled)
@@ -462,7 +481,7 @@ struct PairingSheetView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if !store.grants.isEmpty {
                     Divider()
-                    Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1)
+                    Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1).helpSpotlight("pair-access")
                     Text("To change settings, revoke access and reconnect — the next request will ask again.")
                         .font(.caption).foregroundStyle(StudioTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -472,6 +491,8 @@ struct PairingSheetView: View {
                         }
                     }
                     .frame(height: min(94, CGFloat(store.grants.count) * 34))
+                } else if guideBar != nil {
+                    Text("No agents connected to this project yet.").helpSpotlight("pair-access")
                 }
             }
         }

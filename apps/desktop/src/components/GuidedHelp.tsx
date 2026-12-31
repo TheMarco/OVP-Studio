@@ -71,6 +71,8 @@ function soundSetup(target:HelpDestination, step:HelpStep, {sequence,selected}:G
 
 function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context?:HelpContext, timeline?:GuideTimeline) {
   if(!context)return;
+  if(panel==='Agent Review' && context.onOriginal===false)
+    return {control:'review',message:'Proposals are reviewed on Original Cut. Switching cuts ends this guide. Return to Original and reopen it there.'};
   const need=step.need ?? (panel==='Color'?'picture':undefined);
   if(!need)return;
   const current=timeline?.selected ? timeline.sequence.clips[timeline.selected] : undefined;
@@ -158,6 +160,7 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
 
 function opener(control?:string) {
   if(control?.startsWith('delivery-'))return 'export';
+  if(control?.startsWith('pair-'))return 'connect';
   if(control?.startsWith('shader-'))return 'shaders';
 }
 
@@ -184,7 +187,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const inside=!!sheet && host?.dataset.guideHost===sheet;
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inside||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'cue'|'captions'|'emptyTrack'|'lockedTrack'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'cue'|'captions'|'emptyTrack'|'lockedTrack'|'noTask'|'noHistory'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -204,7 +207,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         setIndex(index+1);
         return;
       }
-      const slot=['Color','Inspector','History','Motion','Cuts'].includes(panel)
+      const slot=['Color','Inspector','Agent Review','History','Motion','Cuts'].includes(panel)
         ? 'right' : ['Media','Source','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
       const destination=sheetHost ? sheetHost :
         (step.control==='import'||setup?.control==='import') && importHost ? importHost :
@@ -221,6 +224,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       const locked=control.startsWith('cue-') && !['cue-track','cue-language','cue-list','cue-export'].includes(control)
         && find('cue-track')?.dataset.locked==='true';
       const node=locked ? find('cue-track') : find(control) ?? (
+        control==='agent-live' ? find('connect') :
+        control==='history-options' ? find('history') :
         control.startsWith('cue-') ? find('cue-list') ?? find('cue-add') ?? find('captions') :
         control.startsWith('animation-') ? find('animation-keys') :
         control.startsWith('mask-') ? find('compare-current') :
@@ -240,7 +245,9 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         if(el instanceof HTMLDetailsElement)el.open=true;
       }
       node.setAttribute('data-help-active','');
-      setStatus(locked ? 'lockedTrack'
+      setStatus(control==='agent-live' && node.dataset.help==='connect' ? 'noTask'
+        : control==='history-options' && node.dataset.help==='history' ? 'noHistory'
+        : locked ? 'lockedTrack'
         : node.dataset.help==='cue-list' && control!=='cue-list' ? 'cue'
         : node.dataset.help==='captions' && control!=='captions' ? 'captions'
         : node.dataset.help==='cue-add' && control!=='cue-add' ? 'emptyTrack'
@@ -283,7 +290,10 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     ? 'Select a video clip on the timeline to see these controls.'
     : target.control==='effects' ? 'Select a clip on the timeline to see its effects.'
     : 'This control isn’t visible here. Check your selection or return to the answer.';
-  const preparation=sheet==='shaders' && !inside ? 'Click Shader Studio in Motion to continue with this step.' :
+  const preparation=sheet==='connect' && !inside ? 'Click Connect Agent to see the setup and access list. Only approve a request you started.' :
+    status==='noHistory' ? 'No saved edits on this cut yet. Inherited revisions belong to a different cut.' :
+    status==='noTask' ? 'No live task is showing. Ask your agent to announce its task. To stop all access to this project, open Connect Agent and use Revoke.' :
+    sheet==='shaders' && !inside ? 'Click Shader Studio in Motion to continue with this step.' :
     status==='shader' ? 'Open a look from the list first. Clear the search and filters if the list is empty.' :
     status==='browse' ? 'Click Browse to return to the shader gallery.' :
     sheet==='export' && !inside ? 'Click Export at the top right to continue with this step.' :

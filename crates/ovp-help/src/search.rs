@@ -636,7 +636,27 @@ pub(crate) fn cue_focus(text: &str, terms: &[String]) -> &'static str {
 /// optional help inference have separate permissions and setup.
 fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
     let contains = |options: &[&str]| has(terms, options);
+    if contains(&["agent", "codex", "claude", "cursor"])
+        && contains(&["remove", "revoke", "disconnect", "kick", "unpair"])
+        && !contains(&[
+            "undo", "edit", "work", "change", "clip", "mix", "task", "shot", "audio", "sound",
+            "music", "cut", "effect", "marker", "track", "caption", "title", "word", "passage",
+            "dialogue", "trim", "revision",
+        ])
+    {
+        return Some("review");
+    }
+    if contains(&["ai"])
+        && !contains(&["model", "llm", "chat", "help"])
+        && contains(&["pause", "stop"])
+        && contains(&["edit", "change", "task"])
+    {
+        return Some("review");
+    }
     if contains(&["agent", "codex", "claude", "cursor"]) {
+        if contains(&["end", "cancel", "resume"]) && contains(&["task"]) {
+            return Some("review");
+        }
         if contains(&[
             "pause",
             "stop",

@@ -387,12 +387,21 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
         },
         "agent-recovery" => all.iter().copied().filter(|p| scope(p).is_none()).collect(),
         "review"
+            if has(&["proposal", "proposals", "reject", "approve"])
+                && !has(&["permission", "access", "connect"]) =>
+        {
+            with(&["For an explicit proposal"])
+        }
+        "review"
             if has(&[
                 "pause",
                 "resume",
                 "cancel",
                 "stop",
+                "end",
                 "disconnect",
+                "remove",
+                "revoke",
                 "kick",
                 "block",
                 "unpair",
@@ -419,6 +428,9 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
                 "connection",
                 "reconnect",
                 "enable",
+                "setup",
+                "set",
+                "copy",
                 "install",
                 "pair",
                 "trusted",

@@ -47,7 +47,7 @@ struct InspectorReviewView: View {
                 switch store.activeRightTab {
                 case .inspector: inspectorBody.helpViewport()
                 case .motion: MotionPanel(store: store).helpViewport().helpSpotlight("motion")
-                case .review:    agentReviewBody
+                case .review:    agentReviewBody.helpSpotlight("review")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -148,16 +148,18 @@ export function AgentDialogs({ open, onClose, notify, onChanged, onDraft }: {
 
   return <>
     <NativeModal open={open && !request} onClose={onClose} title="Connect Agent">
+      {/* The guide lives in setup only. Never overlay it on an approval. */}
+      <div data-guide-host="connect"/>
       <div className="dialog-body">
-        <p>Install once, then restart your agent. Keep this project open. Choose Trusted and a media folder to let your agent edit and export unattended.</p>
+        <p>Install once, then restart your agent. Keep this project open. Check the agent, project and permissions before allowing access.</p>
         {issue && <p role="alert">{issue}</p>}
-        {clients.map(([id, name]) => <div className="card-title-row" key={id}>
+        <div data-help="pair-install">{clients.map(([id, name]) => <div className="card-title-row" key={id}>
           <strong>{name}</strong>
           <button className="btn" disabled={busy || !!issue} onClick={() => void install(id, name)}>
             {installed[id] ? 'Reinstall' : 'Install'}
           </button>
-        </div>)}
-        <div className="card">
+        </div>)}</div>
+        <div className="card" data-help="pair-prompt">
           <div className="card-title-row">
             <strong>Start a conversation</strong>
             <button className="btn btn-sm" onClick={async () => {
@@ -170,7 +172,7 @@ export function AgentDialogs({ open, onClose, notify, onChanged, onDraft }: {
           <p style={{ userSelect: 'text' }}>{starter}</p>
         </div>
         {status && <p role="status">{status}</p>}
-        <strong>Access to this project</strong>
+        <strong data-help="pair-access">Access to this project</strong>
         <p>To change access settings, revoke and reconnect.</p>
         {!grants.length && <p>No agents connected yet.</p>}
         {grants.map(g => {

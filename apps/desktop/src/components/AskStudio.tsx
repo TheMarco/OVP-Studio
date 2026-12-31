@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { HelpDestination } from './GuidedHelp';
 import './askStudio.css';
 
-export type HelpPanel = 'Source' | 'Timeline' | 'Toolbar' | 'Media' | 'Tools' | 'Captions' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
+export type HelpPanel = 'Source' | 'Timeline' | 'Toolbar' | 'Media' | 'Tools' | 'Captions' | 'Agent Review' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
 export interface HelpContext {
   projectOpen: boolean;
   hasMedia?: boolean;

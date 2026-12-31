@@ -15,12 +15,11 @@ pub struct Destination {
 
 impl Destination {
     pub(crate) fn begin_at(&mut self, control: &str) {
-        if let Some((index, step)) = self
-            .steps
-            .iter()
-            .enumerate()
-            .find(|(_, s)| s.control == control)
-        {
+        self.begin_where(|step| step.control == control)
+    }
+
+    fn begin_where(&mut self, choose: impl Fn(&Step) -> bool) {
+        if let Some((index, step)) = self.steps.iter().enumerate().find(|(_, step)| choose(step)) {
             self.start = index;
             self.panel = &step.panel;
             self.instruction = &step.instruction;
@@ -123,6 +122,103 @@ pub(crate) fn target(
             || asks_about(&["remap", "binding", "change", "magnetic", "snapping", "snap"]))
     {
         return None;
+    }
+    // Keep informational questions separate from navigation. In
+    // particular, a question about what agents see needs no permission UI.
+    if matches!(topic, "review" | "agent-first-cut")
+        && (asks_about(&["proposal", "proposals", "approve", "reject"])
+            || (asks_about(&["open", "find", "where"]) && asks_about(&["review"])))
+        && !asks_about(&["connect", "permission", "access", "try", "demo", "practice"])
+    {
+        let mut guide = crate::lessons::find("agent-first-cut", editor)?;
+        guide.begin_where(|s| s.label == "Inspect the suggestion");
+        guide.label = "Review a proposal";
+        return Some(guide);
+    }
+    if topic == "review" {
+        // A stopped connection, permission prompts, a task and a grant
+        // are different problems. Never teach Revoke just for "stop".
+        let access = asks_about(&["access", "permission", "connection"]);
+        let setup = asks_about(&[
+            "ask",
+            "asking",
+            "prompt",
+            "request",
+            "reconnect",
+            "restore",
+            "fix",
+        ]);
+        // Distinguish "stop work but keep access" from "stop
+        // access but keep work", including when the clauses are reversed.
+        let preserve = !setup
+            && terms.iter().enumerate().any(|(i, term)| {
+                matches!(term.as_str(), "keep" | "without")
+                    && terms[i + 1..].iter().find_map(|word| match word.as_str() {
+                        "access" | "permission" | "connection" => Some(true),
+                        "task" | "work" | "edit" | "change" | "stop" | "pause" | "cancel" => {
+                            Some(false)
+                        }
+                        _ => None,
+                    }) == Some(true)
+            });
+        let remove = asks_about(&["disconnect", "revoke", "kick", "unpair", "remove"]);
+        let stop_grant = access && asks_about(&["stop", "cancel", "end", "block"]) && !setup;
+        if !preserve
+            && (stop_grant
+                || (remove && (access || !asks_about(&["edit", "work", "change", "clip", "mix"]))))
+        {
+            let mut guide = crate::lessons::find("review", editor)?;
+            guide.begin_at("pair-access");
+            return Some(guide);
+        }
+        let control = asks_about(&["pause", "resume", "cancel", "stop"])
+            || (asks_about(&["end"]) && (preserve || asks_about(&["task", "work"])));
+        if (control
+            || asks_about(&[
+                "reservation",
+                "reserved",
+                "dashed",
+                "pending",
+                "targets",
+                "preview",
+            ]))
+            && (preserve || (!access && !asks_about(&["connect"])))
+        {
+            if asks_about(&["see", "happen", "happens", "disappear"]) {
+                return None;
+            }
+            let mut guide = crate::lessons::find("agent-same-cut", editor)?;
+            if control {
+                guide.begin_where(|s| s.label == "Pause or end work");
+            } else {
+                guide.begin_at("agent-live");
+            }
+            guide.label = "Live task controls";
+            return Some(guide);
+        }
+        if !asks_about(&[
+            "connect",
+            "connection",
+            "pair",
+            "pairing",
+            "reconnect",
+            "mcp",
+            "permission",
+            "access",
+            "install",
+            "reinstall",
+            "supervised",
+            "trusted",
+            "autonomous",
+            "allow",
+            "setup",
+            "set",
+            "copy",
+            "original",
+            "draft",
+        ]) {
+            return None;
+        }
     }
     let topic = if topic == "captions" {
         "add-subtitles"
@@ -258,10 +354,6 @@ pub(crate) fn target(
         "mov" | "presets" | "range-export" => (
             "export", "Toolbar", "Export",
             "Open Export to choose a preset and check the range before saving.",
-        ),
-        "review" if asks_about(&["connect", "connection", "pair", "pairing", "reconnect", "mcp", "permission", "access", "disconnect"]) => (
-            "connect", "Toolbar", "Connect Agent",
-            "Open Connect Agent to review connections and access. Pair only an agent you trust.",
         ),
         "still-frame" => (
             "still",

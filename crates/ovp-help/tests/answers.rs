@@ -1010,3 +1010,125 @@ fn ambiguous_caption_offset_offers_both_controls_without_an_edit() {
         }
     }
 }
+
+#[test]
+fn agent_guides_separate_live_tasks_permissions_and_recovery() {
+    for (text, panel, control) in [
+        ("How do I pause an agent?", "Toolbar", "agent-live"),
+        (
+            "How do I revoke an agent's access?",
+            "Toolbar",
+            "pair-access",
+        ),
+        (
+            "How do I disconnect an agent from my project?",
+            "Toolbar",
+            "pair-access",
+        ),
+        ("How do I undo an agent edit?", "History", "history"),
+        ("How do I approve a proposal?", "Agent Review", "review"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"editor":editor,"projectOpen":true}));
+            let d = &a["destinations"][0];
+            assert_eq!(d["panel"], panel, "{text} {}", a["source"]["id"]);
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                control,
+                "{text}"
+            );
+            if panel == "History" {
+                assert_eq!(a["scopes"].as_array().unwrap().len(), 6);
+                assert!(!d["steps"].to_string().contains("Revert mix"));
+            }
+        }
+    }
+}
+
+#[test]
+fn existing_proposals_and_live_tasks_skip_the_demo_prompt() {
+    for (question, step) in [
+        ("How do I set up an agent?", "Check the project"),
+        (
+            "How do I approve a pending proposal?",
+            "Inspect the suggestion",
+        ),
+        ("How do I cancel a proposal?", "Inspect the suggestion"),
+        ("How do I approve a proposal?", "Inspect the suggestion"),
+        ("How do I open Agent Review?", "Inspect the suggestion"),
+        ("How do I pause an agent?", "Pause or end work"),
+        ("How do I stop the AI from editing?", "Pause or end work"),
+        ("How can I remove an agent?", "Check or end access"),
+        (
+            "How do I end an agent's task but keep its access?",
+            "Pause or end work",
+        ),
+        ("How do I end Claude's task?", "Pause or end work"),
+        ("How do I end an agent’s access?", "Check or end access"),
+        (
+            "How do I stop an agent's task but keep its edit access?",
+            "Pause or end work",
+        ),
+        (
+            "How do I pause an agent without stopping its access?",
+            "Pause or end work",
+        ),
+        (
+            "How do I keep the agent's edits but stop its access?",
+            "Check or end access",
+        ),
+        (
+            "How do I revoke an agent's access but keep its work?",
+            "Check or end access",
+        ),
+        (
+            "How do I stop an agent's access without losing my work?",
+            "Check or end access",
+        ),
+        (
+            "How do I stop Claude asking for permission?",
+            "Check the project",
+        ),
+        (
+            "How do I reconnect if my agent connection stops?",
+            "Check the project",
+        ),
+        (
+            "How do I stop an agent's task but keep its access?",
+            "Pause or end work",
+        ),
+        (
+            "How do I pause an agent without revoking access?",
+            "Pause or end work",
+        ),
+        ("How do I stop an agent's access?", "Check or end access"),
+        (
+            "How do I revoke an agent's permission to edit?",
+            "Check or end access",
+        ),
+        ("How do I let Claude edit only a copy?", "Check the project"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(
+                question,
+                json!({"editor":editor,"projectOpen":true,"onOriginal":true}),
+            );
+            let d = &a["destinations"][0];
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap_or_default() as usize]["label"],
+                step,
+                "{question} {}",
+                a["source"]["id"]
+            );
+        }
+    }
+    for editor in ["mac", "portable"] {
+        let a = ask(
+            "What should I ask my agent?",
+            json!({"editor":editor,"projectOpen":true,"onOriginal":false}),
+        );
+        for i in 0..3 {
+            assert_eq!(a["destinations"][0]["steps"][i]["panel"], "Toolbar");
+        }
+    }
+}

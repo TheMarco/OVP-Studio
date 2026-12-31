@@ -68,7 +68,7 @@ export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision
     {native && <button className="btn btn-sm" type="button" onClick={() => onRecover('latest')}>Undo last agent edit…</button>}
       <div className="card">
         <div className="card-title-row">
-          <span className="panel-title">Revision History</span>
+          <span className="panel-title" data-help={history.some(rc=>!native || (rc.branchId??'main')===activeBranch)?'history-options':undefined}>Revision History</span>
           <span className="pill">{history.length} commits</span>
         </div>
         {history.length === 0 ? (

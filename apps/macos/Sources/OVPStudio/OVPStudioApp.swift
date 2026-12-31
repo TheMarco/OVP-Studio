@@ -331,6 +331,7 @@ struct StudioRootView: View {
             CollaborationBar(participants: store.participants, onControl: store.controlParticipant,
                              showPreviews: store.showAgentPreviews,
                              onTogglePreviews: { store.showAgentPreviews.toggle() })
+                .helpSpotlight("agent-live")
 
             if let err = store.errorMessage {
                 HStack(spacing: 8) {
@@ -399,7 +400,7 @@ struct StudioRootView: View {
             ExportStudioSheetView(store: store, guideBar: guide(at: .export))
         }
         .sheet(isPresented: $store.showPairingSheet) {
-            PairingSheetView(store: store)
+            PairingSheetView(store: store, guideBar: guide(at: .pairing))
         }
         .sheet(isPresented: $store.showNewBranchSheet) {
             NewBranchSheetView(store: store)

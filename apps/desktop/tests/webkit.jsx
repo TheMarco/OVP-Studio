@@ -5,6 +5,7 @@ import motionCatalog from '../../../crates/ovp-domain/src/motion.json';
 import { MotionPanel } from '../src/components/MotionPanel';
 import { Inspector } from '../src/components/Inspector';
 import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
+import { AgentDialogs } from '../src/components/AgentDialogs';
 import { AskStudio } from '../src/components/AskStudio';
 import { NativeModal } from '../src/components/Dialogs';
 import { Timeline } from '../src/components/Timeline';
@@ -400,6 +401,44 @@ async function askStudio() {
     await focused('motion-row:blend:mix');
     if(!document.querySelector('[data-help-active] [aria-label="mix"]')||unexpected.length)
       throw Error('Motion guide did not reveal mix without making a change');
+
+    // Exercise the production connection dialog. A real permission
+    // request must take precedence, even halfway through a setup tour.
+    let requests=[];
+    const pairing=async(name,args)=>{
+      if(name==='agent_requests')return {requests};
+      if(name==='agent_configure' && args?.install===false)return false;
+      if(name==='pairing_list_grants')return [];
+      unexpected.push(name);throw Error(name);
+    };
+    function AgentGuide(){
+      const [open,setOpen]=useState(false);
+      const steps=['connect','pair-install','pair-prompt','pair-access'].map(control=>({
+        control,panel:'Toolbar',instruction:'Check '+control,label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <button data-help="connect" onClick={()=>setOpen(true)}>Open test setup</button>
+        <ProjectIPC.Provider value={pairing}>
+          <AgentDialogs open={open} onClose={()=>setOpen(false)} notify={()=>{}} onChanged={()=>{}} onDraft={()=>{}}/>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<AgentGuide/>);
+    await focused('connect');
+    await click('Open test setup');
+    await focused('pair-install');
+    await click('Next');
+    await focused('pair-prompt');
+    await click('Next');
+    await focused('pair-access');
+    requests=[{id:'request1',name:'Example',launcher:'Test',project:'Demo'}];
+    await until(()=>document.querySelector('dialog[open]')?.textContent.includes('Allow project access?'),'Access request');
+    if(document.querySelector('dialog[open] .ask-guide,dialog[open] [data-help-active]')||unexpected.length)
+      throw Error('Guide interfered with access review '+unexpected);
+    requests=[];
+    await focused('pair-access');
+    if(unexpected.length)throw Error('Guide answered an access request '+unexpected);
 
     function AdvancedGuide({mask}){
       const [open,setOpen]=useState(false), [loaded,load]=useState(false);

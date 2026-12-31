@@ -49,7 +49,7 @@ struct SidebarPanelsView: View {
                 case .transcript: transcriptPanel
                 case .effects:    effectsBrowserPanel
                 case .cuts:       CutsPanel(store: store)
-                case .history:    historyPanel
+                case .history:    historyPanel.helpSpotlight("history")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -576,6 +576,7 @@ struct SidebarPanelsView: View {
                                         }
                                         .fixedSize()
                                         .controlSize(.mini)
+                                        .helpAction("history-options")
                                     }
                                 }
                                 Text(rc.transactionId)

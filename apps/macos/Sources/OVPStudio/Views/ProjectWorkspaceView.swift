@@ -56,6 +56,12 @@ struct ProjectWorkspaceView: View {
         .onChange(of: workspace.active?.showExportSheet) { _, open in
             if open == true { guide?.didOpenSheet("export") }
         }
+        .onChange(of: workspace.active?.showPairingSheet) { _, open in
+            // Help stays out of every live permission decision.
+            if open == true, workspace.active?.agentRequests.isEmpty == true {
+                guide?.didOpenSheet("connect")
+            }
+        }
         .onChange(of: workspace.active?.showShaderSheet) { _, open in
             if open == true { guide?.didOpenSheet("shaders") }
         }

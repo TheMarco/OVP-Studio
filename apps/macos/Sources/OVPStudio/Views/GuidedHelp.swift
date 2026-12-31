@@ -6,6 +6,7 @@ struct HelpStep: Decodable, Equatable {
 
     var sheetOpener: String? {
         if control.hasPrefix("delivery-") { return "export" }
+        if control.hasPrefix("pair-") { return "connect" }
         if control.hasPrefix("shader-") { return "shaders" }
         return nil
     }
@@ -43,10 +44,11 @@ struct GuidedHelp {
         index += offset
     }
 
-    enum Dock { case toolbar, left, right, timeline, color, export, shader }
+    enum Dock { case toolbar, left, right, timeline, color, export, shader, pairing }
 
     @MainActor func dock(in store: StudioStore) -> Dock {
         if step.sheetOpener == "export" && store.showExportSheet { return .export }
+        if step.sheetOpener == "connect" && store.showPairingSheet { return .pairing }
         if step.sheetOpener == "shaders" && store.showShaderSheet { return .shader }
         switch panel {
         case "Timeline": return .timeline
@@ -137,6 +139,18 @@ struct GuidedHelp {
         }
         if step.sheetOpener == "export" && !store.showExportSheet {
             return ("export", "Click Export at the top right to continue with this step.")
+        }
+        if step.sheetOpener == "connect" && !store.showPairingSheet {
+            return ("connect", "Click Connect Agent to see the setup and access list. Only approve a request you started.")
+        }
+        if step.control == "agent-live" && store.participants.isEmpty {
+            return ("connect", "No live task is showing. Ask your agent to announce its task. To stop all access to this project, open Connect Agent and use Revoke.")
+        }
+        if step.control == "history-options" && !store.history.contains(where: { ($0.branchId ?? "main") == store.activeBranch }) {
+            return ("history", "No saved edits on this cut yet. Inherited revisions belong to a different cut.")
+        }
+        if panel == "Agent Review" && store.activeBranch != "main" {
+            return ("review", "Proposals are reviewed on Original Cut. Switching cuts ends this guide. Return to Original and reopen it there.")
         }
         if step.control == "script-find" && store.transcriptWords.isEmpty {
             if store.isTranscribing { return ("script-record", "Wait for the words to appear. Studio is still listening to the timeline.") }
