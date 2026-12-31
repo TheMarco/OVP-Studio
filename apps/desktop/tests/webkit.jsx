@@ -1,3 +1,4 @@
+import inspectorRegistry from '../../../OVP-Developer-Kit-v5/schemas/inspector.json';
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useRef, useState } from 'react';
 import { Inspector } from '../src/components/Inspector';
@@ -244,9 +245,7 @@ async function askStudio() {
     const target={control:'color',label:'Color grading',steps:controls.map(name=>({
       control:'grade-'+name,label:name,instruction:'Look at '+name
     }))};
-    const registry={'color.grade':{target:'video',version:1,controls:Object.fromEntries(controls.map(key=>[
-      key,{default:0,min:-1,max:1,step:0.01,unit:''}
-    ]))}};
+    const registry={'color.grade':inspectorRegistry['color.grade'],'color.lut':inspectorRegistry['color.lut']};
     let adds=0;
     function GradeGuide(){
       const [added,add]=useState(false);
@@ -263,6 +262,7 @@ async function askStudio() {
     root.render(<GradeGuide/>);
     const focused=id=>until(()=>document.querySelector('[data-help-active]')?.dataset.help===id,id);
     await focused('grade-add');
+    if(document.querySelector('#add-effect-select option[value="color.lut"]'))throw Error('Cannot create a LUT without a file');
     if(adds || !document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Skipped required grade setup');
     await click('+ Add');
     await focused('grade-temp');

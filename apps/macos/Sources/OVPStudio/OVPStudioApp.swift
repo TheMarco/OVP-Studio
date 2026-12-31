@@ -317,9 +317,11 @@ struct OVPStudioApp: App {
 
 struct StudioRootView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
 
     var body: some View {
         VStack(spacing: 0) {
+            if let guideBar, guideBar.guide.target.panel != "Color" { guideBar }
             TopToolbarView(store: store)
             CollaborationBar(participants: store.participants, onControl: store.controlParticipant,
                              showPreviews: store.showAgentPreviews,
@@ -369,6 +371,7 @@ struct StudioRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if store.workspaceMode == .color {
+                if let guideBar, guideBar.guide.target.panel == "Color" { guideBar }
                 ColorGradingDockView(store: store)
             }
 

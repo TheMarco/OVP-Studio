@@ -7,6 +7,19 @@ import COvpEngine
 struct VerifyAskStudio {
     @MainActor
     static func main() async throws {
+        // The lesson tells people to drag toward the displayed color. Also
+        // check that the dot follows their pointer and returning to it is stable.
+        for (range, mean) in [(0.55, 0.0), (0.75, 1.0), (0.90, 1.0)] {
+            let wheel = ColorWheel(range: range)
+            let blue = wheel.channels(at: CGPoint(x: -0.25, y: -0.43), mean: mean)
+            let green = wheel.channels(at: CGPoint(x: -0.25, y: 0.43), mean: mean)
+            precondition(blue.b > max(blue.g, blue.r) && green.g > max(green.r, green.b))
+            for point in [CGPoint.zero, CGPoint(x: 0.47, y: -0.38), CGPoint(x: -0.6, y: 0.8)] {
+                let rgb = wheel.channels(at: point, mean: mean)
+                let dot = wheel.position(r: rgb.r, g: rgb.g, b: rgb.b)
+                precondition(hypot(dot.x - point.x, dot.y - point.y) < 1e-9)
+            }
+        }
         let chat = AskStudioModel()
         await chat.load()
         guard let info = chat.info, !info.status.installed, !chat.useModel,

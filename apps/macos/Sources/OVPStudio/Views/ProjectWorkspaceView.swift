@@ -4,15 +4,17 @@ struct ProjectWorkspaceView: View {
     @State private var guide: GuidedHelp?
     @Bindable var workspace: StudioWorkspace
 
+    private var guideBar: HelpGuideBar? {
+        guard let guide, !workspace.showingHelp else { return nil }
+        return HelpGuideBar(guide: guide, preparation: guide.preparation(in: workspace.active),
+                            move: { self.guide?.move(by: $0) },
+                            back: { workspace.showingHelp = true }, done: { self.guide = nil })
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if !workspace.tabs.isEmpty {
                 ProjectTabs(workspace: workspace)
-            }
-            if let guide, !workspace.showingHelp {
-                HelpGuideBar(guide: guide, preparation: guide.preparation(in: workspace.active),
-                             move: { self.guide?.move(by: $0) },
-                             back: { workspace.showingHelp = true }, done: { self.guide = nil })
             }
             if let message = workspace.message {
                 HStack {
@@ -25,7 +27,7 @@ struct ProjectWorkspaceView: View {
                 .padding(10).background(StudioTheme.dangerRed.opacity(0.2))
             }
             if let store = workspace.active {
-                StudioRootView(store: store)
+                StudioRootView(store: store, guideBar: guideBar)
                     .id(ObjectIdentifier(store))
                     .onChange(of: store.activeBranch) { workspace.rememberCut() }
             } else {

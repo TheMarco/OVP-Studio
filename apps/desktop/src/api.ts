@@ -1,3 +1,4 @@
+import inspectorRegistry from '../../../OVP-Developer-Kit-v5/schemas/inspector.json';
 import { message } from '@tauri-apps/plugin-dialog';
 import { projectInvoke } from './projectIPC';
 import { applyPreviewFormat, displayRate, sameRate, type ProjectFormat } from './projectFormat';
@@ -324,63 +325,7 @@ class TauriOvpClient implements OvpClient {
 
 // ---- Browser preview adapter (for standalone Vite UI verification & testing) ----
 
-const DEFAULT_REGISTRY: InspectorRegistry = {
-  'core.opacity': {
-    version: '1.0.0',
-    target: 'video',
-    controls: { amount: { min: 0, max: 1, default: 1, step: 0.01, unit: 'ratio' } },
-  },
-  'color.exposure': {
-    version: '1.0.0',
-    target: 'video',
-    controls: { stops: { min: -10, max: 10, default: 0, step: 0.1, unit: 'EV' } },
-  },
-  'audio.gain': {
-    version: '1.0.0',
-    target: 'audio',
-    controls: { db: { min: -96, max: 24, default: 0, step: 0.1, unit: 'dB' } },
-  },
-  'core.transform': {
-    version: '1.0.0',
-    target: 'video',
-    controls: {
-      x: { min: -8, max: 8, default: 0, step: 0.001, unit: 'canvas width' },
-      y: { min: -8, max: 8, default: 0, step: 0.001, unit: 'canvas height' },
-      scale: { min: 0.001, max: 100, default: 1, step: 0.01, unit: 'ratio' },
-      rotation: { min: -3600, max: 3600, default: 0, step: 0.1, unit: 'degrees' },
-    },
-  },
-  'core.crop': {
-    version: '1.0.0',
-    target: 'video',
-    controls: {
-      left: { min: 0, max: 1, default: 0, step: 0.001, unit: 'source width' },
-      right: { min: 0, max: 1, default: 0, step: 0.001, unit: 'source width' },
-      top: { min: 0, max: 1, default: 0, step: 0.001, unit: 'source height' },
-      bottom: { min: 0, max: 1, default: 0, step: 0.001, unit: 'source height' },
-    },
-  },
-  'color.grade': {
-    version: '1.0.0',
-    target: 'video',
-    controls: {
-      lift: { min: -0.5, max: 0.5, default: 0, step: 0.01, unit: 'offset' },
-      gamma: { min: 0.25, max: 4, default: 1, step: 0.01, unit: 'gamma' },
-      gain: { min: 0, max: 4, default: 1, step: 0.02, unit: 'gain' },
-      saturation: { min: 0, max: 3, default: 1, step: 0.02, unit: 'ratio' },
-      temperature: { min: -1, max: 1, default: 0, step: 0.02, unit: 'warmth' },
-      tint: { min: -1, max: 1, default: 0, step: 0.02, unit: 'magenta' },
-      contrast: { min: 0.25, max: 2.5, default: 1, step: 0.02, unit: 'ratio' },
-    },
-  },
-  'core.timewarp': {
-    version: '1.0.0',
-    target: 'video',
-    controls: {
-      rate: { min: 0.05, max: 16, default: 1, step: 0.05, unit: 'x' },
-    },
-  },
-};
+const DEFAULT_REGISTRY = inspectorRegistry as InspectorRegistry;
 
 function fakeHash(s: string): string {
   let h1 = 0xdeadbeef ^ s.length;

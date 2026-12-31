@@ -323,14 +323,9 @@ private struct ColorWheelControl: View {
     private let wheelSize: CGFloat = 114
 
     var body: some View {
-        // Compute current luma mean & chroma offset vector (dx, dy) from RGB
         let luma = (r + g + b) / 3.0
-        let dr = r - luma
-        let dg = g - luma
-        let db = b - luma
-        // Inverse 3-axis projection onto 2D color wheel
-        let cxNorm = max(-1.0, min(1.0, (dr - 0.5 * dg - 0.5 * db) / max(0.1, range * 0.6)))
-        let cyNorm = max(-1.0, min(1.0, (0.866 * (dg - db)) / max(0.1, range * 0.6)))
+        let wheel = ColorWheel(range: range)
+        let position = wheel.position(r: r, g: g, b: b)
         let radius = wheelSize * 0.44
 
         return VStack(spacing: 5) {
@@ -371,23 +366,17 @@ private struct ColorWheelControl: View {
                     .overlay(Circle().stroke(StudioTheme.studioCyan, lineWidth: 2))
                     .frame(width: 11, height: 11)
                     .shadow(color: .black.opacity(0.75), radius: 2)
-                    .offset(x: CGFloat(cxNorm) * radius, y: CGFloat(-cyNorm) * radius)
+                    .offset(x: position.x * radius, y: position.y * radius)
             }
             .frame(width: wheelSize, height: wheelSize)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { val in
-                        let localX = (val.location.x - wheelSize * 0.5) / radius
-                        let localY = -(val.location.y - wheelSize * 0.5) / radius
-                        let mag = hypot(localX, localY)
-                        let clampedX = mag > 1.0 ? localX / mag : localX
-                        let clampedY = mag > 1.0 ? localY / mag : localY
-                        let scale = range * 0.55
-                        let offR = Double(clampedX) * scale
-                        let offG = Double(-0.5 * clampedX + 0.866 * clampedY) * scale
-                        let offB = Double(-0.5 * clampedX - 0.866 * clampedY) * scale
-                        onChange(luma + offR, luma + offG, luma + offB)
+                        let point = CGPoint(x: (val.location.x - wheelSize * 0.5) / radius,
+                                            y: (val.location.y - wheelSize * 0.5) / radius)
+                        let color = wheel.channels(at: point, mean: luma)
+                        onChange(color.r, color.g, color.b)
                     }
                     .onEnded { _ in onCommit() }
             )

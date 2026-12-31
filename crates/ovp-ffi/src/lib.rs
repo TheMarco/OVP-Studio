@@ -569,46 +569,8 @@ pub unsafe extern "C" fn ovp_string_free(s: *mut c_char) {
 #[no_mangle]
 pub extern "C" fn ovp_inspector_registry_json() -> *mut c_char {
     guard_json(|| {
-        let res = (|| -> OvpResult<Value> {
-            let mut reg: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            if let Some(obj) = reg.as_object_mut() {
-                // Merge Studio built-in Track #3 Color Grade & 3D LUT specs without modifying frozen V4 kit
-                obj.insert(
-                    "color.grade".into(),
-                    json!({
-                        "version": "1.0.0",
-                        "target": "video",
-                        "controls": {
-                            "liftR":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "liftG":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "liftB":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "gammaR":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gammaG":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gammaB":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainR":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainG":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainB":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "temp":       { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "tint":       { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "saturation": { "min": 0.0,  "max": 3.0, "default": 1.0, "step": 0.01, "unit": "×" },
-                            "contrast":   { "min": 0.1,  "max": 3.0, "default": 1.0, "step": 0.01, "unit": "×" }
-                        }
-                    }),
-                );
-                obj.insert(
-                    "color.lut".into(),
-                    json!({
-                        "version": "1.0.0",
-                        "target": "video",
-                        "controls": {
-                            "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.01, "unit": "" }
-                        }
-                    }),
-                );
-            }
-            Ok(reg)
-        })();
+        let res: OvpResult<Value> = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()));
         wrap_result(res)
     })
 }

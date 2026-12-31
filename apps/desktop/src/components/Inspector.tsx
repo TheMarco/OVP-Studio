@@ -49,8 +49,10 @@ export function Inspector({
   const track = sequence.tracks[clip.trackId];
   const isAudio = track?.kind === 'audio';
   const grade = clip.effectOrder.find(id => clip.effects[id]?.type === 'color.grade');
-  const eligibleEffects = Object.entries(registry).filter(([, spec]) =>
-    isAudio ? spec.target === 'audio' : spec.target === 'video'
+  // The portable inspector can adjust an existing LUT. Creating one also
+  // requires a .cube path, which the generic numeric form cannot supply.
+  const eligibleEffects = Object.entries(registry).filter(([kind, spec]) =>
+    kind !== 'color.lut' && spec.target === (isAudio ? 'audio' : 'video')
   );
   const addType = selectedAddFx && eligibleEffects.some(([k]) => k === selectedAddFx)
     ? selectedAddFx

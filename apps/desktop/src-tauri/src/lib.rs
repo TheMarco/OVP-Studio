@@ -138,35 +138,8 @@ fn ensure_renderer<'a>(guard: &'a mut Option<SceneRenderer>) -> OvpResult<&'a mu
 
 #[tauri::command]
 fn inspector_registry() -> Result<Value, String> {
-    let mut reg: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
-        .map_err(|e| err_str(OvpError::new(ErrorCode::IoFailure, e.to_string())))?;
-    if let Some(obj) = reg.as_object_mut() {
-        obj.entry("color.grade").or_insert_with(|| {
-            json!({
-                "version": "1.0.0",
-                "target": "video",
-                "controls": {
-                    "lift": { "min": -0.5, "max": 0.5, "default": 0.0, "step": 0.01, "unit": "offset" },
-                    "gamma": { "min": 0.25, "max": 4.0, "default": 1.0, "step": 0.01, "unit": "gamma" },
-                    "gain": { "min": 0.0, "max": 4.0, "default": 1.0, "step": 0.02, "unit": "gain" },
-                    "saturation": { "min": 0.0, "max": 3.0, "default": 1.0, "step": 0.02, "unit": "ratio" },
-                    "temperature": { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.02, "unit": "warmth" },
-                    "tint": { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.02, "unit": "magenta" },
-                    "contrast": { "min": 0.25, "max": 2.5, "default": 1.0, "step": 0.02, "unit": "ratio" }
-                }
-            })
-        });
-        obj.entry("color.lut").or_insert_with(|| {
-            json!({
-                "version": "1.0.0",
-                "target": "video",
-                "controls": {
-                    "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.02, "unit": "ratio" }
-                }
-            })
-        });
-    }
-    Ok(reg)
+    serde_json::from_str(INSPECTOR_REGISTRY_JSON)
+        .map_err(|e| err_str(OvpError::new(ErrorCode::IoFailure, e.to_string())))
 }
 
 #[tauri::command]
@@ -2359,7 +2332,28 @@ mod tests {
     }
 
     #[test]
-    fn bundled_inspector_registry_parses_all_five_effects() {
+    fn grade_controls_match_the_parameters_accepted_by_the_editor() {
+        let registry = inspector_registry().unwrap();
+        let grade = &registry["color.grade"];
+        let controls = grade["controls"].as_object().unwrap();
+        let keys = ovp_domain::builtin_param_keys("color.grade").unwrap();
+        assert_eq!(controls.len(), keys.len());
+        for &key in keys {
+            let spec = &controls[key];
+            let (min, max) = ovp_domain::param_spec("color.grade", key).unwrap();
+            assert_eq!(spec["min"].as_f64(), Some(min), "{key}");
+            assert_eq!(spec["max"].as_f64(), Some(max), "{key}");
+            let neutral = if key.starts_with("lift") || matches!(key, "temp" | "tint") {
+                0.0
+            } else {
+                1.0
+            };
+            assert_eq!(spec["default"].as_f64(), Some(neutral), "{key}");
+        }
+    }
+
+    #[test]
+    fn bundled_inspector_registry_parses_core_effects() {
         let v: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON).unwrap();
         let obj = v.as_object().unwrap();
         for fx in [
