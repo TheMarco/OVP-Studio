@@ -43,8 +43,8 @@ struct InspectorReviewView: View {
 
             Group {
                 switch store.activeRightTab {
-                case .inspector: inspectorBody.helpSpotlight("inspector")
-                case .motion: MotionPanel(store: store)
+                case .inspector: inspectorBody.helpViewport()
+                case .motion: MotionPanel(store: store).helpSpotlight("motion")
                 case .review:    agentReviewBody
                 }
             }
@@ -182,7 +182,7 @@ struct InspectorReviewView: View {
                             }
                             .controlSize(.mini)
                             .fixedSize()
-                        }
+                        }.helpSpotlight("effects")
 
                         if clip.effectOrder.isEmpty {
                             Text("No effects attached. Add a linear-light video or audio effect above.")

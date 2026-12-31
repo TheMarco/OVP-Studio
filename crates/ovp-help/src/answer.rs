@@ -140,8 +140,11 @@ pub(crate) fn respond(
             Err(e) => notice = Some(format!("{e} Showing the manual match.")),
         }
     }
+    let target = can_navigate
+        .then(|| crate::guide::target(&topic.id, native, &terms))
+        .flatten();
     let (hint, panel) = if can_navigate {
-        guidance(topic.id.as_str(), &question.context)
+        guidance(topic.id.as_str(), &question.context, target)
     } else {
         (None, None)
     };
@@ -166,11 +169,10 @@ pub(crate) fn respond(
         .flatten();
     Ok(Answer {
         mode,
-        destinations: crate::guide::links(
-            &topic.id,
-            can_navigate && question.context.project_open,
-            native,
-        ),
+        destinations: target
+            .filter(|_| question.context.project_open)
+            .into_iter()
+            .collect(),
         scopes,
         passage_ids,
         source: Some(topic),
@@ -385,34 +387,43 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
     chosen
 }
 
-fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str>) {
+fn guidance(
+    id: &str,
+    c: &Context,
+    target: Option<crate::Destination>,
+) -> (Option<&'static str>, Option<&'static str>) {
     if !c.project_open {
-        let hint = (!crate::guide::links(id, true, c.editor).is_empty())
+        let hint = target
+            .is_some()
             .then_some("Open a project and ask again to see this control in the editor.");
         return (hint, None);
     }
-    let panel = match id {
-        "agent-recovery" | "restore-revision" => "History",
-        "review" | "agent-same-cut" | "alternate" | "cuts" | "agent-first-cut" => "Cuts",
-        "relink" | "clip-usage" | "proxies" | "import-files" | "favorites" | "place-media"
-        | "media-layout" | "add-music" => "Media",
-        "practice-captions" | "cue-edit" | "captions" | "passage" => "Captions",
-        "motion" | "afterglow" | "layers" => "Motion",
-        "color" => "Color",
-        "exposure" => "Inspector",
-        "color-match" => "Tools",
-        "trim-tools" | "voiceover" | "ducking" | "clean" | "sync" | "dynamic-loudness"
-        | "music-fit" | "transitions" | "media-transitions" | "masks" | "stabilize"
-        | "copy-keys" | "custom-easing" | "background-preview" | "interchange" => "Tools",
-        _ => return (None, None),
+    let panel = if let Some(destination) = target {
+        destination.panel
+    } else {
+        match id {
+            "agent-recovery" | "restore-revision" => "History",
+            "review" | "agent-same-cut" | "alternate" | "cuts" | "agent-first-cut" => "Cuts",
+            "relink" | "clip-usage" | "favorites" => "Media",
+            "cue-edit" | "captions" | "passage" => "Captions",
+            "trim-tools" | "interchange" => "Tools",
+            _ => return (None, None),
+        }
     };
-    let audio = matches!(id, "dynamic-loudness" | "music-fit" | "ducking" | "clean");
+    let audio = matches!(
+        id,
+        "dynamic-loudness" | "music-fit" | "ducking" | "clean" | "sync" | "volume"
+    );
     let picture = matches!(
         id,
         "transitions"
             | "media-transitions"
             | "masks"
             | "stabilize"
+            | "scenes"
+            | "transform"
+            | "speed"
+            | "crop"
             | "color"
             | "exposure"
             | "color-match"

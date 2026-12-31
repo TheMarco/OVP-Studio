@@ -60,6 +60,16 @@ struct VerifyAskStudio {
         precondition(store.project?.revision == revision && store.selectedClipId == "opening")
         let resumed = AskStudioModel(resuming: saved)
         precondition(resumed.turns.last?.text == grading && resumed.text == "Next question")
+        store.sourceViewer.asset = store.project?.assets.keys.first
+        precondition(store.sourceViewer.asset != nil)
+        await resumed.ask("How do I see a compact grid in the Media Pool?", context: context)
+        guard let media = resumed.turns.last?.answer.destinations.first,
+              media.control == "media", AskStudioModel.reveal(media.panel, in: store) else {
+            throw StudioError(message: "Missing Media Pool guidance")
+        }
+        precondition(store.sourceViewer.asset == nil && store.activeSidebarTab == .media)
+        precondition(AskStudioModel.reveal("Toolbar", in: store))
+        precondition(store.activeSidebarTab == .media && store.project?.revision == revision)
         chat.text = "Private text"
         chat.close()
         await chat.ask("How do I split a clip?", context: context)

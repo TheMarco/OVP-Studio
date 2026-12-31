@@ -221,6 +221,7 @@ struct CaptionsPanel: View {
       .controlSize(.small).font(.system(size: 11)).padding(10)
       .disabled(busy)
     }
+    .helpViewport()
     .frame(minWidth: 300)
     .onAppear { refresh() }
     .onChange(of: store.project?.revision) { _, _ in
@@ -278,7 +279,7 @@ struct CaptionsPanel: View {
       Toggle("Keep SCC/MCC timecodes", isOn: $keepTimecodes)
         .help("Keep the one-hour offset when importing a broadcast file.")
       HStack {
-        Button("Import…") { importCaptions(into: nil) }
+        Button("Import…") { importCaptions(into: nil) }.helpSpotlight("captions")
         Button("Import into track") { importCaptions(into: trackId) }.disabled(trackId == nil)
       }
     }.frame(maxWidth: .infinity, alignment: .leading).padding(5)

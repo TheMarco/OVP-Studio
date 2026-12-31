@@ -946,6 +946,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   const helpTab = useRef<((tab:'Media'|'Tools'|'Captions')=>void)|null>(null);
   function openHelpPanel(panel:HelpPanel) {
     switch(panel){
+      case 'Toolbar': break;
       case 'Color': case 'Inspector': setRightTab('inspector'); break;
       case 'History': setRightTab('history'); break;
       case 'Cuts': setRightTab('cuts'); break;
@@ -1114,13 +1115,13 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
               }}>Collect Media…</button>
           </>}
           <button type="button" className="btn btn-sm" disabled={!project || exporting || importProgress !== null}
-            title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
+            data-help="import" title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
-          {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
+          {client.isTauri && <button className="btn btn-sm" data-help="connect" onClick={() => setPairOpen(true)}>
             Connect Agent
           </button>}
-          <button type="button" className="btn btn-sm btn-primary" disabled={!project || exporting} onClick={() => setExportOpen(true)}>
+          <button type="button" className="btn btn-sm btn-primary" disabled={!project || exporting} data-help="export" onClick={() => setExportOpen(true)}>
             Export Master…
           </button>
           <button type="button" className="btn btn-sm" aria-label="Editor help" title="Open the editor manual" onClick={() => {

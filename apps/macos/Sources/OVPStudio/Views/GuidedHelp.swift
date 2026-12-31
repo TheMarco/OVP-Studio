@@ -69,6 +69,7 @@ private struct HelpSpotlight: ViewModifier {
                 if active {
                     RoundedRectangle(cornerRadius: 6)
                         .strokeBorder(StudioTheme.studioCyan, lineWidth: 2)
+                        .padding(scroll == nil ? 0 : -3)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -77,33 +78,53 @@ private struct HelpSpotlight: ViewModifier {
                 guard active, let scroll else { return }
                 // Wait for disclosure content to take its place in the stack.
                 await Task.yield()
-                if !Task.isCancelled { scroll.scrollTo("help-" + name, anchor: .top) }
+                if !Task.isCancelled {
+                    scroll.scrollTo("help-" + name, anchor: UnitPoint(x: 0.5, y: 0.04))
+                }
             }
     }
 }
 
 extension View {
     func helpSpotlight(_ name: String) -> some View { modifier(HelpSpotlight(name: name)) }
+    func helpDisclosure(_ name: String, expanded: Binding<Bool>, reveals: [String] = []) -> some View {
+        modifier(HelpExpansion(name: name, expanded: expanded, reveals: reveals))
+    }
     func helpViewport() -> some View {
         ScrollViewReader { proxy in self.environment(\.helpScroll, proxy) }
     }
 }
 
-struct HelpDisclosure<Content: View>: View {
+private struct HelpExpansion: ViewModifier {
     @Environment(\.helpSpot) private var spot
+    let name: String
+    @Binding var expanded: Bool
+    let reveals: [String]
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: spot, initial: true) {
+                if let spot, spot == name || reveals.contains(spot) { expanded = true }
+            }
+            .helpSpotlight(name)
+    }
+}
+
+struct HelpDisclosure<Content: View>: View {
     @State private var expanded = false
     let title, name: String
+    let reveals: [String]
     @ViewBuilder let content: () -> Content
 
-    init(_ title: String, _ name: String, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String, _ name: String, reveals: [String] = [], @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.name = name
+        self.reveals = reveals
         self.content = content
     }
 
     var body: some View {
         DisclosureGroup(title, isExpanded: $expanded, content: content)
-            .onChange(of: spot, initial: true) { if spot == name { expanded = true } }
-            .helpSpotlight(name)
+            .helpDisclosure(name, expanded: $expanded, reveals: reveals)
     }
 }

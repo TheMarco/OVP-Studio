@@ -51,7 +51,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
   }
   return <>
     <LookPanel frame={frame} start={clip?.start} revision={project.revision} selected={selected} run={run}/>
-    <details><summary>Transitions</summary>
+    <details data-help="transitions"><summary>Transitions</summary>
       <p>Select the shot before a cut. Both shots need extra source frames.</p>
       <div><select aria-label="Transition" value={transition} onChange={e=>setTransition(e.target.value)}>
         {['dissolve','dip','wipe','push','zoom','mask'].map(k=><option key={k}>{k}</option>)}
@@ -80,7 +80,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <p>Needs {Math.ceil(length/2)} more frames after the outgoing shot and {Math.floor(length/2)} before the next.</p>
       <button disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
     </details>
-    <details><summary>Portrait cut</summary>
+    <details data-help="portrait"><summary>Portrait cut</summary>
       <p>Make a 1080 × 1920 alternate. Existing transforms stay editable. Check titles against safe guides.</p>
       <label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/> Follow faces with local Vision when available</label>
       <div><button disabled={creating||Object.values(seq.tracks).some(t=>t.locked)} onClick={()=>{setCreating(true);void portrait(follow).finally(()=>setCreating(false))}}>{creating?'Creating portrait…':'Create portrait alternate'}</button></div>
@@ -93,7 +93,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       {loss?.revision===project.revision&&loss.format===format&&<p style={{whiteSpace:'pre-wrap'}}>{loss.text}</p>}
       <p>Send a reference movie and a subtitle sidecar when the receiving editor cannot reproduce the cut.</p>
     </details>
-    <details><summary>Titles and animation</summary>
+    <details data-help="titles"><summary>Titles and animation</summary>
       <div><select value={preset} aria-label="Title template" onChange={e=>setPreset(e.target.value)}>
         <option value="lowerThird">Lower third</option><option value="intro">Intro</option><option value="endCard">End card</option>
       </select><input type="color" aria-label="Brand color" value={brand} onChange={e=>setBrand(e.target.value)}/></div>
@@ -110,7 +110,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       }}/></div>
       {clip&&<AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/>}
     </details>
-    <details><summary>Beat edit and camera angles</summary>
+    <details data-help="beats"><summary>Beat edit and camera angles</summary>
       <div><select aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
         <option value="">Choose picture track</option>
         {seq.trackOrder.filter(t=>seq.tracks[t].kind==='video'&&!seq.tracks[t].locked).map(t=><option key={t} value={t}>{seq.tracks[t].name}</option>)}
@@ -125,7 +125,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <p>Or use a zero-offset shot from the playhead through Out.</p>
       <div>{sources.slice(0,4).map(id=><button key={id} disabled={!track||!hasOut} onClick={()=>void run('angleCut',{videoTrack:track,assetId:id,...range})}>Use {project.assets[id]?.name}</button>)}</div>
     </details>
-    <details><summary>Share review notes</summary>
+    <details data-help="notes"><summary>Share review notes</summary>
       <div><button onClick={()=>save('reviewExport','json')}>Export notes</button><button onClick={()=>save('exportChapters','txt')}>Export chapters</button></div>
       <label><input type="checkbox" checked={allowStale} onChange={e=>setStale(e.target.checked)}/> Allow a different revision</label>
       <div>Import notes<input type="file" accept=".json" onChange={e=>{

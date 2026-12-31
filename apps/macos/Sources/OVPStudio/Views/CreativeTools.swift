@@ -18,7 +18,7 @@ struct CreativeTools: View {
   var body: some View {
     LookPanel(store: store)
     FinishingTools(store: store)
-    DisclosureGroup("Titles and animation") {
+    HelpDisclosure("Titles and animation", "titles") {
       VStack(alignment: .leading, spacing: 8) {
         Picker("Layout", selection: $preset) {
           Text("Lower third").tag("lowerThird")
@@ -55,8 +55,8 @@ struct CreativeTools: View {
     }
     DisclosureGroup("Beat edit and camera angles", isExpanded: $showAssembly) {
       if showAssembly { assembly }
-    }
-    DisclosureGroup("Share review notes") {
+    }.helpDisclosure("beats", expanded: $showAssembly)
+    HelpDisclosure("Share review notes", "notes") {
       VStack(alignment: .leading, spacing: 7) {
         Text("Review notes carry the timeline, revision and frame rate. Import adds markers.")
           .foregroundStyle(.secondary)

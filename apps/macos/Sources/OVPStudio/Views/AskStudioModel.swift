@@ -270,7 +270,10 @@ final class AskStudioModel {
     static func reveal(_ panel: String, in store: StudioStore) -> Bool {
         let left: SidebarTab
         switch panel {
-        case "Media": left = .media
+        case "Toolbar": return true
+        case "Media":
+            if store.sourceViewer.asset != nil { store.sourceViewer.close() }
+            left = .media
         case "Tools": left = .tools
         case "History": left = .history
         case "Cuts": left = .cuts

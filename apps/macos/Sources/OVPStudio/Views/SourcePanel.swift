@@ -549,9 +549,9 @@ struct EditorialPanel: View {
         }
         if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
         Divider()
-        DisclosureGroup("Batch proxies") { ProxyBatchPanel(store: store) }
+        HelpDisclosure("Batch proxies", "proxies") { ProxyBatchPanel(store: store) }
         CreativeTools(store: store)
-        DisclosureGroup("Mixer and delivery") {
+        HelpDisclosure("Mixer and delivery", "mixer", reveals: ["still"]) {
           if let seq = store.sequence {
             ForEach(seq.trackOrder, id: \.self) { tid in
               if let t = seq.tracks[tid], let mix = t.mix {
@@ -563,7 +563,7 @@ struct EditorialPanel: View {
           BusMixer(store: store)
           HStack {
             Button("Full mix WAV…") { store.printOutput("mix") }
-            Button("Still PNG…") { store.printOutput("still") }
+            Button("Still PNG…") { store.printOutput("still") }.helpSpotlight("still")
           }
           Text("Mix and track files start at zero and run to the final picture boundary.")
             .foregroundStyle(.secondary)
@@ -586,12 +586,12 @@ struct EditorialPanel: View {
       Button("Original") { store.sourceViewer.auditionVoice(store, id: id, clean: false) }
       Button("Clean") { store.sourceViewer.auditionVoice(store, id: id, clean: true) }
       Button("Stop") { store.sourceViewer.stop() }
-    }
+    }.helpSpotlight("clean")
     Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }
     Text("Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.")
       .foregroundStyle(.secondary)
     if let clip = store.sequence?.clips[id], clip.source.assetId != nil {
-      DisclosureGroup("Dynamic loudness") {
+      HelpDisclosure("Dynamic loudness", "level") {
         Text("Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.")
           .foregroundStyle(.secondary)
         Text("Target \(Int(targetLufs)) LUFS")
@@ -616,7 +616,7 @@ struct EditorialPanel: View {
         }
       }
     }
-    DisclosureGroup("Fit music to length") {
+    HelpDisclosure("Fit music to length", "remix") {
       Text("Keep the intro and ending. Join similar beats with editable crossfades.")
         .foregroundStyle(.secondary)
       HStack {
@@ -648,7 +648,7 @@ struct EditorialPanel: View {
           }
         }
       }
-    }
+    }.helpSpotlight("reference")
     Picker("Sync by", selection: $syncMethod) {
       Text("Waveform").tag("waveform")
       Text("Timecode").tag("timecode")
@@ -724,11 +724,11 @@ struct EditorialPanel: View {
       Button("Blend") { store.editAction("interpolation", ["mode": "blend"]) }
       Button("Optical flow") { store.editAction("interpolation", ["mode": "flow"]) }.help(
         "Estimate motion between frames on the CPU. Inspect fast motion and occlusions.")
-    }
+    }.helpSpotlight("retime")
     Text("Shot detection").fontWeight(.semibold)
     Slider(value: $shotSensitivity, in: 0...1).accessibilityLabel("Cut sensitivity").onChange(
       of: shotSensitivity
-    ) { _, _ in cuts = [] }
+    ) { _, _ in cuts = [] }.helpSpotlight("scenes")
     Button("Detect scenes") {
       let id = store.selectedClipId
       let sensitivity = shotSensitivity
@@ -743,7 +743,7 @@ struct EditorialPanel: View {
       SceneDecisions(store: store, cuts: cuts, sensitivity: shotSensitivity)
         .id(cuts)
     }
-    Slider(value: $strength, in: 0...1).accessibilityLabel("Stabilization strength")
+    Slider(value: $strength, in: 0...1).accessibilityLabel("Stabilization strength").helpSpotlight("stabilize")
     Button("Stabilize at \(Int(strength*100))%") {
       store.editAction("stabilize", ["strength": strength]) { r in
         message = "Crop \(r["cropPercent"] ?? "–")%"
@@ -752,7 +752,7 @@ struct EditorialPanel: View {
   }
   @ViewBuilder private var markers: some View {
     Text("Markers").fontWeight(.semibold)
-    TextField("Marker name", text: $label)
+    TextField("Marker name", text: $label).helpSpotlight("marker")
     Picker("Kind", selection: $markerKind) {
       Text("Note").tag("note")
       Text("Scene").tag("scene")

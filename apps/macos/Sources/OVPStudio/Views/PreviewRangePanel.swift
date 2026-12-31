@@ -64,6 +64,7 @@ struct PreviewRangePanel: View {
       }
       if let error { Text(error).foregroundStyle(.orange) }
     }
+    .helpDisclosure("preview", expanded: $expanded)
     .task(id: "\(expanded)/\(store.activeBranch)/\(store.project?.revision ?? -1)") {
       if expanded { request("status") }
     }

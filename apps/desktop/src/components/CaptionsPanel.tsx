@@ -154,7 +154,7 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       <div>Language<input value={language} onChange={e => setLanguage(e.target.value)} />
         Label<input value={label} onChange={e => setLabel(e.target.value)} /></div>
       <label><input type="checkbox" checked={keepTimecodes} onChange={e => setKeepTimecodes(e.target.checked)} />Keep SCC/MCC timecodes</label>
-      <div><label>Import<input type="file" accept={captionExtensions} onChange={e => { void importFile(e.target.files?.[0], null); e.target.value = ''; }} /></label>
+      <div><label data-help="captions">Import<input type="file" accept={captionExtensions} onChange={e => { void importFile(e.target.files?.[0], null); e.target.value = ''; }} /></label>
         <button disabled={!trackId} onClick={() => {
           const input = document.createElement('input');
           input.type = 'file'; input.accept = captionExtensions;

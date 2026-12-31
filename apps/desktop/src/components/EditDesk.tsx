@@ -299,7 +299,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
   return <>
     <div className="panel-header">{['Media','Tools','Captions'].map(t=><button key={t} className="tab-btn" type="button" aria-pressed={t===tab} onClick={()=>go(t)}>{t}</button>)}</div>
     {tab==='Media'?<>
-      <div className="motion-panel" style={{padding:'0 8px'}}><div><input type="search" value={query} placeholder="Find media, bins or tags" onChange={e=>setQuery(e.target.value)}/>
+      <div data-help="media" className="motion-panel" style={{padding:'0 8px'}}><div><input type="search" value={query} placeholder="Find media, bins or tags" onChange={e=>setQuery(e.target.value)}/>
         <select aria-label="Show media" value={filter} onChange={e=>setFilter(e.target.value)}>{['All','Used','Unused','Favorites'].map(f=><option key={f}>{f}</option>)}</select></div></div>
       {children(matches,open)}
     </>:<div className="panel-scroll">
@@ -382,7 +382,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
             <div>Frames <input aria-label="Trim by frames" type="number" step={1} value={amount} onChange={e=>setAmount(+e.target.value)}/></div>
             <div>{['slip','roll','slide'].map(a=><button key={a} disabled={!amount} onClick={()=>void run(a,{delta:amount})}>{a}</button>)}</div>
             {seq.tracks[clip.trackId].kind==='audio'?<>
-              <div>Audition 5s {['Original','Clean'].map(label=><button key={label} onClick={()=>{
+              <div data-help="clean">Audition 5s {['Original','Clean'].map(label=><button key={label} onClick={()=>{
                 stop();const ticket=generation.current;
                 void run('voicePreview',{clean:label==='Clean'},r=>{
                   if(ticket!==generation.current||!r.wav)return;
@@ -392,7 +392,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               }}>{label}</button>)}<button onClick={stop}>Stop</button></div>
               <button onClick={()=>void printOutput('clean',selected??'')}>Save cleaned voice WAV…</button>
               <p>Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.</p>
-              {clip.source.kind==='asset'&&<details><summary>Dynamic loudness</summary>
+              {clip.source.kind==='asset'&&<details data-help="level"><summary>Dynamic loudness</summary>
                 <p>Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.</p>
                 <label>Target {targetLufs} LUFS<input type="range" min={-36} max={-10} value={targetLufs} onChange={e=>setTargetLufs(+e.target.value)}/></label>
                 <label>Max gain {maxGainDb} dB<input type="range" min={1} max={18} value={maxGainDb} onChange={e=>setMaxGainDb(+e.target.value)}/></label>
@@ -402,7 +402,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
                   {clip.effects.ovp_level&&<button disabled={busy} onClick={()=>void run('levelAudio',{remove:true,apply:true})}>Remove leveling</button>}
                 </div>
               </details>}
-              <details><summary>Fit music to length</summary>
+              <details data-help="remix"><summary>Fit music to length</summary>
                 <p>Keep the intro and ending. Join similar beats with editable crossfades.</p>
                 <label>Target frames<input type="number" min="1" step="1" value={remixLength}
                   onChange={e=>setRemixLength(Number(e.target.value))}/></label>
@@ -416,7 +416,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
                 </div>
               </details>
               <h3>Voice or reference track</h3>
-              <div><select aria-label="Reference" value={reference} onChange={e=>setReference(e.target.value)}><option value="">Choose another clip</option>
+              <div><select data-help="reference" aria-label="Reference" value={reference} onChange={e=>setReference(e.target.value)}><option value="">Choose another clip</option>
                 {Object.entries(seq.clips).filter(([id,c])=>id!==selected&&seq.tracks[c.trackId].kind==='audio').map(([id,c])=><option value={id} key={id}>{c.name} · {id}</option>)}</select></div>
               <label>Sync by <select value={syncMethod} onChange={e=>{setSyncMethod(e.target.value);setMessage('')}}>
                 <option value="waveform">Waveform</option><option value="timecode">Timecode</option>
@@ -441,13 +441,13 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               <div><input type="range" aria-label="Reduction in dB" min={1} max={24} value={reduction} onChange={e=>setReduction(+e.target.value)}/>
                 <button disabled={!reference} onClick={()=>void run('duckMusic',ducking)}>Duck by {reduction} dB</button></div>
             </>:clip.source.kind==='asset'&&<>
-              <div>Retimed frames
+              <div data-help="retime">Retimed frames
                 <button onClick={()=>void run('interpolation',{mode:'sample'})}>Sample</button>
                 <button onClick={()=>void run('interpolation',{mode:'blend'})}>Blend</button>
                 <button title="Estimate motion on CPU. Inspect fast motion and occlusions." onClick={()=>void run('interpolation',{mode:'flow'})}>Optical flow</button>
               </div>
               <h3>Scene detection</h3>
-              <div>Sensitivity<input aria-label="Sensitivity" type="range" min={0} max={1} step={0.01} value={sensitivity} onChange={e=>{setSensitivity(+e.target.value);setCuts([])}}/></div>
+              <div data-help="scenes">Sensitivity<input aria-label="Sensitivity" type="range" min={0} max={1} step={0.01} value={sensitivity} onChange={e=>{setSensitivity(+e.target.value);setCuts([])}}/></div>
               <button disabled={busy} onClick={()=>{
                 const scan=scanId.current;
                 void run('detectScenes',{sensitivity},r=>{
@@ -458,15 +458,15 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               }}>Find cuts</button>
               {!!cuts.length&&<SceneDecisions cuts={cuts} seek={seek} busy={busy}
                 apply={(splitFrames,markerFrames)=>void run('detectScenes',{sensitivity,apply:'review',splitFrames,markerFrames})}/>}
-              <div><input type="range" aria-label="Strength" min={0.01} max={1} step={0.01} value={strength} onChange={e=>setStrength(+e.target.value)}/>
+              <div><input data-help="stabilize" type="range" aria-label="Strength" min={0.01} max={1} step={0.01} value={strength} onChange={e=>setStrength(+e.target.value)}/>
                 <button onClick={()=>void run('stabilize',{strength},r=>setMessage('Crop '+r.cropPercent+'%'))}>Stabilize {Math.round(strength*100)}%</button></div>
             </>}
           </>}
           <KeyboardPanel/>
-          <details><summary>Batch proxies</summary><ProxyBatchPanel batch={proxyBatch}/></details>
+          <details data-help="proxies"><summary>Batch proxies</summary><ProxyBatchPanel batch={proxyBatch}/></details>
           <CreativeTools clipboard={keyCopy} setClipboard={setKeyCopy} playing={playing} play={play} pause={pause} branch={branch} portrait={portrait} project={project} out={out} selected={selected} frame={frame} run={run} status={setMessage}/>
           <details data-help="voiceover"><summary>Voiceover</summary><VoiceoverPanel scope={JSON.stringify([directory,project.projectId,branch,project.mainSequenceId])} frame={frame} branch={branch} revision={project.revision} onTake={placeTake}/></details>
-          <details><summary>Mixer and delivery</summary>
+          <details data-help="mixer"><summary>Mixer and delivery</summary>
             {seq.trackOrder.map(tid=>{
               const t=seq.tracks[tid];
               return t.mix&&<section key={tid+':'+project.revision}>
@@ -484,11 +484,11 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
             })}
             <BusMixer revision={project.revision} seq={seq} run={run} save={printOutput}/>
             <div><button onClick={()=>void printOutput('mix')}>Full mix WAV…</button>
-            <button onClick={()=>void printOutput('still')}>Still PNG…</button></div>
+            <button data-help="still" onClick={()=>void printOutput('still')}>Still PNG…</button></div>
             <p>Mix and track files start at zero and run to the final picture boundary.</p>
           </details>
           <h3>Markers</h3>
-          <div><input value={label} placeholder="Marker name" onChange={e=>setLabel(e.target.value)}/>
+          <div><input data-help="marker" value={label} placeholder="Marker name" onChange={e=>setLabel(e.target.value)}/>
             <select aria-label="Marker type" value={kind} onChange={e=>setKind(e.target.value)}>{['note','scene','chapter'].map(x=><option key={x}>{x}</option>)}</select></div>
           <div>Duration<input aria-label="Marker length" type="number" min={0} value={duration} onChange={e=>setDuration(+e.target.value)}/>
             <button disabled={!label.trim() || (!!markerId && !seq.markers[markerId])}

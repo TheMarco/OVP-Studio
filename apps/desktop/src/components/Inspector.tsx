@@ -137,7 +137,7 @@ export function Inspector({
       </div>
 
       <div className="card">
-        <div className="card-title-row">
+        <div data-help="effects" className="card-title-row">
           <span className="panel-title">Effects (schemas/inspector.json)</span>
           <span className="pill">{clip.effectOrder.length} active</span>
         </div>

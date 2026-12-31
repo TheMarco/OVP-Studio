@@ -74,9 +74,15 @@ export function GuideBar({target,back,done}:{
   const instruction=target.control==='color'
     ? 'In Effects, use color.grade. If it’s missing, choose it in the list and click + Add.'
     : target.instruction;
+  const missing = ['level','remix','reference','clean'].includes(target.control)
+    ? 'Select an audio clip on the timeline to see these controls.'
+    : ['color','stabilize','retime','scenes'].includes(target.control)
+    ? 'Select a video clip on the timeline to see these controls.'
+    : target.control==='effects' ? 'Select a clip on the timeline to see its effects.'
+    : 'This control isn’t visible here. Check your selection or return to the answer.';
   return <aside ref={bar} className="ask-guide" aria-label="Guided help">
     <strong>{target.label}</strong>
-    <span role="status">{visible?instruction:target.control==='color'?'Select a video clip on the timeline to see its grading controls.':'This control isn’t visible here. Check your selection or return to the answer.'}</span>
+    <span role="status">{visible?instruction:missing}</span>
     <button type="button" className="btn btn-sm" onClick={back}>Back to answer</button>
     <button type="button" className="btn btn-sm" onClick={done}>Done</button>
   </aside>;

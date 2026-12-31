@@ -137,7 +137,7 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(store.selectedClipId == nil)
-                .help("Split Selected Clip at Playhead (⌘K)")
+                .help("Split Selected Clip at Playhead (⌘K)").helpSpotlight("split")
 
                 Button {
                     store.showAddTitleSheet = true
@@ -228,7 +228,7 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Import Media Files (⇧⌘I)")
+                .help("Import Media Files (⇧⌘I)").helpSpotlight("import")
 
                 Button { store.showPairingSheet = true } label: {
                     Label("Connect Agent", systemImage: "link")
@@ -239,7 +239,7 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Connect Claude, Cursor or Codex and manage project access (MCP)")
+                .help("Connect Claude, Cursor or Codex and manage project access (MCP)").helpSpotlight("connect")
 
                 Button { store.openExportSheet() } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
@@ -250,7 +250,7 @@ struct TopToolbarView: View {
                         .background(StudioTheme.studioBlue, in: RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
-                .help("Checked Master Export (⇧⌘E)")
+                .help("Checked Master Export (⇧⌘E)").helpSpotlight("export")
 
                 toolbarDivider
 

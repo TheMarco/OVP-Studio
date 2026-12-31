@@ -60,7 +60,7 @@ struct FinishingTools: View {
   private var key: String { "\(store.activeBranch)/\(store.project?.revision ?? -1)/\(format)" }
 
   var body: some View {
-    DisclosureGroup("Transitions") {
+    HelpDisclosure("Transitions", "transitions") {
       VStack(alignment: .leading) {
         Picker("Mix", selection: $kind) {
           ForEach(["dissolve", "dip", "wipe", "push", "zoom", "mask"], id: \.self) { value in
@@ -81,7 +81,7 @@ struct FinishingTools: View {
         }.disabled(store.selectedClipId == nil || (kind == "mask" && !masks.contains { $0.id == media }))
       }
     }
-    DisclosureGroup("Portrait cut") {
+    HelpDisclosure("Portrait cut", "portrait") {
       VStack(alignment: .leading) {
         Text(
           "Create a 1080 × 1920 alternate. Existing transforms stay editable. Check titles against safe guides."

@@ -261,7 +261,7 @@ export function Timeline({
             className="btn btn-sm"
             disabled={!selectedClipId}
             onClick={onSplitAtPlayhead}
-            title="Split selected clip at playhead (B)"
+            data-help="split" title="Split selected clip at playhead (B)"
           >
             Split at Playhead (B)
           </button>

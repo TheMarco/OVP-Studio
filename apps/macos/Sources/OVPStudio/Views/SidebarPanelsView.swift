@@ -130,6 +130,7 @@ struct SidebarPanelsView: View {
                 }
             }
             .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .helpSpotlight("media")
             .padding(.horizontal, 7).padding(.bottom, 4)
             ScrollView {
                 VStack(spacing: 8) {

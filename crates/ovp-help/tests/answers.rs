@@ -326,3 +326,56 @@ fn editor_specific_instructions_follow_the_question_and_only_open_local_controls
         assert!(b["panel"].is_null());
     }
 }
+
+#[test]
+fn show_me_targets_follow_the_question_and_require_an_open_project() {
+    for (control, panel, question) in [
+        (
+            "media",
+            "Media",
+            "How can I see a compact grid in the media pool?",
+        ),
+        ("import", "Toolbar", "How do I import files?"),
+        ("export", "Toolbar", "How do I export an MP4?"),
+        ("motion", "Motion", "How do I use the motion panel?"),
+        ("split", "Toolbar", "How do I split a clip?"),
+        ("connect", "Toolbar", "How do I connect Claude?"),
+        ("still", "Tools", "How can I export one single frame?"),
+        ("level", "Tools", "Where is dynamic loudness?"),
+        (
+            "reference",
+            "Tools",
+            "How can I duck my music under speech?",
+        ),
+        ("retime", "Tools", "How do I turn on optical flow?"),
+        ("stabilize", "Tools", "How do I stabilize a clip?"),
+        ("transitions", "Tools", "How do I add a transition?"),
+        ("preview", "Tools", "How do I render a background preview?"),
+        ("captions", "Captions", "How do I add subtitles?"),
+        ("effects", "Inspector", "How do I add effects to a clip?"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let answer = ask(question, json!({"editor":editor,"projectOpen":true}));
+            let link = &answer["destinations"][0];
+            assert_eq!(link["control"], control, "{editor}: {question}");
+            assert_eq!(link["panel"], panel);
+            assert_eq!(answer["panel"], panel);
+            if control == "media" {
+                assert_eq!(
+                    link["instruction"].as_str().unwrap().contains("Grid"),
+                    editor == "mac"
+                );
+            }
+            let closed = ask(question, json!({"editor":editor}));
+            assert!(closed["panel"].is_null());
+            assert_eq!(closed["destinations"], json!([]));
+        }
+    }
+    for question in [
+        "How do I turn off snapping?",
+        "What do agents see when I pause them?",
+    ] {
+        let answer = ask(question, json!({"projectOpen":true}));
+        assert_eq!(answer["destinations"], json!([]), "{question}");
+    }
+}

@@ -152,6 +152,11 @@ async function askStudio() {
     }
     if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
     if(req.action==='ask'){
+      if(req.question.text==='Save a single frame?'){
+        return {mode:'guide',source:{id:'still-frame',title:'Save a still',chapter:'Export',passages:['Use Still PNG.']},
+          passageIds:[0],excerpts:['Use Still PNG.'],hint:null,highlight:null,scopes:[],related:[],panel:'Tools',
+          destinations:[{panel:'Tools',control:'still',label:'Still PNG',instruction:'Choose a filename.'}]};
+      }
       if(req.question.text==='Where can I record a voiceover?'){
         return {mode:'guide',source:{id:'voiceover',title:'Record a voiceover',chapter:'Sound',passages:['Choose Voiceover.']},
           passageIds:[0],excerpts:['Choose Voiceover.'],hint:'Original selection',highlight:null,scopes:[],related:[],panel:'Tools',
@@ -224,7 +229,12 @@ async function askStudio() {
     await click('Back to answer');
     await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Return to help draft');
     if(!document.querySelector('.ask-reply') || document.querySelector('[data-help-active],.ask-hint'))throw Error('Lost answer or stale highlight');
-    await click('Show me · Voiceover');
+    type(document.querySelector('.ask-studio form input'),'Save a single frame?');
+    await click('Ask');
+    await until(()=>document.querySelector('.ask-show')?.textContent.includes('Still PNG'),'New guided answer');
+    await click('Show me · Still PNG');
+    const still=await until(()=>document.querySelector('button[data-help-active=""]'),'Highlighted nested control');
+    if(!still.closest('details')?.open || still.dataset.help!=='still') throw Error('Still PNG not revealed');
     await click('Done');
     if(document.querySelector('.ask-guide,[data-help-active],.ask-studio')||unexpected.length)throw Error('Guide leaked state or took action '+unexpected);
 

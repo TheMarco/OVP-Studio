@@ -43,7 +43,7 @@ export function PreviewRangePanel({branch, revision, start, out}: Props) {
     return () => clearTimeout(timer);
   }, [open, running, report, request, error]);
 
-  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details data-help="preview" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Background preview</summary>
     <p>{marked ? 'Frames ' + start + '–' + out : 'Set In and Out in the timeline.'} Only playback uses these frames.</p>
     <div>
