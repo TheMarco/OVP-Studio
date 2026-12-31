@@ -1,5 +1,7 @@
 //! Offline, field-weighted retrieval over the actual manual. Grouping by
 //! anchor keeps ordered instructions intact and gives each result a real link.
+mod clips;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -163,6 +165,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 ("usage", 4)
             }
             ["get", "rid", "of", ..] => ("remove", 3),
+            ["throw" | "throwing", "away", ..] => ("remove", 2),
             ["ai", "agent" | "agents", ..] => ("agent", 2),
             ["edit" | "editing", "access" | "permission" | "permissions" | "connection" | "pairing", ..] => {
                 (remaining[1], 2)
@@ -233,6 +236,10 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "entire" => "whole",
                 "cutting" | "editing" => "edit",
                 "colour" | "colours" | "colors" => "color",
+                "changing" | "changed" => "change",
+                "movies" => "movie",
+                "playing" | "plays" => "play",
+                "stuttering" | "stuttered" => "stutter",
                 "grading" | "graded" => "grade",
                 "proxies" => "proxy",
                 "renaming" => "renamed",
@@ -275,6 +282,15 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "finding" | "locate" => "find",
                 "syncing" | "synchronize" | "synchronise" => "sync",
                 "vertical" | "portrait" => "portrait",
+                "sec" | "secs" | "second" | "seconds" => "second",
+                "min" | "mins" | "minutes" => "minute",
+                unit if ["s", "sec", "secs"].iter().any(|suffix| {
+                    unit.strip_suffix(suffix)
+                        .is_some_and(|n| n.parse::<u32>().is_ok())
+                }) =>
+                {
+                    "second"
+                }
                 "fps" => "framerate",
                 rate if rate
                     .strip_suffix("fps")
@@ -609,6 +625,10 @@ pub(crate) fn cue_focus(text: &str, terms: &[String]) -> &'static str {
         "highlighting",
         "center",
         "font",
+        "size",
+        "bigger",
+        "larger",
+        "smaller",
         "color",
     ]) {
         "cue-style"
@@ -669,7 +689,19 @@ fn part_requested(terms: &[String], raw: &[String]) -> bool {
             "marked",
             "between",
         ],
-    ) || has(terms, &["first", "last"]) && has(terms, &["second", "minute"])
+    ) || has(
+        terms,
+        &[
+            "first",
+            "last",
+            "beginning",
+            "ending",
+            "end",
+            "opening",
+            "start",
+            "middle",
+        ],
+    ) && (has(terms, &["second", "minute"]) || has(raw, &["frames"]))
     {
         return true;
     }
@@ -712,8 +744,6 @@ fn backup_topic(raw: &[String]) -> &'static str {
     "collect"
 }
 
-/// Disambiguate workflows whose words overlap. An editing agent and
-/// optional help inference have separate permissions and setup.
 // “I don't know how to” negates knowing, not the operation after it.
 // Both the result ordering and the button choices use the same clause.
 fn after_how_to<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
@@ -753,7 +783,7 @@ pub(crate) fn requests_verb(words: &[&str], verb: &str) -> bool {
             matches!(
                 before,
                 [] | [.., "please"]
-                    | [.., "how" | "way" | "possible", "to"]
+                    | [.., "way" | "possible", "to"]
                     | [
                         ..,
                         "do" | "can" | "should" | "would" | "could",
@@ -897,7 +927,10 @@ fn playback_topic(terms: &[String], raw: &[String], competing: bool) -> Option<&
             return Some("missing-picture");
         }
     }
-    if missing("see") && contains(&["video", "picture", "screen", "hear"])
+    if contains(&["missing", "disappeared"])
+        && contains(&["video", "picture"])
+        && !contains(&["file", "recording", "asset", "audio", "track", "folder"])
+        || missing("see") && contains(&["video", "picture", "screen", "hear"])
         || raw.windows(2).any(|p| p == ["no", "picture"])
     {
         return Some("missing-picture");
@@ -974,6 +1007,8 @@ fn playback_topic(terms: &[String], raw: &[String], competing: bool) -> Option<&
     None
 }
 
+/// Disambiguate workflows whose words overlap. An editing agent and
+/// optional help inference have separate permissions and setup.
 fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
     let contains = |options: &[&str]| has(terms, options);
     if contains(&["agent", "codex", "claude", "cursor"])
@@ -994,6 +1029,26 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         return Some("review");
     }
     if contains(&["agent", "codex", "claude", "cursor"]) {
+        if contains(&["working", "work", "editing", "edit"])
+            && has(raw, &["while", "alongside", "simultaneously", "together"])
+            && !contains(&[
+                "draft",
+                "alternate",
+                "access",
+                "permission",
+                "pause",
+                "resume",
+                "stop",
+                "prevent",
+                "cancel",
+                "original",
+                "protect",
+                "lock",
+                "disconnect",
+            ])
+        {
+            return Some("agent-same-cut");
+        }
         if contains(&["end", "cancel", "resume"]) && contains(&["task"]) {
             return Some("review");
         }
@@ -1126,8 +1181,51 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         }
         // Offer a choice of scopes for two competing sources. A single
         // recording with alternating loud and quiet passages needs leveling.
+        if contains(&["music"])
+            && contains(&["lower", "louder", "quiet", "loud"])
+            && terms.iter().all(|w| {
+                matches!(
+                    w.as_str(),
+                    "music" | "volume" | "lower" | "louder" | "quiet" | "loud" | "background"
+                )
+            })
+        {
+            return Some("volume");
+        }
         let competing =
             contains(&["music"]) && contains(&["voice", "speech", "dialogue", "narrate"]);
+        if !competing
+            && contains(&["music"])
+            && contains(&["hear", "audible"])
+            && has(raw, &["over", "above"])
+        {
+            return Some("audio-balance");
+        }
+        // A time span can qualify an effect. It isn't by itself a
+        // reason to prefer the export-range chapter to that effect.
+        if contains(&["brighter", "brighten", "darker", "darken"])
+            && contains(&["second", "minute"])
+            && !export
+            && !contains(&["theme", "appearance", "mode"])
+        {
+            return Some("exposure");
+        }
+        if contains(&["bright", "dark", "blown", "overexposed", "underexposed"])
+            && !contains(&[
+                "theme",
+                "mode",
+                "appearance",
+                "light",
+                "color",
+                "grade",
+                "shadow",
+                "highlight",
+                "black",
+            ])
+            && (contains(&["see", "face", "sun", "sky", "picture", "image"]) || has(raw, &["too"]))
+        {
+            return Some("exposure");
+        }
         let uneven = contains(&["loud"]) && contains(&["quiet", "soft", "whisper"]);
         let comparison = has(raw, &["than", "compared", "relative", "versus", "vs"])
             && contains(&[
@@ -1239,6 +1337,118 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
     None
 }
 
+// Very short questions lose their subject if the search index discards
+// pronouns. Compare the entire sentence before stemming. An introduction
+// followed by a specific task should still bring up the task.
+fn general_question(raw: &[String], previous: Option<&str>) -> Option<&'static str> {
+    let words = raw
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !["please", "really", "actually", "currently", "just", "even"].contains(w))
+        .collect::<Vec<_>>();
+    let words = match words.as_slice() {
+        ["can" | "could" | "will", "you", ..] => &words[1..],
+        _ => words.as_slice(),
+    };
+    match words {
+        ["you", "see" | "read" | "watch" | "access", "my" | "the" | "this", "screen" | "project" | "video" | "timeline" | "footage" | "movie" | "files"]
+        | ["you", "see" | "know" | "watch", "what", "i", "m" | "am", "doing" | "editing"]
+        | ["you", "see" | "know", "what", "i", "m" | "am", "working", "on"]
+        | ["what", "do" | "can", "you", "see" | "know" | "read"] => return Some("help-privacy"),
+        ["you", "do" | "make" | "edit", "it" | "that" | "this", "for", "me"]
+        | ["you", "edit", "for", "me"] => return Some("talk-to-studio"),
+        ["how" | "where", "do" | "can", "i", "watch" | "play", "it" | "this" | "that"]
+        | ["how", "do", "i", "play" | "watch"] => return Some("playhead"),
+        ["where", "do" | "did", "my" | "the", "files", "go"]
+        | ["where", "are", "my" | "the", "files"] => return Some("file-choices"),
+        _ => {}
+    }
+    let next = words.join(" ");
+    if previous.is_none()
+        && matches!(
+            next.as_str(),
+            "help me"
+                | "walk me through it"
+                | "what s next"
+                | "what next"
+                | "what do i do next"
+                | "what do i do now"
+                | "now what"
+        )
+    {
+        return Some("quick-start");
+    }
+    let subject = words
+        .iter()
+        .copied()
+        .filter(|w| {
+            ![
+                "i", "ve", "m", "am", "a", "the", "an", "you", "can", "could", "will", "do",
+                "have", "this", "my", "to", "me", "here", "so", "help", "before", "now",
+            ]
+            .contains(w)
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    matches!(
+        subject.as_str(),
+        "no idea what"
+            | "no idea where start"
+            | "not know what"
+            | "don t know what"
+            | "don t know where start"
+            | "lost"
+            | "clueless"
+            | "new"
+            | "where start"
+            | "how start"
+            | "where begin"
+            | "what first"
+            | "get started"
+            | "want make video"
+            | "want make movie"
+            | "how make video"
+            | "how make movie"
+            | "make video"
+            | "make movie"
+            | "never edited video"
+            | "never edited anything"
+            | "never edited anything in life"
+            | "show around"
+            | "teach"
+            | "give tour"
+            | "what looking at"
+            | "walk through step by step"
+            | "take through step by step"
+            | "guide step by step"
+            | "opened app what"
+            | "downloaded studio lost"
+            | "opened studio lost"
+            | "installed studio lost"
+            | "opened program what"
+            | "opened studio what"
+            | "installed studio what"
+            | "don t know anything about making video"
+            | "know nothing about video editing"
+            | "know nothing about editing"
+            | "teach editing"
+            | "teach video editing"
+    )
+    .then_some("quick-start")
+}
+
+fn direct(id: &str) -> Vec<Hit> {
+    topic(id)
+        .map(|topic| Hit {
+            topic,
+            focus: 0,
+            continuation: false,
+            score: 1.0,
+        })
+        .into_iter()
+        .collect()
+}
+
 /// Return an empty list when there is insufficient support. The previous
 /// anchor can supply context for an elliptical follow-up, never new evidence.
 pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
@@ -1246,14 +1456,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         return vec![];
     }
     if let Some(entry) = crate::glossary::lookup(question) {
-        if let Some(topic) = topic(&entry.topic) {
-            return vec![Hit {
-                topic,
-                focus: 0,
-                score: 1.0,
-                continuation: false,
-            }];
-        }
+        return direct(&entry.topic);
     }
     // The manual cannot identify a user's projects, clips, or people.
     let lower = question.trim().to_lowercase();
@@ -1367,9 +1570,9 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     {
         query.extend(words("time warp speed"));
     }
-    // A beginner may not have the vocabulary for any editing tools yet.
-    // Match the whole question so that "I’m lost, how do I fix my audio?"
-    // and a follow-up like "what’s next?" keep their specific subject.
+    if let Some(id) = general_question(&raw, previous) {
+        return direct(id);
+    }
     let plain = raw.join(" ");
     let plain = plain.strip_prefix("please ").unwrap_or(&plain);
     // Otherwise the only indexed word here is "audio" or "sound".
@@ -1381,58 +1584,6 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
             | "where did the audio go"
     ) {
         query.push("missing".to_owned());
-    }
-    if matches!(
-        plain,
-        "i have no idea what to do"
-            | "i have no idea what to do now"
-            | "i do not know what to do"
-            | "i don t know what to do"
-            | "i don t know what to do now"
-            | "i have no idea where to start"
-            | "i don t know where to start"
-            | "i m lost"
-            | "i am lost"
-            | "i m clueless"
-            | "i am clueless"
-            | "i m new"
-            | "i am new"
-            | "where do i even start"
-            | "where do i start"
-            | "how do i start"
-            | "where do i begin"
-            | "what do i do first"
-            | "help me get started"
-            | "i ve never edited a video before"
-            | "i have never edited a video before"
-            | "show me around"
-            | "teach me"
-    ) || matches!(
-        plain,
-        "help me"
-            | "walk me through it"
-            | "what s next"
-            | "what next"
-            | "what do i do next"
-            | "what do i do now"
-            | "now what"
-    ) && previous.is_none()
-    {
-        query = words("make my first video");
-    } else if matches!(
-        plain,
-        "what is a track"
-            | "what s a track"
-            | "what are tracks"
-            | "what is a clip"
-            | "what s a clip"
-            | "what is the timeline"
-            | "what s the timeline"
-            | "what is a timeline"
-            | "what does playhead mean"
-            | "what is the play head"
-    ) {
-        query = words("understand timeline playhead");
     }
     // Bare requests for help contain only conversational filler after
     // normalization. They describe the help panel itself.
@@ -1550,6 +1701,15 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     {
         return vec![];
     }
+    if matches!(query.as_slice(), [verb] if verb == "export") {
+        return direct("range-export");
+    }
+    if !agent_author && !keep_previous {
+        if let Some(id) = clips::part_of_shot(&query, &raw).or_else(|| clips::streams(&query, &raw))
+        {
+            return direct(id);
+        }
+    }
     let preferred = if agent_recovery {
         Some("agent-recovery")
     } else {
@@ -1588,25 +1748,27 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         ],
     ) || (!sound_clip && has(&query, &["audio", "sound", "voice", "music"]))
         || gap_is_target;
-    let about_help = has(
-        &raw,
-        &[
-            "help",
-            "question",
-            "questions",
-            "conversation",
-            "conversations",
-            "chat",
-            "chats",
-            "ask",
-            "asked",
-            "data",
-            "privacy",
-            "footage",
-            "lfm3",
-            "model",
-        ],
-    );
+    let about_help = has(&raw, &["video", "clip", "movie", "files"])
+        && has(&raw, &["internet", "online"])
+        || has(
+            &raw,
+            &[
+                "help",
+                "question",
+                "questions",
+                "conversation",
+                "conversations",
+                "chat",
+                "chats",
+                "ask",
+                "asked",
+                "data",
+                "privacy",
+                "footage",
+                "lfm3",
+                "model",
+            ],
+        );
     for e in &idx.entries {
         let same = keep_previous && previous == Some(&e.topic.id);
         if !(same && navigation)
@@ -1628,6 +1790,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
                     (local_model && !named_agent)
                         || (!agent_recovery && (service || has(&query, &["playback"])))
                 }
+                "trim-choices" | "hide-picture" => true, // Only an explicit request to keep sound or hide picture.
                 "audio-balance" => preferred != Some("audio-balance"),
                 "help-privacy" => !about_help,
                 _ => false,

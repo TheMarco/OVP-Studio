@@ -146,6 +146,10 @@
 </section>
 <section id="media">
 <h2>Import and organize media</h2>
+<h3 id="file-choices">Where are my files?</h3>
+<p><strong>Recordings</strong> appear in Media after you import them. Clear the search and choose All to see the full collection. A missing recording may need to be reconnected.</p>
+<p><strong>Your editable project</strong> is the .ovp project you named when you started. Look for it in Recent Projects. Keep its media with it.</p>
+<p><strong>A movie you can play outside Studio</strong> is a separate export. Look in the location you chose in Export. Saving the project alone leaves the movie for you to export.</p>
 <h3 id="import-files">Bring in a batch</h3>
 <ul>
 <li><strong>Mac</strong> · Choose <strong>File → Import Media Files…</strong> and select one or more files. Leave <strong>Also append to the timeline</strong> off to sort your takes first. Opening a movie directly from Finder also places it on the timeline.</li>
@@ -252,13 +256,24 @@
 <p data-editor="portable">On Windows and Ubuntu, choose <strong>Tracks</strong> above the timeline. Click <strong>Lock</strong> to protect a row or the red <strong>Locked</strong> button to unlock it.</p>
 <p>Locks protect clips from changes while still allowing playback. If a linked move or trim is blocked, check both the picture and sound rows. Keep a finished track locked if you want it to stay put.</p>
 <h3 id="linked-sound">Separate picture and sound</h3>
-<p data-editor="mac">On Mac, use <strong>Picture</strong> or <strong>Sound</strong> in Source to take a single stream. For a linked pair already on the timeline, turn off the chain button, <strong>Linked Selection</strong>, to edit the sound alone. Turn it back on for linked edits. Check sync before continuing.</p>
+<p>To keep the picture, select the sound strip and switch <strong>Enabled</strong> to <strong>Disabled</strong> in Inspector. To keep the sound, do the same on the picture strip. To keep both, leave both enabled. Deleting a linked clip can remove both parts.</p>
+<p data-editor="mac">On Mac, use <strong>Picture</strong> or <strong>Sound</strong> in Source to take a single stream. For a linked pair already on the timeline, turn off the chain button, <strong>Linked Selection</strong>, and click only the strip to change. To trim just the picture, select the picture strip and leave the sound alone. Turn linking back on for linked edits. Check sync before continuing.</p>
 <p data-editor="portable">On Windows and Ubuntu, open the take in Source. Choose <strong>Video only</strong> or <strong>Audio only</strong> and place the streams separately. Moving, trimming, splitting or deleting an existing linked clip also affects its partner.</p>
-<p>To remove the sound without losing the picture, select the audio clip and switch <strong>Enabled</strong> to <strong>Disabled</strong> in Inspector.</p>
+<h3 id="hide-picture">Hide the picture and keep the sound</h3>
+<p>Play the shot and check that you can hear its sound on a separate audio strip. Pause. Click just the picture strip on a video row like V1. In Inspector, switch <strong>Enabled</strong> to <strong>Disabled</strong>. The sound clip stays in place. Deleting a linked clip can remove both parts.</p>
+<p>Play it again. You should hear the same sound over any other picture at that point. A black viewer is normal if there’s no other picture there. To bring the shot back, select its picture strip and switch <strong>Disabled</strong> to <strong>Enabled</strong>.</p>
 <h3 id="playhead">What is a playhead?</h3>
-<p>The playhead is the vertical line on the timeline. It marks the moment you see in the viewer. Click the row of time numbers above a clip to move the line there. Press Space to play or pause. Moving the line leaves your edit unchanged.</p>
+<p>The playhead is the vertical line on the timeline. It marks the moment you see in the viewer. Click the row of time numbers above a clip to move the line there. Press Space to play or pause. While paused, use the single right or left arrow in the playback controls to step one frame at a time. Look for <strong>1f</strong> on Windows and Ubuntu. Moving the line leaves your edit unchanged.</p>
 <p>The timeline is a map of your movie, read from left to right. Each horizontal row is a track. A clip is one piece of a recording on a track. The pictures and the sound from the same recording can appear on separate rows.</p>
 <p>If the viewer is black, check that the line crosses a picture clip. A gap or a sound clip alone has no picture. The Source viewer has a separate playhead for choosing part of the original recording.</p>
+<h3 id="trim-choices">Which part should you keep?</h3>
+<p>To keep a short section in a new file, <a href="#range-export">export a range</a>. Set In on the first picture you want and Out on the last. This leaves your timeline intact.</p>
+<p>To change the edit itself, choose the part to <strong>remove</strong>. Trim the <a href="#trim-start">left edge for the beginning</a> or the <a href="#shorten">right edge for the end</a>. To <a href="#cut-middle">remove the middle</a>, split twice and check the piece between the cuts. To <a href="#remove-clip">remove one whole clip</a>, select it and check its linked sound first.</p>
+<h3 id="trim-start">Trim the start of a shot</h3>
+<p>Find the first picture to keep. Click the time numbers above the clip so the playhead sits on that picture. Check which sound goes with the shot.</p>
+<p data-editor="mac">On Mac, drag the <strong>left edge</strong> of the clip to the right toward the playhead. The left edge changes the beginning. Dragging the middle moves the entire shot.</p>
+<p data-editor="portable">On Windows and Ubuntu, select the shot and choose <strong>Split at Playhead</strong>. Confirm that you see two pieces. Select only the unwanted piece on the left, check the linked sound, then choose <strong>Remove</strong>. Ripple brings later material forward. Place leaves a gap.</p>
+<p>Watch the new start before closing a gap. If you need to close up, select the clip after the empty space. In Tools choose Close gap before on Mac or Close previous gap on Windows and Ubuntu. Check the other tracks. Undo if anything slipped out of sync.</p>
 <h3 id="shorten">Shorten a clip</h3>
 <p data-editor="mac">On Mac, drag the right edge of the timeline clip left to end earlier, or the left edge right to start later. Use <strong>Place</strong> to keep later shots where they are. Use <strong>Ripple</strong> to move later shots up when trimming the end. Check the linked audio before you let go.</p>
 <p data-editor="mac">For a precise Mac trim, select a picture clip. In <strong>Inspector → Timing</strong> enter its new <strong>Length</strong> in frames and press Return. At 24 frames per second, 48 frames last two seconds.</p>
@@ -463,7 +478,7 @@
 <p>For SCC and MCC, a first caption between 01:00 and 01:05 (hours and minutes) usually indicates a one-hour programme clock. Studio removes that hour on import and in source search. Select <strong>Keep timecodes</strong> to preserve it. Live roll-up text is grouped as it appears.</p>
 <p>Studio reads SRT and WebVTT as plain text. It removes inline styling, decodes common entities and keeps line breaks. Each SRT timing line starts a cue, even when the separator is missing. Studio removes the cue number immediately above the timing line. Text after a blank line stays with the current cue until the next timing line. Check the import report for empty cues and cues too short to fit a free frame. One Undo removes the whole import, including long subtitle files.</p>
 <p>Enter whole frames for <strong>Start</strong> and <strong>End</strong>. End is the first frame after the cue. If subtitles are late, subtract the same amount from both numbers. If they are early, add to both. At 24 frames per second, six frames move a line by a quarter of a second. Click <strong>Apply correction</strong> and play across the join. Choose <strong>Split at playhead</strong> inside a cue or <strong>Merge with next</strong> to join adjacent lines. The correction fields update to show the selected cue’s new text and times. Save any changes you have typed with <strong>Apply correction</strong> before merging or splitting.</p>
-<p>Choose Classic, Lower, Center or Highlight for the track. Highlight estimates word timing. Very short cues stay plain. Reapply the style after corrections. SRT and VTT exports carry text and timing without the animated appearance.</p>
+<p>Choose Classic, Lower, Center or Highlight for the track. The caption panel uses preset styles and has no separate font size control. For a short label with a size you choose, use a title in Motion. Highlight estimates word timing. Very short cues stay plain. Reapply the style after corrections. SRT and VTT exports carry text and timing without the animated appearance.</p>
 <h3 id="passage">Remove a spoken passage from the film</h3>
 <p><strong>Preview passage removal affects all tracks, including music.</strong> Try it on an <a href="#cuts">alternate cut</a> first. Select a cue, adjust Start and End to cover the unwanted time and choose <strong>Preview passage removal</strong>. Check the affected tracks and the two sides of the join. Cancel to keep editing or apply to remove that time and close the gap.</p>
 <p>Picture, sound, overlays, captions, beats and marker ranges follow the edit. A lock on an affected track stops the operation. To fix a spelling mistake, use <strong>Apply correction</strong>.</p>
@@ -692,7 +707,7 @@
 <h3 id="range-export">Export a range or the whole film</h3>
 <ol>
 <li>Confirm the active cut. Hide all caption tracks for a clean picture and <a href="#captions">export the subtitle file</a> separately. Leave a language visible to burn it into the movie.</li>
-<li>For a short review, set timeline In and Out on the first and last frames to include. At 24 fps use frames 96 through 167 for the second shot of North Atlantic.</li>
+<li>To keep only part of a movie in a new file, set timeline In and Out on the first and last frames to include. The timeline stays intact. For the first ten seconds at 24 fps, use frames 0 through 239. At 24 fps use frames 96 through 167 for the second shot of North Atlantic.</li>
 <li>On Mac, choose <strong>File → Export Checked Master…</strong> or <kbd>Shift-Command-E</kbd>. On Windows and Ubuntu, open <strong>Export Master…</strong>. Enable <strong>Export In to Out</strong> on Mac or <strong>Render In to Out</strong> on Windows and Ubuntu for a range. Leave it off for the whole film.</li>
 <li>Choose a preset and review preflight. If media is offline, reconnect its drive or <a href="#relink">relink the original</a>. Give the export its own filename.</li>
 <li>On Mac, choose <strong>Render Checked Master</strong>. On Windows and Ubuntu, choose <strong>Save master as…</strong> and confirm the destination, or choose <strong>Browse…</strong> and then <strong>Render master</strong>. Wait for verification and play the result before sharing.</li>

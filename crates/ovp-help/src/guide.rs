@@ -89,6 +89,7 @@ pub(crate) fn target(
         let mut tour = crate::lessons::find("color", editor)?;
         let all = tour.steps;
         let wheels = asks_about(&[
+            "circle",
             "wheel",
             "lift",
             "gamma",
@@ -96,6 +97,8 @@ pub(crate) fn target(
             "shadow",
             "midtone",
             "highlight",
+            "blown",
+            "overexposed",
         ]);
         let (label, range) = match topic {
             "white-balance"
@@ -105,7 +108,7 @@ pub(crate) fn target(
             }
             "white-balance" => ("White balance", 0..2),
             _ if saturation && !asks_about(&["contrast"]) => ("Saturation", 2..3),
-            _ if asks_about(&["contrast"]) && !saturation => ("Contrast", 3..4),
+            _ if asks_about(&["contrast", "washed", "flat"]) && !saturation => ("Contrast", 3..4),
             _ if wheels => {
                 if editor == Editor::Mac {
                     tour.control = "grade-wheels";
@@ -114,7 +117,7 @@ pub(crate) fn target(
                     4
                 } else if asks_about(&["gamma", "midtone"]) {
                     5
-                } else if asks_about(&["gain", "highlight"]) {
+                } else if asks_about(&["gain", "highlight", "blown", "overexposed"]) {
                     6
                 } else {
                     4
@@ -272,6 +275,13 @@ pub(crate) fn target(
     }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "playhead" if asks_about(&["frame"]) => "step-frame",
+            "playhead"
+                if asks_about(&["play", "watch", "playback", "pause"])
+                    && !asks_about(&["playhead", "ruler"]) =>
+            {
+                "play"
+            }
             "undo" if asks_about(&["redo"]) && !asks_about(&["undo"]) => "redo",
             "silent-playback"
                 if asks_about(&["speaker", "headphone", "device", "output"])

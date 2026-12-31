@@ -268,6 +268,24 @@
           "need": "timeline"
         },
         {
+          "label": "Move one frame",
+          "instruction": "Pause. Click the single right chevron to see the next picture, or the single left chevron to go back one. Watch the time change.",
+          "detail": "A frame is one picture in a movie. At 24 frames per second, 24 small steps take you one second forward. Use this to find the exact moment a shot should end.",
+          "control": "step-frame",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Move one frame",
+          "instruction": "Pause. Below the viewer, click 1f ▶ to see the next picture or ◀ 1f to go back one. Watch the time change.",
+          "detail": "A frame is one picture in a movie. At 24 frames per second, 24 small steps take you one second forward. Use this to find the exact moment a shot should end.",
+          "control": "step-frame",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
           "label": "Read the tracks",
           "instruction": "Look at the rows below the ruler. Picture clips show images. Sound clips can show peaks where the sound is louder.",
           "detail": "Each row is a track. A clip is one use of a recording on a track. A higher picture layer can cover another. The sound and picture from one recording can be linked so they move together.",
@@ -325,6 +343,85 @@
           "control": "ruler",
           "panel": "Timeline",
           "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "trim-start",
+      "label": "Trim the beginning",
+      "question": "How do I trim the start of a clip?",
+      "panel": "Timeline",
+      "control": "ruler",
+      "steps": [
+        {
+          "label": "Find the first good picture",
+          "instruction": "Click the time numbers above your clip where the good part starts. Watch the viewer. Stop on the first picture you want to keep.",
+          "detail": "The red line is the playhead. Everything in this clip to its left will be trimmed away. Check that you aren’t cutting into the first word.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Move the left edge",
+          "instruction": "Select the picture. Grab its left edge and drag it right toward the red line. Check the linked sound before releasing.",
+          "detail": "The left edge changes where the shot begins. If the whole shot moved, use Undo and try closer to the edge. Hold Option if the edge jumps past your mark.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Split at the first good picture",
+          "instruction": "Select just the picture you want to shorten. With the playhead inside it, click Split at Playhead once. Look for two pieces.",
+          "detail": "The right piece should start with the first picture you want to keep. If you don’t see two pieces, stop and check where you placed the line.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Keep the right piece",
+          "instruction": "Check that you see two pieces. Click only the unwanted piece on the left and check its linked sound. Choose Mode: Ripple to close up or Place to leave room.",
+          "detail": "Make sure the highlighted section ends at the red line. If it continues to the right or a different clip is selected, stop and reselect.",
+          "control": "edit-mode-toggle",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Remove only the opening",
+          "instruction": "With just the unwanted left piece selected, click Remove. If you don’t see the separate piece on the right, stop and check the split.",
+          "detail": "Remove changes the timeline and keeps the original recording. If you removed too much, Undo once and check the two pieces.",
+          "control": "remove-clip",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the new start",
+          "instruction": "Play from just before the first picture you kept. If you cut off a word, use Undo. If there’s an unwanted gap, select the clip after it and continue.",
+          "detail": "The picture and sound should start together. If the pacing is right and there’s no gap to close, choose Done.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close gap before. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close previous gap. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "portable"
         }
       ]
     },

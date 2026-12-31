@@ -63,7 +63,7 @@ struct BottomTransportView: View {
                 }
                 .help("Shuttle Forward (L)")
                 transportBtn(icon: "chevron.right", label: "Step forward one frame", active: false) { store.seek(to: store.currentFrame + 1) }
-                    .help("Step Forward 1 Frame (→)")
+                    .help("Step Forward 1 Frame (→)").helpSpotlight("step-frame")
                 transportBtn(icon: "repeat", label: "Loop playback", active: store.loopEnabled, activeColor: StudioTheme.studioCyan) {
                     store.loopEnabled.toggle()
                 }

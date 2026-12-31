@@ -651,8 +651,8 @@
       "steps": [
         {
           "label": "Work on one part",
-          "instruction": "Click the chain button near Ripple to turn off Linked Selection if it is on. Select just the sound strip. Check the outline before editing.",
-          "detail": "Turning off linked selection lets you work on one part without breaking the link permanently. Moving only the sound can put voices out of time with lips.",
+          "instruction": "Click the chain button near Ripple to turn off Linked Selection if it is on. Click only the strip you want to change. Check its outline before editing.",
+          "detail": "To keep the audio where it is, change the picture strip on V1. To edit the sound, select its strip on A1. Moving only one part can put voices out of time with lips.",
           "control": "linked",
           "panel": "Toolbar",
           "editor": "mac"

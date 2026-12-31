@@ -1406,3 +1406,114 @@ fn unambiguous_edits_keep_their_direct_instructions() {
         }
     }
 }
+
+#[test]
+fn ordinary_words_distinguish_which_part_of_a_shot_to_keep() {
+    for editor in ["mac", "portable"] {
+        let ctx = json!({"editor":editor,"projectOpen":true});
+        for (question, lesson, first) in [
+            (
+                "Can I keep only the first ten seconds?",
+                "range-export",
+                "mark-in",
+            ),
+            ("Cut off the first 10 seconds", "trim-start", "ruler"),
+            ("Remove the last 10 seconds", "shorten", "ruler"),
+            (
+                "I only need the last 3s of my clip",
+                "range-export",
+                "mark-in",
+            ),
+            (
+                "How do I remove 3 seconds from the middle?",
+                "cut-middle",
+                "ruler",
+            ),
+            ("Remove the first clip", "remove-clip", "timeline"),
+            ("Can I inch forward a frame?", "playhead", "step-frame"),
+            ("How do I stop it playing?", "playhead", "play"),
+            (
+                "Can I save this one frame as a photo?",
+                "still-frame",
+                "still",
+            ),
+        ] {
+            let a = ask(question, ctx.clone());
+            let d = a["destinations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["lesson"] == lesson)
+                .unwrap_or_else(|| panic!("{editor} {question} {:?}", a["source"]["id"]));
+            assert_eq!(
+                d["lesson"], lesson,
+                "{editor} {question} {:?}",
+                a["source"]["id"]
+            );
+            let step = &d["steps"][d["start"].as_u64().unwrap() as usize];
+            assert_eq!(step["control"], first, "{editor} {question}");
+        }
+        for question in [
+            "Keep the sound but delete the picture",
+            "Remove the video without deleting the audio",
+            "Keep the picture but delete the sound",
+            "Get rid of the sound and keep the video",
+            "Keep the video and don't remove the sound",
+            "Can I keep only the picture?",
+            "Keep the video, sound off",
+            "I don't want the audio. Remove it and keep the video",
+            "Keep the video without the sound, just mute it",
+            "I only want the audio from this video",
+        ] {
+            let a = ask(question, ctx.clone());
+            assert_eq!(a["source"]["id"], "linked-sound", "{editor} {question}");
+            let links = a["destinations"].as_array().unwrap();
+            assert_eq!(links.len(), 4, "{editor} {question}");
+            for (id, need) in [("mute", "audio"), ("hide-picture", "picture")] {
+                let d = links.iter().find(|d| d["lesson"] == id).unwrap();
+                let change = d["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["control"] == "clip-enable")
+                    .unwrap();
+                assert_eq!(change["need"], need, "{editor} {question}");
+                assert!(change["instruction"].as_str().unwrap().contains("Disabled"));
+            }
+        }
+        for question in [
+            "Trim my clip to remove the first 10 seconds",
+            "Cut from 10 seconds to the end",
+            "Remove everything except the first 10 seconds of the second clip",
+            "Remove the first 10 seconds of the second clip",
+            "Delete the end of the second clip",
+        ] {
+            let a = ask(question, ctx.clone());
+            assert_eq!(a["source"]["id"], "trim-choices", "{editor} {question}");
+            let ids = a["destinations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| d["lesson"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                ids,
+                [
+                    "range-export",
+                    "trim-start",
+                    "shorten",
+                    "cut-middle",
+                    "remove-clip"
+                ]
+            );
+        }
+        let q = ask("Where do my files go?", ctx);
+        let actions = q["destinations"].as_array().unwrap();
+        assert_eq!(actions.len(), 4);
+        let keys = actions
+            .iter()
+            .map(|d| d["control"].as_str().unwrap())
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(keys.len(), 4, "{editor} {keys:?}");
+    }
+}

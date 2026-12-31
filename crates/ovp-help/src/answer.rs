@@ -237,6 +237,57 @@ pub(crate) fn respond(
             destinations.push(d);
         }
         (Some("If the words appear too early or late, adjust timing. If they disappeared or you want a clean picture, check track visibility."), Some("Captions"))
+    } else if topic.id == "trim-choices"
+        || topic.id == "linked-sound"
+            && definition.is_none()
+            && !crate::lessons::is_prompt("linked-sound", native, text)
+            && !terms
+                .iter()
+                .any(|t| matches!(t.as_str(), "detach" | "unlink" | "separate" | "split"))
+    {
+        // Never choose which part to discard on the strength of a keyword.
+        // Distinct keys also identify separate lessons that start on the ruler.
+        let options: &[(&str, &str)] = if topic.id == "trim-choices" {
+            &[
+                ("range-export", "Keep a section in a new file"),
+                ("trim-start", "Remove the beginning"),
+                ("shorten", "Remove the end"),
+                ("cut-middle", "Remove the middle"),
+                ("remove-clip", "Remove a whole clip"),
+            ]
+        } else {
+            &[
+                ("mute", "Keep the picture, mute sound"),
+                ("hide-picture", "Keep sound, hide the picture"),
+                ("keep-sound", "Protect the original sound"),
+                ("linked-sound", "Edit each part separately"),
+            ]
+        };
+        if question.context.project_open {
+            for &(id, label) in options {
+                if let Some(mut d) = crate::lessons::find(id, native) {
+                    d.label = label;
+                    d.control = id;
+                    destinations.push(d);
+                }
+            }
+        }
+        (None, None)
+    } else if topic.id == "file-choices" {
+        if question.context.project_open {
+            for (id, label) in [
+                ("import-files", "Import a recording"),
+                ("media-layout", "Find imported files"),
+                ("save-project", "My editable project"),
+                ("mp4", "Make a movie file"),
+            ] {
+                if let Some(mut tour) = crate::lessons::find(id, native) {
+                    tour.label = label;
+                    destinations.push(tour);
+                }
+            }
+        }
+        (None, None)
     } else if topic.id == "audio-balance" {
         if question.context.project_open {
             for (id, label) in [
@@ -522,6 +573,7 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
     // that cover several independent actions.
     let chosen = match topic.id.as_str() {
         "help-privacy" => return all,
+        "file-choices" => topic.passages.iter().map(String::as_str).collect(),
         "cue-edit" => match crate::search::cue_focus(text, &terms) {
             "cue-visible" => with(&["To remove captions from the picture"]),
             "cue-time" | "cue-split" => with(&["Enter whole frames"]),

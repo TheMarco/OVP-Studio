@@ -69,3 +69,25 @@ fn follow_ups_and_typos_still_link_to_manual_topics() {
     }
     assert!(search("What's next?", Some("file:///invalid")).is_empty());
 }
+
+#[test]
+fn conversational_filler_does_not_choose_an_unrelated_edit() {
+    for question in [
+        "I just want to blur the first 10 seconds",
+        "I just want the first ten seconds brighter",
+        "I just want the first clip blurred for ten seconds",
+        "I only want the last shot blurred for two seconds",
+        "I only want to brighten the last minute",
+        "I just want to add music",
+        "I only need to adjust the video speed",
+    ] {
+        let results = search(question, None);
+        assert!(
+            !results.first().is_some_and(|h| matches!(
+                h.topic.id.as_str(),
+                "linked-sound" | "range-export" | "hide-picture" | "mute"
+            )),
+            "{question}"
+        );
+    }
+}

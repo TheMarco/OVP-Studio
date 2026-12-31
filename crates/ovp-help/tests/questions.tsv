@@ -539,3 +539,112 @@ track-lock	How do I lock a track?
 track-lock	How do I unlock the audio track?
 track-lock	What is the padlock on the track?
 undo	How do I redo my last change?
+quick-start	I don’t know anything about making a video
+quick-start	I just opened this app. Now what?
+quick-start	Can you show me around?
+quick-start	Where do I even begin?
+first-pass	Do you have a practice project I can play with?
+file-choices	Where do my files go?
+import-files	How do I get my iPhone videos in here
+media-layout	Can I see my footage as a list?
+place-media	I imported my video. Now what?
+missing-picture	There’s a black bit between the two videos
+place-media	Can I glue these videos end to end?
+trim-start	How do I trim the start of a clip?
+trim-choices	How can I get rid of the first ten seconds?
+shorten	I want to chop the end off
+cut-middle	How do I cut out a mistake?
+cut-middle	Cut out a cough
+undo	Bring back the bit I just deleted
+playhead	Where’s the play button?
+playback	Why is playback so jumpy?
+fade-audio	Can the music come in slowly?
+sync	My audio is ahead of the picture
+color	The picture looks washed out
+white-balance	Why is everything orange
+color	What are the three circles at the bottom?
+transform	It’s sideways
+transform	I want to zoom in on a face
+speed	Make this part go faster
+transitions	How do I go smoothly from one shot to another
+templates	How do I add my name below my face?
+cue-edit	How do I make the subtitles bigger?
+add-subtitles	How can deaf people read what I’m saying?
+remove-background	How do I get rid of this green wall
+save-project	How do I make sure I don’t lose my work?
+mp4	How do I turn this into one file?
+mp4	How can I watch it on my phone?
+still-frame	Can I get one picture out of my video?
+collect	How do I send the whole thing to another editor?
+agent-same-cut	Can I keep working while Codex edits?
+talk-to-studio	Can you do it for me?
+help-privacy	Can you see what I'm doing?
+help-privacy	Does any of my video go to the internet?
+quick-start	I just downloaded Studio. I'm lost.
+playhead	Can I inch forward a frame?
+playhead	How do I stop it playing?
+playhead	How can I watch what I've done so far?
+playback	My movie keeps stuttering when I hit play
+place-media	There's a thumbnail in the top left but nothing else happened
+import-files	Where can I drop an mp4 from my desktop?
+media-layout	Those little images are huge, is there a way to see them in rows?
+move-clip	It starts with two seconds of nothing
+trim-choices	I just want to lose the first 3 seconds of this clip
+trim-choices	Can I throw away the first 10 seconds?
+trim-choices	I left my camera running too long, can I trim the last few seconds?
+cut-middle	My dog barked halfway through. How can I cut that part out?
+undo	I accidentally erased something, can I get it back?
+linked-sound	I want to keep video but not the original audio
+linked-sound	Keep sound but delete the picture
+sync	I hear the talking before I see the lips move
+clean	My voice sounds like there's a fan blowing into the mic
+voiceover	Can I add my voice after I filmed it?
+practice-captions	I have a subtitles file already, how do I use it?
+color-scopes	What does the rainbow graph mean?
+close-color	How can I make the color wheels go away
+exposure	The sun is so bright you can't see anything
+hide-face	Can I hide a license plate in this?
+reverse-freeze	How do I pause a shot and hold it there for 2 seconds?
+range-export	Where is Export?
+range-export	Can I keep only the first ten seconds?
+range-export	I only need the first 5s of my clip
+range-export	Export the last ten seconds without deleting the rest
+still-frame	How do I save just the first frame as a picture?
+relink	I moved a file and now it won't play
+mp4	What do I do to turn my project into an actual video?
+review	Can I stop the AI from changing things
+trim-choices	Trim my clip to the first 10 seconds
+trim-choices	Trim the video down to the last 15 seconds
+trim-choices	Remove everything except the first 10 seconds
+trim-choices	Cut everything after the first 10 seconds
+trim-choices	Cut everything before the last 5 seconds
+trim-choices	Shorten it to the last 30 seconds
+trim-choices	Remove all but the first few seconds
+linked-sound	Keep the video without losing the audio
+linked-sound	Keep the sound without removing the picture
+linked-sound	Keep the video and don't remove the sound
+linked-sound	Keep the video without sound
+mute	I just want to mute the video
+linked-sound	I just want to remove the video audio
+linked-sound	Remove the video sound without losing the picture
+linked-sound	Keep only the video sound
+trim-choices	Delete the second clip from the end
+trim-choices	Remove the second clip from the start
+trim-choices	Trim the end of the second clip
+add-music	I just want to add music
+quick-start	I just want to make a video
+volume	I just want to make the music quieter
+trim-choices	Delete the second to last clip
+trim-choices	Remove the first and second clips
+trim-choices	Delete the second clip from the end of the timeline
+beat-edit	How do I cut my video to the music?
+range-export	I only want the middle 10 seconds
+range-export	I just need the opening 10 seconds
+range-export	I only want the first 10 seconds of the timeline
+range-export	I only need the first thirty seconds
+range-export	I only want the last couple of seconds
+range-export	I just need the first several seconds
+range-export	I only want the first half minute
+range-export	I only want ten seconds from the middle
+range-export	I just need ten seconds at the end
+range-export	I only want the first minute or two

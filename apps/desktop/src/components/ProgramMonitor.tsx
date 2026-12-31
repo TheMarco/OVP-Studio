@@ -326,7 +326,7 @@ export function ProgramMonitor({
             type="button"
             className="btn btn-sm"
             onClick={() => onSeek(Math.min(totalFrames, frame + 1))}
-            title="Step forward 1 frame (→)"
+            data-help="step-frame" title="Step forward 1 frame (→)"
           >
             1f ▶
           </button>

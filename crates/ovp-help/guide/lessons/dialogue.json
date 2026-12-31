@@ -28,7 +28,7 @@
         },
         {
           "label": "Make lines easy to read",
-          "instruction": "Try Lower for subtitles near the bottom. Use Classic to turn off word highlighting. Check a short and a long line in the viewer.",
+          "instruction": "Try Lower for subtitles near the bottom or Classic to switch off word highlighting. These presets have no separate size control. For one large label, use a title in Motion.",
           "detail": "Style applies to the whole track. Highlight estimates word timing. Apply it again after correcting text or timing. Very short lines can stay plain. Sidecar text stays unchanged.",
           "control": "cue-style"
         },
@@ -130,7 +130,7 @@
         },
         {
           "label": "Make lines easy to read",
-          "instruction": "Try Lower for subtitles near the bottom. Use Classic to turn off word highlighting. Check a short and a long line in the viewer.",
+          "instruction": "Try Lower for subtitles near the bottom or Classic to switch off word highlighting. These presets have no separate size control. For one large label, use a title in Motion.",
           "detail": "Style applies to the whole track. Highlight estimates word timing. Apply it again after correcting text or timing. Very short lines can stay plain. Sidecar text stays unchanged.",
           "control": "cue-style"
         },

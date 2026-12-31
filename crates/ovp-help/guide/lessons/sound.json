@@ -84,6 +84,38 @@
       ]
     },
     {
+      "id": "hide-picture",
+      "label": "Hide the picture and keep the sound",
+      "question": "How do I hide the picture?",
+      "panel": "Inspector",
+      "control": "hide-picture",
+      "steps": [
+        {
+          "label": "Check the sound",
+          "instruction": "Play the shot. Look for a separate sound strip on a row like A1. Pause where you can hear the sound you want to keep.",
+          "detail": "The picture and sound can move together as a linked pair. Deleting one can remove both. Hiding just the picture leaves their timing intact.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Hide just the picture",
+          "instruction": "Click the picture strip on a row like V1. In Inspector, click Enabled once so it reads Disabled. If it already reads Disabled, leave it.",
+          "detail": "Check the track name first. You want to hide the video clip, leaving its audio clip enabled. This hides the entire selected picture clip. Another picture underneath it can now show through.",
+          "control": "clip-enable",
+          "need": "picture"
+        },
+        {
+          "label": "Listen and check",
+          "instruction": "Play that spot. You should hear the same sound. If no other picture covers this time, the viewer will be black.",
+          "detail": "To bring the picture back, select the same picture strip and click Disabled in Inspector. To show a different image over this sound, place it on an available picture track.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
       "id": "fade-audio",
       "label": "Fade music in or out",
       "question": "How do I fade out music?",
