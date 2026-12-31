@@ -119,7 +119,7 @@
 </section>
 <section id="editing">
 <h2>Edit the cut</h2>
-<img class="guide-shot" src="../assets/edit.webp" width="2368" height="1472" alt="The edit workspace showing three clips on the picture track" loading="lazy">
+<img class="guide-shot" src="../assets/edit.webp" width="2960" height="1840" alt="The edit workspace showing three clips on the picture track" loading="lazy">
 <p>Build the sequence in the timeline and use the inspector for fine adjustments. When clips carry different values for one control, the inspector shows <strong>Mixed</strong> and your edit applies to clips carrying that effect.</p>
 <ol>
 <li>Select a clip, then drag an edge to trim it. For an exact edit, set the head, tail or length in the inspector. In the sample, the first cut is at frame 96.</li>
@@ -192,7 +192,7 @@
 <p>Select the outgoing picture clip. The next shot must touch it on the same track. Open <strong>Transitions</strong>, choose dissolve, dip, wipe, push or zoom, enter 2–600 frames and choose <strong>Apply at end of shot</strong>.</p>
 <p>Both sources need spare frames called handles. A 12-frame transition needs six frames after the outgoing shot’s last used frame and six before the incoming shot’s first. If it fails, shorten the transition or trim the shots to leave more material.</p>
 <h3 id="media-transitions">Use your own still or movie as a transition</h3>
-<p>Import a grayscale image or movie into Media. Select the outgoing shot and open <strong>Transitions → Mask</strong>. Choose the media and set the transition length. Studio centers the mask and crops its edges to fill the frame without stretching it. Transparent areas use a normal dissolve. Partly transparent areas blend the mask with that dissolve. For a still, dark areas reveal the next shot first. A black-to-white gradient makes a wipe. Flip it to change direction, invert the brightness to swap light and dark, or increase softness to feather the edge.</p>
+<p>Import a grayscale image or movie into Media. Select the outgoing shot and open <strong>Transitions → Mask</strong>. Choose the media and set the transition length. Studio centers the mask and crops its edges to fill the frame without stretching it. Transparent areas use a normal dissolve. Partly transparent areas blend the mask with that dissolve. For a still, dark areas reveal the next shot first. A black-to-white gradient makes a wipe. Flip it to change direction, invert the brightness to swap light and dark, or increase softness to feather the edge.<img class="guide-shot control-shot" src="../assets/mask.webp" width="676" height="612" alt="Mask transition using Wipe.mov at 100% softness over 12 frames" loading="lazy"></p>
 <p>A movie plays once over the transition. At 100% softness, white shows the incoming shot, black keeps the outgoing shot and gray blends them. Try a movie that starts black and ends white. Use <strong>Play backwards</strong> to reverse its timing. Choose <strong>Apply at end of shot</strong> and scrub across the cut. Apply again to replace the mask or use Undo.</p>
 <p>Keep the mask with the project. Use a build that supports media masks to open the edit. For other editors, send a rendered reference and the mask file. OTIO substitutes a dissolve and FCPXML carries generic timing on the primary storyline.</p>
 <h3 id="templates">Reuse a title or animate a control</h3>
@@ -202,7 +202,7 @@
 <li>Set at least two numeric keys on one control in <a href="#motion">Motion</a>. In <strong>Easing</strong>, inspect the value graph, choose a preset and select <strong>Apply easing</strong>.</li>
 </ol>
 <h3 id="custom-easing">Adjust Bézier easing</h3>
-<p>Open <strong>Titles and animation</strong> and choose <strong>Custom Bézier</strong> under <strong>Easing</strong>. The horizontal axis shows elapsed time. The vertical axis shows progress between two values. Drag the first handle to change how the move starts and the second to change how it ends.</p>
+<p>Open <strong>Titles and animation</strong> and choose <strong>Custom Bézier</strong> under <strong>Easing</strong>. The horizontal axis shows elapsed time. The vertical axis shows progress between two values. Drag the first handle to change how the move starts and the second to change how it ends.<img class="guide-shot control-shot" src="../assets/bezier.webp" width="676" height="464" alt="Bézier curve with a slow start and finish, using handles at (0.42, 0) and (0.58, 1)" loading="lazy"></p>
 <p>For a slow start and finish, enter <strong>0.42, 0, 0.58, 1</strong> in the four boxes in order. Each coordinate ranges from 0 to 1. Choose <strong>Apply easing</strong> and play the move. Hold spans keep their steps. Applying another curve starts from the keys you set. Editing an intermediate key makes it one of those keys.</p>
 <h3 id="copy-keys">Copy a keyframe or a range</h3>
 <p>In <strong>Titles and animation</strong>, choose a property and set the first and last key. Use the same key twice to copy one value. Choose <strong>Copy</strong>, select the receiving clip and property, then position the playhead inside that clip and choose <strong>Paste at playhead</strong>.</p>
@@ -256,7 +256,7 @@
 </ol>
 <p>For a weak match, use <strong>Align by hand</strong>. Find the same clap on both recordings. Enter the time in milliseconds from the start of each clip. For example, a clap two seconds into the reference is 2000 ms, wherever the reference sits on the timeline.</p>
 <h3 id="dynamic-loudness">Even out an uneven recording</h3>
-<p>Select a recorded audio clip up to ten minutes long and open <strong>Dynamic loudness</strong>. Start at −18 LUFS with 9 dB maximum gain. Choose <strong>Check gain</strong> to see the proposed adjustment without changing the clip.</p>
+<p>Select a recorded audio clip up to ten minutes long and open <strong>Dynamic loudness</strong>. Start at −18 LUFS with 9 dB maximum gain. Choose <strong>Check gain</strong> to see the proposed adjustment without changing the clip.<img class="guide-shot control-shot" src="../assets/loudness.webp" width="676" height="370" alt="Dynamic loudness set to −18 LUFS with a maximum gain of 9 dB" loading="lazy"></p>
 <p>If a passage measures −31 LUFS, a 9 dB boost can lift it to about −22 LUFS. To bring it closer to −18 LUFS, raise <strong>Max gain</strong> and listen for room noise between words. The gain limit ranges from 1 to 18 dB and the target from −36 to −10 LUFS. Peak protection can reduce the boost.</p>
 <p>Choose <strong>Apply leveling</strong> to add a separate gain curve. Choose <strong>Update leveling</strong> to replace it or <strong>Remove leveling</strong> to remove it. Studio measures short passages of the trimmed take, holds the gain through speech pauses and anticipates peaks. Your gain keys, fades, ducking and mixer settings still apply. The target guides individual passages. Check the final mix for delivery loudness and peaks.</p>
 <p><strong>Update leveling</strong> replaces the leveling curve, including any changes you made to its keys. Use <strong>Remove leveling</strong> to keep only your other processing. You can undo either edit.</p>
@@ -386,7 +386,7 @@
 <li>Check the agent and project names. Choose <strong>Trusted</strong>, select the media folder and click <strong>Allow &amp; Remember</strong> for ongoing access. You can also choose a time limit. Decline connections you didn’t start.</li>
 <li>Studio opens the new cut when the first playable edit arrives and Original is idle. Press <strong>Space</strong> to watch. If you’re busy, find the reel in <a href="#cuts">Cuts</a>. Keep working there or use <strong>Merge into Original Cut</strong> when you want to bring the changes back.</li>
 </ol>
-<img class="guide-shot" src="../assets/review.webp" width="2368" height="1472" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
+<img class="guide-shot" src="../assets/review.webp" width="2960" height="1840" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
 <p>Choose <strong>Autonomous</strong> if you want the agent to edit Original directly. You can undo changes in History. Both Trusted and Autonomous allow imports from your selected folder and its subfolders, validated shader installation and new movies in the project’s Exports folder. Studio asks about imports from other locations. <strong>Supervised</strong> asks about every import batch, shader installation and export. Your chat app may ask for its own permissions.</p>
 <p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
 <p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>

@@ -53,7 +53,7 @@ choices('light', mode => {
 });
 
 const tour = {
-  edit: ['OVP Studio showing the media pool, picture timeline and inspector',
+  edit: ['OVP Studio 0.8.0 on Mac with the North Atlantic project open, three shots on the timeline and the first shot selected in the inspector',
          'Trim a shot, keep linked audio in sync, and move a whole selection in one edit.'],
   color: ['Three color wheels and RGB parade under the close-up in the color workspace',
           'Shape shadows, midtones and highlights with three color wheels. Check the result on live video scopes.'],

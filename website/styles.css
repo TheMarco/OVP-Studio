@@ -241,6 +241,7 @@ article li::marker{color:var(--sky);font-weight:700}
 article :is(p,li) code,kbd,.get p code{padding:.12em .32em;border:1px solid var(--line);border-radius:6px;font-size:.83em;background:#16171e;color:#e4e6f3}
 article :is(p,li) a:hover,.link:hover{text-decoration:underline;text-underline-offset:4px}
 .snippet,article>section>pre,.guide-shot{position:relative;border:1px solid var(--line);border-radius:14px;margin:24px 0;background:#0f1015}
+.guide-shot.control-shot{width:406px;margin-inline:auto}
 .snippet .copy{position:absolute;right:6px;top:6px;background:#17191ff5}
 .copy.done,.copy.done:hover{color:#85f1c4}
 .snippet pre{padding-right:55px;white-space:pre-wrap;overflow-wrap:anywhere}
