@@ -1032,3 +1032,8 @@
     background: Highlight;
   }
 }
+
+/* The slider and arrow keys apply live. Typing is a draft until Enter or blur. */
+.effect-number { appearance: textfield; -moz-appearance: textfield; }
+.effect-number::-webkit-inner-spin-button,
+.effect-number::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

@@ -38,12 +38,12 @@ cameras|camera tools|beats and camera angles
 beat-edit|beat cut|cut on beat|automatic montage|cut every beat
 angles|multicam|sync cameras|camera alignment|different angles|camera angles|multi camera|two cameras
 camera-pass|live switching|multicam pass|switch cameras
-scenes|scene detection|split flattened film|detect cuts
-background-preview|realtime|render preview|preview storage|cache full|pre render|render range|busy section|heavy effects|real time playback|slow effects|smooth playback|smoother playback|make preview playback smoother|preview frames|preview limit|preview capacity|keep preview
-stabilize|shaky footage|handheld video|camera shake|slow motion|optical flow|stabilization|speed ramp|wobble|jitter|handheld|shake|stabilize|stabilise|stabilizing|stabilisation
-transitions|crossfade|dissolve|transition duration|add transition|transition|cross fade|crossfade video|crossfade two video clips|blend shots|fade one shot into another|fade clips together|blend two shots
+scenes|scene detection|split flattened film|detect cuts|long movie shots|find cut points|scene changes|detect scenes|big video cut points|split movie into shots
+background-preview|realtime|render preview|preview storage|cache full|pre render|render range|busy section|heavy effects|real time playback|slow effects|smooth playback|smoother playback|make preview playback smoother|preview frames|preview limit|preview capacity|keep preview|lagging|preview lag|laggy effects|choppy effects|effects slow|buffering|effects lagging|choppy preview|render previews|preview render
+stabilize|shaky footage|handheld video|camera shake|optical flow|stabilization|wobble|jitter|handheld|shake|stabilize|stabilise|stabilizing|stabilisation
+transitions|crossfade|dissolve|transition duration|add transition|transition|cross fade|crossfade video|crossfade two video clips|blend shots|fade one shot into another|fade clips together|blend two shots|blend clips|blend videos|blend two shots|blend together|fade into another|clips blend into each other|transition handles|extra frames|spare frames|what are handles|splice two shots
 media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal|png transition|transition from image
-templates|title template|reuse title|animate property|add title|title|text on video|add text|put text|title card|lower third|animate text|end credits|subheading
+templates|title template|reuse title|animate property|add title|title|text on video|add text|put text|title card|lower third|animate text|end credits|subheading|company name|name corner|name bottom|display name screen|intro card|subtitle my name|put words over video
 custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop
 copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation|same motion|motion curve|transfer to another shot|same animation|paste curve|copy curve
 masks|track moving mask|draw mask|polygon|spline|before after|compare frames
@@ -51,7 +51,7 @@ captions|subtitle panel|closed captions|CC|import captions|read subtitles
 practice-captions|practice SRT|subtitle file|sample captions|load SRT|import SRT|SRT file|load caption file
 cue-edit|subtitle format|import subtitles|TTML|SCC|MCC|subtitle timing|caption language|edit cues|subtitle style|correct caption|caption file compatibility|language metadata
 passage|word video|remove sentence|text based editing|cut dialogue|delete passage|transcript removal|remove word|remove dialogue|edit transcript|remove video using transcript|cut sentence transcript|cut spoken sentence|delete sentence
-voiceover|record microphone|record narration|voice over|voiceover input|narrate|record commentary|talk over video|record myself|record voice|reading script|speak over video|add narration|narrate video|record my own voice|talk over pictures|narrator
+voiceover|record microphone|record narration|voice over|voiceover input|narrate|record commentary|talk over video|record myself|record voice|reading script|speak over video|add narration|narrate video|record my own voice|talk over pictures|narrator|narrate over titles|narrate opening titles|talk over titles|record over titles
 sync|external recorder|align microphone|sync audio|clapper|separate mic|sound separately|align audio|synchronization|field recorder|line up picture sound|line up sound|sound picture|lip sync|lips matching|mouth sync|mouth sound|audio late|audio early|voice delayed|audio delay|match camera sound|sound out of sync|recordings out of sync
 dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume|loud quiet|uneven recording|room tone|level volume|inconsistent volume|normalize audio|normalise audio|normalize speech|level voice|balance dialogue|voice loud quiet|loud then quiet|recording loud quiet|loud quiet volume|sound jumping|volume jumps|volume changes|loudness changes|volume all over the place|quiet loud sound|too loud then too soft|different volumes|keep volume steady|make everything same volume
 music-fit|shorten song|remix music|fit soundtrack|music length|music end|song duration|music longer|music too long|music too short|shorter music|stretch song|make music shorter|fit song video|song last longer|end song video
@@ -59,7 +59,7 @@ ducking|voice music drowning|audio ducking|duck music|duck audio|background musi
 clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice|noise|hum|background noise|humming|remove hum|buzzing|buzz|low rumble|reduce rumble|remove static
 mix|mix audio tracks|mix audio|audio mixer|balance track|balance whole track|track volume|track gain|balance the tracks|audio routing|submix|bus|master volume|mixer|mixer controls|mix tracks|output bus
 stems|music and effects|export music|export mix|export stems|full mix|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone|one track|individual tracks|single track
-portrait|9 16|vertical video|phone format|social reel|portrait framing|reels|portrait reframe|reframe Instagram|instagram|reframe social video
+portrait|9 16|vertical video|phone format|social reel|portrait framing|reels|portrait reframe|reframe Instagram|instagram|reframe social video|TikTok|vertical version|phone screen|vertical copy|fit phone|tall video|shorts|make a reel
 motion|music video|motion panel|motion graphics
 afterglow|Afterglow|afterglow sample
 layers|motion layer|add graphics|motion stack
@@ -95,14 +95,14 @@ white-balance|white balance|temperature|temp|temp slider|tint|tint slider|white 
 close-color|close color|close grading|hide color|hide grade panel|color panel bottom|hide grading panel|get rid color grade panel|close color panel|exit color|back to edit|close the color wheels|hide color wheels|more timeline space
 color-lut|lut|luts|cube|apply lut|lut mix|look up table
 color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|video scopes
-color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference
-exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed
+color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference|same look|two shots look the same|match my clips|match lighting shots|compare color|match color shots
+exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed|lighter|lighten|blown out|blown highlights|over exposed|hard to see dark|dark picture|lighten shot|brighten video|bright lights
 quick-start|beginner|start editing|first steps|learn Studio|complete beginner|video editing beginner|new to video editing|new to Studio|first video|make my first video|first movie|edit my first video|how to get started|beginner tutorial|getting started|get started|started|editor basics|first edit|basics|begin editing|what does this editor do|editor features|overview|introduction|how to edit a video|learn the basics|what can this editor do|what is this app|what can I do here
 save-project|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
 media-layout|grid|list view|details view|media pool|media bin|compact view|file list|asset grid|small thumbnails|smaller thumbnails|see more files|browse assets|too much scrolling|large cards|compact grid|show more assets|shrink cards|smaller cards|compact cards
 place-media|put video timeline|put a video on the timeline|add clip timeline|move video to timeline|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
 add-music|add background music|put music under video|background song|add soundtrack|add music|add song|music track|import audio|add sound|add audio file|sound effects
-manage-effects|add effects|remove effect|remove video effect|delete effect|take off an effect|remove fx|add fx|apply an effect|effects list
+manage-effects|add effects|remove effect|remove video effect|delete effect|take off an effect|remove fx|add fx|apply an effect|effects list|filter|apply filter|remove filter|add filter|take filter off|visual effects|apply fx|insert filter
 move-clip|drag video left|drag video right|drag left|drag clip start|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
 remove-clip|delete a clip|remove clip|remove shot|delete clip timeline|delete music clip|delete audio clip|remove clip without gap|delete clip without leaving gap
 undo|undo|redo|recover deleted clip|bring back deleted shot|back shot deleted|undo delete|undo my last change|undo my change|undo last edit|go back a step|take back edit|mistake
@@ -110,11 +110,11 @@ tracks|audio track|video track|new track|add track|add audio track|add video tra
 linked-sound|unlink|unlink sound|split audio video|split audio from video|separate picture sound|detach audio|remove sound from clip|remove audio video|video only|separate sound|linked selection|remove audio|remove sound|remove sound shot|remove audio clip|remove sound clip|lose audio keep video|delete audio only|strip sound
 playhead|playhead|play head|time ruler|vertical line|red line|understand timeline|what is a track|what is a clip|how to play|play video|play pause|move playhead|timeline basics
 shorten|shorten clip|trim clip|trim video|cut shorter|shorter clip|trim end|trim start
-speed|speed|slow motion|speed up|time warp|change speed|retime video|playback speed|slow down clip|speed ramp|timewarp|slowmo|fast motion
-transform|transform|zoom into video|zoom on picture|zoom in on clip|scale video|fit frame|rotate|rotation|tilted video|flip sideways|rotate clip|zoom shot|position video|change size|resize clip|enlarge|bigger picture|image bigger|enlarge picture|enlarge image|shrink picture
-crop|crop|crop video|crop image|remove edges|cut off sides
+speed|speed|slow motion|speed up|time warp|change speed|retime video|playback speed|slow down clip|speed ramp|timewarp|slowmo|fast motion|speed up video|change time|minutes into minute|seconds into second|timelapse|time lapse|play faster|play slower|video slower|clip faster
+transform|transform|zoom into video|zoom on picture|zoom in on clip|scale video|fit frame|rotate|rotation|tilted video|flip sideways|rotate clip|zoom shot|position video|change size|resize clip|enlarge|bigger picture|image bigger|enlarge picture|enlarge image|shrink picture|on its side|phone on side|turn right way|turn shot around|straighten horizon|straighten picture|upside down|rotate 90|rotate picture|video sideways|turn video upright|flip upside down|horizontal tilt|crooked|upright|right side up|right way up|move video top right|move picture bottom left|move picture higher|move picture up|move picture down|reposition picture|shift picture|position picture|zoom right side picture|zoom left side picture|enlarge right side|enlarge one side|shrink one side|shift video side|align picture|reposition video
+crop|crop|crop video|crop image|remove edges|cut off sides|cut edges|cut sides|black edges|black bars|black borders|only middle of picture|sides picture|letterboxing|trim sides|hide border|remove border|crop out
 watermark|watermark|add logo|put logo|overlay logo|logo corner|brand logo
-overlay-video|picture in picture|pip|layer video|overlay video|video overlay|stack videos|top of each other|b roll|broll|cutaway|inset|split screen|stack shots
+overlay-video|put one video on top of another|video on top|another video|video inside another|picture in picture|pip|layer video|overlay video|video overlay|stack videos|top of each other|b roll|broll|cutaway|inset|split screen|stack shots|small video corner|video in corner|face corner|face over screen|screen recording face|facecam|webcam over video|reaction video|corner inset|smaller video|insert second video|cutaways|B roll footage
 keyframe|keyframe|add keyframe|create keyframe|set key|animate control|set a keyframe|animate position
 fade-picture|fade in|fade out|video fade|fade black|fade from black|fade to black|fade picture|opacity
 remove-background|remove background|replace background|green screen|greenscreen|chroma key|key out|isolate subject|cut out person|transparent background|make background transparent|key out background

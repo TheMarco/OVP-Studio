@@ -97,6 +97,8 @@ struct ProgramMonitorView: View {
                 .background(StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.borderSubtle, lineWidth: 1))
 
+                .helpSpotlight("monitor-mode")
+
                 if let tel = store.gpuTelemetry {
                     HStack(spacing: 5) {
                         Image(systemName: "cpu")

@@ -84,23 +84,11 @@ struct GuidedHelp {
     }
 
     @MainActor func spotlight(in store: StudioStore) -> String {
-        if inExport && !store.showExportSheet { return "export" }
-        if panel == "Source" && store.project?.assets.isEmpty == false {
-            guard let asset = store.sourceViewer.asset, store.project?.assets[asset] != nil else { return "open-source" }
-            if step.control == "open-source" || preparation(in: store) != nil { return "source" }
+        if let setup = setup(in: store) { return setup.control }
+        if step.control == "open-source", let asset = store.sourceViewer.asset, store.project?.assets[asset] != nil {
+            return "source"
         }
-        if parameter != nil, let clip = store.selectedClip,
-           let track = store.sequence?.tracks[clip.trackId], !track.locked,
-           (step.need == "audio" && track.kind == "audio" || step.need == "picture" && track.kind == "video") {
-            if !store.otherSelectedClips.isEmpty { return "timeline" }
-            return parameterRow(in: store) ?? "effects"
-        }
-        guard preparation(in: store) != nil else { return step.control }
-        let hasClips = store.sequence?.clips.isEmpty == false
-        if (step.need == "media" || !hasClips) && store.project?.assets.isEmpty != false { return "import" }
-        if step.control == "copy-effects", store.sourceViewer.copied.isEmpty,
-           let clip = store.selectedClip, store.sequence?.tracks[clip.trackId]?.locked == false { return "copy-clip" }
-        return hasClips ? "timeline" : "media"
+        return parameterRow(in: store) ?? step.control
     }
 
     var inExport: Bool { step.control.hasPrefix("delivery-") }
@@ -111,56 +99,87 @@ struct GuidedHelp {
         move(by: 1)
     }
 
-    // The Color workspace can still be showing a selected shot outside
-    // the playhead range. Don't suggest moving a slider the viewer can't show.
     @MainActor func preparation(in store: StudioStore?) -> String? {
         guard let store else { return nil }
+        return setup(in: store)?.message
+    }
+
+    // Keep the instruction and its actual prerequisite together. A guide can
+    // visit several different panels as selection and playback change.
+    @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
         if inExport && !store.showExportSheet {
-            return "Click Export at the top right to continue with this step."
+            return ("export", "Click Export at the top right to continue with this step.")
         }
         let color = panel == "Color" && !["grade-scopes", "grade-close"].contains(step.control)
         if let need = step.need ?? (color ? "timeline" : nil) {
             let hasClips = store.sequence?.clips.isEmpty == false
             if (need == "media" || !hasClips) && store.project?.assets.isEmpty != false {
-                return "Click Import at the top right. Choose a recording, then look for its name in Media."
+                return ("import", "Click Import at the top right. Choose a recording, then look for its name in Media.")
             }
             if need != "media" && !hasClips {
-                return "Open Media on the left. Click + on a recording to put it on the timeline. Then return to this step."
+                return ("media", "Open Media on the left. Click + on a recording to put it on the timeline. Then return to this step.")
             }
             if ["clip", "picture", "audio"].contains(need) {
                 let track = store.selectedClip.flatMap { store.sequence?.tracks[$0.trackId] }
                 if need == "audio" && track?.kind != "audio" {
-                    return "Click the sound strip on an audio track like A1. Look for the little peaks below the pictures."
+                    return ("timeline", "Click the sound strip on an audio track like A1. Look for the little peaks below the pictures.")
                 }
                 if need == "picture" && (track == nil || track?.kind == "audio") {
-                    return "Click a picture strip on a video track like V1. Click its middle, away from the edges."
+                    return ("timeline", "Click a picture strip on a video track like V1. Click its middle, away from the edges.")
                 }
-                guard let track else { return "Click a clip on the timeline to select it." }
-                if track.locked { return "That track is locked. Choose a clip on an unlocked track to edit it." }
+                guard let track else { return ("timeline", "Click a clip on the timeline to select it.") }
+                if track.locked { return ("timeline", "That track is locked. Choose a clip on an unlocked track to edit it.") }
+            }
+        }
+        if step.control == "preview-render" {
+            guard let start = store.inFrame else {
+                return ("mark-in", "Click the ruler where the section starts, then click In by the playback controls.")
+            }
+            guard let end = store.outFrame, end >= start else {
+                return ("mark-out", "Click the ruler at or after In, then click Out by the playback controls. This frame will be included.")
+            }
+        }
+        if let clip = store.selectedClip, step.need == "picture" {
+            if ["scenes", "scenes-find", "stabilize", "stabilize-apply", "retime", "fx:core.timewarp:rate"].contains(step.control),
+               clip.source.assetId.flatMap({ store.project?.assets[$0] })?.streams.values.contains(where: { $0.kind == "video" }) != true {
+                return ("timeline", "Click a video recording on the timeline. This step needs moving footage. A title or still image has no recorded motion.")
+            }
+            if step.control == "transitions" || step.control.hasPrefix("transition-") {
+                if store.sequence?.clips.values.contains(where: { $0.trackId == clip.trackId && $0.start == clip.start + clip.length }) != true {
+                    return ("timeline", "Choose two shots touching on the same picture track. Click the first one. If there’s a gap, move the second one against it first.")
+                }
+            }
+            if parameter != nil || step.control == "monitor-mode" {
+                if !clip.enabled || store.sequence?.tracks[clip.trackId]?.enabled != true {
+                    return ("timeline", "Choose a visible clip on a visible picture track to see the result.")
+                }
+                if store.currentFrame < clip.start || store.currentFrame - clip.start >= clip.length {
+                    return ("ruler", "Click the time ruler above your selected clip so the red line crosses it and you can see your changes.")
+                }
             }
         }
         if let parameter {
             if !store.otherSelectedClips.isEmpty {
-                return "Click just one clip on the timeline so you only change that clip."
+                return ("timeline", "Click just one clip on the timeline so you only change that clip.")
             }
             if parameterRow(in: store) == nil {
-                return "In Inspector, click + Add FX and choose \(parameter.type). Leave any automatic curves in place. Adding an effect changes this clip."
+                return ("effects", "In Inspector, click + Add FX and choose \(parameter.type). Leave any automatic curves in place. Adding an effect changes this clip.")
             }
         }
         if step.need == "audio", let sequence = store.sequence, let id = store.selectedClipId,
            let clip = sequence.clips[id] {
             if step.control.hasPrefix("level") || step.control.hasPrefix("remix") {
                 if clip.source.kind != "asset" || clip.length > 600 * 48_000 {
-                    return "Choose a recorded sound clip up to ten minutes long. For a long recording, work on a shorter section."
+                    return ("timeline", "Choose a recorded sound clip up to ten minutes long. For a long recording, work on a shorter section.")
                 }
             }
             if step.control.hasPrefix("remix") && step.control != "remix-apply" {
                 if !clip.enabled || sequence.tracks[clip.trackId]?.enabled != true {
-                    return "Choose music you can hear. Check Enabled on the clip and the audio track’s On switch."
+                    return ("timeline", "Choose music you can hear. Check Enabled on the clip and the audio track’s On switch.")
                 }
                 if clip.linkGroup != nil || clip.speed.n != clip.speed.d || !clip.effects.isEmpty || clip.fades != nil
                     || sequence.transitions.values.contains(where: { $0.left == id || $0.right == id }) {
-                    return "Add the original song by itself on a free audio track. Fit it before linking, changing speed or adding effects and fades."
+                    return ("timeline", "Add the original song by itself on a free audio track. Fit it before linking, changing speed or adding effects and fades.")
                 }
             }
             if target.control == "reference" {
@@ -170,41 +189,41 @@ struct GuidedHelp {
                     return !ducking || (clip.start < candidate.start + candidate.length && candidate.start < clip.start + clip.length)
                 }
                 if !compatible {
-                    return ducking
+                    return ("timeline", ducking
                         ? "Put speech and music on separate audio tracks so they play at the same time. Then select the music strip."
-                        : "Put both recordings on the timeline, one on each audio track. Select the one you want to move."
+                        : "Put both recordings on the timeline, one on each audio track. Select the one you want to move.")
                 }
             }
         }
         if panel == "Source" && step.control != "open-source" {
             guard let asset = store.sourceViewer.asset, let take = store.project?.assets[asset] else {
-                return "Click the play rectangle on a recording, or Source in Details, to open its own viewer."
+                return ("open-source", "Click the play rectangle on a recording, or Source in Details, to open its own viewer.")
             }
             if step.control == "source-similar" && !take.streams.values.contains(where: { $0.kind != "audio" }) {
-                return "This recording has no picture. Go back to Media and open a video in Source."
+                return ("source", "This recording has no picture. Go back to Media and open a video in Source.")
             }
         }
         if step.control == "group-options" && store.selectedClip?.source.sequenceId == nil {
-            return "Select a grouped picture on the timeline to see its contents. If you need to make one first, return to the previous step."
+            return ("timeline", "Select a grouped picture on the timeline to see its contents. If you need to make one first, return to the previous step.")
         }
         if step.control == "copy-effects" && store.sourceViewer.copied.isEmpty {
-            return "Select one graded clip. Click Copy in Tools before choosing the recipients."
+            return ("copy-clip", "Select one graded clip. Click Copy in Tools before choosing the recipients.")
         }
         if ["reverse", "freeze", "playback-speed"].contains(step.control),
            let kind = store.selectedClip?.source.kind, !["asset", "sequence"].contains(kind) {
-            return "Choose a video recording or a picture group. A title has no moving footage to reverse or freeze."
+            return ("timeline", "Choose a video recording or a picture group. A title has no moving footage to reverse or freeze.")
         }
         guard color else { return nil }
         guard let shot = store.activeVideoClipAtPlayhead,
               let track = store.sequence?.tracks[shot.clip.trackId] else {
-            return "Click a video clip, then click the time ruler above it so the red line crosses the clip."
+            return ("timeline", "Click a video clip, then click the time ruler above it so the red line crosses the clip.")
         }
         guard track.enabled && shot.clip.enabled else {
-            return "The picture is hidden. Choose a visible video clip to see your adjustments."
+            return ("timeline", "The picture is hidden. Choose a visible video clip to see your adjustments.")
         }
-        guard !track.locked else { return "This track is locked. Select a video clip on an unlocked track." }
+        guard !track.locked else { return ("timeline", "This track is locked. Select a video clip on an unlocked track.") }
         guard store.currentFrame >= shot.clip.start, store.currentFrame - shot.clip.start < shot.clip.length else {
-            return "Click the time ruler above your selected clip so the red line crosses it and you can see your changes."
+            return ("ruler", "Click the time ruler above your selected clip so the red line crosses it and you can see your changes.")
         }
         return nil
     }
@@ -320,6 +339,10 @@ struct HelpGuideBar: View {
                         detailButton
                     }
                     instruction
+                    if !expanded && preparation == nil && (guide.step.control.hasPrefix("fx:") || guide.step.control.hasPrefix("key:")) {
+                        Text("Press Return to apply a typed number.")
+                            .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                    }
                     HStack(spacing: 4) {
                         if available.count > 1 { navigation }
                         Spacer(minLength: 2)

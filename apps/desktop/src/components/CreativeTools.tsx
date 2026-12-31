@@ -56,7 +56,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <div><select aria-label="Transition" value={transition} onChange={e=>setTransition(e.target.value)}>
         {['dissolve','dip','wipe','push','zoom','mask'].map(k=><option key={k}>{k}</option>)}
       </select>
-      <input aria-label="Transition frames" type="number" min={2} max={600} value={length} onChange={e=>setLength(+e.target.value)}/> frames</div>
+      <input data-help="transition-length" aria-label="Transition frames" type="number" min={2} max={600} value={length} onChange={e=>setLength(+e.target.value)}/> frames</div>
       {transition==='mask'&&<>
         <select aria-label="Mask media" value={selectedMask?mask.assetId+'/'+mask.streamId:''} onChange={e=>{
           const [assetId,streamId]=e.target.value.split('/');
@@ -78,7 +78,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
         </>}
       </>}
       <p>Needs {Math.ceil(length/2)} more frames after the outgoing shot and {Math.floor(length/2)} before the next.</p>
-      <button disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
+      <button data-help="transition-apply" disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
     </details>
     <details data-help="portrait"><summary>Portrait cut</summary>
       <p>Make a 1080 × 1920 alternate. Existing transforms stay editable. Check titles against safe guides.</p>

@@ -37,7 +37,7 @@ struct PreviewRangePanel: View {
         Text("Set In and Out in the timeline.").foregroundStyle(.secondary)
       }
       HStack {
-        Button("Render preview") { request("render") }.disabled(!marked || running)
+        Button("Render preview") { request("render") }.disabled(!marked || running).helpSpotlight("preview-render")
         if running {
           Button("Cancel preview") { request("cancel") }
         } else if (report["ranges"] as? Int ?? 0) > 0 {
@@ -64,7 +64,7 @@ struct PreviewRangePanel: View {
       }
       if let error { Text(error).foregroundStyle(.orange) }
     }
-    .helpDisclosure("preview", expanded: $expanded)
+    .helpDisclosure("preview", expanded: $expanded, reveals: ["preview-render"])
     .task(id: "\(expanded)/\(store.activeBranch)/\(store.project?.revision ?? -1)") {
       if expanded { request("status") }
     }

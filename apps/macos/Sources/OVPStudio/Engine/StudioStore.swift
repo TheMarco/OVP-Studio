@@ -520,6 +520,10 @@ final class StudioStore {
     var loopEnabled: Bool = false
     var inFrame: Int64?
     var outFrame: Int64?
+    var markedFrameCount: Int64? {
+        guard let start = inFrame, let end = outFrame, start <= end else { return nil }
+        return end - start + 1
+    }
     var peakL: Float = -96
     var peakR: Float = -96
     var holdL: Float = -96

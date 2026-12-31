@@ -51,6 +51,14 @@ struct VerifyAskStudio {
         store.openProject(at: temp)
         guard let revision = store.project?.revision else { throw StudioError(message: "No project") }
         store.selectedClipId = "opening"
+        store.inFrame = 10
+        store.outFrame = 10
+        precondition(store.markedFrameCount == 1)
+        store.outFrame = 21
+        precondition(store.markedFrameCount == 12)
+        store.inFrame = nil
+        store.outFrame = nil
+        precondition(store.markedFrameCount == nil)
         let context = HelpContext(store)
         precondition(context.projectOpen && context.onOriginal && context.selection == "picture")
         precondition(context.hasClips && context.hasMedia)
@@ -152,6 +160,20 @@ struct VerifyAskStudio {
         }
         let source = GuidedHelp(target: ranges, chat: resumed, startingAt: start)
         precondition(source.preparation(in: store)?.contains("Import") == true && source.spotlight(in: store) == "import")
+        await resumed.ask("How do I render a background preview?", context: HelpContext(store))
+        guard let preview = resumed.turns.last?.answer.destinations.first,
+              let render = preview.steps.firstIndex(where: { $0.control == "preview-render" }) else {
+            throw StudioError(message: "Missing preview guide")
+        }
+        let last = GuidedHelp(target: preview, chat: resumed, startingAt: render)
+        store.inFrame = nil
+        store.outFrame = nil
+        precondition(last.spotlight(in: store) == "mark-in")
+        store.inFrame = 2
+        store.outFrame = 1
+        precondition(last.spotlight(in: store) == "mark-out")
+        store.outFrame = 2
+        precondition(last.spotlight(in: store) == "preview-render")
         // Simulate an automated mix in the view model, without changing the project on disk.
         guard var demo = store.project, var sequence = store.sequence,
               var audio = store.selectedClip, let audioTrack = sequence.tracks.first(where: { $0.value.kind == "audio" })?.key else {

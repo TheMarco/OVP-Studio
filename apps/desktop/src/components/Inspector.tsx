@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatRationalSeconds } from '../timecode';
 import type { Clip, InspectorRegistry, Sequence } from '../types';
 
@@ -15,6 +15,38 @@ interface InspectorProps {
   onRoute?: (track:string, changes:{output?:string;layout?:string;matrix?:number[][]}) => void;
   onRenameClip: (clipId: string, name: string) => void;
   onToggleEnable: (clipId: string, enabled: boolean) => void;
+}
+
+function EffectNumber({id,min,max,step,mixed,value,source,commit}:{
+  source:string; id:string; min:number; max:number; step:number; mixed:boolean; value:number; commit:(n:number)=>void;
+}) {
+  const [draft,setDraft]=useState<{source:string; text:string}>();
+  // If the underlying selection changes while typing, discard the old draft.
+  useEffect(()=>setDraft(undefined),[source]);
+  const shown=mixed ? '' : String(Number(value.toFixed(3)));
+  return <input id={id} type="number" className="text-input mono effect-number"
+    min={min} max={max} step={step} placeholder={mixed?'Mixed':undefined}
+    value={draft?.source===source ? draft.text : shown}
+    onChange={e=>setDraft({source,text:e.currentTarget.value})}
+    onKeyDown={e=>{
+      if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+        e.preventDefault();
+        const input=e.currentTarget;
+        if(e.key==='ArrowUp') input.stepUp(); else input.stepDown();
+        setDraft(undefined);
+        const n=input.valueAsNumber;
+        if(Number.isFinite(n) && n>=min && n<=max && (mixed || n!==Number(shown)))commit(n);
+      } else if(e.key==='Enter' || e.key==='Escape'){
+        e.preventDefault();
+        if(e.key==='Escape') e.currentTarget.value=shown;
+        e.currentTarget.blur();
+      }
+    }}
+    onBlur={e=>{
+      const n=e.currentTarget.valueAsNumber;
+      setDraft(undefined);
+      if(draft?.source===source && Number.isFinite(n) && n>=min && n<=max && (mixed || n!==Number(shown)))commit(n);
+    }}/>;
 }
 
 export function Inspector({
@@ -239,17 +271,10 @@ export function Inspector({
                             value={numeric}
                             onChange={(e) => onUpdateParam(clipId, fxId, paramKey, Number(e.target.value))}
                           />
-                          <input
-                            id={inputId}
-                            type="number"
-                            className="text-input mono"
-                            min={ctrl.min}
-                            max={ctrl.max}
-                            step={ctrl.step}
-                            placeholder={mixed ? 'Mixed' : undefined}
-                            value={mixed ? '' : Number(numeric.toFixed(3))}
-                            onChange={(e) => onUpdateParam(clipId, fxId, paramKey, Number(e.target.value))}
-                          />
+                          <EffectNumber source={JSON.stringify([clipId,selection,numeric,values])}
+                            id={inputId} min={ctrl.min} max={ctrl.max} step={ctrl.step}
+                            mixed={mixed} value={numeric}
+                            commit={n=>onUpdateParam(clipId,fxId,paramKey,n)}/>
                         </div>
                       </div>
                     );

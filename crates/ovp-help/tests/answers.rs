@@ -478,6 +478,50 @@ fn beginner_color_guide_names_controls_in_order_and_closes_without_resetting() {
 }
 
 #[test]
+fn turning_a_shot_and_moving_it_to_one_side_point_to_different_controls() {
+    for (text, control) in [
+        ("How do I position video on the right side?", "x"),
+        ("I'm shifting my video to one side", "x"),
+        ("I'm repositioning the picture up", "y"),
+        ("My phone video is on its side", "rotation"),
+        ("I need help rotating my video to the right", "rotation"),
+        ("My video is rotated to the left", "rotation"),
+        ("My phone video isn't right side up", "rotation"),
+        ("My video is not the right way up", "rotation"),
+        ("How do I move my video to the top right?", "x"),
+        ("How do I move the picture higher?", "y"),
+        ("How do I move the picture up?", "y"),
+        ("Can I turn this shot the right way around?", "rotation"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"projectOpen":true,"editor":editor}));
+            let d = &a["destinations"][0];
+            let index = d["start"].as_u64().expect(text) as usize;
+            assert_eq!(
+                d["steps"][index]["control"],
+                format!("fx:core.transform:{control}"),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn zooming_into_an_area_keeps_the_size_walkthrough() {
+    for text in [
+        "How do I enlarge the right side of my picture?",
+        "Can I enlarge one side of the picture?",
+        "I'm zooming in on the right side of the picture",
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(text, json!({"projectOpen":true,"editor":editor}));
+            assert_eq!(a["source"]["id"], "transform", "{text}");
+            assert_eq!(a["destinations"][0]["start"], 0, "{text}");
+        }
+    }
+}
+
+#[test]
 fn first_walkthrough_picks_up_at_the_right_control() {
     for (media, clips, start, control) in [
         (false, false, 0, "import"),

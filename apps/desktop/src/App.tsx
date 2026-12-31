@@ -1042,7 +1042,9 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   return (
     <>
       <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel}
-        timeline={sequence?{sequence,selected:selectedClipId}:undefined} context={{
+        timeline={sequence ? {sequence,selected:selectedClipId,frame,inFrame,outFrame,
+          isVideo:selectedClip?.source.kind==='asset' && Object.values(project?.assets[selectedClip.source.assetId]?.streams ?? {}).some(s=>s.kind==='video')
+        } : undefined} context={{
         projectOpen: !!project, hasMedia, hasClips, onOriginal: activeBranch === 'main',
         selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',
         locked: !!selectedTrack?.locked,

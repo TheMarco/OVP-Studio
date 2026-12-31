@@ -297,6 +297,7 @@ async function askStudio() {
     if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
 
     const gain={control:'fx:audio.gain:db',label:'Clip volume',panel:'Inspector',instruction:'Find db'};
+    const entered=[];
     function GainGuide(){
       const [added,add]=useState(false);
       const [multiple,multi]=useState(true);
@@ -312,7 +313,7 @@ async function askStudio() {
         <button onClick={()=>multi(false)}>Choose one</button>
         <Inspector sequence={sequence} clip={clip} selection={multiple?['song','other']:['song']} clipId="song"
           registry={{'audio.gain':inspectorRegistry['audio.gain']}}
-          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={()=>unexpected.push('parameter change')}
+          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={(...args)=>entered.push(args)}
           onRemoveEffect={()=>unexpected.push('effect removal')}/>
       </div>
     }
@@ -326,6 +327,28 @@ async function askStudio() {
     await focused('fx:audio.gain:db');
     if(!document.querySelector('[data-help-active] #fx-manual-db')||adds!==2||unexpected.length)
       throw Error('Guide pointed at an existing curve or took action');
+
+    const numeric=document.querySelector('#fx-manual-db');
+    numeric.focus();
+    // A number input is empty while the first minus or decimal is incomplete.
+    for(const text of ['', '-2', '-2.5']){type(numeric,text);await wait(20)}
+    if(entered.length)throw Error('Partial gain value saved '+JSON.stringify(entered));
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await until(()=>entered.length===1,'Apply typed gain once');
+    if(entered[0].join()!=='song,manual,db,-2.5')throw Error('Typed gain sent to wrong control');
+    numeric.focus();type(numeric,'5');
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await wait(30);
+    if(entered.length!==1)throw Error('Saved cancelled number');
+
+    if(!document.querySelector('.ask-guide').textContent.includes('Press Enter'))throw Error('Missing number instruction');
+    numeric.focus();
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    await until(()=>entered.length===2,'Step value with arrow key');
+    if(document.activeElement!==numeric || !(entered[1][3]<0))throw Error('Stepping lost focus or failed to change the value');
+    numeric.blur();
+    await wait(30);
+    if(entered.length!==2)throw Error('Blur repeated an arrow edit');
 
     function ReferenceGuide(){
       const [at,move]=useState(100);
@@ -344,6 +367,24 @@ async function askStudio() {
     if(!document.querySelector('.ask-guide').textContent.includes('same time'))throw Error('No overlap check');
     await click('Overlap');
     await focused('reference');
+
+    function PreviewGuide(){
+      const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);
+      const step={control:'preview-render',panel:'Tools',need:'timeline',instruction:'Render the section'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}
+          context={{selection:'none',hasClips:true}} timeline={{inFrame,outFrame}}/>
+        <button data-help="mark-in" onClick={()=>setIn(2)}>Mark start</button>
+        <button data-help="mark-out" onClick={()=>setOut(2)}>Mark end</button>
+        <button data-help="preview-render">Render</button>
+      </div>;
+    }
+    root.render(<PreviewGuide/>);
+    await focused('mark-in');
+    await click('Mark start');
+    await focused('mark-out');
+    await click('Mark end');
+    await focused('preview-render');
 
     function Starter(){
       const [open,setOpen]=useState(true);

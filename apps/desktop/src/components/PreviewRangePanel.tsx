@@ -47,7 +47,7 @@ export function PreviewRangePanel({branch, revision, start, out}: Props) {
     <summary>Background preview</summary>
     <p>{marked ? 'Frames ' + start + '–' + out : 'Set In and Out in the timeline.'} Only playback uses these frames.</p>
     <div>
-      <button disabled={!marked || running} onClick={() => marked && void request('render', {start, end: out + 1})}>
+      <button data-help="preview-render" disabled={!marked || running} onClick={() => marked && void request('render', {start, end: out + 1})}>
         Render preview
       </button>
       {running && <button onClick={() => void request('cancel')}>Cancel preview</button>}

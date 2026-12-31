@@ -333,10 +333,10 @@ export function ProgramMonitor({
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className="btn btn-sm" onClick={onMarkIn} title="Mark In (I)">
+          <button type="button" className="btn btn-sm" data-help="mark-in" onClick={onMarkIn} title="Mark In (I)">
             In {inFrame !== null ? `f${inFrame}` : '—'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={onMarkOut} title="Mark Out (O)">
+          <button type="button" className="btn btn-sm" data-help="mark-out" onClick={onMarkOut} title="Mark Out (O)">
             Out {outFrame !== null ? `f${outFrame}` : '—'}
           </button>
         </div>

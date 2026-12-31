@@ -61,7 +61,7 @@ export function LookPanel({selected,start,frame,revision,run}:Props){
   }
   return <details data-help="compare"><summary>Compare shots and draw a mask</summary>
     <div><button onClick={()=>capture(frame,true)}>Pin reference</button>
-      <button onClick={()=>capture(frame)}>Grab current</button>
+      <button data-help="compare-current" onClick={()=>capture(frame)}>Grab current</button>
       {start!==undefined&&<button onClick={()=>capture(start)}>Shot start</button>}</div>
     {ref&&<div>Reference f{ref.at} · r{ref.revision}
       <input type="range" aria-label="Reference wipe" value={wipe} onChange={e=>setWipe(+e.target.value)}/></div>}

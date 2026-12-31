@@ -127,6 +127,48 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "trim-tools" if asks_about(&["slip"]) => "edit-slip",
             "trim-tools" if asks_about(&["roll"]) => "edit-roll",
             "trim-tools" if asks_about(&["slide"]) => "edit-slide",
+            "stabilize"
+                if asks_about(&["optical", "flow", "interpolation", "blend", "retimed"]) =>
+            {
+                lesson.control = "retime";
+                lesson.label = "Retimed frames";
+                "retime"
+            }
+            // Use an explicit action to skip the introduction. Direction
+            // words alone can also refer to part of the picture being zoomed.
+            "transform"
+                if !asks_about(&[
+                    "resize", "scale", "zoom", "enlarge", "shrink", "bigger", "larger", "smaller",
+                    "size",
+                ]) =>
+            {
+                if asks_about(&[
+                    "rotate",
+                    "rotation",
+                    "tilted",
+                    "sideways",
+                    "straighten",
+                    "horizon",
+                    "upside",
+                    "upright",
+                    "crooked",
+                    "turn",
+                ]) {
+                    "fx:core.transform:rotation"
+                } else if terms.iter().any(|s| crate::search::is_movement(s)) {
+                    if !asks_about(&["left", "right", "horizontal"])
+                        && asks_about(&[
+                            "upward", "down", "top", "bottom", "higher", "lower", "portrait",
+                        ])
+                    {
+                        "fx:core.transform:y"
+                    } else {
+                        "fx:core.transform:x"
+                    }
+                } else {
+                    return Some(lesson);
+                }
+            }
             "reverse-freeze" if asks_about(&["reverse", "backward", "backwards"]) => "reverse",
             _ => return Some(lesson),
         };
@@ -141,18 +183,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         "review" if asks_about(&["connect", "connection", "pair", "pairing", "reconnect", "mcp", "permission", "access", "disconnect"]) => (
             "connect", "Toolbar", "Connect Agent",
             "Open Connect Agent to review connections and access. Pair only an agent you trust.",
-        ),
-        "stabilize" if asks_about(&["optical", "flow", "interpolation", "blend", "retimed"]) => (
-            "retime", "Tools", "Retimed frames",
-            "Select a video clip with a speed change. Choose Sample, Blend or Optical flow to control frame interpolation.",
-        ),
-        "scenes" => (
-            "scenes", "Tools", "Scene detection",
-            "Select the video clip and set detection sensitivity. Review the proposed cuts before applying them.",
-        ),
-        "stabilize" => (
-            "stabilize", "Tools", "Stabilization",
-            "Select a video clip and adjust the strength. Higher settings may crop more of the picture.",
         ),
         "markers" => (
             "marker", "Tools", "Markers",
@@ -170,18 +200,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "beats", "Tools", "Beat edit and camera angles",
             "Choose the takes you want to use and check the timing before applying an edit.",
         ),
-        "transitions" | "media-transitions" => (
-            "transitions", "Tools", "Transitions",
-            "Select the outgoing picture clip. Check that the next clip touches it on the same track, then choose a transition.",
-        ),
-        "portrait" => (
-            "portrait", "Tools", "Portrait cut",
-            "Review your framing options before creating a vertical alternate cut.",
-        ),
-        "background-preview" => (
-            "preview", "Tools", "Background preview",
-            "Mark In and Out on the timeline. Review the range before rendering previews.",
-        ),
         "add-subtitles" | "practice-captions" => (
             "captions", "Captions", "Import captions",
             "Choose Import to pick a timed subtitle file such as SRT or WebVTT.",
@@ -189,14 +207,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         "motion" | "layers" | "afterglow" => (
             "motion", "Motion", "Motion",
             "Use the Motion panel to work with titles, graphics and animation.",
-        ),
-        "manage-effects" => (
-            "effects", "Inspector", "Clip effects",
-            "Select a clip. Look for its effects in the Inspector.",
-        ),
-        "transform" | "crop" | "speed" => (
-            "effects", "Inspector", "Video effects",
-            "Select the picture clip. Use the existing effect if present, or add it from this section.",
         ),
         "still-frame" => (
             "still",
@@ -208,13 +218,7 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "edit-mode", "Toolbar", "Back to Edit",
             "Click Edit at the top left to hide Color and keep your adjustments. The Close button on the panel does the same thing.",
         ),
-        "exposure" => (
-            "effects",
-            "Inspector",
-            "Exposure",
-            "Select the video clip. Look for the stops control in color.exposure.",
-        ),
-        "color-match" | "masks" => (
+        "masks" => (
             "compare",
             "Tools",
             "Compare shots and draw a mask",

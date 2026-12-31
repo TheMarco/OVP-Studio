@@ -77,7 +77,7 @@ struct BottomTransportView: View {
                     hudField("IN", store.inFrame.map { "f\($0)" } ?? "—")
                 }
                 .buttonStyle(.plain)
-                .help("Mark In (I)")
+                .help("Mark In (I)").helpSpotlight("mark-in")
                 .accessibilityLabel("Mark in point")
                 .accessibilityValue(store.inFrame.map { "frame \($0)" } ?? "Not set")
 
@@ -85,13 +85,11 @@ struct BottomTransportView: View {
                     hudField("OUT", store.outFrame.map { "f\($0)" } ?? "—")
                 }
                 .buttonStyle(.plain)
-                .help("Mark Out (O)")
+                .help("Mark Out (O)").helpSpotlight("mark-out")
                 .accessibilityLabel("Mark out point")
                 .accessibilityValue(store.outFrame.map { "frame \($0)" } ?? "Not set")
 
-                let durF = (store.inFrame != nil && store.outFrame != nil && store.outFrame! > store.inFrame!)
-                    ? (store.outFrame! - store.inFrame!)
-                    : store.totalFrames
+                let durF = store.markedFrameCount ?? store.totalFrames
                 hudField("DUR", "\(durF)f")
             }
             .padding(.horizontal, 8)

@@ -1,0 +1,886 @@
+{
+  "group": "Framing, effects and transitions",
+  "lessons": [
+    {
+      "id": "manage-effects",
+      "label": "Add or remove an effect",
+      "question": "How do I add effects to a clip?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Check the selected clip",
+          "instruction": "In Inspector, check the filename and track. Picture and sound use different controls. Scroll to Effects and look at the names already there.",
+          "detail": "An effect changes how a clip looks or sounds without rewriting the recording. For a linked pair, click the picture for visual effects or the sound strip for volume.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "clip"
+        },
+        {
+          "label": "Try an effect",
+          "instruction": "Click + Add FX. For a picture try color.exposure. For sound try audio.gain. If it is already listed, use its existing control.",
+          "detail": "An effect can have several controls. Use one small adjustment at a time, then play this part. Adding another copy can combine both changes.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Try an effect",
+          "instruction": "Select a single clip. Choose color.exposure for picture or audio.gain for sound and click + Add. Use an existing plain control if it is there.",
+          "detail": "An effect can have several controls. Use one small change at a time, then play this part. If an effect is already animated, use a separate effect to avoid replacing a changing value.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Remove only what you mean",
+          "instruction": "To discard an effect, check its name and click the trash icon on that card. To reverse just your last adjustment, use Undo instead.",
+          "detail": "Removing the effect also removes the changes over time saved inside it, called keyframes. Leave effects created by automatic leveling or ducking alone unless you intend to remove that work.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Remove only what you mean",
+          "instruction": "To discard an effect, check its name and click Remove on that card. To reverse just your last adjustment, use Undo instead.",
+          "detail": "Removing the effect also removes its saved changes over time, called keyframes. Leave effects created by automatic leveling or ducking alone unless you intend to remove that work.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "clip",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "exposure",
+      "label": "Brighten a dark shot",
+      "question": "How do I make my video brighter?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use color.exposure if present. Otherwise choose + Add FX → color.exposure.",
+          "detail": "Exposure changes brightness across the picture. Pick a moment that shows both your subject and a bright area, such as a face near a window.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use color.exposure if present. Otherwise choose color.exposure in Effects and click + Add.",
+          "detail": "Exposure changes brightness across the picture. Pick a moment that shows both your subject and a bright area, such as a face near a window.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Start with a quarter stop",
+          "instruction": "At stops, try 0.25 to brighten the shot or −0.25 to darken it. Look for detail in the face and the brightest part. At 0 there is no change.",
+          "detail": "One extra stop doubles the light level before display. Go slowly. If a window becomes a solid white patch, back off. Brightening cannot recreate detail that was never recorded.",
+          "control": "fx:color.exposure:stops",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the result",
+          "instruction": "Play a darker and a brighter moment of the same shot. Make sure faces stay natural. Compare with the shots just before and after.",
+          "detail": "If the bright parts are already right and only the shadows need help, try Lift in the color grading guide. For the middle tones, try Gamma.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "transform",
+      "label": "Resize, move or rotate a picture",
+      "question": "How do I resize and rotate a video?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use core.transform if present. Otherwise choose + Add FX → core.transform.",
+          "detail": "Scale controls the size of the picture inside the finished video. If you only want a closer view of the editing timeline, use its zoom control instead.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use core.transform if present. Otherwise choose core.transform in Effects and click + Add.",
+          "detail": "Scale controls the size of the picture inside the finished video. If you only want a closer view of the editing timeline, use its zoom control instead.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Change the size",
+          "instruction": "At scale, try 1.10 to move closer. Try 0.9 to make the picture smaller. Watch the edges of the viewer. At 1 it is back to its usual size.",
+          "detail": "Enlarging the picture hides some of the edges and can make it look softer. Making it smaller can show a lower layer or a black border.",
+          "control": "fx:core.transform:scale",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move left or right",
+          "instruction": "Try a small positive x to move right, or a negative one to move left. Check the viewer. Type 0 to return to the horizontal center.",
+          "detail": "The number is a fraction of the full picture width. For example, 0.1 moves the center by a tenth of the width. If you see a border, try increasing scale slightly.",
+          "control": "fx:core.transform:x",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move up or down",
+          "instruction": "Try a positive y to move down, or a negative one to move up. Watch all four edges. At 0 the image is vertically centered.",
+          "detail": "The number is a fraction of the picture height. If an edge disappears, reduce the amount. Keep important words away from the edges.",
+          "control": "fx:core.transform:y",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Straighten a tilted shot",
+          "instruction": "Use rotation for the angle. Try 1 or −1 for a tilted horizon, or 90 for a sideways recording. At 0 the original angle returns.",
+          "detail": "Rotation is measured in degrees. Check all four corners. A small increase in scale can hide gaps. For a vertical version of an entire project, make a portrait cut.",
+          "control": "fx:core.transform:rotation",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Or drag in the viewer",
+          "instruction": "For a simple shot, click Transform above the viewer. Drag inside the box to move, a corner to resize or the top handle to rotate. Click Off to finish.",
+          "detail": "Drag handles work on the first transform of the selected shot. If the clip has several transforms, use the numbered settings in Inspector instead. Off hides the handles and keeps the change.",
+          "control": "monitor-mode",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        }
+      ]
+    },
+    {
+      "id": "crop",
+      "label": "Cut unwanted edges off a shot",
+      "question": "How do I crop a video?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use core.crop if present. Otherwise choose + Add FX → core.crop.",
+          "detail": "Cropping hides part of the picture. It keeps the project size and the length of the shot. To shorten a clip in time, trim it instead.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use core.crop if present. Otherwise choose core.crop in Effects and click + Add.",
+          "detail": "Cropping hides part of the picture. It keeps the project size and the length of the shot. To shorten a clip in time, trim it instead.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Hide one edge",
+          "instruction": "Try 0.05 at left. Watch the leftmost five percent disappear. Change it back to 0 if you want to keep that edge.",
+          "detail": "Each number is a fraction. Type 0.1 for a tenth of the picture, not 10. Keep some picture between the two opposite edges.",
+          "control": "fx:core.crop:left",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Check the other edges",
+          "instruction": "Use top, bottom and right for the other sides. Check a later frame too, so you do not crop off a face that moves.",
+          "detail": "The space you remove can show the layer underneath. To fill the picture again, try core.transform and increase scale a little.",
+          "control": "fx:core.crop:top",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Or adjust by sight",
+          "instruction": "Click Crop above the viewer. Drag an edge inward and check the result. Click Off to hide the handles when finished.",
+          "detail": "Use Inspector for precise amounts or for a clip with several crop effects. Off only hides the overlay. To reverse the most recent edit, use Undo.",
+          "control": "monitor-mode",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        }
+      ]
+    },
+    {
+      "id": "watermark",
+      "label": "Put a logo in a corner",
+      "question": "How do I add my logo as a watermark?",
+      "panel": "Timeline",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Bring in your logo",
+          "instruction": "Import a PNG with a transparent background. Check it appears in Media. If the logo is already there, continue.",
+          "detail": "A transparent background lets the main shot show around the logo. A white rectangle in the file stays white in the video.",
+          "control": "import",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Choose the starting time",
+          "instruction": "Put your main shot on the timeline first. Click the ruler where the logo should appear. Look for a free stretch on an overlay track such as V2.",
+          "detail": "The main picture can stay on V1. A higher layer appears in front. If V2 is occupied, add another video track or choose a different time.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your logo, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your logo. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Choose how long it stays",
+          "instruction": "In Source, keep the full selection for about five seconds. For less time, move the slider to the last frame you want and click Out.",
+          "detail": "A still picture stays the same as you move the slider. The frame count shows how long it will be visible. You can adjust the end of the logo clip on the timeline later.",
+          "control": "source-marks",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Use an empty picture track",
+          "instruction": "Choose Picture if the recording also has sound. Under Picture, choose the free overlay track. Check the time shown above Insert.",
+          "detail": "The sound underneath can keep playing. Choosing Both could replace part of the interview sound. Check the overlay track for the full length of the new shot.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Use an empty picture track",
+          "instruction": "Choose Video only if the recording also has sound. Choose the free overlay track as the video destination. Check the starting frame.",
+          "detail": "The sound underneath can keep playing. Linked video and audio could replace part of the interview sound. Check the overlay track for the full length of the new shot.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Check before you place it",
+          "instruction": "Click Overwrite with preview on. Confirm only if it places the logo on the free track and leaves the main picture and audio alone.",
+          "detail": "Overwrite places material at this time without shifting the rest of the edit. It can cover or remove existing material on its destination. Cancel if that track is wrong.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Select the new layer",
+          "instruction": "Click the new strip on the overlay track. Put the vertical line over it using the ruler. Check the clip name in Inspector.",
+          "detail": "You are about to change the size and position of just the new layer. If the large background picture moves instead, Undo and reselect the overlay.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use core.transform if present. Otherwise choose + Add FX → core.transform.",
+          "detail": "Check that the logo is the selected picture. Leave the main recording at its original size.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use core.transform if present. Otherwise choose core.transform in Effects and click + Add.",
+          "detail": "Check that the logo is the selected picture. Leave the main recording at its original size.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Reduce the logo",
+          "instruction": "Try 0.18 at scale. Make sure the logo is legible at the size your viewers will see. Check the main subject stays visible.",
+          "detail": "This starting value makes the layer about a fifth of its usual size. Logos have different shapes and some files contain a lot of transparent space.",
+          "control": "fx:core.transform:scale",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move left or right",
+          "instruction": "Try a small positive x to move right, or a negative one to move left. Check the viewer. Type 0 to return to the horizontal center.",
+          "detail": "The number is a fraction of the full picture width. For example, 0.1 moves the center by a tenth of the width. Leave a margin from the corner.",
+          "control": "fx:core.transform:x",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move up or down",
+          "instruction": "Try a positive y to move down, or a negative one to move up. Watch all four edges. At 0 the image is vertically centered.",
+          "detail": "The number is a fraction of the picture height. If an edge disappears, reduce the amount. Keep important words away from the edges.",
+          "control": "fx:core.transform:y",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the result",
+          "instruction": "Play across the start and end of the logo. Check its size against bright and dark shots. Trim the logo clip if it stays up too long.",
+          "detail": "If the logo disappears over part of the video, check whether the logo strip ends early or another picture is covering it.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "overlay-video",
+      "label": "Picture in picture or a cutaway",
+      "question": "How do I put one video on top of another?",
+      "panel": "Timeline",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Choose the starting time",
+          "instruction": "Put your main shot on the timeline first. Click the ruler where the second shot should appear. Look for a free stretch on an overlay track such as V2.",
+          "detail": "The main picture can stay on V1. A higher layer appears in front. If V2 is occupied, add another video track or choose a different time.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your second shot, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your second shot. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find the beginning",
+          "instruction": "Drag the slider inside Source. Stop where the part you want starts. Try one frame earlier if an action starts too abruptly.",
+          "detail": "A frame is one still picture. Seeing one at a time helps you cut just before a movement or a word. If there is sound, Listen 5s lets you check it from here.",
+          "control": "source-frame",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Keep just the good part",
+          "instruction": "Click In. Move the Source slider to the last frame you want and click Out. Check how many frames are selected.",
+          "detail": "In marks the first frame to keep and Out the last. These are temporary boundaries on the original recording. Reset selects the full take again. Use I and O while Source is active.",
+          "control": "source-marks",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Use an empty picture track",
+          "instruction": "Choose Picture if the recording also has sound. Under Picture, choose the free overlay track. Check the time shown above Insert.",
+          "detail": "The sound underneath can keep playing. Choosing Both could replace part of the interview sound. Check the overlay track for the full length of the new shot.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Use an empty picture track",
+          "instruction": "Choose Video only if the recording also has sound. Choose the free overlay track as the video destination. Check the starting frame.",
+          "detail": "The sound underneath can keep playing. Linked video and audio could replace part of the interview sound. Check the overlay track for the full length of the new shot.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Check before you place it",
+          "instruction": "Click Overwrite with preview on. Confirm only if it places the second shot on the free track and leaves the main picture and audio alone.",
+          "detail": "Overwrite places material at this time without shifting the rest of the edit. It can cover or remove existing material on its destination. Cancel if that track is wrong.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Select the new layer",
+          "instruction": "Click the new strip on the overlay track. Put the vertical line over it using the ruler. Check the clip name in Inspector.",
+          "detail": "You are about to change the size and position of just the new layer. If the large background picture moves instead, Undo and reselect the overlay.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Decide how much to show",
+          "instruction": "For a cutaway, leave the top picture full size and play the cut. For a small picture inside the main one, continue to the next step.",
+          "detail": "A cutaway lets you show what a speaker is describing while the same voice carries on. It is often called B-roll. A small inset lets you see both pictures at once.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "picture"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use core.transform if present. Otherwise choose + Add FX → core.transform.",
+          "detail": "Check that you selected the upper picture. The main video should stay where it is.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use core.transform if present. Otherwise choose core.transform in Effects and click + Add.",
+          "detail": "Check that you selected the upper picture. The main video should stay where it is.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Make an inset",
+          "instruction": "Try 0.35 at scale. Look for the main picture around the smaller one. If you only see black behind it, check the timing of the two clips.",
+          "detail": "The two pictures must overlap in time. The upper picture covers the lower one wherever the upper picture is visible.",
+          "control": "fx:core.transform:scale",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move left or right",
+          "instruction": "Try a small positive x to move right, or a negative one to move left. Check the viewer. Type 0 to return to the horizontal center.",
+          "detail": "The number is a fraction of the full picture width. For example, 0.1 moves the center by a tenth of the width. Try 0.28 to put a small inset toward the right.",
+          "control": "fx:core.transform:x",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Move up or down",
+          "instruction": "Try a positive y to move down, or a negative one to move up. Watch all four edges. At 0 the image is vertically centered.",
+          "detail": "The number is a fraction of the picture height. If an edge disappears, reduce the amount. Keep important words away from the edges.",
+          "control": "fx:core.transform:y",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the result",
+          "instruction": "Play through the overlap and the moment the upper shot disappears. Check that the inset stays clear of faces and captions.",
+          "detail": "The main sound should play uninterrupted. If you hear a second voice, check whether you also placed the sound from the upper recording.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "color-match",
+      "label": "Match two shots by eye",
+      "question": "How do I match the colors between two shots?",
+      "panel": "Tools",
+      "control": "compare",
+      "steps": [
+        {
+          "label": "Keep a reference",
+          "instruction": "Click the ruler over a shot you like. In Compare shots and draw a mask, click Pin reference. Look for the wipe slider.",
+          "detail": "A reference is a picture you want another shot to resemble. Pick a similar angle under similar light. A wall or a face in both pictures gives you something specific to compare.",
+          "control": "compare",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Compare the second shot",
+          "instruction": "Select the shot you want to change. Click the ruler above it and click Grab current. Drag the wipe slider to compare the two pictures.",
+          "detail": "The wipe moves the boundary between two snapshots. Decide what looks different before changing anything. Check brightness first, then color, then how strong the colors are.",
+          "control": "compare-current",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Start with brightness",
+          "instruction": "Try a small Gamma change if one face is darker. Look at skin and the brightest areas. Use the color grading guide for the other brightness controls.",
+          "detail": "Gamma changes the middle tones. Lift changes the dark parts and Gain changes the bright parts. It is easier to compare color when the pictures have similar brightness.",
+          "control": "grade-gamma",
+          "panel": "Color",
+          "need": "picture"
+        },
+        {
+          "label": "Compare neutral objects",
+          "instruction": "Look at a white or gray object. If it looks too yellow, move Temp slightly left. For too much blue, move it right. Compare skin as well.",
+          "detail": "A white object lit by warm light might look right with some warmth. Match the feeling of the light. Use Tint for a green or pink cast and Saturation for color strength.",
+          "control": "grade-temp",
+          "panel": "Color",
+          "need": "picture"
+        },
+        {
+          "label": "Refresh the comparison",
+          "instruction": "Click Grab current again. Drag the wipe to compare your changes with the pinned picture. Play across the cut to check for a distracting jump.",
+          "detail": "These are still images. If you adjust a setting, refresh the current picture. If the reference is gone, return to the first step and pin it again.",
+          "control": "compare-current",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "speed",
+      "label": "Slow down or speed up video",
+      "question": "How do I make slow motion?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Find the effect",
+          "instruction": "Select the picture. Click the ruler above it to see this shot. In Inspector, use core.timewarp if present. Otherwise choose + Add FX → core.timewarp.",
+          "detail": "Speed changes how quickly Studio reads the recorded pictures. Check the picture and its sound separately. This control leaves the length of the timeline strip alone.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the effect",
+          "instruction": "Select one picture. Click the ruler above it. In Inspector, use core.timewarp if present. Otherwise choose core.timewarp in Effects and click + Add.",
+          "detail": "Speed changes how quickly Studio reads the recorded pictures. Check the picture and its sound separately. This control leaves the length of the timeline strip alone.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Try half speed",
+          "instruction": "For ordinary footage, change rate from 1 to 0.5. Play a movement you can recognize. To restore the original rate set it to 1.",
+          "detail": "Half speed takes twice as long to show a movement. Since the strip stays the same length, it will end earlier in the recorded action. Watch which moment now comes just before the cut.",
+          "control": "fx:core.timewarp:rate",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Or try double speed",
+          "instruction": "For fast motion instead, try 2 on a short part of a longer recording. If Studio says there is not enough footage, shorten the strip first.",
+          "detail": "Two seconds at double speed use four seconds of source footage. A strip that already uses the entire recording has no material left to show at the end.",
+          "control": "fx:core.timewarp:rate",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Choose how motion looks",
+          "instruction": "Under Retimed frames, try Sample first. If movement looks jerky, try Blend or Optical flow. Play the same movement after each choice.",
+          "detail": "Sample holds a recorded frame. Blend mixes neighboring frames and can leave a faint double image. Optical flow estimates motion and can bend edges, especially when objects cross. It can take longer to play.",
+          "control": "retime",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the result",
+          "instruction": "Play the start and end of the change. Watch moving edges and listen for any mismatch with speech or important sounds.",
+          "detail": "Changing the picture speed can make lip movements drift away from words. Slow movement without speech is an easier place to start.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "stabilize",
+      "label": "Smooth shaky footage",
+      "question": "How do I stabilize a clip?",
+      "panel": "Tools",
+      "control": "stabilize",
+      "steps": [
+        {
+          "label": "Start with a small correction",
+          "instruction": "Select the shaky video clip. In Tools, try a stabilization strength around 25%. Look at the shot before applying it.",
+          "detail": "Stabilization moves and crops the picture to compensate for camera shake. Stronger settings can lose more of the edges. Deliberate camera movement can look unnatural if overcorrected.",
+          "control": "stabilize",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Check how much is cropped",
+          "instruction": "Click Stabilize once. Watch the edges as you play the result. Check whether a face or important object is now too close to the edge.",
+          "detail": "Studio creates position changes over time. If it reports an existing transform, keep your work safe. Try a fresh copy of the shot in an alternate cut.",
+          "control": "stabilize-apply",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Watch the result",
+          "instruction": "Watch a section with a lot of motion. If the frame seems to float or the crop is too tight, Undo this correction before trying less strength.",
+          "detail": "If the camera is steady and the problem is jerky slow motion, the next step offers a different tool. For ordinary camera shake you can finish here.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose how motion looks",
+          "instruction": "Under Retimed frames, try Sample first. If movement looks jerky, try Blend or Optical flow. Play the same movement after each choice.",
+          "detail": "Sample holds a recorded frame. Blend mixes neighboring frames and can leave a faint double image. Optical flow estimates motion and can bend edges, especially when objects cross. It can take longer to play.",
+          "control": "retime",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "scenes",
+      "label": "Find cuts in a finished movie",
+      "question": "How do I detect scene cuts?",
+      "panel": "Tools",
+      "control": "scenes",
+      "steps": [
+        {
+          "label": "Choose a finished video",
+          "instruction": "Select the long movie on the timeline. Start with the current sensitivity. For more than 3,600 frames, work in shorter sections.",
+          "detail": "Scene detection looks for sudden changes in the pictures. It can suggest where one shot ends and another begins, even when you only have one finished movie file.",
+          "control": "scenes",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Find possible cuts",
+          "instruction": "Click Detect scenes. If obvious changes are missing, adjust the sensitivity and scan again. Check the proposed frames before applying anything.",
+          "detail": "Changing the sensitivity clears the current candidates. Lights turning on, flashes and sudden camera movement can all look like cuts.",
+          "control": "scenes-find",
+          "panel": "Tools",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Find possible cuts",
+          "instruction": "Click Find cuts. If obvious changes are missing, adjust the sensitivity and scan again. Check the proposed frames before applying anything.",
+          "detail": "Changing the sensitivity clears the current candidates. Lights turning on, flashes and sudden camera movement can all look like cuts.",
+          "control": "scenes-find",
+          "panel": "Tools",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Decide one cut at a time",
+          "instruction": "Below the scan button, click a frame number. Step back one frame and compare. Choose Split for a real cut, Mark if unsure, or Skip.",
+          "detail": "A split makes two pieces you can edit separately. A marker leaves the video intact and flags a point to review. If the list is empty, try a short section with an obvious change.",
+          "control": "scenes-find",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Read the counts",
+          "instruction": "Check the number of splits and markers. Apply only the decisions you want, up to 450. Play across two or three splits to check continuity.",
+          "detail": "Linked sound splits with the picture. For your first try you can choose Mark on a few frames and leave the others at Skip. If the clip has transitions, review them before splitting.",
+          "control": "scenes-find",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "transitions",
+      "label": "Blend two neighboring shots",
+      "question": "How do I add a transition?",
+      "panel": "Tools",
+      "control": "transitions",
+      "steps": [
+        {
+          "label": "Choose the outgoing shot",
+          "instruction": "Find two shots touching end to end on the same video track. Click the first one, the shot that will disappear. Open Transitions.",
+          "detail": "This effect joins the end of one shot to the beginning of the next. Close any gap first. To put a second video on top of the first, use the Picture in picture or a cutaway guide instead.",
+          "control": "transitions",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Try a dissolve",
+          "instruction": "Choose Dissolve in the transition list. It gradually replaces the first picture with the next. For a more visible change, try a wipe.",
+          "detail": "A hard cut changes pictures instantly. A dissolve can suggest time passing. A short one is subtle, while a long one can make two faces appear on top of each other.",
+          "control": "transitions",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Allow room on both sides",
+          "instruction": "Try 12 frames. Read how much extra footage each shot needs. If you have only a few spare frames, try a shorter transition.",
+          "detail": "At 24 frames per second, 12 frames is half a second. Studio needs six unused frames after the first shot and six before the second. Trim to leave extra material on each side, then bring the clips together again.",
+          "control": "transition-length",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Join the shots",
+          "instruction": "Choose Apply at end of shot once. Click the ruler just before the join and play through it. If it feels slow, Undo and try fewer frames.",
+          "detail": "A transition is visible in the finished video. Listen for a sudden sound change as well. This control blends picture. A gap in the sound may need separate attention.",
+          "control": "transition-apply",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "media-transitions",
+      "label": "Make a wipe with your own image",
+      "question": "How do I use a PNG as a transition?",
+      "panel": "Tools",
+      "control": "transitions",
+      "steps": [
+        {
+          "label": "Choose the outgoing shot",
+          "instruction": "Find two shots touching end to end on the same video track. Click the first one, the shot that will disappear. Open Transitions.",
+          "detail": "This effect joins the end of one shot to the beginning of the next. Close any gap first. To put a second video on top of the first, use the Picture in picture or a cutaway guide instead.",
+          "control": "transitions",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Use a picture as a mask",
+          "instruction": "Import a black and white image or video first. Return here, check the outgoing clip, choose Mask, then choose your imported file.",
+          "detail": "A mask controls where the next image appears. Studio fills the frame and crops excess edges. Transparent areas dissolve. Try a simple black to white gradient for your first wipe.",
+          "control": "transitions",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Choose what appears first",
+          "instruction": "For a still image, the dark parts reveal the next shot first. Try Flip horizontal to reverse the direction or raise Softness for a softer edge.",
+          "detail": "A movie mask instead plays across the transition. White shows the new shot. Invert brightness swaps light and dark. Play backwards reverses the movie mask in time.",
+          "control": "transitions",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Allow room on both sides",
+          "instruction": "Try 12 frames. Read how much extra footage each shot needs. If you have only a few spare frames, try a shorter transition.",
+          "detail": "At 24 frames per second, 12 frames is half a second. Studio needs six unused frames after the first shot and six before the second. Trim to leave extra material on each side, then bring the clips together again.",
+          "control": "transition-length",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Join the shots",
+          "instruction": "Choose Apply at end of shot once. Click the ruler just before the join and play through it. If it feels slow, Undo and try fewer frames.",
+          "detail": "A transition is visible in the finished video. Listen for a sudden sound change as well. This control blends picture. A gap in the sound may need separate attention.",
+          "control": "transition-apply",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "background-preview",
+      "label": "Smooth out a slow preview",
+      "question": "How do I render a background preview?",
+      "panel": "Tools",
+      "control": "preview",
+      "steps": [
+        {
+          "label": "Choose a short test",
+          "instruction": "In Background preview, check whether you already have the section you want. Try a few seconds around a slow effect or transition.",
+          "detail": "A preview stores pictures for smoother playback. It leaves your original video and export alone. Sound still plays through the live mixer. Start small to save disk space.",
+          "control": "preview",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose the first frame",
+          "instruction": "Click the timeline ruler where the useful section starts. Click In beside the playback controls. Check the frame number next to In.",
+          "detail": "The vertical line shows the current frame. In remembers it. Use the controls by Play to mark the timeline. Marks inside Source choose part of a recording instead.",
+          "control": "mark-in",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose the last frame",
+          "instruction": "Click the ruler where the section should end. Click Out beside the playback controls. Make sure Out is at or after In.",
+          "detail": "Out is the last frame to include. To change either boundary, click the ruler again and set that mark again. Short sections are quicker to check.",
+          "control": "mark-out",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Prepare the pictures",
+          "instruction": "Check the frame range. Click Render preview and watch the ready count. When it finishes, play the section. Listen to the sound too.",
+          "detail": "You can keep editing. If a frame changes, Studio checks whether it can reuse the old picture. If you see stale, prepare this section again. Cancel preview keeps the frames already made.",
+          "control": "preview-render",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Recover disk space",
+          "instruction": "If storage is full, stop any running preview first. Clear previews frees this cut. Use Clear all project previews only to clear every cut.",
+          "detail": "These controls remove prepared pictures. Your timeline edits stay in place. Other cuts share storage, so the project option can help even if this particular cut has no previews.",
+          "control": "preview",
+          "panel": "Tools",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "portrait",
+      "label": "Make a vertical copy for a phone",
+      "question": "How do I make a portrait cut?",
+      "panel": "Tools",
+      "control": "portrait",
+      "steps": [
+        {
+          "label": "Start from the right cut",
+          "instruction": "Check the cut name. Choose the version you want to adapt. If you see locked tracks, review why they are locked before unlocking them.",
+          "detail": "A portrait picture is taller than it is wide. This tool makes a separate 1080 × 1920 cut at the same frame rate. The existing version is available in Cuts.",
+          "control": "portrait",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose the framing",
+          "instruction": "Leave Follow faces off to try the center of the picture. For an interview, you can choose Follow faces with local Vision if it is available.",
+          "detail": "The narrower frame can hide people near the edges. Local Vision can help follow a visible face, but some shots may still be centered. Check every change of speaker.",
+          "control": "portrait",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Create and check the copy",
+          "instruction": "Click Create portrait alternate once. When the new cut opens, check each face, title and caption. Use Cuts to return to your previous version.",
+          "detail": "Opening another cut ends this guide. For adjustments, ask how to reposition a picture. Review the top and bottom too, especially if the video will be shown under phone controls.",
+          "control": "portrait",
+          "panel": "Tools",
+          "need": "timeline"
+        }
+      ]
+    }
+  ]
+}

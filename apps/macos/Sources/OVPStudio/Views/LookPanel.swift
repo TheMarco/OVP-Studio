@@ -200,11 +200,11 @@ struct LookPanel: View {
   }
 
   var body: some View {
-    HelpDisclosure("Compare shots and draw a mask", "compare") {
+    HelpDisclosure("Compare shots and draw a mask", "compare", reveals: ["compare-current"]) {
       VStack(alignment: .leading) {
         HStack {
           Button("Pin reference") { capture(store.currentFrame, pin: true) }
-          Button("Grab current") { capture(store.currentFrame) }
+          Button("Grab current") { capture(store.currentFrame) }.helpSpotlight("compare-current")
           if let c = store.selectedClip { Button("Shot start") { capture(c.start) } }
         }
         if reference != nil { Slider(value: $wipe, in: 0...1) { Text("Reference wipe") } }

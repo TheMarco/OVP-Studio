@@ -745,7 +745,7 @@ struct EditorialPanel: View {
         let warnings = r["warnings"] as? [String] ?? []
         message = (["\(cuts.count) possible cuts"] + warnings).joined(separator: " · ")
       }
-    }
+    }.helpSpotlight("scenes-find")
     if !cuts.isEmpty {
       SceneDecisions(store: store, cuts: cuts, sensitivity: shotSensitivity)
         .id(cuts)
@@ -755,7 +755,7 @@ struct EditorialPanel: View {
       store.editAction("stabilize", ["strength": strength]) { r in
         message = "Crop \(r["cropPercent"] ?? "–")%"
       }
-    }
+    }.helpSpotlight("stabilize-apply")
   }
   @ViewBuilder private var markers: some View {
     Text("Markers").fontWeight(.semibold)

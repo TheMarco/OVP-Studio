@@ -60,7 +60,7 @@ struct FinishingTools: View {
   private var key: String { "\(store.activeBranch)/\(store.project?.revision ?? -1)/\(format)" }
 
   var body: some View {
-    HelpDisclosure("Transitions", "transitions") {
+    HelpDisclosure("Transitions", "transitions", reveals: ["transition-length", "transition-apply"]) {
       VStack(alignment: .leading) {
         Picker("Mix", selection: $kind) {
           ForEach(["dissolve", "dip", "wipe", "push", "zoom", "mask"], id: \.self) { value in
@@ -68,7 +68,7 @@ struct FinishingTools: View {
           }
         }
         if kind == "mask" { maskControls }
-        Stepper("\(length) frames", value: $length, in: 2...600)
+        Stepper("\(length) frames", value: $length, in: 2...600).helpSpotlight("transition-length")
         Text("Needs \((length+1)/2) extra frames after this shot and \(length/2) before the next.")
           .foregroundStyle(.secondary)
         Button("Apply at end of shot") {
@@ -78,7 +78,7 @@ struct FinishingTools: View {
                               "softness": Int(softness), "invert": invert, "reverse": reverse && m.video] as [String: Any]
           }
           store.editAction("transition", fields)
-        }.disabled(store.selectedClipId == nil || (kind == "mask" && !masks.contains { $0.id == media }))
+        }.helpSpotlight("transition-apply").disabled(store.selectedClipId == nil || (kind == "mask" && !masks.contains { $0.id == media }))
       }
     }
     HelpDisclosure("Portrait cut", "portrait") {

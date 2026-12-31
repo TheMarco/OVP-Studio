@@ -454,7 +454,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               </div>
               <h3>Scene detection</h3>
               <div data-help="scenes">Sensitivity<input aria-label="Sensitivity" type="range" min={0} max={1} step={0.01} value={sensitivity} onChange={e=>{setSensitivity(+e.target.value);setCuts([])}}/></div>
-              <button disabled={busy} onClick={()=>{
+              <button data-help="scenes-find" disabled={busy} onClick={()=>{
                 const scan=scanId.current;
                 void run('detectScenes',{sensitivity},r=>{
                   if (scan!==scanId.current) return;
@@ -465,7 +465,7 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               {!!cuts.length&&<SceneDecisions cuts={cuts} seek={seek} busy={busy}
                 apply={(splitFrames,markerFrames)=>void run('detectScenes',{sensitivity,apply:'review',splitFrames,markerFrames})}/>}
               <div><input data-help="stabilize" type="range" aria-label="Strength" min={0.01} max={1} step={0.01} value={strength} onChange={e=>setStrength(+e.target.value)}/>
-                <button onClick={()=>void run('stabilize',{strength},r=>setMessage('Crop '+r.cropPercent+'%'))}>Stabilize {Math.round(strength*100)}%</button></div>
+                <button data-help="stabilize-apply" onClick={()=>void run('stabilize',{strength},r=>setMessage('Crop '+r.cropPercent+'%'))}>Stabilize {Math.round(strength*100)}%</button></div>
             </>}
           </>}
           <KeyboardPanel/>

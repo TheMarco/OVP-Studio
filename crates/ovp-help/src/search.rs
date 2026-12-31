@@ -136,6 +136,10 @@ fn literal(text: &str) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn is_movement(word: &str) -> bool {
+    matches!(word, "move" | "position" | "reposition" | "shift" | "align")
+}
+
 pub(crate) fn words(text: &str) -> Vec<String> {
     let lower = text.to_lowercase().replace('é', "e").replace('’', "'");
     let parts: Vec<_> = lower
@@ -160,6 +164,16 @@ pub(crate) fn words(text: &str) -> Vec<String> {
             ["play", "back", ..] => ("playback", 2),
             ["tell" | "ask", "you", ..] => ("instruct", 2),
             ["take" | "taking", "out", ..] => ("remove", 2),
+            ["right", "side" | "way", "up", ..] => ("upright", 3),
+            ["on", "its", "side", ..] => ("sideways", 3),
+            // Normalize the movement verb before interpreting "up". Keep
+            // that direction in "shift the picture up" but drop "speed up".
+            ["shifting" | "shifted", ..] => ("shift", 1),
+            ["repositioning" | "repositioned", ..] => ("reposition", 1),
+            ["aligning" | "aligned", ..] => ("align", 1),
+            ["moving" | "moved", ..] => ("move", 1),
+            ["positioning" | "positioned", ..] => ("position", 1),
+            ["up", ..] if normalized.iter().any(|&s| is_movement(s)) => ("upward", 1),
             ["real", "time", ..] => ("realtime", 2),
             ["back", "out", ..]
                 if !normalized.iter().any(|&s| {
@@ -227,6 +241,15 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "song" | "songs" | "soundtrack" => "music",
                 "speaking" | "talks" | "speaks" | "talking" => "speech",
                 "grey" | "gray" | "greyed" | "grayed" => "disabled",
+                "rotating" | "rotated" => "rotate",
+                "tilt" | "tilting" => "tilted",
+                "turning" | "turned" => "turn",
+                "straightening" | "straightened" => "straighten",
+                "zooming" | "zoomed" => "zoom",
+                "resizing" | "resized" => "resize",
+                "scaling" | "scaled" => "scale",
+                "enlarging" | "enlarged" => "enlarge",
+                "shrinking" | "shrunk" => "shrink",
                 "trimming" | "trimmed" => "trim",
                 "cuts" => "cut",
                 "copying" | "copied" => "copy",
@@ -257,7 +280,10 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                     && w.ends_with('s')
                     && !w.ends_with("ss")
                     && !w.ends_with("us")
-                    && !matches!(w, "windows" | "lufs" | "aftereffects" | "prores") =>
+                    && !matches!(
+                        w,
+                        "windows" | "lufs" | "aftereffects" | "prores" | "sideways"
+                    ) =>
                 {
                     &w[..w.len() - 1]
                 }
@@ -348,7 +374,7 @@ fn has_chat_object(raw: &[String]) -> bool {
             // Possessives split at the apostrophe in literal().
             "model" | "llm" if object.peek().is_some_and(|s| *s == "s") => continue,
             "history" | "chat" | "chats" | "messages" | "conversation" | "conversations" => {
-                return true
+                return true;
             }
             "model" | "llm" | "download" | "installation" | "partial" => return false,
             _ => (),
@@ -657,6 +683,102 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     let idx = &*INDEX;
     let mut query = words(question);
     let raw = literal(question);
+    // Preparing a vertical copy and posting to a service are separate tasks.
+    // Don't substitute a framing lesson for a missing publishing integration.
+    if has(&raw, &["tiktok", "instagram", "youtube", "vimeo"])
+        && has(
+            &raw,
+            &[
+                "upload",
+                "uploading",
+                "publish",
+                "publishing",
+                "post",
+                "posting",
+            ],
+        )
+    {
+        let vertical = has(
+            &raw,
+            &[
+                "vertical",
+                "vertically",
+                "portrait",
+                "tall",
+                "reel",
+                "reels",
+                "shorts",
+            ],
+        ) || has(&raw, &["short"]) && has(&raw, &["youtube"]);
+        let settings = has(
+            &raw,
+            &[
+                "settings",
+                "format",
+                "resolution",
+                "quality",
+                "preset",
+                "size",
+                "codec",
+                "bitrate",
+                "dimensions",
+                "fps",
+                "presets",
+                "formats",
+                "codecs",
+                "bit",
+                "width",
+                "height",
+            ],
+        );
+        let file = settings
+            || has(
+                &raw,
+                &[
+                    "save",
+                    "export",
+                    "exporting",
+                    "prepare",
+                    "make",
+                    "encode",
+                    "render",
+                ],
+            );
+        if !file
+            && (has(&raw, &["directly", "direct", "studio", "app"])
+                || (!vertical && has(&raw, &["upload", "uploading", "publish", "publishing"])))
+        {
+            return vec![];
+        }
+        if vertical {
+            query.extend(words("portrait vertical video"));
+        } else if file {
+            if settings {
+                query.extend(words("delivery format quality preset"));
+            } else {
+                query.extend(words("export mp4"));
+            }
+        }
+    }
+    if has(&raw, &["turn", "compress", "squeeze", "speed", "timelapse"])
+        && has(&raw, &["into", "to"])
+        && raw
+            .iter()
+            .filter(|w| {
+                matches!(
+                    w.as_str(),
+                    "minute" | "minutes" | "second" | "seconds" | "hour" | "hours"
+                )
+            })
+            .count()
+            >= 2
+        && !has(
+            &raw,
+            &["song", "music", "audio", "agent", "summary", "summarize"],
+        )
+    {
+        query.extend(words("time warp speed"));
+    }
     // A beginner may not have the vocabulary for any editing tools yet.
     // Match the whole question so that "I’m lost, how do I fix my audio?"
     // and a follow-up like "what’s next?" keep their specific subject.

@@ -19,7 +19,7 @@ export interface HelpDestination extends HelpStep {
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number }
 // Only GuideBar reads this local snapshot. It is never sent to chat or the model.
-interface GuideTimeline { sequence:Sequence; selected:string|null }
+interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; isVideo:boolean; inFrame?:number|null; outFrame?:number|null }
 interface HostProps {
   timeline?:GuideTimeline;
   open:boolean;
@@ -76,6 +76,11 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
     return {control:'import',message:'Click Import at the top right. Choose a recording, then look for it in Media.'};
   if(need!=='media' && context.hasClips===false)
     return {control:'append',message:'Open Media on the left. Click + Append to Timeline on your recording, then return to this step.'};
+  if(step.control==='preview-render' && timeline){
+    if(timeline.inFrame==null)return {control:'mark-in',message:'Click the ruler where the section starts, then click In by the playback controls.'};
+    if(timeline.outFrame==null || timeline.outFrame<timeline.inFrame)
+      return {control:'mark-out',message:'Click the ruler at or after In, then click Out by the playback controls. This frame will be included.'};
+  }
   if(!['clip','picture','audio'].includes(need))return;
   if(need==='audio' && context.selection!=='audio')
     return {control:'timeline',message:'Click the sound strip on an audio track like A1. Look for the little peaks below the pictures.'};
@@ -83,6 +88,21 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
     return {control:'timeline',message:'Click a picture strip on a video track like V1. Click its middle, away from the edges.'};
   if(context.selection==='none')return {control:'timeline',message:'Click a clip on the timeline to select it.'};
   if(context.locked)return {control:'timeline',message:'That track is locked. Choose a clip on an unlocked track to edit it.'};
+  if((need==='picture' || panel==='Color') && timeline?.selected){
+    const {sequence,selected,frame,isVideo}=timeline;
+    const clip=sequence.clips[selected];
+    if(['scenes','scenes-find','stabilize','stabilize-apply','retime','fx:core.timewarp:rate'].includes(step.control) && !isVideo)
+      return {control:'timeline',message:'Click a video recording on the timeline. This step needs moving footage. A title or still image has no recorded motion.'};
+    if(clip && (step.control==='transitions' || step.control.startsWith('transition-')) &&
+      !Object.values(sequence.clips).some(c=>c.trackId===clip.trackId && c.start===clip.start+clip.length))
+      return {control:'timeline',message:'Choose two shots touching on the same picture track. Click the first one. If there’s a gap, move the second one against it first.'};
+    if(clip && (step.control.startsWith('fx:') || panel==='Color')){
+      if(!clip.enabled || !sequence.tracks[clip.trackId].enabled)
+        return {control:'timeline',message:'Choose a visible clip on a visible picture track to see the result.'};
+      if(frame<clip.start || frame>=clip.start+clip.length)
+        return {control:'ruler',message:'Click the time ruler above your selected clip so the red line crosses it and you can see your changes.'};
+    }
+  }
   const message=need==='audio' && timeline && soundSetup(target,step,timeline);
   if(message)return {control:'timeline',message};
 }
@@ -206,7 +226,9 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     {step.detail && status==='ready' && !preparation &&
       <button type="button" className="btn btn-sm ask-why" aria-pressed={showingDetail}
         onClick={()=>setDetail(!detail)}>{showingDetail?'Show step':'Why?'}</button>}
-    <span role="status">{preparation ?? (status==='missing'?missing:showingDetail?step.detail:instruction)}</span>
+    <span role="status">{preparation ?? (status==='missing'?missing:showingDetail?step.detail:instruction)}
+      {!preparation && status==='ready' && !showingDetail && /^(fx:|key:|grade-(temp|tint|saturation|contrast|lift|gamma|gain)$)/.test(step.control) &&
+        ' Press Enter to apply a typed number.'}</span>
     {count>1 && !inImport && <div className="ask-guide-steps">
       <button type="button" className="btn btn-sm" disabled={!available(index-1)} onClick={()=>move(index-1)}>Previous</button>
       <select aria-label="Jump to a step" value={index} onChange={e=>move(Number(e.target.value))}>
