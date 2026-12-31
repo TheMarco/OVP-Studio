@@ -3,11 +3,11 @@
     <img src="assets/reel.webp" width="1536" height="1024" fetchpriority="high" alt="">
   </picture>
   <div class="hero-copy">
-    <h1 id="headline">Video editing,<br><span class="spectrum">wide open.</span></h1>
-    <p>A free, open-source video editor for Mac, Windows and Linux. Cut to a beat, animate lyrics and review edits from your AI agent.</p>
+    <h1 id="headline">One timeline.<br><span class="spectrum">Two editors.</span></h1>
+    <p>Trim a shot while your AI agent mixes the sound. A free, open-source video editor for Mac, Windows and Linux.</p>
     <div class="actions">
       <a href="#get" class="button primary">{{download}} Get OVP Studio</a>
-      <a href="#try" class="button secondary">{{player-play}} Try an edit</a>
+      <a href="#collaboration" class="button secondary">{{player-play}} Watch the demo</a>
     </div>
   </div>
 </section>
@@ -19,20 +19,45 @@
       <button class="icon" data-expand aria-label="Expand screenshot">{{maximize}}</button>
     </div>
     <button class="screen" data-expand aria-label="Open full size screenshot">
-      <img id="workspace" src="assets/edit.webp" width="2960" height="1840" alt="OVP Studio 0.8.0 on Mac with the North Atlantic project open, three shots on the timeline and the first shot selected in the inspector">
+      <img id="workspace" src="assets/live.webp" width="2960" height="1832" alt="A trim in progress on Black sand while the Codex task above the viewer shows a 6 dB reduction for the surf">
     </button>
   </div>
   <div class="tour-nav" role="group" aria-label="Choose a workspace">
-    <button data-mode="edit" aria-pressed="true">{{scissors}} Edit</button>
+    <button data-mode="live" aria-pressed="true">{{player-play}} Live</button>
+    <button data-mode="edit" aria-pressed="false">{{scissors}} Edit</button>
     <button data-mode="color" aria-pressed="false">{{color-swatch}} Color</button>
     <button data-mode="review" aria-pressed="false">{{git-branch}} Agent Review</button>
   </div>
-  <p id="tour-note" aria-live="polite">Trim a shot, keep linked audio in sync, and move a whole selection in one edit.</p>
-  <a class="link" href="#workflows">Explore the new editing tools {{arrow-right}}</a>
+  <p id="tour-note" aria-live="polite">Follow the agent’s task above the viewer while you trim the picture below.</p>
+  <a class="link" href="#try">Try a ripple trim in your browser {{arrow-right}}</a>
   <dialog id="zoom" aria-label="Expanded workspace screenshot">
     <form method="dialog"><button class="icon" aria-label="Close screenshot">{{x}}</button></form>
     <div><img alt="" width="2960" height="1840"></div>
   </dialog>
+</section>
+
+<section class="shell lab block motion-study" id="collaboration" aria-labelledby="collab-title">
+  <div class="lab-copy">
+    <p class="kicker">Live collaboration · 32 seconds</p>
+    <h2 id="collab-title">Keep the cut.<br><span class="cool">Undo the mix.</span></h2>
+    <p>Type a request in your connected agent’s chat and keep editing in Studio. Listen as the surf drops by 6 dB, then watch the editor bring it back without losing the trim.</p>
+    <div class="text-links"><a href="manual/index.html#agent-same-cut" class="link">Try it with a sample {{arrow-right}}</a>
+    <a href="assets/One-Timeline.mp4" class="link" download>{{download}} Get the film</a></div>
+  </div>
+  <figure>
+    <video width="1920" height="1080" playsinline controls preload="none" poster="assets/One-Timeline.webp" aria-label="One Timeline, a narrated Studio collaboration demonstration" aria-describedby="demo-note">
+      <source src="assets/One-Timeline.mp4" type="video/mp4">
+      <track kind="captions" label="English" srclang="en" src="assets/One-Timeline.en.vtt">
+      <a href="assets/One-Timeline.mp4">Watch One Timeline</a>
+    </video>
+    <figcaption id="demo-note">Scripted demo with Studio’s local MCP bridge. The voice is narration. Studio doesn’t listen for commands.</figcaption>
+    <details class="transcript">
+      <summary>Read the transcript {{plus}}</summary>
+      <p>Waves break on a black sand beach. “Hear the surf? Codex, bring it down six decibels while I tighten this shot.” A typed request appears above the Studio task. The editor drags the edge of the picture clip.</p>
+      <p>“Listen.” The waves get quieter. “The mix is saved, and I’m still holding the trim.” The editor releases the edge and opens History.</p>
+      <p>“Now I can undo just the mix.” The surf returns. “My cut stays.” The shortened shot cuts to a close-up. “OVP Studio. You and your agent. One timeline.”</p>
+    </details>
+  </figure>
 </section>
 
 <section class="shell lab block motion-study" id="motion" aria-labelledby="motion-title">
@@ -142,19 +167,20 @@
     <a href="manual/index.html#export"><strong>Queue deliveries {{arrow-up-right}}</strong>Export review copies, full-resolution masters and WAV stems.</a>
   </div>
   <div id="whats-new" class="release-notes">
-    <p class="kicker">New in Studio 0.8.0</p>
-    <h3>Six new editing tools</h3>
-    <p>Use them on Mac, Windows and Ubuntu or <a href="manual/index.html#review">work with a connected agent</a>.</p>
+    <p class="kicker">New in Studio 0.9.0</p>
+    <h3>Edit alongside an agent</h3>
+    <p>On Mac, Windows and Ubuntu, <a href="manual/index.html#review">choose how your agent can work</a>. Give it a separate draft, review proposals or let it save directly to Original.</p>
     <div class="release-tools">
-      <div><strong>Check a cut</strong><p><a href="manual/index.html#clip-usage">Find every use of a take</a> before replacing it. <a href="manual/index.html#background-preview">Render a busy section</a> in the background, then pause to inspect the live picture.</p></div>
-      <div><strong>Reuse a move</strong><p>Shape the acceleration with <a href="manual/index.html#custom-easing">Bézier handles</a>. <a href="manual/index.html#copy-keys">Copy the keyframes</a> to a second clip and line them up with the playhead.</p></div>
-      <div><strong>Finish picture and sound</strong><p>Reveal a shot with a <a href="manual/index.html#media-transitions">still or movie mask</a>. Use <a href="manual/index.html#dynamic-loudness">dynamic loudness</a> to lift quiet speech across pauses.</p></div>
+      <div><strong>See what’s happening</strong><p>Match the task above the viewer to the colored marks on the timeline. Watch an agent <a href="manual/index.html#cuts">build its own cut</a> without switching away from yours automatically.</p></div>
+      <div><strong>Keep trimming</strong><p><a href="manual/index.html#agent-same-cut">Your drag takes priority</a>. Unrelated edits can land while you work. If the inputs change, Studio asks the agent to check them again.</p></div>
+      <div><strong>Choose what stays</strong><p>Pause a task or disconnect an agent. In <a href="manual/index.html#agent-recovery">History</a>, preview undoing a single edit, a task or its separate mix changes.</p></div>
     </div>
   </div>
   <div id="credits" class="workflow-credits">
     <h3>Open-source credits</h3>
     <p>Thanks to the ArtCraft Team and contributors. Studio uses <a href="https://github.com/storytold/filmcraft">FilmCraft</a> to fit music to a cut and sync longer recordings, and <a href="https://github.com/storytold/craft-libs">craft-libs</a> to read Premiere Pro projects and exchange TTML, SCC and MCC captions.</p>
     <p>We built the new tools in Studio’s engine. <a href="https://github.com/OpenCut-app/opencut-classic">OpenCut Classic</a> inspired the curve editor and keyframe clipboard, <a href="https://github.com/KDE/kdenlive">Kdenlive</a> inspired clip usage and background previews, and <a href="https://github.com/OpenShot/openshot-qt">OpenShot</a> inspired mask transitions. <a href="https://github.com/mltframework/mlt">MLT Framework</a> inspired loudness leveling and automated export checks for sync and picture quality.</p>
+    <p>The <a href="#collaboration">One Timeline</a> demo uses Dreamina footage from original OpenAI images, synthetic narration by ElevenLabs’ George voice, and original music and effects from OpenAI Sound. <a href="https://github.com/TheMarco/OVP-Studio/blob/main/THIRD_PARTY_NOTICES.md#website-demonstration">Media credits</a></p>
     <a href="manual/index.html#credits">Full credits and notices {{arrow-up-right}}</a>
   </div>
 </section>
@@ -185,7 +211,7 @@
     <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>What’s new in 0.8.0? {{plus}}</summary><p>Find a take across cuts, copy animation, adjust Bézier easing, use a mask transition, render background previews and level speech. <a href="manual/index.html#whats-new">See all six tools</a>. If you share a project, update all editors before adding mask transitions.</p></details>
+    <details><summary>What’s new in 0.9.0? {{plus}}</summary><p>Work on one timeline with a connected agent. See its task, protect your trim and undo only the edits you choose when they’re independent. <a href="manual/index.html#whats-new">Learn about live collaboration.</a></p></details>
     <details><summary>Can I keep two versions of a film? {{plus}}</summary><p>Yes. Project tabs switch between separate folders. Open <a href="manual/index.html#cuts">Cuts</a> to create an alternate edit inside one project. You can compare it with the Original Cut and review a merge before accepting it.</p></details>
     <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. Studio also exports <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
     <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>

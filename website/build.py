@@ -22,7 +22,7 @@ STUDIO_VERSION = tomllib.loads(READ(ROOT / "Cargo.toml"))["workspace"]["package"
 DEFAULT_DEB = f"ovp-studio_{STUDIO_VERSION}-1_amd64.deb"
 PAGES = {
     "home": ("OVP Studio — Open-source video editing for Mac, Windows and Ubuntu",
-             "Cut video, mix dialogue, edit captions and review agent proposals. Explore portrait framing and an open JSON project format."),
+             "Trim a shot while your agent mixes sound on the same timeline. Try live collaboration, review each edit and keep control of the cut."),
     "format": ("Open Video Project — The OVP format",
                "Follow an edit from a ripple trim to a batch of scene cuts. Explore caption timing, audio routing and the V5 SDK."),
     "spec": ("Open Video Project — Format specification",
@@ -225,6 +225,7 @@ def build(args):
         here.mkdir(exist_ok=True)
         variables.update(kind=kind, root=root, home=root+"index.html" if root else "index.html",
                          social=(f'<meta property="og:image" content="{ESC(args.base.rstrip("/"))}/assets/social.jpg">'
+                                 '<meta property="og:image:alt" content="OVP Studio. One timeline. Two editors. The free video editor for Mac, Windows and Linux.">'
                                  if args.base else ""),
                          title=ESC(title), description=ESC(description),
                          format_active='aria-current="page"' if kind in ("format", "spec") else "",

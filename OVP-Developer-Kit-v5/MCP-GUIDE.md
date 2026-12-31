@@ -2,7 +2,7 @@
 
 Read this guide through `resources/read` at `ovp://studio/guide`. It is static and contains no project data. Use the connected server's `tools/list` for available tools and input schemas. The Studio release version and the project's `schemaVersion` are independent.
 
-This guide covers Studio 0.8.0. Check the installed `editor_compile` schema for `clipUsage`, `copyKeyframes`, `pasteKeyframes`, `previewRange` and `levelAudio`. For custom easing and transitions, look for `controlPoints` and `mask`. Check `available_actions` for the selected cut and clip before proposing an edit.
+This guide covers Studio 0.9.0. On the desktop bridge, check for `collaboration_status`, `activity_update` and `edit_replan` before starting work alongside the editor. Check the installed `editor_compile` schema for `clipUsage`, `copyKeyframes`, `pasteKeyframes`, `previewRange` and `levelAudio`. For custom easing and transitions, look for `controlPoints` and `mask`. Check `available_actions` for the selected cut and clip before proposing an edit.
 
 ## First request
 

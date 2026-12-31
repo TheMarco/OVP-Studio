@@ -9,16 +9,16 @@
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./@linux_deb@</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="whats-new">What’s new in 0.8.0?</h3>
-<p>In Studio @studio_version@ you can trace a shot across cuts, reuse animation and prepare demanding sections for playback. These tools are available in both editors and through MCP.</p>
+<h3 id="whats-new">What’s new in 0.9.0?</h3>
+<p>In Studio @studio_version@ you can trim a picture while a connected agent adjusts the sound on the same timeline. You can also open the agent’s draft and watch it work. Both editors support these workflows.</p>
 <ul>
-<li><a href="#clip-usage">Find where a take appears</a> and <a href="#background-preview">prepare a section for playback</a>.</li>
-<li><a href="#custom-easing">Shape a Bézier curve</a> and <a href="#copy-keys">reuse its keyframes</a> on another clip.</li>
-<li><a href="#media-transitions">Reveal the next shot through a mask</a> and <a href="#dynamic-loudness">even out speech</a>.</li>
+<li><a href="#review">Connect an agent</a> and choose whether it can propose edits, work on a draft or save directly to Original.</li>
+<li><a href="#agent-same-cut">Try a sound mix during a trim</a>. Follow the task above the viewer, check its colored clip markers and pause it if you need to.</li>
+<li><a href="#agent-recovery">Undo one agent edit, a task or its separate mix edits</a>. Preview what will change before confirming.</li>
 </ul>
-<p>Before sharing a cut with a mask transition, check that the other editor can read it. Include the mask media when you collect the project. Background previews stay on your machine.</p>
+<p>Studio protects the clip you’re dragging. If you change a clip the agent was measuring, it may need to inspect your new edit and try again.</p>
 <h3 id="upgrade">Upgrade to @studio_version@</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 or later before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
@@ -388,13 +388,21 @@
 </ol>
 <img class="guide-shot" src="../assets/review.webp" width="2960" height="1840" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
 <p>Choose <strong>Autonomous</strong> if you want the agent to edit Original directly. You can undo changes in History. Both Trusted and Autonomous allow imports from your selected folder and its subfolders, validated shader installation and new movies in the project’s Exports folder. Studio asks about imports from other locations. <strong>Supervised</strong> asks about every import batch, shader installation and export. Your chat app may ask for its own permissions.</p>
-<p>In builds with live collaboration, agents can announce their tasks above the viewer. Match the agent’s color to the strips on clips and the time ruler. A dashed outline shows a suggested position or trim. Choose <strong>Hide previews</strong> to hide these suggestions. They do not affect playback or export.</p>
+<p>Agents can announce their tasks above the viewer. Match the agent’s color to the strips on clips and the time ruler. A dashed outline shows a suggested position or trim. Choose <strong>Hide previews</strong> to hide these suggestions. They do not affect playback or export.</p>
 <p><strong>Reserved</strong> means other agents should leave those clips or frames alone. You can still edit them. Starting a drag releases any overlapping reservation. If a saved edit affects a clip or range the agent is using, <strong>Targets changed</strong> means the agent needs to check its inputs again. You can keep editing.</p>
 <p>Use <strong>Pause</strong> to stop new edits on this cut and <strong>Resume</strong> to allow them again. <strong>Cancel</strong> ends the current task and keeps edits paused. <strong>Disconnect</strong> removes the connection’s access to every cut in the project. Saved edits remain in History.</p>
 <p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
 <p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
 <h3 id="agent-same-cut">Edit while your agent works</h3>
+<p>Try this on a fresh copy of North Atlantic. The website demo uses moving footage and a scripted session. The sample uses stills with a synthetic surf soundtrack. You can try the same edits with either kind of picture.</p>
+<ol>
+<li>Open the Original Cut and <a href="#review">connect an agent</a>. Only choose <strong>Autonomous</strong> if you want it to save directly to Original.</li>
+<li>In the connected agent’s chat, type “Announce your task and lower the Sea &amp; wind track by 6 dB in one track mix edit. Leave the picture alone.” The demo is narrated. Studio does not listen for spoken editing commands.</li>
+<li>Trim the right edge of the first picture, <strong>Black sand</strong>. The agent can save the independent mix while you hold the edge. Release it and play the cut to check both edits.</li>
+<li>To hear the difference, open <strong>History</strong> and find the agent’s task. Preview <strong>Revert mix</strong>. Confirm to bring the surf back up and keep your trim.</li>
+</ol>
+<p>If you prefer to review changes first, keep your connection Supervised and <a href="#agent-first-cut">try a proposal</a> instead.</p>
 <p>You can move an opening shot while your agent grades a separate ending on the same cut. Studio checks the edit again when the agent saves. If you moved the shot being graded, changed a linked partner or put another clip in the way, Studio can stop the whole edit. Ask the agent to inspect the current cut and revise its plan. You can keep your move.</p>
 <p>For a large rearrangement or a new frame rate, give the agent a separate cut. If you already have a proposal open when the timeline changes, refresh it and check the updated preview before approving.</p>
 <h3 id="agent-recovery">Review and undo agent work</h3>

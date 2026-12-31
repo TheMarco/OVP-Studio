@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVP Studio 0.8.0 · Editor manual</title>
+<title>OVP Studio 0.9.0 · Editor manual</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
 body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
@@ -15,7 +15,7 @@ p,li{overflow-wrap:anywhere}
 #manual-search [role=status]:not(:empty){margin:.6em 0}
 @media print{html,body,h2,a{background:white;color:black}#manual-search{display:none}}
 </style>
-<h1>OVP Studio 0.8.0</h1><p>Editor manual · Available offline</p>
+<h1>OVP Studio 0.9.0</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
 <a href="#cuts">Projects and alternate cuts</a>
@@ -38,25 +38,25 @@ p,li{overflow-wrap:anywhere}
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
 <h2>Start a project</h2>
-<p>This manual covers Studio <a href="#whats-new">0.8.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
+<p>This manual covers Studio <a href="#whats-new">0.9.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
-<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.8.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.9.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="whats-new">What’s new in 0.8.0?</h3>
-<p>In Studio 0.8.0 you can trace a shot across cuts, reuse animation and prepare demanding sections for playback. These tools are available in both editors and through MCP.</p>
+<h3 id="whats-new">What’s new in 0.9.0?</h3>
+<p>In Studio 0.9.0 you can trim a picture while a connected agent adjusts the sound on the same timeline. You can also open the agent’s draft and watch it work. Both editors support these workflows.</p>
 <ul>
-<li><a href="#clip-usage">Find where a take appears</a> and <a href="#background-preview">prepare a section for playback</a>.</li>
-<li><a href="#custom-easing">Shape a Bézier curve</a> and <a href="#copy-keys">reuse its keyframes</a> on another clip.</li>
-<li><a href="#media-transitions">Reveal the next shot through a mask</a> and <a href="#dynamic-loudness">even out speech</a>.</li>
+<li><a href="#review">Connect an agent</a> and choose whether it can propose edits, work on a draft or save directly to Original.</li>
+<li><a href="#agent-same-cut">Try a sound mix during a trim</a>. Follow the task above the viewer, check its colored clip markers and pause it if you need to.</li>
+<li><a href="#agent-recovery">Undo one agent edit, a task or its separate mix edits</a>. Preview what will change before confirming.</li>
 </ul>
-<p>Before sharing a cut with a mask transition, check that the other editor can read it. Include the mask media when you collect the project. Background previews stay on your machine.</p>
-<h3 id="upgrade">Upgrade to 0.8.0</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
+<p>Studio protects the clip you’re dragging. If you change a clip the agent was measuring, it may need to inspect your new edit and try again.</p>
+<h3 id="upgrade">Upgrade to 0.9.0</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 or later before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
@@ -426,13 +426,21 @@ p,li{overflow-wrap:anywhere}
 </ol>
 
 <p>Choose <strong>Autonomous</strong> if you want the agent to edit Original directly. You can undo changes in History. Both Trusted and Autonomous allow imports from your selected folder and its subfolders, validated shader installation and new movies in the project’s Exports folder. Studio asks about imports from other locations. <strong>Supervised</strong> asks about every import batch, shader installation and export. Your chat app may ask for its own permissions.</p>
-<p>In builds with live collaboration, agents can announce their tasks above the viewer. Match the agent’s color to the strips on clips and the time ruler. A dashed outline shows a suggested position or trim. Choose <strong>Hide previews</strong> to hide these suggestions. They do not affect playback or export.</p>
+<p>Agents can announce their tasks above the viewer. Match the agent’s color to the strips on clips and the time ruler. A dashed outline shows a suggested position or trim. Choose <strong>Hide previews</strong> to hide these suggestions. They do not affect playback or export.</p>
 <p><strong>Reserved</strong> means other agents should leave those clips or frames alone. You can still edit them. Starting a drag releases any overlapping reservation. If a saved edit affects a clip or range the agent is using, <strong>Targets changed</strong> means the agent needs to check its inputs again. You can keep editing.</p>
 <p>Use <strong>Pause</strong> to stop new edits on this cut and <strong>Resume</strong> to allow them again. <strong>Cancel</strong> ends the current task and keeps edits paused. <strong>Disconnect</strong> removes the connection’s access to every cut in the project. Saved edits remain in History.</p>
 <p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
 <p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>
 <h3 id="agent-same-cut">Edit while your agent works</h3>
+<p>Try this on a fresh copy of North Atlantic. The website demo uses moving footage and a scripted session. The sample uses stills with a synthetic surf soundtrack. You can try the same edits with either kind of picture.</p>
+<ol>
+<li>Open the Original Cut and <a href="#review">connect an agent</a>. Only choose <strong>Autonomous</strong> if you want it to save directly to Original.</li>
+<li>In the connected agent’s chat, type “Announce your task and lower the Sea &amp; wind track by 6 dB in one track mix edit. Leave the picture alone.” The demo is narrated. Studio does not listen for spoken editing commands.</li>
+<li>Trim the right edge of the first picture, <strong>Black sand</strong>. The agent can save the independent mix while you hold the edge. Release it and play the cut to check both edits.</li>
+<li>To hear the difference, open <strong>History</strong> and find the agent’s task. Preview <strong>Revert mix</strong>. Confirm to bring the surf back up and keep your trim.</li>
+</ol>
+<p>If you prefer to review changes first, keep your connection Supervised and <a href="#agent-first-cut">try a proposal</a> instead.</p>
 <p>You can move an opening shot while your agent grades a separate ending on the same cut. Studio checks the edit again when the agent saves. If you moved the shot being graded, changed a linked partner or put another clip in the way, Studio can stop the whole edit. Ask the agent to inspect the current cut and revise its plan. You can keep your move.</p>
 <p>For a large rearrangement or a new frame rate, give the agent a separate cut. If you already have a proposal open when the timeline changes, refresh it and check the updated preview before approving.</p>
 <h3 id="agent-recovery">Review and undo agent work</h3>
@@ -509,7 +517,7 @@ p,li{overflow-wrap:anywhere}
 <section id="recovery">
 <h2>Recover when things go wrong</h2>
 <h3 id="missing-tools">I can’t find a tool</h3>
-<p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in 0.8.0</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
+<p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in 0.9.0</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
 <h3 id="restore">A project looks different after reopening</h3>
@@ -538,7 +546,7 @@ p,li{overflow-wrap:anywhere}
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
-<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0">0.8.0 source and notice index</a> for build instructions and component records.</p>
+<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.9.0">0.9.0 source and notice index</a> for build instructions and component records.</p>
 </section>
 </main>
 <script>// The packaged manual runs this same script from a local file, without a server.

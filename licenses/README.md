@@ -1,6 +1,6 @@
 # Distribution notices
 
-Start with the [0.8.0 source and notice index](releases/0.8.0/README.md) for the current build or the [0.6.1 supplement](releases/0.6.1/README.md) for the earlier downloads. The files here are inputs for packaging and for the source index. See [Third-party notices](../THIRD_PARTY_NOTICES.md) for Studio’s licensing and component credits.
+Start with the [0.9.0 source and notice index](releases/0.9.0/README.md) for the current build. Earlier records include the [0.8.0 index](releases/0.8.0/README.md) and the [0.6.1 supplement](releases/0.6.1/README.md) for the earlier downloads. The files here are inputs for packaging and for the source index. See [Third-party notices](../THIRD_PARTY_NOTICES.md) for Studio’s licensing and component credits.
 
 ## Rust
 

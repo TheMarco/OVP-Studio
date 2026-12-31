@@ -53,7 +53,9 @@ choices('light', mode => {
 });
 
 const tour = {
-  edit: ['OVP Studio 0.8.0 on Mac with the North Atlantic project open, three shots on the timeline and the first shot selected in the inspector',
+  live: ['A trim in progress on Black sand while the Codex task above the viewer shows a 6 dB reduction for the surf',
+         'Follow the agent’s task above the viewer while you trim the picture below.'],
+  edit: ['OVP Studio 0.9.0 on Mac with the North Atlantic project open, three shots on the timeline and the first shot selected in the inspector',
          'Trim a shot, keep linked audio in sync, and move a whole selection in one edit.'],
   color: ['Three color wheels and RGB parade under the close-up in the color workspace',
           'Shape shadows, midtones and highlights with three color wheels. Check the result on live video scopes.'],
@@ -63,6 +65,7 @@ const tour = {
 choices('mode', name => {
   const [alt, note] = tour[name];
   const img = $('#workspace');
+  img.height = name === 'live' ? 1832 : 1840;
   img.src = 'assets/' + name + '.webp';
   img.alt = alt;
   $('#tour-note').textContent = note;
@@ -70,6 +73,7 @@ choices('mode', name => {
 $$('[data-expand]').forEach(trigger => trigger.addEventListener('click', () => {
   const dialog = $('#zoom');
   const image = $('img', dialog);
+  image.height = $('#workspace').getAttribute('height');
   image.src = $('#workspace').src;
   image.alt = $('#workspace').alt;
   dialog.showModal();

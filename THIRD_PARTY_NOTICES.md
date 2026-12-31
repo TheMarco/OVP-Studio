@@ -4,9 +4,9 @@ OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domai
 
 ## Finding the source for a build
 
-For Studio 0.8.0, use the matching Studio source archive and the [platform source and notice index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0). The packages include the records that identify their native libraries and helpers.
+For Studio 0.9.0, use the matching Studio source archive and the [platform source and notice index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.9.0). The packages include the records that identify their native libraries and helpers.
 
-The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. See the [0.6.1 source index and supplemental notices](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.6.1) for the original downloads. The SPDX inventory lists source URLs and hashes for locked registry crates. Unmodified MPL-covered crate sources are available at the versioned download URLs in that inventory.
+The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. See the [0.8.0 index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0) and the [0.6.1 source index and supplemental notices](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.6.1) for the original downloads. The SPDX inventory lists source URLs and hashes for locked registry crates. Unmodified MPL-covered crate sources are available at the versioned download URLs in that inventory.
 
 * macOS includes the installed Homebrew recipes under `Notices/` when available. Find the matching recipe using `NativeOrigins.json`. For FFmpeg, the recipe gives the source URL, checksum, patches and build options. Check `FFmpeg-build.txt` for the executable configuration.
 * On Windows, use `RuntimeFiles.json` to identify each DLL, its package and archive. `Runtime-sources.txt` lists the exact source archives, including MSYS2 build recipes and patches. See `RuntimeNotices.txt`, `Notices/` and `WebView2Loader.txt` for notices. Use the linked supplement above for the original 0.6.1 ZIP.
@@ -17,6 +17,10 @@ Before distributing a build, verify the exact corresponding sources for all bund
 The fallback typeface is Manrope Bold (Latin), copyright 2019 The Manrope Project Authors, distributed under the [SIL Open Font License 1.1](website/assets/fonts/Manrope-LICENSE.txt). The renderer uses the decompressed TrueType outlines from the website font.
 
 The Mac build uses FreeType. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved. See `FreeType.txt` for the FreeType License and BDF and PCF driver notices.
+
+## Website demonstration
+
+*One Timeline* is a narrated, scripted demonstration of the Studio MCP bridge. The film and the Live gallery image use Dreamina video generated from original OpenAI images. The film features synthetic narration with ElevenLabs’ George voice and original music and effects generated with OpenAI Sound. The typeface is Manrope. The website publishes the finished material. The Studio software license does not grant rights to the providers’ services, voices or models. See the [Dreamina terms](https://dreamina.capcut.com/clause/dreamina-terms-of-service), [ElevenLabs terms](https://elevenlabs.io/terms-of-use) and [OpenAI terms](https://openai.com/policies/terms-of-use/).
 
 ## Inventory scope
 

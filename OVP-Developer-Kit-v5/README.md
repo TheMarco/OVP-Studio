@@ -30,7 +30,10 @@ A matching Apple Silicon validator is included in the Mac application under `Con
 
 ## Compatibility with Studio builds
 
-Studio 0.8.0 adds editing tools to the current V5 draft. Use the installed server’s `tools/list` and `available_actions` to check what a particular build and cut allow. The [0.8.0 guide](Studio-Help.html#whats-new) shows the editor controls.
+Studio 0.9.0 adds live collaboration to the local MCP bridge. The V5 project schema version is unchanged. Use the installed server’s `tools/list` and `available_actions` to check what a particular build and cut allow. The [0.9.0 guide](Studio-Help.html#whats-new) shows the editor controls.
+
+- For shared edits, read the [MCP guide](MCP-GUIDE.md). Inspect the cut, announce the task and retain the returned run ID. An agent’s reservation yields to a human drag. Preserve the exact transaction ID across retries. A lost reply can follow a successful save.
+- Live presence and previews belong to a Studio session. Do not write them into project JSON. Reconnect to the bridge to recover missed events and refresh your view when instructed.
 
 - A [mask transition](Studio-Help.html#media-transitions) references an asset and picture stream. Preserve its settings and include that media when collecting a project. Older readers can reject the mask even when the project’s schema version matches.
 - [Bézier easing](Studio-Help.html#custom-easing) writes editable keys. Preserve `generated` on intermediate samples. The [keyframe clipboard](Studio-Help.html#copy-keys) pairs offsets with the source rate so a paste can convert between picture frames and 48 kHz audio samples.

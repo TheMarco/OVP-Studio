@@ -67,7 +67,7 @@ def check():
                 assert parts.fragment in docs[target].ids, (path, url)
     for name in re.findall(r"url\(([^)]+)\)", (SITE / "styles.css").read_text()):
         assert (SITE / name).is_file(), name
-    for name in ["social.jpg", "detail.webp", "grade.webp", "color.webp", "review.webp"]:
+    for name in ["social.jpg", "detail.webp", "grade.webp", "live.webp", "edit.webp", "color.webp", "review.webp"]:
         assert (SITE / "assets" / name).is_file(), name
     guide = (SITE / "assets/MCP-GUIDE.md").read_bytes()
     assert guide == (SITE / "llms.txt").read_bytes() and b"motion_compile" in guide

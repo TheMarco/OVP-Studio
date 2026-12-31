@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.8.0}"
+VERSION="${OVP_VERSION:-0.9.0}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -42,9 +42,11 @@ OVP Studio ${VERSION} · Quick start
    Mark In and Out for a background preview. Use Dynamic loudness on a voice clip.
    Choose Help → OVP Studio Help → What’s new in ${VERSION} for the other tools.
    To bring in a Premiere Pro cut, use File → Timeline Interchange and relink media.
-4. Use Connect Agent to set up your assistant. Restart it after upgrading.
-   Choose Trusted and a media folder for a separate playable cut, or Autonomous
-   for direct edits. Revoke and reconnect to change an existing permission.
+4. Use Connect Agent, then restart your agent after upgrading. Type requests in
+   the agent's chat. Trusted lets it prepare an alternate cut. Choose Autonomous
+   to work together on Original. Pause or cancel a task above the viewer.
+   To undo its mix without losing a trim, preview the change in History.
+   To change an existing permission, choose Revoke and reconnect.
 5. Linked AAF uses local Python 3.9+. New vision analysis needs optional setup.
    The manual explains how to install it. Saved motion edits play without the models.
 EOF

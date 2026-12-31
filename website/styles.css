@@ -119,6 +119,9 @@ html:has(dialog[open]){overflow:hidden}
 @media(max-width:800px){.release-tools{grid-template-columns:minmax(0,1fr);gap:18px}}
 @media(max-width:900px){.workflows{max-width:690px}.workflow-guides{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.workflow-guides{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:34px}.reframe figcaption{gap:10px}}
+.transcript{font-size:15px;line-height:1.6;color:var(--copy);margin:14px 0 0}
+.transcript summary{font-size:15px;padding:12px 0;color:var(--sky);font-weight:700}
+.transcript p{margin-top:10px}
 .motion-study figure{margin:0;min-width:0}
 .motion-study video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:18px;background:#0e0e12;border:1px solid var(--line)}
 .motion-study figcaption{color:var(--copy);font-size:14px;margin-top:12px;text-align:center}
@@ -334,7 +337,7 @@ td{color:var(--copy);font-variant-numeric:tabular-nums}
   .titlebar button{right:0;font-size:12px}
   .lights{left:10px;gap:4px}.lights i{width:7px;height:7px}
   .tour-nav{margin:22px 0 11px;max-width:100%;gap:1px;padding:4px}
-  .tour-nav button{font-size:13px;padding-inline:14px;min-height:36px;gap:6px}
+  .tour-nav button{font-size:13px;padding-inline:12px;min-height:36px;gap:5px;white-space:nowrap}
   #tour-note{font-size:14px;padding-inline:10px}
   h2{font-size:clamp(37px,8.5vw,53px)}
   .lab h2 br,.format-copy h2 br{display:initial}
@@ -392,6 +395,7 @@ td{color:var(--copy);font-variant-numeric:tabular-nums}
   .hero .actions .button{padding-inline:11px}
   .actions .button .glyph{width:14px}
 }
+@media(max-width:520px){.tour-nav .glyph{display:none}.tour-nav button{padding-inline:8px}}
 @media(prefers-reduced-motion:no-preference){
   html:has(body.home){scroll-behavior:smooth}
   .button,.icon,.link,.nav a,summary .glyph,.tour-nav button{transition:background-color .2s,color .2s,border-color .2s,transform .2s}

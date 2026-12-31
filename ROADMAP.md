@@ -8,15 +8,15 @@ The most important test comes after the first cut.
 
 An editor should be able to make that request without describing the timeline from scratch, exporting a reference movie or surrendering their own changes.
 
-## Where we are in 0.8.0
+## Where we are in 0.9.0
 
-Studio 0.8.0 combines the licensing and packaging work, creative tools, and playback and audio improvements in one release. The [source and notice index](licenses/releases/0.8.0/README.md) explains the records included on each platform.
+Studio 0.9.0 lets you and a connected agent work on one timeline. Both editors show announced tasks, protect active drags and let you review or undo agent work in History. The [source and notice index](licenses/releases/0.9.0/README.md) explains the records included on each platform.
 
 Studio connects to external agents through a local [Model Context Protocol bridge](OVP-Developer-Kit-v5/MCP-GUIDE.md). Trusted agents can import named files from a chosen folder, create a playable alternate cut, install validated shaders and export a review movie. Autonomous access also allows direct edits to Original. Proposals can be watched on a separate timeline before approval. Manual editing and local export work without an agent or a provider account.
 
 Agents can check which edits are available, compare rendered frames across cuts and inspect video scopes. If a reference clip changes after an agent measures audio sync or ducking, Studio asks for a fresh edit. Unrelated changes can be kept.
 
-There are limits. Manually switching to an alternate can pause the connection. Studio handles recording. Agents can export new movies only to the project’s Exports folder. Some analysis tools require optional local models. The [editor manual](https://themarco.github.io/OVP-Studio/manual/) covers the controls on each platform.
+There are limits. You can watch an agent work in its own draft. Opening a different alternate can pause its access. Studio handles recording. Agents can export new movies only to the project’s Exports folder. Some analysis tools require optional local models. The [editor manual](https://themarco.github.io/OVP-Studio/manual/) covers the controls on each platform.
 
 ## Editing and verification
 
@@ -24,9 +24,9 @@ The [0.8.0 editor](README.md#new-editing-tools) adds clip usage across cuts, cus
 
 The [export regression check](scripts/verify_render_quality.py) measures audio offset and drift and compares decoded pictures with a lossless reference. The real-film trial below will also test editorial choices, revision safety and delivery on each platform.
 
-## Live collaboration in the development build
+## Live collaboration
 
-An editor can trim a shot while a connected agent adjusts a different part of the timeline. Try [lowering the sound during a picture edit](README.md#edit-alongside-an-agent-in-the-development-build), then undo just the agent’s mix in History. If a change affects the agent’s inputs, the agent must check its plan again. The [collaboration tests](apps/mcp/COLLABORATION_TESTS.md) cover simultaneous edits, interruptions and recovery.
+An editor can trim a shot while a connected agent adjusts a different part of the timeline. Try [lowering the sound during a picture edit](README.md#edit-alongside-an-agent), then undo just the agent’s mix in History. If a change affects the agent’s inputs, the agent must check its plan again. The [collaboration tests](apps/mcp/COLLABORATION_TESTS.md) cover simultaneous edits, interruptions and recovery.
 
 ## Next milestone — finish a real film together
 
