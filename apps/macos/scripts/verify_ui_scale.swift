@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import QuartzCore
 import SwiftUI
 import COvpEngine
@@ -22,6 +23,10 @@ struct StudioUIBench {
     static func main() {
         do {
             if CommandLine.arguments.contains("--collaboration") {
+                // A 1728 pt window leaves a 1512 pt canvas after the track headers.
+                precondition(timelineContentWidth(viewport: 1512, frames: 184, pixelsPerFrame: 3.6) == 1512)
+                precondition(timelineContentWidth(viewport: 984, frames: 184, pixelsPerFrame: 3.6) == 1080)
+                precondition(timelineContentWidth(viewport: 1512, frames: 184, pixelsPerFrame: 10) == 2560)
                 try verifyCollaboration(slip: false)
                 try verifyCollaboration(slip: true)
                 print("Mac move, slip, release, playback and independent agent edits passed")
@@ -359,6 +364,108 @@ struct StudioUIBench {
     }
 
     @MainActor
+    static func verifyMediaDrop(_ take: URL, root: URL) throws {
+        guard let engine = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        let store = StudioStore(engine: engine)
+        defer { store.shutdownEngine() }
+        store.createProject(at: root.appendingPathComponent("Drop.ovp"))
+        store.importMediaURL(take, autoAppend: false)
+        let deadline = Date().addingTimeInterval(20)
+        while store.project?.assets.isEmpty == true && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        guard let project = store.project, let asset = project.assets.keys.first,
+              let sequence = store.sequence, sequence.clips.isEmpty else {
+            throw StudioError(message: store.errorMessage ?? "Expected unplaced take")
+        }
+        let ui = MediaPoolDrop(store: store, preview: .constant(nil))
+        func at(_ frame: Int64, row: Int = 0, snap: Bool = false) -> MediaDropPreview? {
+            ui.proposed(at: CGPoint(x: CGFloat(frame) * store.pixelsPerFrame, y: CGFloat(row) * (store.trackHeight + 1) + 18), bypassSnap: !snap)
+        }
+        let provider = store.poolItemProvider(asset)
+        guard let drag = store.mediaDrag, provider.hasItemConformingToTypeIdentifier(UTType.studioPoolItem.identifier),
+              let zero = at(0)?.destination, let later = at(240, row: 1)?.destination else {
+            throw StudioError(message: store.errorMessage ?? "No compatible media drag")
+        }
+        precondition(zero.inserts.map { $0.clip.trackId } == ["v1","a1"])
+        precondition(zero.inserts.allSatisfy { $0.clip.start == 0 })
+        precondition(later.inserts.map { $0.clip.trackId } == ["v2","a2"])
+        precondition(later.inserts.map { $0.clip.start } == [240,frameSample(240, fps: sequence.fps)])
+        // Sound starts 1,008 samples before the picture. Delay the picture
+        // only at the origin, and keep a later drop on its exact frame.
+        var early = drag.template.operations
+        early[0].clip.start = 1
+        early[1].clip.start = frameSample(1, fps: sequence.fps) - 1_008
+        let leading = MediaPlacement(assetId: asset, asset: drag.asset, fps: sequence.fps,
+                                     template: .init(projectId: project.projectId, branchId: store.activeBranch, operations: early))
+        store.mediaDrag = leading
+        precondition(at(0)?.frame == 1 && at(0)?.destination?.inserts == early)
+        precondition(at(240)?.destination?.inserts.map { $0.clip.start } == [240,frameSample(240, fps: sequence.fps) - 1_008])
+        store.mediaDrag = drag
+        precondition(store.project == project && !store.completeMediaDrop(token: "external", destination: zero))
+        ui.load(provider, expected: drag.token, destination: zero)
+        let finish = Date().addingTimeInterval(5)
+        while store.project?.revision == project.revision && Date() < finish {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        guard let placed = store.project, let pair = store.sequence?.clips, let first = store.selectedClipId,
+              placed.revision == project.revision + 1, pair.count == 2, pair[first]?.trackId == "v1",
+              pair.values.allSatisfy({ $0.linkGroup != nil && $0.linkGroup == pair[first]?.linkGroup }) else {
+            throw StudioError(message: store.errorMessage ?? "Expected one linked edit")
+        }
+        precondition(!store.completeMediaDrop(token: drag.token, destination: later))
+        guard let second = store.beginMediaDrag(asset), let free = at(240)?.destination else {
+            throw StudioError(message: store.errorMessage ?? "Expected empty space")
+        }
+        precondition(at(0)?.destination == nil && at(1)?.message.contains("No room") == true)
+        precondition(at(0, row: 2)?.destination == nil && store.project == placed)
+        // The picture edge is a snap target. A one-sample overhang on
+        // the companion lane must not prevent using the next free frame.
+        let edge = pair[first]!.length
+        let sound = pair.first { $0.value.trackId == "a1" }!.key
+        var overhang = placed
+        overhang.sequences[project.mainSequenceId]!.clips[sound]!.length = frameSample(edge, fps: sequence.fps) + 1
+        store.project = overhang
+        precondition(store.snapFrame(edge + 1).frame == edge)
+        precondition(at(edge, snap: true)?.destination == nil)
+        precondition(at(edge + 1, snap: true)?.destination?.frame == edge + 1)
+        overhang.sequences[project.mainSequenceId]!.clips[sound]!.length = frameSample(edge, fps: sequence.fps) - 1_008
+        store.project = overhang
+        store.mediaDrag = leading
+        precondition(at(edge + 1, snap: true)?.destination?.frame == edge)
+        store.mediaDrag = second
+        store.project = placed
+        // A drop proposed before the target became occupied must fail as a whole.
+        store.moveClip(clipId: first, targetTrackId: "v1", startFrame: 240)
+        guard let moved = store.project, store.sequence?.clips[first]?.start == 240 else {
+            throw StudioError(message: store.errorMessage ?? "Move failed")
+        }
+        precondition(!store.completeMediaDrop(token: second.token, destination: free) && store.project == moved)
+        store.moveClip(clipId: first, targetTrackId: "v1", startFrame: 0)
+        precondition(store.sequence?.clips == pair)
+        guard let third = store.beginMediaDrag(asset), let next = at(240)?.destination,
+              store.completeMediaDrop(token: third.token, destination: next) else {
+            throw StudioError(message: store.errorMessage ?? "Second drop failed")
+        }
+        precondition(store.sequence?.clips.count == 4 && pair.allSatisfy { store.sequence?.clips[$0.key] == $0.value })
+        store.undoLast()
+        precondition(store.sequence?.clips == pair)
+        store.toggleTrack(trackId: "a2", field: "locked")
+        guard store.beginMediaDrag(asset) != nil else { throw StudioError(message: "Drag missing") }
+        let locked = store.project
+        precondition(at(0, row: 1)?.message.contains("locked") == true)
+        precondition(at(0, row: 1)?.destination == nil && store.project == locked)
+        store.toggleTrack(trackId: "a2", field: "locked")
+        guard let last = store.beginMediaDrag(asset), let valid = at(240)?.destination else {
+            throw StudioError(message: store.errorMessage ?? "Expected a valid pending drag")
+        }
+        store.createBranch("drop-check")
+        precondition(store.activeBranch == "drop-check" && !store.completeMediaDrop(token: last.token, destination: valid))
+        precondition(store.sequence?.clips == pair)
+        print("Media Pool drop, linked alignment, return to zero, overlap, Undo and cut switch passed")
+    }
+
+    @MainActor
     static func verifyBranchImport() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -376,6 +483,7 @@ struct StudioUIBench {
         guard ffmpeg.terminationStatus == 0, let eng = ovp_engine_create() else {
             throw StudioError(message: "Could not prepare the test take")
         }
+        try verifyMediaDrop(take, root: root)
         let proxies = DispatchQueue(label: "test.proxies")
         let portraits = DispatchQueue(label: "test.portraits")
         let store = StudioStore(engine: eng, proxyQueue: proxies, portraitQueue: portraits)

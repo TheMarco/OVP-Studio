@@ -1242,6 +1242,26 @@ pub unsafe extern "C" fn ovp_compile_edit_json(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ovp_prepare_asset_placement_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    revision: i64,
+    asset_id: *const c_char,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let br = cstr_or(branch, "main");
+        let aid = cstr_or(asset_id, "");
+        wrap_result((&*eng).with_ws(|ws| {
+            ws.host
+                .prepare_asset_placement(&ws.human, &br, revision, &aid)
+        }))
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ovp_append_asset_json(
     eng: *mut OvpEngine,
     branch: *const c_char,

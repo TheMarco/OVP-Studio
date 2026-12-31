@@ -56,6 +56,8 @@ char *ovp_audio_summary_json(OvpEngine *eng, const char *seq_id, int64_t start_f
 char *ovp_commit_tx_json(OvpEngine *eng, const char *tx_json);
 char *ovp_compile_edit_json(OvpEngine *eng, const char *branch, int64_t base_rev, const char *tx_id, const char *intent_json);
 char *ovp_append_asset_json(OvpEngine *eng, const char *branch, int64_t revision, const char *asset_id);
+// Read-only template. Use clip.insert in Place mode after choosing a free lane and time.
+char *ovp_prepare_asset_placement_json(OvpEngine *eng, const char *branch, int64_t revision, const char *asset_id);
 char *ovp_history_step_on_branch_json(OvpEngine *eng, const char *branch, bool redo, int64_t expected_rev);
 char *ovp_history_step_json(OvpEngine *eng, bool redo, int64_t expected_rev);
 char *ovp_restore_revision_json(OvpEngine *eng, int64_t target_rev, int64_t expected_rev);

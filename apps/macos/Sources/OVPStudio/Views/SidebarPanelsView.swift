@@ -125,6 +125,9 @@ struct SidebarPanelsView: View {
                         ForEach(filteredAssets(proj), id: \.self) { aid in
                             if let asset = proj.assets[aid] {
                                 assetCard(assetId: aid, asset: asset)
+                                    .contentShape(Rectangle())
+                                    .onDrag { store.poolItemProvider(aid) }
+                                    .help("Drag to an empty part of the timeline or use + to append.")
                             }
                         }
                     }

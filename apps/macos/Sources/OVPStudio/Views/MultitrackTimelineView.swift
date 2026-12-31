@@ -12,6 +12,12 @@ func slipDelta(_ translation: CGFloat, pixelsPerFrame: CGFloat) -> Int64 {
     -Int64((translation / pixelsPerFrame).rounded())
 }
 
+// The ruler and the scrollable content must start at the same x, even when
+// the entire cut is narrower than the viewport on a large display.
+func timelineContentWidth(viewport: CGFloat, frames: Int64, pixelsPerFrame: CGFloat) -> CGFloat {
+    max(viewport, 1080, (CGFloat(frames) + 72) * pixelsPerFrame)
+}
+
 struct MultitrackTimelineView: View {
     @Bindable var store: StudioStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,12 +33,13 @@ struct MultitrackTimelineView: View {
     @State private var showClipList = false
     @State private var hoverFrame: Int64?
     @State private var isDropTargeted: Bool = false
+    @State private var poolDrop: MediaDropPreview?
 
     private let headerWidth: CGFloat = 216
     private let rulerHeight: CGFloat = 28
 
     private var timelineWidth: CGFloat {
-        max(1080, CGFloat(store.totalFrames + 72) * store.pixelsPerFrame)
+        timelineContentWidth(viewport: viewportWidth, frames: store.totalFrames, pixelsPerFrame: store.pixelsPerFrame)
     }
 
     private var totalLanesHeight: CGFloat {
@@ -166,8 +173,8 @@ struct MultitrackTimelineView: View {
                                 .offset(x: hScrollOffset)
                                 .allowsHitTesting(false)
 
-                                // Track Lanes Stack
-                                VStack(spacing: 0) {
+                                // Keep fixed-width lanes on the ruler origin as the dividers expand.
+                                VStack(alignment: .leading, spacing: 0) {
                                     ForEach(Array(seq.trackOrder.enumerated()), id: \.element) { idx, tid in
                                         if let tr = seq.tracks[tid] {
                                             TimelineTrackLane(
@@ -236,6 +243,15 @@ struct MultitrackTimelineView: View {
                                 .allowsHitTesting(false)
                             }
                             .frame(width: timelineWidth, height: totalLanesHeight, alignment: .topLeading)
+                            .contentShape(Rectangle())
+                            .overlay(alignment: .topLeading) {
+                                if let poolDrop {
+                                    MediaDropOverlay(preview: poolDrop, sequence: seq, ppf: store.pixelsPerFrame,
+                                                     height: store.trackHeight, scroll: hScrollOffset, viewport: viewportWidth)
+                                }
+                            }
+                            .onDrop(of: [.studioPoolItem], delegate: MediaPoolDrop(store: store, preview: $poolDrop))
+                            .onChange(of: store.activeBranch) { poolDrop = nil }
                         }
                         .coordinateSpace(name: "ovpTimelineScroll")
                         .background(StudioTheme.bgCanvas)

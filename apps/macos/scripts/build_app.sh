@@ -302,6 +302,11 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>
+            <key>UTTypeIdentifier</key><string>org.ovp.studio.media-pool-item</string>
+            <key>UTTypeDescription</key><string>Studio Media Pool item</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+        </dict>
+        <dict>
             <key>UTTypeIdentifier</key><string>org.ovp.studio.project</string>
             <key>UTTypeDescription</key><string>Open Video Project</string>
             <key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.content</string></array>
