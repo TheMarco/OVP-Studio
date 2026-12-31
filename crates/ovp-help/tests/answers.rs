@@ -8,6 +8,12 @@ fn ask(text: &str, context: Value) -> Value {
 
 #[test]
 fn answers_cite_the_right_section_and_include_the_control() {
+    for editor in ["mac", "portable"] {
+        check_answer_controls(editor);
+    }
+}
+
+fn check_answer_controls(editor: &str) {
     let mut misses = vec![];
     for line in include_str!("answers.tsv").lines() {
         let mut fields = line.split('\t');
@@ -16,7 +22,10 @@ fn answers_cite_the_right_section_and_include_the_control() {
             fields.next().unwrap(),
             fields.next().unwrap(),
         );
-        let q: Question = serde_json::from_value(json!({"text":text})).unwrap();
+        let q: Question = serde_json::from_value(json!({
+            "text":text, "context":{"editor":editor}
+        }))
+        .unwrap();
         let a = ovp_help::ask(q).unwrap();
         assert_eq!(a.mode, "guide", "{text}");
         let source = a.source.unwrap();
@@ -44,7 +53,7 @@ fn answers_cite_the_right_section_and_include_the_control() {
             ));
         }
     }
-    assert!(misses.is_empty(), "{misses:?}");
+    assert!(misses.is_empty(), "{editor}: {misses:?}");
 }
 
 #[test]
