@@ -252,7 +252,7 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
 
   const disabled = busy || navigating;
   return <div className="projects-workspace">
-    {!!tabs.length && <nav aria-label="Project tabs" className="project-strip">
+    {!!tabs.length && <nav data-help="project-tabs" aria-label="Project tabs" className="project-strip">
       <button disabled={disabled} title="Recent Projects" onClick={() => void select(null)} aria-pressed={!active}><Icon name="grid"/>Projects</button>
       <div className="project-tabs">
         {tabs.map(tab => {
@@ -267,10 +267,10 @@ export function ProjectWorkspace({Editor}: {Editor: ComponentType<EditorProps>})
           </div>;
         })}
       </div>
-      <button disabled={disabled} title="New Project" aria-label="New Project" onClick={() => setModal('new')}><Icon name="plus"/></button>
+      <button disabled={disabled} data-help="project-new" title="New Project" aria-label="New Project" onClick={() => setModal('new')}><Icon name="plus"/></button>
       <span className="project-space"/>
-      <button disabled={disabled} title="Open Project" aria-label="Open Project" onClick={() => void openProject()}><Icon name="folder"/>Open…</button>
-      {active && <button disabled={disabled} title="Project Settings (Ctrl+Shift+,)" aria-keyshortcuts="Control+Shift+,"
+      <button disabled={disabled} data-help="project-open" title="Open Project" aria-label="Open Project" onClick={() => void openProject()}><Icon name="folder"/>Open…</button>
+      {active && <button disabled={disabled} data-help="settings" title="Project Settings (Ctrl+Shift+,)" aria-keyshortcuts="Control+Shift+,"
         onClick={() => setModal('settings')}><Icon name="settings"/>Project Settings</button>}
       {native && active && <button disabled={disabled} title="Ask Studio (F1)" aria-keyshortcuts="F1"
         onClick={() => setModal('help')}>Ask Studio</button>}

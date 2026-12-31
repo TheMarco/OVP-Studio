@@ -268,6 +268,12 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "syncing" | "synchronize" | "synchronise" => "sync",
                 "vertical" | "portrait" => "portrait",
                 "fps" => "framerate",
+                rate if rate
+                    .strip_suffix("fps")
+                    .is_some_and(|n| n.parse::<u32>().is_ok()) =>
+                {
+                    "framerate"
+                }
                 "undoing" | "undone" => "undo",
                 "discarding" | "discard" => "remove",
                 "hole" | "holes" => "gap",

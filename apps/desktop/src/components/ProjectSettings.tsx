@@ -32,6 +32,7 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
     setFormat({...format, ...patch});
   }
   return <NativeModal open onClose={onClose} title={project ? 'Project Settings' : 'New Project'} busy={busy}>
+    {project && <div data-guide-host="settings"/>}
     <form onSubmit={async e => {
       e.preventDefault();
       if (issue || unchanged || busy) return;
@@ -44,15 +45,15 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
         {project ? <strong className="cut-caption">{project.name} &nbsp;/&nbsp; {cutName(branch ?? 'main')}</strong> :
           <label>Project name<input aria-label="Project name" className="text-input" autoFocus required value={name}
             onFocus={e => e.currentTarget.select()} onChange={e => setName(e.target.value)}/></label>}
-        <fieldset disabled={!!restricted || busy}>
-          <label>Resolution<select aria-label="Resolution" className="select-input" value={preset} onChange={e => {
+        <fieldset disabled={!!restricted || busy} data-format-blocked={!!restricted}>
+          <label>Resolution<select data-help="format-size" aria-label="Resolution" className="select-input" value={preset} onChange={e => {
             const [,width,height] = sizes[Number(e.target.value)];
             update({width,height});
           }}>
             <option disabled value={-1}>Custom</option>
             {sizes.map(([label,w,h],i) => <option value={i} key={label}>{label} · {w} × {h}</option>)}
           </select></label>
-          <div className="settings-size"><span>Canvas size</span>
+          <div data-help="format-canvas" className="settings-size"><span>Canvas size</span>
             <input className="text-input" type="number" aria-label="Width in pixels" min="16" max="16384" value={format.width || ''}
               onChange={e => update({width:Number(e.target.value)})}/>
             <span>×</span>
@@ -62,7 +63,7 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
             <button type="button" className="btn btn-sm" aria-label="Swap width and height" title="Swap width and height"
               onClick={() => update({width:format.height,height:format.width})}>⇄</button>
           </div>
-          <label>Frame rate<select aria-label="Frame rate" className="select-input" value={rateList.findIndex(r => sameRate(format.fps,r))}
+          <label>Frame rate<select data-help="format-rate" aria-label="Frame rate" className="select-input" value={rateList.findIndex(r => sameRate(format.fps,r))}
             onChange={e => update({fps:rateList[Number(e.target.value)]})}>
             {rateList.map((r,i) => <option key={i} value={i}>{displayRate(r)}{r.d === 1 ? '' : ' ('+r.n+'/'+r.d+')'}</option>)}
           </select></label>
@@ -75,7 +76,7 @@ export function ProjectSettings({project, branch, onClose, onApply}: SettingsPro
       </div>
       <div className="dialog-footer">
         <button className="btn" disabled={busy} type="button" onClick={onClose}>Cancel</button>
-        <button disabled={!!issue || unchanged || busy} className="btn btn-primary" type="submit">
+        <button data-help="format-apply" disabled={!!issue || unchanged || busy} className="btn btn-primary" type="submit">
           {project ? conform ? 'Conform & Apply' : 'Apply Settings' : 'Create Project…'}
         </button>
       </div>

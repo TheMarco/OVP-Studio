@@ -21,7 +21,7 @@ struct ProjectFormatFields: View {
                 } label: {
                     Text(size.map { ProjectFormat.sizes[$0].0 } ?? "Custom")
                 }
-                .accessibilityLabel("Resolution preset")
+                .accessibilityLabel("Resolution preset").helpSpotlight("format-size")
             }
             GridRow {
                 Text("Canvas size")
@@ -34,7 +34,7 @@ struct ProjectFormatFields: View {
                         (draft.width, draft.height) = (draft.height, draft.width)
                     } label: { Image(systemName: "arrow.left.arrow.right") }
                         .accessibilityLabel("Swap width and height").help("Swap width and height")
-                }.textFieldStyle(.roundedBorder)
+                }.textFieldStyle(.roundedBorder).helpSpotlight("format-canvas")
             }
             GridRow {
                 Text("Frame rate")
@@ -43,7 +43,7 @@ struct ProjectFormatFields: View {
                         let label = rate.d == 1 ? "\(rate.n) fps" : "\(rate.fpsString) fps  (\(String(rate.n))/\(String(rate.d)))"
                         Text(label).tag(rate)
                     }
-                }.labelsHidden()
+                }.labelsHidden().helpSpotlight("format-rate")
             }
         }
         .font(.system(size: 13))
@@ -58,7 +58,10 @@ struct ProjectSettingsView: View {
     @State private var revision: Int64
     @State private var original: ProjectFormat
 
-    init(store: StudioStore) {
+    let guideBar: HelpGuideBar?
+
+    init(store: StudioStore, guideBar: HelpGuideBar? = nil) {
+        self.guideBar = guideBar
         self.store = store
         _revision = State(initialValue: store.project?.revision ?? -1)
         let current = store.sequence.map(ProjectFormat.init) ?? ProjectFormat()
@@ -76,6 +79,7 @@ struct ProjectSettingsView: View {
             Text((store.project?.name ?? "") + "  /  " + CutName.display(store.activeBranch))
                 .font(.callout).foregroundStyle(StudioTheme.studioCyan).lineLimit(2)
             Divider()
+            if let guideBar { guideBar.card(inSheet: true, prerequisite: blocked) }
             ProjectFormatFields(draft: draft).disabled(blocked != nil)
             if format.valid && !format.supportsH264 {
                 Text(ProjectFormat.h264Advice).font(.callout).foregroundStyle(StudioTheme.pendingAmber)
@@ -103,9 +107,10 @@ struct ProjectSettingsView: View {
                 }
                 .disabled(!format.valid || blocked != nil || format == original)
                 .keyboardShortcut(.defaultAction)
+                .helpSpotlight("format-apply")
             }
         }
-        .padding(24).frame(width: 455)
+        .padding(24).frame(width: guideBar == nil ? 455 : 520)
         .background(StudioTheme.bgPanel)
         .onChange(of: draft.value) { error = nil }
     }

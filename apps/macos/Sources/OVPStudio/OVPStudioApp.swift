@@ -391,7 +391,7 @@ struct StudioRootView: View {
             ShaderStudioSheet(store: store, initialImport: request.url)
         }
         .sheet(isPresented: $store.showSettingsSheet) {
-            ProjectSettingsView(store: store)
+            ProjectSettingsView(store: store, guideBar: guide(at: .settings))
         }
         .sheet(isPresented: $store.showShaderSheet) {
             ShaderStudioSheet(store: store, guideBar: guide(at: .shader))

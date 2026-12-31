@@ -1,0 +1,277 @@
+{
+  "group": "Projects and versions",
+  "lessons": [
+    {
+      "id": "new-project",
+      "label": "Start a new project",
+      "question": "How do I create a new project?",
+      "panel": "Toolbar",
+      "control": "project-new",
+      "steps": [
+        {
+          "label": "Decide what to keep",
+          "instruction": "Look at the open tabs. For a separate movie use the + beside them. For another ending to this one, use Cuts instead.",
+          "detail": "Projects are separate films. Use New Alternate Cut for a second version of this film. Switching projects or cuts ends this walkthrough.",
+          "control": "project-tabs"
+        },
+        {
+          "label": "Pick the picture shape",
+          "instruction": "For a normal wide video, try 1920 × 1080. For a tall phone video, try 1080 × 1920. Choose a frame rate close to your main recording.",
+          "detail": "Resolution is the picture’s width and height in pixels. A frame is one picture in your video. The frame rate is how many of those pictures you play per second.",
+          "control": "project-new"
+        },
+        {
+          "label": "Create the file",
+          "instruction": "Click + beside the project tabs. In New Project, pick the size and frame rate. Choose a folder and a new name ending in .ovp. Avoid Replace.",
+          "detail": "A project stores instructions for editing your recordings. Give it a name you will recognize later. A short title such as First interview is enough.",
+          "control": "project-new",
+          "editor": "mac"
+        },
+        {
+          "label": "Create the file",
+          "instruction": "Click + beside the project tabs. Enter a new project name. Pick the size and frame rate. Choose Create Project, then a new .ovp location.",
+          "detail": "A project stores instructions for editing your recordings. Give it a name you will recognize later. A short title such as First interview is enough.",
+          "control": "project-new",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "save-project",
+      "label": "Save and reopen your edit",
+      "question": "Where do I save my changes?",
+      "panel": "Toolbar",
+      "control": "project-tabs",
+      "steps": [
+        {
+          "label": "Save your work",
+          "instruction": "Check the active tab. Studio saves your edits as you work. Press Command-S to write the project now. Wait for Project file saved.",
+          "detail": "A project remembers which pieces to play and where. A movie is one finished file. To send a video, export an MP4. To move your edit and recordings together, ask how to collect the project.",
+          "control": "project-tabs",
+          "editor": "mac"
+        },
+        {
+          "label": "Save your work",
+          "instruction": "Check the active tab. Studio saves your edits as you work. Press Ctrl-S to write the project now. Wait for Project file saved.",
+          "detail": "A project remembers which pieces to play and where. A movie is one finished file. To send a video, export an MP4. To move your edit and recordings together, ask how to collect the project.",
+          "control": "project-tabs",
+          "editor": "portable"
+        },
+        {
+          "label": "Keep the footage nearby",
+          "instruction": "Hover over a project tab to check its location. Keep the recordings where Studio found them. For a backup with media, ask how to collect a project.",
+          "detail": "Moving a recording can break its link. If that happens, look for Locate offline media or ask how to relink. Keep the original files until the copy plays correctly.",
+          "control": "project-tabs"
+        },
+        {
+          "label": "Open a saved project",
+          "instruction": "Click Open above the editor. Pick the saved .ovp project or its collected copy. For a recent project, try Projects beside the tabs.",
+          "detail": "Opening a different project ends this guide. If a copy contains history, read the choice before opening. Restore History keeps earlier edits and alternate cuts. Cancel if you are unsure.",
+          "control": "project-open"
+        }
+      ]
+    },
+    {
+      "id": "tabs",
+      "label": "Switch between projects",
+      "question": "How do I switch projects?",
+      "panel": "Toolbar",
+      "control": "project-tabs",
+      "steps": [
+        {
+          "label": "Identify the current film",
+          "instruction": "Find the highlighted tab at the top. Hold the pointer over its name to see the project location and active cut.",
+          "detail": "Two projects can have the same name. Check their folders before editing. The cut is the version you are working on inside that project.",
+          "control": "project-tabs"
+        },
+        {
+          "label": "Open another movie",
+          "instruction": "Use Open for an existing .ovp project. To make a different movie from scratch, click the + beside the tabs.",
+          "detail": "Opening the same project selects its existing tab. Studio pauses playback when you leave a project. Your open projects stay separate.",
+          "control": "project-open"
+        },
+        {
+          "label": "Go back when ready",
+          "instruction": "Click the tab with the project name to return. Click Projects to see recent projects. Changing tabs ends this walkthrough.",
+          "detail": "Use Control-Tab to move between tabs. The × on a tab closes that view. Your files stay on disk.",
+          "control": "project-tabs"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "label": "Set size and frame rate",
+      "question": "How do I change resolution or frame rate?",
+      "panel": "Toolbar",
+      "control": "settings",
+      "steps": [
+        {
+          "label": "Check the cut",
+          "instruction": "Click Project Settings beside the tabs. Check that you see the project and cut you intend to change.",
+          "detail": "The settings describe your finished timeline. Your recordings can come from different cameras with different sizes. The files on disk stay the same.",
+          "control": "settings"
+        },
+        {
+          "label": "Choose a picture size",
+          "instruction": "Use Resolution for a preset. Try 1920 × 1080 for a wide movie or Vertical HD for an upright phone video.",
+          "detail": "Resolution counts pixels, the tiny dots that make up the picture. More pixels take longer to process. Making the canvas larger cannot bring back missing detail in a small recording.",
+          "control": "format-size"
+        },
+        {
+          "label": "Read width and height",
+          "instruction": "Under Canvas size, the first number is width. The second is height. The double arrow swaps them. Check that the shape is right.",
+          "detail": "Changing the canvas can change what fits on screen. Check text near the edges, titles and any shots you zoomed in on. For a separate tall version, ask how to make a portrait cut.",
+          "control": "format-canvas"
+        },
+        {
+          "label": "Decide the frame rate",
+          "instruction": "A frame is one picture. The frame rate is pictures per second. Match your main camera if you know its rate. Otherwise keep the current rate.",
+          "detail": "24 and 23.976 are slightly different. For an existing edit, a new rate can move cuts to nearby frames. Changing this setting is separate from making one clip play in slow motion.",
+          "control": "format-rate"
+        },
+        {
+          "label": "Read before applying",
+          "instruction": "Choose Cancel to leave the cut alone. Use Apply Settings only for changes you want. If you see Conform & Apply, read the timing warning first.",
+          "detail": "Conform moves picture edits, markers and keys to nearby frames while sound keeps its timing. If Apply is disabled, check for a message or unchanged settings. Watch cuts and check lip sync afterward.",
+          "control": "format-apply"
+        }
+      ]
+    },
+    {
+      "id": "cuts",
+      "label": "Choose the right version",
+      "question": "What are alternate cuts?",
+      "panel": "Cuts",
+      "control": "cut-view",
+      "steps": [
+        {
+          "label": "See what is open",
+          "instruction": "Read Viewing in Cuts. This is the version on your timeline. The project name in the tab is the film it belongs to.",
+          "detail": "For example, the full interview and a short trailer can be alternate cuts inside one project. A different film would have its own project tab.",
+          "control": "cut-view"
+        },
+        {
+          "label": "Understand the list",
+          "instruction": "Look below New Alternate Cut. The checkmark shows the active version. Original Cut is always in the list.",
+          "detail": "A revision is a saved moment within one version. Open History to see those moments. Switching versions changes the timeline and the media you are viewing.",
+          "control": "cut-versions"
+        },
+        {
+          "label": "Keep edits separate",
+          "instruction": "To see a version, click its name. To try a new idea, use New Alternate Cut. Switching cuts ends this guide.",
+          "detail": "Opening a version does not merge anything. A connected agent can continue on its own draft while you watch. Review the access message above the list.",
+          "control": "cut-versions"
+        }
+      ]
+    },
+    {
+      "id": "alternate",
+      "label": "Try a different ending",
+      "question": "How do I try a different ending?",
+      "panel": "Cuts",
+      "control": "cut-create",
+      "steps": [
+        {
+          "label": "Start with the right edit",
+          "instruction": "Check Viewing. Your new version will start with the timeline you are looking at.",
+          "detail": "First choose the version that has the work you want to build on. Changing versions ends this guide. You can find it again in Guides.",
+          "control": "cut-view"
+        },
+        {
+          "label": "Make a separate version",
+          "instruction": "Click New Alternate Cut. Give the copy a name like Short ending. Choose Create Cut. On the new cut, try an edit and ask how to compare cuts.",
+          "detail": "Creating the cut switches you to it and ends this guide. Check the new name at the top before making changes. Original keeps its current timeline.",
+          "control": "cut-create"
+        },
+        {
+          "label": "Compare with Original",
+          "instruction": "Under the alternate’s name, click Compare Cuts. Read the differences. If you only see Original Cut, make an alternate first.",
+          "detail": "Compare shows a list of differences. Play the cuts one at a time to judge the result. This check leaves both versions untouched. Repeat after making more changes.",
+          "control": "cut-alternates"
+        },
+        {
+          "label": "Keep both or review a merge",
+          "instruction": "To keep both versions, stop here. To review a change to Original, use Merge into Original Cut under the right name.",
+          "detail": "Studio prepares a proposal for Agent Review on Original. Check all changes before approving. Return to Cuts to work on a separate version. Changing cuts closes this guide.",
+          "control": "cut-alternates"
+        }
+      ]
+    },
+    {
+      "id": "restore",
+      "label": "Find an edit after reopening",
+      "question": "My project looks different after reopening",
+      "panel": "Toolbar",
+      "control": "project-tabs",
+      "steps": [
+        {
+          "label": "Check the project folder",
+          "instruction": "Hover over the active project tab. Is it the right folder? A collected copy can have the same project name and a different history.",
+          "detail": "Avoid replacing or resetting the file while you investigate. If the tab points to the wrong copy, use Open to find the project you were editing.",
+          "control": "project-tabs"
+        },
+        {
+          "label": "Look for another cut",
+          "instruction": "Read Viewing. Check whether a different cut in the list might have the edit you remember. Switching cuts ends this guide.",
+          "detail": "An alternate has its own timeline. Viewing it lets you inspect it without merging anything. If shots are missing from the right cut, ask how to relink offline media.",
+          "control": "cut-view",
+          "panel": "Cuts"
+        },
+        {
+          "label": "Read the latest changes",
+          "instruction": "In History, look for the last change you remember on this cut. Check its revision number and who made it. Leave the recovery buttons alone for now.",
+          "detail": "A revision is a saved change. Restoring an earlier one can roll back later work from other people. For one agent edit, ask about undoing that change.",
+          "control": "history",
+          "panel": "History"
+        },
+        {
+          "label": "Check the file on disk",
+          "instruction": "If the project file changed outside Studio, use File → Review Project File. Read the differences before deciding which version to keep.",
+          "detail": "A saved edit can be waiting to be written to the project file. Check any warnings before sharing it. Use a separate cut or keep a backup if you need both versions.",
+          "control": "project-tabs",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Check for warnings",
+          "instruction": "Check the current project for warnings about a failed save or history storage. Keep your source files and check that the last save succeeded before sharing.",
+          "detail": "If Choose storage is visible, read the choices. Both Keep here and Archive a copy preserve your history. Inspect only leaves the choice for later.",
+          "control": "project-tabs",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "missing-tools",
+      "label": "Find a missing control",
+      "question": "What if I can’t find a tool?",
+      "panel": "Toolbar",
+      "control": "current-cut",
+      "steps": [
+        {
+          "label": "Check your workspace",
+          "instruction": "Read the project tab and the name beside Cuts. Make sure you are editing the version that contains the clip.",
+          "detail": "Some controls depend on which panel and cut you are viewing. If you have a specific goal, try asking in plain words, such as “How do I turn the music down?”",
+          "control": "current-cut"
+        },
+        {
+          "label": "Choose what to work on",
+          "instruction": "Click the middle of a picture strip for color or motion. For sound, click a strip on a row like A1. Check the outline.",
+          "detail": "A locked track prevents edits. Some tools need a recording rather than a title or a still. If your recording is in Media only, put it on the timeline first.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Return to the timeline",
+          "instruction": "For keyboard commands, finish typing in any open field. Click the time ruler and try the command again.",
+          "detail": "The Source viewer can use different controls. Ask about a tool by name to get directions to its panel. Check the app version in About if the instructions look different.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    }
+  ]
+}

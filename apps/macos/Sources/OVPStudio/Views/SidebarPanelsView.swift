@@ -687,7 +687,7 @@ private struct CutsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Cuts").font(.system(size: 15, weight: .semibold))
-                Text("Viewing " + CutName.display(store.activeBranch)).bold()
+                Text("Viewing " + CutName.display(store.activeBranch)).bold().helpSpotlight("cut-view")
                 Text(store.originalAgentAccess
                      ? "Agents with permission can work on Original and their own drafts."
                      : "Original access is paused. If an agent created this cut, it can keep working here.")
@@ -707,17 +707,24 @@ private struct CutsPanel: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
                         .foregroundStyle(StudioTheme.bgVoid)
                         .background(StudioTheme.studioCyan, in: RoundedRectangle(cornerRadius: 5))
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).helpSpotlight("cut-create")
 
-                cutRow("main")
-                ForEach((store.inspect?.branches ?? []).filter { $0 != "main" }, id: \.self) { cut in
-                    cutRow(cut)
-                }
+                VStack(alignment: .leading, spacing: 10) {
+                    cutRow("main")
+                    let alternates = (store.inspect?.branches ?? []).filter { $0 != "main" }
+                    if !alternates.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(alternates, id: \.self) { cut in
+                                cutRow(cut)
+                            }
+                        }.helpSpotlight("cut-alternates")
+                    }
+                }.helpSpotlight("cut-versions")
             }
             .font(.system(size: 11))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(11)
-        }
+        }.helpViewport()
     }
 
     private func cutRow(_ cut: String) -> some View {

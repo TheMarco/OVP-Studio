@@ -53,6 +53,9 @@ struct ProjectWorkspaceView: View {
             AskStudioView(store: workspace.active, resuming: guide) { next in guide = next }
                 .onAppear { guide = nil }
         }
+        .onChange(of: workspace.active?.showSettingsSheet) { _, open in
+            if open == true { guide?.didOpenSheet("settings") }
+        }
         .onChange(of: workspace.active?.showExportSheet) { _, open in
             if open == true { guide?.didOpenSheet("export") }
         }
@@ -97,7 +100,7 @@ private struct ProjectTabs: View {
                         }
                         Button { workspace.newPanel() } label: {
                             Image(systemName: "plus").frame(width: 30, height: 30).contentShape(Rectangle())
-                        }.help("New Project (⌘N)").accessibilityLabel("New Project")
+                        }.help("New Project (⌘N)").accessibilityLabel("New Project").helpSpotlight("project-new")
                     }
                 }
                 .onChange(of: workspace.active?.selfID, initial: true) { _, value in
@@ -105,12 +108,12 @@ private struct ProjectTabs: View {
                 }
             }
             Button { workspace.openPanel() } label: { Label("Open…", systemImage: "folder") }
-                .help("Open Project (⌘O)").accessibilityLabel("Open Project")
+                .help("Open Project (⌘O)").accessibilityLabel("Open Project").helpSpotlight("project-open")
             if let store = workspace.active {
                 Divider().frame(height: 17)
                 Button { store.openProjectSettings() } label: {
                     Label("Project Settings", systemImage: "gearshape")
-                }
+                }.helpSpotlight("settings")
                 Button { workspace.showingHelp = true } label: {
                     Label("Ask Studio", systemImage: "questionmark.circle")
                 }.help("Ask Studio (⌘J)")
@@ -122,6 +125,7 @@ private struct ProjectTabs: View {
         .padding(.horizontal, 11)
         .frame(height: 39)
         .background(StudioTheme.bgVoid)
+        .helpSpotlight("project-tabs")
     }
 
     private func projectTab(_ tab: StudioStore) -> some View {

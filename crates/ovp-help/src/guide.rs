@@ -229,6 +229,9 @@ pub(crate) fn target(
     if topic == "interchange" && crate::search::importing_timeline(text, terms) {
         return None;
     }
+    if topic == "demo" && asks_about(&["keep", "save", "backup", "collect"]) {
+        return crate::lessons::find("collect", editor);
+    }
     if topic == "handoff" {
         let mut guide = crate::lessons::find(topic, editor)?;
         if asks_about(&["import", "return", "back"]) {
@@ -247,6 +250,21 @@ pub(crate) fn target(
     }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "save-project"
+                if asks_about(&["open", "reopen", "restore", "recover", "find", "backup"]) =>
+            {
+                "project-open"
+            }
+            "settings"
+                if asks_about(&["fps", "framerate", "rate", "conform"])
+                    && !asks_about(&["size", "resolution", "width", "height"]) =>
+            {
+                "format-rate"
+            }
+            "settings" if asks_about(&["swap", "width", "height"]) => "format-canvas",
+            "alternate" if asks_about(&["compare", "merge", "difference", "combine"]) => {
+                "cut-alternates"
+            }
             "markers"
                 if (asks_about(&["export", "publish"])
                     || (asks_about(&["save"]) && asks_about(&["list", "times", "file"])))

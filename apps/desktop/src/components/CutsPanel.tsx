@@ -17,7 +17,7 @@ interface CutsProps {
 export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, comparison, merging, onSwitch, onNew, onCompare, onMerge}: CutsProps) {
   return <div className="cuts-panel">
     <h2>Cuts</h2>
-    <strong>Viewing {cutName(activeBranch)}</strong>
+    <strong data-help="cut-view">Viewing {cutName(activeBranch)}</strong>
     <p>{agentAccess
       ? 'Agents with permission can work on Original and their own drafts.'
       : 'Original access is paused. If an agent created this cut, it can keep working here.'}</p>
@@ -27,8 +27,16 @@ export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, com
       </button>
     )}
     <p>Try another edit of this project. Each cut keeps its own timeline.</p>
-    <button className="btn btn-primary" disabled={merging} onClick={onNew}>New Alternate Cut…</button>
-    {['main', ...branches.filter(b => b !== 'main')].map(cut => {
+    <button data-help="cut-create" className="btn btn-primary" disabled={merging} onClick={onNew}>New Alternate Cut…</button>
+    <div data-help="cut-versions" style={{display:'grid',gap:10}}>
+      {cutRow('main')}
+      {branches.some(cut=>cut!=='main') && <div data-help="cut-alternates" style={{display:'grid',gap:10}}>
+        {branches.filter(cut=>cut!=='main').map(cutRow)}
+      </div>}
+    </div>
+  </div>;
+
+  function cutRow(cut:string) {
       const name = cutName(cut);
       const selected = activeBranch === cut;
       const summary = comparison?.branchId === cut ? comparison.summary : null;
@@ -49,8 +57,7 @@ export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, com
           <p>You’ll review the changes before applying them.</p>
         </>}
       </section>;
-    })}
-  </div>;
+  }
 }
 
 export type RecoveryAction = 'latest' | 'revision' | 'run' | 'audio' | 'compare' | 'checkpoint' | 'restore';

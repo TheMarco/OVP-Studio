@@ -5,6 +5,7 @@ struct HelpStep: Decodable, Equatable {
     var panel, detail, need: String?
 
     var sheetOpener: String? {
+        if control.hasPrefix("format-") { return "settings" }
         if control.hasPrefix("delivery-") { return "export" }
         if control.hasPrefix("pair-") { return "connect" }
         if control.hasPrefix("shader-") { return "shaders" }
@@ -44,9 +45,10 @@ struct GuidedHelp {
         index += offset
     }
 
-    enum Dock { case toolbar, left, right, timeline, color, export, shader, pairing }
+    enum Dock { case toolbar, left, right, timeline, color, export, shader, pairing, settings }
 
     @MainActor func dock(in store: StudioStore) -> Dock {
+        if step.sheetOpener == "settings" && store.showSettingsSheet { return .settings }
         if step.sheetOpener == "export" && store.showExportSheet { return .export }
         if step.sheetOpener == "connect" && store.showPairingSheet { return .pairing }
         if step.sheetOpener == "shaders" && store.showShaderSheet { return .shader }
@@ -136,11 +138,17 @@ struct GuidedHelp {
     // Keep the instruction and its actual prerequisite together. A guide can
     // visit several different panels as selection and playback change.
     @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
+        if step.control == "cut-alternates" && store.inspect?.branches.contains(where: { $0 != "main" }) != true {
+            return ("cut-create", "There’s only one cut here. Compare is available after you make an alternate. If you create one, reopen this guide there.")
+        }
         if target.control == "suite" && store.activeBranch != "main" {
             return ("current-cut", "Suite handoffs start from Original Cut. Switching cuts ends this guide. Reopen it on Original to continue.")
         }
         if target.control == "collect" && store.activeBranch != "main" {
             return ("current-cut", "Collect starts from Original Cut. Switching cuts ends this guide. Reopen the guide on Original to continue.")
+        }
+        if step.sheetOpener == "settings" && !store.showSettingsSheet {
+            return ("settings", "Click Project Settings beside the project tabs to follow this step.")
         }
         if step.sheetOpener == "shaders" && !store.showShaderSheet {
             return ("shaders", "Click Shader Studio in Motion to continue with this step.")

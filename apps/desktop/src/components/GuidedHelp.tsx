@@ -161,6 +161,7 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
 }
 
 function opener(control?:string) {
+  if(control?.startsWith('format-'))return 'settings';
   if(control?.startsWith('delivery-'))return 'export';
   if(control?.startsWith('pair-'))return 'connect';
   if(control?.startsWith('shader-'))return 'shaders';
@@ -189,7 +190,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const inside=!!sheet && host?.dataset.guideHost===sheet;
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inside||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'cue'|'captions'|'emptyTrack'|'lockedTrack'|'noTask'|'noHistory'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'cue'|'captions'|'emptyTrack'|'lockedTrack'|'noTask'|'noHistory'|'noAlternate'|'formatBlocked'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -227,6 +228,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       const locked=control.startsWith('cue-') && !['cue-track','cue-language','cue-list','cue-export'].includes(control)
         && find('cue-track')?.dataset.locked==='true';
       const node=locked ? find('cue-track') : find(control) ?? (
+        control==='cut-alternates' ? find('cut-create') :
         control==='agent-live' ? find('connect') :
         control==='history-options' ? find('history') :
         control.startsWith('cue-') ? find('cue-list') ?? find('cue-add') ?? find('captions') :
@@ -238,7 +240,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
         ['ruler','zoom'].includes(control) ? find('tracks-view') : undefined);
       // Inspector can change a row’s role without replacing its element.
-      const key=receiving?'animation-destination':node?.dataset.help;
+      const formatBlocked=sheet==='settings' && !!node?.closest('dialog')?.querySelector('[data-format-blocked="true"]');
+      const key=formatBlocked?'restricted':receiving?'animation-destination':node?.dataset.help;
       if(node && node===shown && key===shownKey)return;
       shownKey=key;
       shown?.removeAttribute('data-help-active');
@@ -248,7 +251,9 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         if(el instanceof HTMLDetailsElement)el.open=true;
       }
       node.setAttribute('data-help-active','');
-      setStatus(control==='agent-live' && node.dataset.help==='connect' ? 'noTask'
+      setStatus(formatBlocked ? 'formatBlocked'
+        : control==='cut-alternates' && node.dataset.help==='cut-create' ? 'noAlternate'
+        : control==='agent-live' && node.dataset.help==='connect' ? 'noTask'
         : control==='history-options' && node.dataset.help==='history' ? 'noHistory'
         : locked ? 'lockedTrack'
         : node.dataset.help==='cue-list' && control!=='cue-list' ? 'cue'
@@ -271,7 +276,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     }
     locate();
     const observer=new MutationObserver(locate);
-    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help','data-locked','open']});
+    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help','data-locked','data-format-blocked','open']});
     return ()=>{
       observer.disconnect();
       cancelAnimationFrame(frame);
@@ -293,7 +298,10 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     ? 'Select a video clip on the timeline to see these controls.'
     : target.control==='effects' ? 'Select a clip on the timeline to see its effects.'
     : 'This control isn’t visible here. Check your selection or return to the answer.';
-  const preparation=sheet==='connect' && !inside ? 'Click Connect Agent to see the setup and access list. Only approve a request you started.' :
+  const preparation=sheet==='settings' && !inside ? 'Click Project Settings beside the project tabs to follow this step.' :
+    status==='noAlternate' ? 'There’s only one cut here. Compare is available after you make an alternate. If you create one, reopen this guide there.' :
+    status==='formatBlocked' ? 'Read the warning under Frame rate. Close Project Settings and resolve it before changing this cut.' :
+    sheet==='connect' && !inside ? 'Click Connect Agent to see the setup and access list. Only approve a request you started.' :
     status==='noHistory' ? 'No saved edits on this cut yet. Inherited revisions belong to a different cut.' :
     status==='noTask' ? 'No live task is showing. Ask your agent to announce its task. To stop all access to this project, open Connect Agent and use Revoke.' :
     sheet==='shaders' && !inside ? 'Click Shader Studio in Motion to continue with this step.' :

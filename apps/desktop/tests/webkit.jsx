@@ -7,9 +7,10 @@ import { Inspector } from '../src/components/Inspector';
 import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
 import { AgentDialogs } from '../src/components/AgentDialogs';
 import { AskStudio } from '../src/components/AskStudio';
+import { ProjectSettings } from '../src/components/ProjectSettings';
 import { NativeModal } from '../src/components/Dialogs';
 import { Timeline } from '../src/components/Timeline';
-import { HistoryPanel } from '../src/components/CutsPanel';
+import { CutsPanel, HistoryPanel } from '../src/components/CutsPanel';
 import { CollaborationBar } from '../src/components/CollaborationBar';
 import { BezierEditor } from '../src/components/BezierEditor';
 import { AngleGrid } from '../src/components/AngleGrid';
@@ -479,6 +480,48 @@ async function askStudio() {
     if(!document.querySelector('.ask-guide')?.textContent.includes('Grab current'))throw Error('No frame setup');
     await click('Grab the frame');
     await focused('mask-frame');
+
+    function CompareGuide({branches}){
+      const step={panel:'Cuts',control:'cut-alternates',instruction:'Check the comparison.'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
+        <CutsPanel branches={branches} activeBranch="main" onNew={()=>unexpected.push('Created alternate')}/>
+      </div>;
+    }
+    root.render(<CompareGuide branches={['main']}/>);
+    await focused('cut-create');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('only one cut'))throw Error('Missing alternate prerequisite');
+    root.render(<CompareGuide branches={['main','alternate']}/>);
+    await focused('cut-alternates');
+    if(!document.querySelector('[data-help-active]')?.textContent.includes('Compare Cuts') || unexpected.length)
+      throw Error('Compare points at wrong cut');
+
+    function FormatGuide({revision}) {
+      const [open,show]=useState(false);
+      const steps=['settings','format-size','format-rate','format-apply'].map(control=>({
+        control,panel:'Toolbar',instruction:'Check this control',label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <button data-help="settings" onClick={()=>show(true)}>Project Settings</button>
+        {open && <ProjectSettings project={{...project,revision,schemaVersion:'5.0',name:'Practice',
+          sequences:{main:{...project.sequences.main,width:1920,height:1080,transitions:{}}}}} branch="main"
+          onClose={()=>show(false)} onApply={()=>unexpected.push('Applied settings')}/>}
+      </div>;
+    }
+    root.render(<FormatGuide revision={2}/>);
+    await focused('settings');
+    await click('Project Settings');
+    await focused('format-size');
+    if(!document.querySelector('[data-guide-host="settings"] .ask-guide'))throw Error('Settings guide behind dialog');
+    await click('Next');
+    await focused('format-rate');
+    root.render(<FormatGuide revision={3}/>);
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Read the warning'),'Changed settings guard');
+    if(!document.querySelector('.ask-guide-steps button:last-child').disabled || unexpected.length)throw Error('Stale settings could be applied');
+    await click('Cancel');
+    await focused('settings');
 
     function PreviewGuide({movie=false}){
       const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);
