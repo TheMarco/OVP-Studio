@@ -18,65 +18,76 @@ struct BezierEditor: View {
     points = next
   }
 
+  private func handle(_ i: Int, at position: CGPoint, size: CGSize) -> some View {
+    let x = i * 2
+    let y = x + 1
+    let values = cur
+    let description = Text("\(values[x], specifier: "%.2f"), \(values[y], specifier: "%.2f")")
+    return Circle()
+      .fill(StudioTheme.studioCyan)
+      .stroke(Color.white, lineWidth: 1.5)
+      .frame(width: 12, height: 12)
+      .position(position)
+      .accessibilityLabel(i == 0 ? "Handle 1" : "Handle 2")
+      .accessibilityValue(description)
+      .accessibilityAdjustableAction { direction in
+        switch direction {
+        case .increment: set(y, cur[y] + 0.01)
+        case .decrement: set(y, cur[y] - 0.01)
+        @unknown default: break
+        }
+      }
+      .gesture(
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("timingGraph"))
+          .onChanged { value in
+            guard size.width > 0, size.height > 0 else { return }
+            var next = cur
+            next[x] = clamp(Double(value.location.x / size.width))
+            next[y] = clamp(1 - Double(value.location.y / size.height))
+            points = next
+          }
+      )
+  }
+
+  private func graph(size: CGSize) -> some View {
+    let w = size.width, h = size.height
+    let start = CGPoint(x: 0, y: h)
+    let end = CGPoint(x: w, y: 0)
+    let values = cur
+    let first = CGPoint(x: CGFloat(values[0]) * w, y: CGFloat(1 - values[1]) * h)
+    let second = CGPoint(x: CGFloat(values[2]) * w, y: CGFloat(1 - values[3]) * h)
+    return ZStack {
+      Path { path in
+        for g: CGFloat in [0.25, 0.5, 0.75] {
+          path.move(to: CGPoint(x: g * w, y: 0))
+          path.addLine(to: CGPoint(x: g * w, y: h))
+          path.move(to: CGPoint(x: 0, y: g * h))
+          path.addLine(to: CGPoint(x: w, y: g * h))
+        }
+      }.stroke(Color.primary.opacity(0.14), lineWidth: 1)
+      Path { path in
+        path.move(to: start)
+        path.addLine(to: end)
+      }.stroke(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+      Path { path in
+        path.move(to: start)
+        path.addCurve(to: end, control1: first, control2: second)
+      }.stroke(StudioTheme.studioCyan, lineWidth: 1.8)
+      Path { path in
+        path.move(to: start)
+        path.addLine(to: first)
+        path.move(to: end)
+        path.addLine(to: second)
+      }.stroke(Color.primary.opacity(0.45), lineWidth: 1)
+      handle(0, at: first, size: size)
+      handle(1, at: second, size: size)
+    }.coordinateSpace(name: "timingGraph")
+  }
+
   var body: some View {
     VStack(spacing: 6) {
       GeometryReader { geo in
-        let w = geo.size.width, h = geo.size.height
-        let px = { (x: Double) in clamp(x) * w }
-        let py = { (y: Double) in (1 - clamp(y)) * h }
-        ZStack {
-          Path { path in
-            for g in [0.25, 0.5, 0.75] {
-              path.move(to: CGPoint(x: g * w, y: 0))
-              path.addLine(to: CGPoint(x: g * w, y: h))
-              path.move(to: CGPoint(x: 0, y: g * h))
-              path.addLine(to: CGPoint(x: w, y: g * h))
-            }
-          }.stroke(Color.primary.opacity(0.14), lineWidth: 1)
-          Path { path in
-            path.move(to: CGPoint(x: 0, y: h))
-            path.addLine(to: CGPoint(x: w, y: 0))
-          }.stroke(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-          Path { path in
-            path.move(to: CGPoint(x: 0, y: h))
-            path.addCurve(to: CGPoint(x: w, y: 0),
-              control1: CGPoint(x: px(cur[0]), y: py(cur[1])),
-              control2: CGPoint(x: px(cur[2]), y: py(cur[3])))
-          }.stroke(StudioTheme.studioCyan, lineWidth: 1.8)
-          Path { path in
-            path.move(to: CGPoint(x: 0, y: h))
-            path.addLine(to: CGPoint(x: px(cur[0]), y: py(cur[1])))
-            path.move(to: CGPoint(x: w, y: 0))
-            path.addLine(to: CGPoint(x: px(cur[2]), y: py(cur[3])))
-          }.stroke(Color.primary.opacity(0.45), lineWidth: 1)
-          ForEach(0..<2, id: \.self) { i in
-            Circle()
-              .fill(StudioTheme.studioCyan)
-              .stroke(.white, lineWidth: 1.5)
-              .frame(width: 12, height: 12)
-              .position(x: px(cur[i * 2]), y: py(cur[i * 2 + 1]))
-              .accessibilityLabel(i == 0 ? "Handle 1" : "Handle 2")
-              .accessibilityValue("\(cur[i * 2], specifier: "%.2f"), \(cur[i * 2 + 1], specifier: "%.2f")")
-              .accessibilityAdjustableAction { dir in
-                var next = cur
-                switch dir {
-                case .increment: next[i * 2 + 1] = clamp(next[i * 2 + 1] + 0.01)
-                case .decrement: next[i * 2 + 1] = clamp(next[i * 2 + 1] - 0.01)
-                @unknown default: break
-                }
-                points = next
-              }
-              .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named("timingGraph"))
-                  .onChanged { value in
-                    var next = cur
-                    next[i * 2] = clamp(value.location.x / w)
-                    next[i * 2 + 1] = clamp(1 - value.location.y / h)
-                    points = next
-                  }
-              )
-          }
-        }.coordinateSpace(name: "timingGraph")
+        graph(size: geo.size)
       }
       .frame(height: 140)
       .padding(8)
