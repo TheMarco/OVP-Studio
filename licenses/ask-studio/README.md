@@ -12,9 +12,11 @@ Liquid AI, Inc. publishes [LFM3-1.7B Q4_K_M](https://huggingface.co/LiquidAI/LFM
 
 ## Local runtime
 
-Studio’s [helper and build rules](../../tools/help-runtime/) are GPL-3.0-or-later. Its static inference library comes from [llama.cpp v1.3.0 and ggml](https://github.com/ggml-org/llama.cpp/tree/f1abd29bce8675f9c57a8d970e8a520b37f87b2a). The [original source archive](https://codeload.github.com/ggml-org/llama.cpp/tar.gz/f1abd29bce8675f9c57a8d970e8a520b37f87b2a) has SHA-256 `32e3ac8ddba48a30eaa966d5a8024c6ccdcc039cf23e92748e88c8e7c56175b9`. Provide the matching unmodified archive alongside releases that include the helper.
+Studio’s helper and build rules are GPL-3.0-or-later. Find them under `tools/help-runtime/` in the matching Studio source archive. Its static inference library comes from [llama.cpp v1.3.0 and ggml](https://github.com/ggml-org/llama.cpp/tree/f1abd29bce8675f9c57a8d970e8a520b37f87b2a). The [original source archive](https://codeload.github.com/ggml-org/llama.cpp/tar.gz/f1abd29bce8675f9c57a8d970e8a520b37f87b2a) has SHA-256 `32e3ac8ddba48a30eaa966d5a8024c6ccdcc039cf23e92748e88c8e7c56175b9`. Provide the matching unmodified archive alongside releases that include the helper.
 
 Retain the [ggml authors’ MIT notice](llama.cpp-MIT.txt), the [ggllm.cpp notice](ggllm.cpp-MIT.txt) for the vocabulary implementation and the [YaRN notice](yarn-MIT.txt) for the rotary embedding code. The build omits the HTTP server, application, CLI tools, network client, dynamic backend loader and optional llamafile and KleidiAI kernels. No service listens for connections.
+
+[runtime.json](runtime.json) records the upstream archive and the original notice digests. Packaging also retains the source archive for distribution. Set `OVP_LLAMA_ARCHIVE` to a verified local copy for an offline package build.
 
 Build with CMake 3.24 or newer, Ninja and a C++17 compiler. Pass `-DOVP_LLAMA_ARCHIVE=/path/to/llama.cpp.tar.gz` to use the verified archive offline. The Mac build uses Apple silicon and Metal. The x86-64 release build requires SSE4.2, AVX, AVX2, FMA and F16C. BMI2 is disabled.
 

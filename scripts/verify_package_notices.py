@@ -4,11 +4,17 @@ import json
 from pathlib import Path
 import re
 
+import help_runtime
+
 from windows_sources import (BASE, CODECS, LICENSES, LOADER, LOADER_SHA256,
                              LOADER_NOTICE_SHA256, ROOT, file_hash)
 
 
 def verify(root, platform):
+    if platform == "windows":
+        help_runtime.verify(root, root, "ovp-help-model.exe")
+    else:
+        help_runtime.verify(root.parents[2] / "bin", root, "ovp-help-model")
     for name in ("Studio-Help.html", "MCP-GUIDE.md"):
         if file_hash(root / name) != file_hash(ROOT / "OVP-Developer-Kit-v5" / name):
             raise ValueError(f"Stale packaged guide: {name}")

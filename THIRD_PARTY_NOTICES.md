@@ -18,6 +18,12 @@ The fallback typeface is Manrope Bold (Latin), copyright 2019 The Manrope Projec
 
 The Mac build uses FreeType. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved. See `FreeType.txt` for the FreeType License and BDF and PCF driver notices.
 
+## Ask Studio development builds
+
+The optional local help feature is under development after 0.9.0. The `ovp-help-model` helper is GPL-3.0-or-later. It links the MIT-licensed llama.cpp and ggml runtime. [Source and attribution](licenses/ask-studio/README.md) cover the exact revision and the ggllm.cpp and YaRN contributions. Packaged copies include the original MIT notices under `licenses/ask-studio/` and the matching runtime source is a separate release asset.
+
+Liquid AI, Inc. supplies the optional LFM3-1.7B model directly through [its Hugging Face repository](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF). Studio distributes no model weights. Read the [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE) before downloading. Its commercial terms apply separately from Studio’s GPL. The license and model manifest accompany the downloaded model. The packaged `licenses/ask-studio/` folder contains the same full license, model manifest and license guidance even when the model is absent.
+
 ## Website demonstration
 
 *One Timeline* is a narrated, scripted demonstration of the Studio MCP bridge. The film and the Live gallery image use Dreamina video generated from original OpenAI images. The film features synthetic narration with ElevenLabs’ George voice and original music and effects generated with OpenAI Sound. The typeface is Manrope. The website publishes the finished material. The Studio software license does not grant rights to the providers’ services, voices or models. See the [Dreamina terms](https://dreamina.capcut.com/clause/dreamina-terms-of-service), [ElevenLabs terms](https://elevenlabs.io/terms-of-use) and [OpenAI terms](https://openai.com/policies/terms-of-use/).

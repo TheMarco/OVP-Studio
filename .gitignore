@@ -18,3 +18,4 @@ __pycache__/
 
 # Local model weights stay outside Studio source and release archives.
 *.gguf
+*.gguf.part

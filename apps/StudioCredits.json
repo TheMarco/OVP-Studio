@@ -13,6 +13,8 @@
     { "role": "Premiere and captions", "name": "craft-libs · ArtCraft Team and contributors" },
     { "role": "Premiere parser", "name": "willluecke · LLM Video Editor" },
     { "role": "Color management", "name": "OpenColorIO contributors" },
+    { "role": "Local help runtime", "name": "llama.cpp and ggml contributors" },
+    { "role": "Optional help model", "name": "Liquid AI, Inc. · LFM3-1.7B" },
     { "role": "Rendering", "name": "The wgpu project and contributors" },
     { "role": "Project history", "name": "SQLite developers" },
     { "role": "AAF interchange", "name": "Mark Reid · pyaaf2" },

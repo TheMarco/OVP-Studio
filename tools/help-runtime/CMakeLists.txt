@@ -6,12 +6,13 @@ project(StudioHelpRuntime LANGUAGES C CXX)
 
 # Source-only, static runtime. No HTTP client, model download, tools or server.
 include(FetchContent)
-set(OVP_LLAMA_ARCHIVE
-    "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
-    CACHE STRING "llama.cpp v1.3.0 archive URL or offline file")
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../../licenses/ask-studio/runtime.json" runtime)
+string(JSON runtime_source GET "${runtime}" source)
+string(JSON runtime_hash GET "${runtime}" sha256)
+set(OVP_LLAMA_ARCHIVE "${runtime_source}" CACHE STRING "llama.cpp archive URL or offline file")
 FetchContent_Declare(llama_cpp
     URL "${OVP_LLAMA_ARCHIVE}"
-    URL_HASH SHA256=32e3ac8ddba48a30eaa966d5a8024c6ccdcc039cf23e92748e88c8e7c56175b9
+    URL_HASH SHA256=${runtime_hash}
     TLS_VERIFY ON)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 foreach(option LLAMA_BUILD_IS_DEV LLAMA_BUILD_COMMON LLAMA_BUILD_TOOLS LLAMA_BUILD_EXAMPLES

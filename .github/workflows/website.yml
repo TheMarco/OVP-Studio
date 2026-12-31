@@ -9,6 +9,8 @@ on:
       - 'ROADMAP.md'
       - 'THIRD_PARTY_NOTICES.md'
       - 'licenses/README.md'
+      - 'licenses/ask-studio/**'
+      - 'scripts/help_runtime.py'
       - 'licenses/releases/**'
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
@@ -33,6 +35,8 @@ on:
       - 'ROADMAP.md'
       - 'THIRD_PARTY_NOTICES.md'
       - 'licenses/README.md'
+      - 'licenses/ask-studio/**'
+      - 'scripts/help_runtime.py'
       - 'licenses/releases/**'
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
@@ -68,6 +72,7 @@ jobs:
           sparse-checkout: |
             website
             licenses/releases
+            licenses/ask-studio
             apps/macos/scripts
             apps/desktop/src-tauri
             OVP-Developer-Kit-v5

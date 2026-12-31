@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "OVP-Studio-0.9.0",
-  "documentNamespace": "https://ovp.studio/spdx/96ffefe9751c8e560af3c0e69f52f9c6b28834c7ca735c4d4331c56a8cb0dee4",
+  "documentNamespace": "https://ovp.studio/spdx/f3c04fd47b03e4cf4b6b8885ba7bf79612584d812bd6bc29368d8f41b7a02a26",
   "creationInfo": {
-    "created": "2026-12-31T17:24:18Z",
+    "created": "2026-12-31T18:31:05Z",
     "creators": [
       "Tool: ovp-inventory-1"
     ]
@@ -5621,6 +5621,17 @@
       "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
     },
     {
+      "name": "ovp-help",
+      "versionInfo": "0.9.0",
+      "SPDXID": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "downloadLocation": "NOASSERTION",
+      "licenseDeclared": "GPL-3.0-or-later",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "comment": "Cargo.lock entry. Build, test, optional and other platform dependencies are included."
+    },
+    {
       "name": "ovp-io",
       "versionInfo": "0.9.0",
       "SPDXID": "SPDXRef-Cargo-e5831a827e4529224ed9466e",
@@ -10981,6 +10992,23 @@
       ]
     },
     {
+      "name": "llama.cpp",
+      "versionInfo": "1.3.0",
+      "SPDXID": "SPDXRef-Native-f6b257f71fe56783983c172c",
+      "downloadLocation": "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/f1abd29bce8675f9c57a8d970e8a520b37f87b2a",
+      "licenseDeclared": "MIT",
+      "licenseConcluded": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "32e3ac8ddba48a30eaa966d5a8024c6ccdcc039cf23e92748e88c8e7c56175b9"
+        }
+      ],
+      "comment": "Source for llama.cpp and ggml statically linked into ovp-help-model. No model weights included."
+    },
+    {
       "name": "ffmpeg",
       "versionInfo": "NOASSERTION",
       "SPDXID": "SPDXRef-Native-341872a8904f3cd6a05304d1",
@@ -11052,6 +11080,36 @@
       "spdxElementId": "SPDXRef-Cargo-03474a319ae94ec6a09ebee7",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-4f5b68bc7f39a94795b431ae"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-2188e707f8bc52fa1053f679"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-499ac20c23f013d943d030b8"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-574136a198552c24d54f1259"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-5d988e776578a85e47c55c93"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-def40a920a30cc4f2dedfb29"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-e1ff032e485c8498cb5a2ffc"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-03de08e88ff44a5ddf8afaab",
@@ -12537,6 +12595,11 @@
       "spdxElementId": "SPDXRef-Cargo-286ac873ea4b151dedbe7295",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-a95bee4859a88b3fc2d26d9c"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-29d83becf6c3660e0c90447f",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d"
     },
     {
       "spdxElementId": "SPDXRef-Cargo-29d83becf6c3660e0c90447f",
@@ -18556,6 +18619,11 @@
     {
       "spdxElementId": "SPDXRef-Cargo-b5682189b2123e559eb53948",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d"
+    },
+    {
+      "spdxElementId": "SPDXRef-Cargo-b5682189b2123e559eb53948",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Cargo-21930b3f2f22e0f07808d29c"
     },
     {
@@ -21381,6 +21449,11 @@
     {
       "spdxElementId": "SPDXRef-Studio-340f6869a6d14cf47c0cbf58",
       "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Cargo-03bd225e4f4dcb44a4ad205d"
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-340f6869a6d14cf47c0cbf58",
+      "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-Cargo-21930b3f2f22e0f07808d29c"
     },
     {
@@ -21462,6 +21535,11 @@
       "spdxElementId": "SPDXRef-Studio-340f6869a6d14cf47c0cbf58",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-Cargo-f23afd13311af864b8367196"
+    },
+    {
+      "spdxElementId": "SPDXRef-Studio-340f6869a6d14cf47c0cbf58",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Native-f6b257f71fe56783983c172c"
     },
     {
       "spdxElementId": "SPDXRef-Studio-340f6869a6d14cf47c0cbf58",
