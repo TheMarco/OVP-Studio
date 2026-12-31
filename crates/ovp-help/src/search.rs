@@ -147,6 +147,9 @@ pub(crate) fn words(text: &str) -> Vec<String> {
     let mut normalized = Vec::new();
     while !remaining.is_empty() {
         let (word, skip) = match remaining {
+            ["where", "did", "i" | "we", "use", ..] | ["where", "have", "i" | "we", "used", ..] => {
+                ("usage", 4)
+            }
             ["get", "rid", "of", ..] => ("remove", 3),
             ["ai", "agent" | "agents", ..] => ("agent", 2),
             ["edit" | "editing", "access" | "permission" | "permissions" | "connection" | "pairing", ..] => {

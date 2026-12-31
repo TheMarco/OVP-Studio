@@ -25,7 +25,7 @@ struct GroupPanel: View {
       let count = project.sequences.values.reduce(0) { total, s in
         total + s.clips.values.filter { $0.source.sequenceId == child }.count
       }
-      DisclosureGroup("\(store.sequence?.name ?? "Timeline") › \(seq.name)") {
+      HelpDisclosure("\(store.sequence?.name ?? "Timeline") › \(seq.name)", "group-options") {
         VStack(alignment: .leading, spacing: 7) {
           if count > 1 {
             Button("Make this instance independent") {

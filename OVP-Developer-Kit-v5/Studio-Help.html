@@ -47,7 +47,7 @@ p,li{overflow-wrap:anywhere}
 <p>Start with one short video. You’ll put it on the timeline, watch it, trim the ending and save a movie you can share. Studio can also add titles and captions, adjust color and sound or let you <a href="#review">invite an editing agent</a>.</p>
 <ol>
 <li>Choose <strong>Open Demo</strong> on Recent Projects to practice. For your own footage, choose <strong>New Project</strong>, set the resolution and frame rate, then <a href="#import-files">import your files</a>. In Media, use <strong>+</strong> or <strong>Append to Timeline</strong>. On Mac you can also <a href="#place-media">drag the take to an empty spot</a>.</li>
-<li>Look for the strip of pictures on the timeline. Click the row of time numbers just above it to move the <a href="#playhead">playhead</a>. Press Space to play or pause. Drag the right edge of the picture strip left to shorten it.</li>
+<li>Look for the strip of pictures on the timeline. Click the row of time numbers just above it to move the <a href="#playhead">playhead</a>. Press Space to play or pause. On Mac, drag the right edge of the picture strip left to shorten it. On Windows and Ubuntu, select the clip and click <strong>Trim Tail -12f</strong> to remove 12 frames from the end.</li>
 <li>Choose <strong>Undo</strong> to try again. Studio saves your edits as you go. When the cut plays the way you want, <a href="#range-export">export a movie</a>.</li>
 </ol>
 <h3 id="studio-cost">Is OVP Studio free?</h3>
@@ -228,22 +228,31 @@ p,li{overflow-wrap:anywhere}
 
 <p>Build the sequence in the timeline and use the inspector for fine adjustments. When clips carry different values for one control, the inspector shows <strong>Mixed</strong> and your edit applies to clips carrying that effect.</p>
 <ol>
-<li>Select a clip, then drag an edge to trim it. For an exact edit, set the head, tail or length in the inspector. In the sample, the first cut is at frame 96.</li>
+<li>Select a clip and <a href="#shorten">shorten the end</a>. On Mac, drag the edge or enter Length in Inspector. On Windows and Ubuntu use Trim Tail -12f above the timeline. In the sample, the first cut is at frame 96.</li>
 <li>To split linked picture and sound, select the picture and place the playhead inside it. Choose <strong>Split</strong>. Each side keeps its own sound, so trimming or removing one side leaves the other pair together. One Undo restores the edit.</li>
-<li><kbd>Command-click</kbd> clips to add or remove them from a selection, then move, trim or delete the group as one edit.</li>
+<li><kbd>Command-click</kbd> on Mac or <kbd>Ctrl-click</kbd> on Windows and Ubuntu to add or remove clips from a selection.</li>
 <li>Press <kbd>Delete</kbd> to remove the selection in one edit, including linked members when link selection is enabled.</li>
 <li><kbd>Option-drag</kbd> to suppress snapping and place a clip freely. Press <kbd>Escape</kbd> to cancel a drag.</li>
 <li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
-<li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
+<li>On Mac, press <kbd>Command-Option-L</kbd> to open the keyboard clip list. On Windows and Ubuntu, choose <strong>Accessible List</strong> above the tracks.</li>
+</ol>
+<h3 id="selection">Select or deselect clips</h3>
+<p>Click the middle of one timeline clip without dragging. Its outline shows that you have selected it. Hold Command on Mac or Ctrl on Windows and Ubuntu and click other clips to add them to the selection.</p>
+<p>Hold the same key and click a selected clip again to deselect it. Repeat until no clips are selected. Deselecting leaves your footage in place.</p>
+<h3 id="cut-middle">Cut out the middle of a clip</h3>
+<ol>
+<li>Select the shot. Put the playhead on the first unwanted frame and click <strong>Split</strong>. Click the new piece on the right.</li>
+<li>Move the playhead to the first frame you want to keep after the unwanted section and click <strong>Split</strong> again. Look for three pieces.</li>
+<li>Select just the middle piece. Check the linked sound. Choose <strong>Ripple</strong> to close up or <strong>Place</strong> to leave a gap. Press Delete on Mac or click Remove on Windows and Ubuntu. Play through the join. Undo restores the removed section.</li>
 </ol>
 <h3 id="manage-effects">Add or remove an effect</h3>
 <p data-editor="mac">On Mac, select the clip and open <strong>Inspector</strong>. Choose <strong>+ Add FX</strong> to add an effect. To remove one, use the trash icon beside its name in the Inspector.</p>
 <p data-editor="portable">On Windows and Ubuntu, select the clip and open <strong>Inspector → Effects</strong>. Choose the effect and click <strong>+ Add</strong>. To remove an effect, click <strong>Remove</strong> on its card.</p>
 <p>Check that you have the correct effect and clip first. Removing an effect also removes its keyframes. Use <strong>Undo</strong> to bring them back.</p>
 <h3 id="move-clip">Move a clip or change tracks</h3>
-<p>Drag the middle of the clip along the timeline to move it. The edges trim it. Check that the destination is unlocked and has room for the clip and its linked sound. Hold Option on Mac or Alt on Windows and Ubuntu to ignore snapping.</p>
+<p>Drag the middle of the clip along the timeline to move it. On Mac the edges trim it. Check that the destination is unlocked and has room for the clip and its linked sound. Hold Option on Mac or Alt on Windows and Ubuntu to ignore snapping.</p>
 <p data-editor="mac">On Mac, drag the picture of a linked pair to move both with Linked Selection on. To move it to the start, drag the middle left until the edge reaches <strong>00:00:00:00</strong>. If the Inspector already shows a start of 0, the picture is on the first frame. You can also drag an unlinked clip up or down to a track of the same kind.</p>
-<p data-editor="portable">On Windows and Ubuntu, dragging changes time on the same track. To place a source take on another track, open <strong>Source</strong>, choose the destination and mark the range again. This places a new copy. Check the result before removing the old one.</p>
+<p data-editor="portable">On Windows and Ubuntu, dragging changes time on the same track. To shorten a shot, use Trim Tail -12f. To place a source take on another track, open <strong>Source</strong>, choose the destination and mark the range again. This places a new copy. Check the result before removing the old one.</p>
 <h3 id="remove-clip">Delete a clip from the timeline</h3>
 <p>Select only the clip you want to remove. Check its linked sound. <strong>Delete</strong> removes the selection and can remove linked clips together. Use <a href="#mute">mute or disable</a> if you only want to silence a recording.</p>
 <p>Use <strong>Place</strong> to leave a gap or <strong>Ripple</strong> to shift later material. Check sync after the change. <a href="#undo">Undo</a> restores the edit.</p>
@@ -262,11 +271,13 @@ p,li{overflow-wrap:anywhere}
 <p>The timeline is a map of your movie, read from left to right. Each horizontal row is a track. A clip is one piece of a recording on a track. The pictures and the sound from the same recording can appear on separate rows.</p>
 <p>If the viewer is black, check that the line crosses a picture clip. A gap or a sound clip alone has no picture. The Source viewer has a separate playhead for choosing part of the original recording.</p>
 <h3 id="shorten">Shorten a clip</h3>
-<p>Drag the right edge of the timeline clip left to end earlier, or the left edge right to start later. Use <strong>Place</strong> to keep later shots where they are. Use <strong>Ripple</strong> to move later shots up when trimming the end. Check the linked audio before you let go.</p>
+<p data-editor="mac">On Mac, drag the right edge of the timeline clip left to end earlier, or the left edge right to start later. Use <strong>Place</strong> to keep later shots where they are. Use <strong>Ripple</strong> to move later shots up when trimming the end. Check the linked audio before you let go.</p>
+<p data-editor="mac">For a precise Mac trim, select a picture clip. In <strong>Inspector → Timing</strong> enter its new <strong>Length</strong> in frames and press Return. At 24 frames per second, 48 frames last two seconds.</p>
+<p data-editor="portable">On Windows and Ubuntu, select the clip and choose <strong>Trim Tail -12f</strong> to shorten the end by 12 frames. For a precise trim, move the playhead to the first unwanted frame and choose <strong>Split at Playhead</strong>. Select just the unwanted piece and click <strong>Remove</strong>.</p>
 <h3 id="timeline-zoom">Zoom the timeline in or out</h3>
 <p>On Mac, use the magnifying glasses in the bottom bar or drag the <strong>Timeline zoom</strong> slider. On Windows and Ubuntu, choose <strong>Tracks</strong> and use the <strong>Zoom</strong> slider above the timeline. Drag left to see more of the cut or right to see more detail. Zoom changes your view and leaves every edit in place.</p>
 <h3 id="trim-tools">Choose the right trim</h3>
-<p>To ripple trim a shot, choose <strong>Ripple</strong> in the top toolbar on Mac or <strong>Mode: Ripple</strong> above the timeline on Windows and Ubuntu. Drag the right edge of the clip. Shortening it shifts later clips on that track earlier by the same amount. For a linked edit, check the sound track too. Switch to <strong>Place</strong> to leave later clips where they are.</p>
+<p>To ripple trim a shot, choose <strong>Ripple</strong> in the top toolbar on Mac or <strong>Mode: Ripple</strong> above the timeline on Windows and Ubuntu. On Mac, drag the right edge left. On Windows and Ubuntu, select a clip and click Trim Tail -12f. Shortening it shifts later clips on that track earlier by the same amount. For a linked edit, check the sound track too. Switch to <strong>Place</strong> to leave later clips where they are.</p>
 <p>In <strong>Tools</strong>, select a clip, set the frame increment and use the minus or plus control. Try one frame at a time. Check that the source has enough extra material at the edge you want to extend.</p>
 <ul>
 <li><strong>Slip</strong> changes which source frames play inside the same timeline interval.</li>
@@ -280,9 +291,13 @@ p,li{overflow-wrap:anywhere}
 <h3 id="groups">Edit a group without changing every copy</h3>
 <p>Select picture layers and choose <strong>Group picture</strong> to nest them in a sequence. Linked sound stays on its own tracks and follows the group. Expand the group in Tools to adjust a child clip or edit a title. The group keeps its duration.</p>
 <p>Duplicating a group makes another instance of the same nested sequence. Choose <strong>Make this instance independent</strong> before changing just one copy, or explicitly choose to edit all linked instances. Use <strong>Unpack</strong> on a supported group to work with the individual layers again.</p>
+<h3 id="snapping">Turn snapping on or off</h3>
+<p>Snapping pulls the edge of a clip to a nearby cut as you drag. Press <kbd>S</kbd> to switch it on or off with the default shortcuts. On Mac, use the button beside the chain in the toolbar. On Windows and Ubuntu, use <strong>Snap</strong> above the timeline.</p>
+<p>For one free move, hold Option on Mac or Alt on Windows and Ubuntu while dragging. Zoom in afterwards to check for small gaps.</p>
 <h3 id="keys">Keyboard shortcuts</h3>
 <p>Press <kbd>B</kbd> to split at the playhead, <kbd>F</kbd> to match a frame, <kbd>M</kbd> to add or edit a marker and <kbd>S</kbd> to toggle snapping. Use <kbd>Command-D</kbd> to duplicate the selection. On Mac, <kbd>T</kbd> selects Trim, <kbd>V</kbd> Select, <kbd>C</kbd> Razor and <kbd>Y</kbd> Slip.</p>
 <p>To change a letter, open <strong>Sequence → Editing Shortcuts…</strong> on Mac or <strong>Tools → Editing shortcuts</strong> on Windows and Ubuntu. Choose a unique letter, save, then export a JSON preset to carry your bindings to another computer. The desktop editor reserves the Mac tool keys when importing a preset.</p>
+<p>To cut a video in half, select the clip and use the time ruler to place the playhead at its midpoint. Click Split to make two adjacent clips. To remove a section between two cuts, follow <a href="#cut-middle">Cut out the middle</a>.</p>
 <h3 id="reverse-freeze">Reverse or freeze a picture</h3>
 <p>Select a video clip on the timeline and open <strong>Inspector</strong>. Choose <strong>Reverse Video</strong> to run the picture backwards or park inside the shot and choose <strong>Freeze at Playhead</strong> to hold that frame. Reverse mirrors the picture and its active speed ramp. Both leave linked audio playing forward.</p>
 <p>Use <strong>Play Forward</strong> after reversing or <strong>Resume 1×</strong> after freezing. For an exact return to the previous playback settings, use <strong>Undo</strong>.</p>

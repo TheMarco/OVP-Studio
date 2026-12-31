@@ -244,7 +244,7 @@ export function Timeline({
           <button
             type="button"
             className={`btn btn-sm ${editMode === 'ripple' ? 'btn-primary' : ''}`}
-            onClick={onToggleEditMode}
+            data-help="edit-mode-toggle" onClick={onToggleEditMode}
             title="Toggle Ripple vs Place edit mode"
           >
             Mode: {editMode === 'ripple' ? 'Ripple' : 'Place'}
@@ -252,7 +252,7 @@ export function Timeline({
           <button
             type="button"
             className={`btn btn-sm ${snapEnabled ? 'btn-active' : ''}`}
-            onClick={onToggleSnap}
+            data-help="snap" onClick={onToggleSnap}
             title="Toggle cut snapping (S)"
           >
             Snap: {snapEnabled ? 'On' : 'Off'}
@@ -270,7 +270,7 @@ export function Timeline({
             type="button"
             className="btn btn-sm"
             disabled={!selectedClipId}
-            onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', -12)}
+            data-help="trim-tail" onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', -12)}
           >
             Trim Tail -12f
           </button>
@@ -286,7 +286,7 @@ export function Timeline({
             type="button"
             className="btn btn-sm btn-danger"
             disabled={!selectedClipId}
-            onClick={() => selectedClipId && onDeleteClip(selectedClipId)}
+            data-help="remove-clip" onClick={() => selectedClipId && onDeleteClip(selectedClipId)}
           >
             Remove
           </button>
@@ -309,7 +309,7 @@ export function Timeline({
                 Zoom
               </label>
               <input
-                id="timeline-zoom"
+                data-help="zoom" id="timeline-zoom"
                 type="range"
                 min={1.5}
                 max={12}
@@ -325,7 +325,7 @@ export function Timeline({
             <button
               type="button"
               className={`btn btn-sm ${viewMode === 'canvas' ? 'btn-active' : ''}`}
-              onClick={() => setViewMode('canvas')}
+              data-help="tracks-view" onClick={() => setViewMode('canvas')}
             >
               Tracks
             </button>

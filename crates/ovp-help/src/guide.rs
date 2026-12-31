@@ -13,6 +13,21 @@ pub struct Destination {
     pub steps: &'static [Step],
 }
 
+impl Destination {
+    pub(crate) fn begin_at(&mut self, control: &str) {
+        if let Some((index, step)) = self
+            .steps
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.control == control)
+        {
+            self.start = index;
+            self.panel = &step.panel;
+            self.instruction = &step.instruction;
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
@@ -98,37 +113,34 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             ..tour
         });
     }
-    if let Some(lesson) = crate::lessons::find(topic, editor) {
+    if topic == "keys"
+        && (!asks_about(&["blade", "split", "scissor", "cut"])
+            || asks_about(&["remap", "binding", "change", "magnetic", "snapping", "snap"]))
+    {
+        return None;
+    }
+    if let Some(mut lesson) = crate::lessons::find(topic, editor) {
+        let focus = match topic {
+            "trim-tools" if asks_about(&["gap", "hole", "space"]) && !asks_about(&["ripple"]) => {
+                "close-gap"
+            }
+            "trim-tools" if asks_about(&["slip"]) => "edit-slip",
+            "trim-tools" if asks_about(&["roll"]) => "edit-roll",
+            "trim-tools" if asks_about(&["slide"]) => "edit-slide",
+            "reverse-freeze" if asks_about(&["reverse", "backward", "backwards"]) => "reverse",
+            _ => return Some(lesson),
+        };
+        lesson.begin_at(focus);
         return Some(lesson);
     }
     let (control, panel, label, instruction) = match topic {
-        "media-layout" if editor == Editor::Mac => (
-            "media", "Media", "Media Pool",
-            "Choose Grid, List or Details. Drag a thumbnail or name to empty space on the timeline. Use + to append.",
-        ),
-        "media-layout" => (
-            "media", "Media", "Media Bin",
-            "Search by name, bin or tag. Choose Source to set a range, or append the whole asset.",
-        ),
-        "add-music" => (
-            "import", "Toolbar", "Import media",
-            "Choose Import and select your files. You can add them to the timeline later.",
-        ),
         "mov" | "presets" | "range-export" => (
             "export", "Toolbar", "Export",
             "Open Export to choose a preset and check the range before saving.",
         ),
-        "keys" if asks_about(&["blade", "split", "scissor", "cut"]) => (
-            "split", "Toolbar", "Split",
-            "Select a clip. Move the playhead inside it and check the linked audio before choosing Split.",
-        ),
         "review" if asks_about(&["connect", "connection", "pair", "pairing", "reconnect", "mcp", "permission", "access", "disconnect"]) => (
             "connect", "Toolbar", "Connect Agent",
             "Open Connect Agent to review connections and access. Pair only an agent you trust.",
-        ),
-        "proxies" => (
-            "proxies", "Tools", "Batch proxies",
-            "Select the takes you want to work with, then choose Queue selected.",
         ),
         "dynamic-loudness" => (
             "level", "Tools", "Dynamic loudness",

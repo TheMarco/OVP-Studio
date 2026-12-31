@@ -945,7 +945,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const selectedClip = sequence && selectedClipId ? sequence.clips[selectedClipId] ?? null : null;
   const selectedTrack = selectedClip ? sequence?.tracks[selectedClip.trackId] : undefined;
-  const helpTab = useRef<((tab:'Media'|'Tools'|'Captions')=>void)|null>(null);
+  const helpTab = useRef<((tab:'Media'|'Tools'|'Captions'|'Source')=>void)|null>(null);
   function openHelpPanel(panel:HelpPanel) {
     switch(panel){
       case 'Toolbar': case 'Timeline': break;
@@ -953,7 +953,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
       case 'History': setRightTab('history'); break;
       case 'Cuts': setRightTab('cuts'); break;
       case 'Motion': setRightTab('motion'); break;
-      case 'Media': case 'Tools': case 'Captions': helpTab.current?.(panel);break;
+      case 'Source': case 'Media': case 'Tools': case 'Captions': helpTab.current?.(panel);break;
     }
   }
   const isUnderlay = client.isTauri && hostMode === 'underlay';
@@ -1073,7 +1073,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
               notify('ok', path ? 'History archive saved at ' + path : 'History retained locally');
             } catch (e) { notify('err', String(e)); }
           }}>Choose storage</button>}
-          {client.isTauri && !!inspectInfo?.offlineAssets?.length && <button className="btn btn-sm" onClick={async () => {
+          {client.isTauri && !!inspectInfo?.offlineAssets?.length && <button data-help="relink" className="btn btn-sm" onClick={async () => {
             try {
               const folder = await open({directory: true, multiple: false, title: "Find matching media"});
               if (typeof folder !== 'string' || !project) return;
@@ -1095,7 +1095,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
             ↶ Undo
           </button>
           <button type="button" className="btn btn-sm" disabled={!history.length}
-            onClick={() => void handleUndo(true)} aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
+            onClick={() => void handleUndo(true)} data-help="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
           <button
             type="button"
             className={`btn btn-sm ${pendingCount > 0 ? 'btn-pending' : ''}`}

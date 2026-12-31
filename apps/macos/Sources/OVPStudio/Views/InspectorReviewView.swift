@@ -105,9 +105,9 @@ struct InspectorReviewView: View {
                                 HStack {
                                     Button(clip.speed.n == 0 ? "Resume 1×" : (clip.speed.n < 0 ? "Play Forward" : "Reverse Video")) {
                                         store.setClipPlayback(cid, freeze: false)
-                                    }
-                                    Button("Freeze at Playhead") { store.setClipPlayback(cid, freeze: true) }
-                                }.controlSize(.small)
+                                    }.helpSpotlight("reverse")
+                                    Button("Freeze at Playhead") { store.setClipPlayback(cid, freeze: true) }.helpSpotlight("freeze")
+                                }.controlSize(.small).helpSpotlight("playback-speed")
                             }
                         }
 
@@ -150,6 +150,7 @@ struct InspectorReviewView: View {
                     }
 
                     ClipTimingEditorCard(store: store, clipId: cid, clip: clip, seq: seq, track: tr, isAudio: isAudio)
+                        .helpSpotlight("timing")
 
                     // Inline CoreText Vector Title Editor when selected clip is a Text clip
                     if clip.source.kind == "text", let sid = clip.source.styleId {

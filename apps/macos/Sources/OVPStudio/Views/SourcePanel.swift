@@ -304,19 +304,19 @@ struct SourcePanel: View {
     if let id = viewer.asset, let asset = store.project?.assets[id], let seq = store.sequence {
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
-          Toggle("Preview edits before applying", isOn: $viewer.previewEdits)
+          Toggle("Preview edits before applying", isOn: $viewer.previewEdits).helpSpotlight("source-preview")
           HStack {
             Button {
               viewer.close()
             } label: {
               Label("Media", systemImage: "chevron.left")
-            }
+            }.helpSpotlight("source")
             Text("SOURCE").tracking(1).foregroundStyle(StudioTheme.studioCyan)
             Spacer()
             Button("Match") { store.editAction("matchFrame") }.help("Match frame (F)")
           }
           Text(asset.name).fontWeight(.semibold).lineLimit(2)
-          UsageList(store: store, asset: id).id("\(id)/\(store.activeBranch)/\(store.project?.revision ?? -1)")
+          UsageList(store: store, asset: id).id("\(id)/\(store.activeBranch)/\(store.project?.revision ?? -1)").helpSpotlight("source-usage")
           if let image = viewer.image {
             Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("Source preview")
           }
@@ -336,7 +336,7 @@ struct SourcePanel: View {
               }), in: 0...Double(max(1, viewer.length - 1, viewer.frame)), step: 1
           )
           .disabled(viewer.length == 0)
-          .accessibilityLabel("Source frame")
+          .accessibilityLabel("Source frame").helpSpotlight("source-frame")
           HStack {
             Button("−1") {
               viewer.stop()
@@ -358,28 +358,30 @@ struct SourcePanel: View {
               viewer.lower = 0
               viewer.upper = viewer.length
             }
-          }
+          }.helpSpotlight("source-marks")
           Text("I / O to mark · J / K / L to skim").foregroundStyle(.secondary)
           if asset.streams.values.contains(where: { $0.kind != "audio" }) {
             SimilarShots(store: store, viewer: viewer, id: id).id(id)
           }
           SourceTranscript(store: store, viewer: viewer).id(id)
           Divider()
-          if asset.streams.values.contains(where: { $0.kind == "audio" })
-            && asset.streams.values.contains(where: { $0.kind == "video" })
-          {
-            Picker("Use", selection: $viewer.media) {
-              Text("Both").tag("both")
-              Text("Picture").tag("video")
-              Text("Sound").tag("audio")
-            }.pickerStyle(.segmented)
-          }
-          if viewer.media != "audio" {
-            lane("Picture", kind: "video", id: $viewer.videoTrack, seq: seq)
-          }
-          if viewer.media != "video" {
-            lane("Sound", kind: "audio", id: $viewer.audioTrack, seq: seq)
-          }
+          VStack(alignment: .leading, spacing: 8) {
+            if asset.streams.values.contains(where: { $0.kind == "audio" })
+              && asset.streams.values.contains(where: { $0.kind == "video" })
+            {
+              Picker("Use", selection: $viewer.media) {
+                Text("Both").tag("both")
+                Text("Picture").tag("video")
+                Text("Sound").tag("audio")
+              }.pickerStyle(.segmented)
+            }
+            if viewer.media != "audio" {
+              lane("Picture", kind: "video", id: $viewer.videoTrack, seq: seq)
+            }
+            if viewer.media != "video" {
+              lane("Sound", kind: "audio", id: $viewer.audioTrack, seq: seq)
+            }
+          }.helpSpotlight("source-lanes")
           Text("At frame \(store.currentFrame) in \(CutName.display(store.activeBranch))")
             .foregroundStyle(.secondary)
           HStack {
@@ -390,12 +392,12 @@ struct SourcePanel: View {
             Button("Replace") { viewer.place("replace", store) }.disabled(
               store.selectedClipId == nil
             ).help("Keep the selected clip’s duration and effects")
-          }.disabled(viewer.length == 0 || viewer.upper <= viewer.lower)
+          }.disabled(viewer.length == 0 || viewer.upper <= viewer.lower).helpSpotlight("source-place")
           Divider()
           Text("Organize").fontWeight(.semibold)
-          TextField("Bin", text: $viewer.bin)
+          TextField("Bin", text: $viewer.bin).helpSpotlight("source-organize")
           TextField("Tags, separated by commas", text: $viewer.tags)
-          TextField("Favorite range name (optional)", text: $viewer.favorite)
+          TextField("Favorite range name (optional)", text: $viewer.favorite).helpSpotlight("source-favorite")
           Button(viewer.favorite.isEmpty ? "Save details" : "Save favorite range") {
             viewer.organize(store)
           }
@@ -421,7 +423,7 @@ struct SourcePanel: View {
             }
           }
         }.controlSize(.small).font(.system(size: 11)).padding(10)
-      }.onDisappear { viewer.stop() }
+      }.helpViewport().onDisappear { viewer.stop() }
     }
   }
   private func lane(_ label: String, kind: String, id: Binding<String>, seq: SequenceModel)
@@ -497,7 +499,7 @@ struct EditorialPanel: View {
               store.editAction("compound", ["clipIds": store.allSelectedClipIds()])
             }
             if c.source.kind == "sequence" { Button("Unpack") { store.editAction("unpack") } }
-          }
+          }.helpSpotlight("group")
           if let child = c.source.sequenceId {
             GroupPanel(store: store, id: id, child: child).id(id + "/" + child)
           }
@@ -507,7 +509,7 @@ struct EditorialPanel: View {
             Button("Duplicate") {
               store.duplicateSelection()
             }
-          }
+          }.helpSpotlight("copy-clip")
           if let origin = store.sourceViewer.copied.first {
             HStack {
               Picker("Paste", selection: $category) {
@@ -524,19 +526,15 @@ struct EditorialPanel: View {
                     "category": category, "clipIds": store.allSelectedClipIds(), "linked": false,
                   ])
               }
-            }
+            }.helpSpotlight("copy-effects")
           }
-          Stepper("Adjustment  \(amount) frames", value: $amount, in: 1...240)
-          ForEach(["Slip", "Roll", "Slide"], id: \.self) { action in
-            HStack {
-              Text(action)
-              Spacer()
-              Button("−\(amount)") { store.editAction(action.lowercased(), ["delta": -amount]) }
-              Button("+\(amount)") { store.editAction(action.lowercased(), ["delta": amount]) }
-            }
-          }
+          Stepper("Adjustment  \(amount) frames", value: $amount, in: 1...240).helpSpotlight("edit-amount")
+          // ForEach supplies its own row IDs, hiding the scroll targets.
+          adjustment("Slip").helpSpotlight("edit-slip")
+          adjustment("Roll").helpSpotlight("edit-roll")
+          adjustment("Slide").helpSpotlight("edit-slide")
           HStack {
-            Button("Close gap before") { store.editAction("closeGap") }
+            Button("Close gap before") { store.editAction("closeGap") }.helpSpotlight("close-gap")
             Button("Match frame") { store.editAction("matchFrame") }
           }
           if store.sequence?.tracks[c.trackId]?.kind == "audio" {
@@ -578,6 +576,15 @@ struct EditorialPanel: View {
     }.onChange(of: store.project?.revision) { _, _ in cuts = [] }
       .onChange(of: store.activeBranch) { _, _ in cuts = [] }
   }
+  private func adjustment(_ action: String) -> some View {
+    HStack {
+      Text(action)
+      Spacer()
+      Button("−\(amount)") { store.editAction(action.lowercased(), ["delta": -amount]) }
+      Button("+\(amount)") { store.editAction(action.lowercased(), ["delta": amount]) }
+    }
+  }
+
   @ViewBuilder private func sound(_ id: String) -> some View {
     Divider()
     Text("Sound").fontWeight(.semibold)
@@ -918,7 +925,7 @@ private struct SimilarShots: View {
   @State private var searching = false
   @State private var message = ""
   var body: some View {
-    DisclosureGroup("Find similar shots") {
+    HelpDisclosure("Find similar shots", "source-similar") {
       Text("Compare colors and layout across your sources. Select a match to see the frame.")
       Button(searching ? "Comparing…" : "Compare frame \(viewer.frame)") {
         viewer.stop()

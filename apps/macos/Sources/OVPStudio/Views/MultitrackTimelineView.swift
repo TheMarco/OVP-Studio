@@ -92,7 +92,7 @@ struct MultitrackTimelineView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .help("Add Track")
+                    .help("Add Track").helpSpotlight("new-track")
                     .accessibilityLabel("Add track")
                 }
                 .padding(.horizontal, 10)

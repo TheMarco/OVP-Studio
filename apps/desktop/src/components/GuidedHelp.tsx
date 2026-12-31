@@ -80,7 +80,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
   const inExport=host?.dataset.guideHost==='export';
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inExport||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'source'|'tracks'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -99,7 +99,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
         return;
       }
       const slot=['Color','Inspector','History','Motion','Cuts'].includes(panel)
-        ? 'right' : ['Media','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
+        ? 'right' : ['Media','Source','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
       const destination=delivery && exportHost ? exportHost :
         (step.control==='import'||setup?.control==='import') && importHost ? importHost :
         hosts.find(el=>el.dataset.guideHost===slot);
@@ -108,17 +108,24 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
         'import-select' : setup?.control ?? step.control;
       const controls=Array.from(root.querySelectorAll<HTMLElement>('[data-help]'))
         .filter(el=>!el.closest('dialog:not([open])'));
-      const node=controls.find(el=>el.dataset.help===control) ??
-        (panel==='Color' && !setup ? controls.find(el=>el.dataset.help==='grade-add') : undefined);
+      const find=(key:string)=>controls.find(el=>el.dataset.help===key);
+      // If the view is one click away, explain how to get there without
+      // opening any file or discarding the current Source marks.
+      const node=find(control) ?? (
+        panel==='Color' && !setup ? find('grade-add') :
+        panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
+        ['ruler','zoom'].includes(control) ? find('tracks-view') : undefined);
       if(node && node===shown)return;
       shown?.removeAttribute('data-help-active');
       shown=node;
-      if(!node){setStatus('missing');return}
+      if(!node){setStatus(control==='relink'?'ready':'missing');return}
       for(let el:HTMLElement|null=node;el&&el!==root;el=el.parentElement) {
         if(el instanceof HTMLDetailsElement)el.open=true;
       }
       node.setAttribute('data-help-active','');
-      setStatus(node.dataset.help==='grade-add' ? 'setup' : 'ready');
+      setStatus(node.dataset.help==='grade-add' ? 'setup'
+        : node.dataset.help==='open-source' && control!=='open-source' ? 'source'
+        : node.dataset.help==='tracks-view' && control!=='tracks-view' ? 'tracks' : 'ready');
       cancelAnimationFrame(frame);
       frame=requestAnimationFrame(()=>{
         if(node.isConnected && !['timeline','ruler'].includes(control))node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
@@ -136,7 +143,12 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
   const instruction=status==='setup'
     ? 'In Effects, choose color.grade and click + Add to see the sliders. Adding it changes the selected clip.'
     : step.instruction;
-  const missing = step.control==='append' ? 'In Media, clear the search and choose All to see your recordings. Import a file if the bin is empty.'
+  const missing = step.control==='group-options' ? 'In Tools, select a picture group to see its contents. Return to the previous step to make one.'
+    : ['reverse','freeze','playback-speed'].includes(step.control) ? 'Select a recording or a picture group. Titles have no moving footage to reverse or freeze.'
+    : panel==='Source' ? (step.control==='source-similar'
+    ? 'Choose a recording with a picture. In Media, open a video in Source.'
+    : 'In Media, clear the search and choose All. Open your recording in Source.')
+    : step.control==='append' ? 'In Media, clear the search and choose All to see your recordings. Import a file if the bin is empty.'
     : ['level','remix','reference','clean'].includes(target.control)
     ? 'Select an audio clip on the timeline to see these controls.'
     : ['color','stabilize','retime','scenes'].includes(target.control)
@@ -145,6 +157,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
     : 'This control isn’t visible here. Check your selection or return to the answer.';
   const preparation=delivery && !inExport ? 'Click Export at the top right to continue with this step.' :
     inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    status==='source' ? 'Click Source beside a recording to open its own viewer.' :
+    status==='tracks' ? 'Choose Tracks above the timeline to see the ruler and zoom control.' :
     setup?.message;
   const showingDetail=detail && status==='ready' && !preparation && !!step.detail;
   const available=(i:number)=> i>=0 && i<count && (!inExport || target.steps?.[i]?.control.startsWith('delivery-'));

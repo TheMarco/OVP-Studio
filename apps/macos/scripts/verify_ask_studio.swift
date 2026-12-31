@@ -127,6 +127,31 @@ struct VerifyAskStudio {
         precondition(store.sourceViewer.asset == nil && store.activeSidebarTab == .media)
         precondition(AskStudioModel.reveal("Toolbar", in: store))
         precondition(store.activeSidebarTab == .media && store.project?.revision == revision)
+        // The guide must point to the same prerequisite it asks for. A title
+        // on its own gives us a timeline without a recording in the Media Pool.
+        let blank = files.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ovp")
+        defer { try? files.removeItem(at: blank) }
+        store.createProject(at: blank)
+        await resumed.ask("How do I copy and paste clips?", context: HelpContext(store))
+        guard let copy = resumed.turns.last?.answer.destinations.first,
+              let i = copy.steps.firstIndex(where: { $0.control == "copy-effects" }) else {
+            throw StudioError(message: "No copy guide")
+        }
+        let effects = GuidedHelp(target: copy, chat: resumed, startingAt: i)
+        precondition(effects.spotlight(in: store) == "import")
+        store.addTitleClip(text: "Title")
+        precondition(store.sequence?.clips.count == 1 && store.project?.assets.isEmpty == true)
+        store.selectedClipId = nil
+        precondition(effects.spotlight(in: store) == "timeline")
+        store.selectedClipId = store.sequence?.clips.keys.first
+        precondition(effects.spotlight(in: store) == "copy-clip")
+        await resumed.ask("How do I mark a source range?", context: HelpContext(store))
+        guard let ranges = resumed.turns.last?.answer.destinations.first,
+              let start = ranges.steps.firstIndex(where: { $0.control == "open-source" }) else {
+            throw StudioError(message: "No recording guide")
+        }
+        let source = GuidedHelp(target: ranges, chat: resumed, startingAt: start)
+        precondition(source.preparation(in: store)?.contains("Import") == true && source.spotlight(in: store) == "import")
         chat.text = "Private text"
         chat.close()
         await chat.ask("How do I split a clip?", context: context)

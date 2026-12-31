@@ -21,12 +21,7 @@ struct ProjectWorkspaceView: View {
 
     private var spotlight: String? {
         guard !workspace.showingHelp, let guide, let store = workspace.active, guide.isShowing(in: store) else { return nil }
-        if guide.inExport && !store.showExportSheet { return "export" }
-        if guide.preparation(in: store) != nil {
-            if store.project?.assets.isEmpty != false { return "import" }
-            return store.sequence?.clips.isEmpty == false ? "timeline" : "media"
-        }
-        return guide.step.control
+        return guide.spotlight(in: store)
     }
 
     var body: some View {

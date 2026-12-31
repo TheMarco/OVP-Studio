@@ -26,7 +26,7 @@ export function SourceTranscript({asset,request,mark}:Props){
       setMessage(r.total+' matching ranges'+captionWarnings(r));
     }catch(e){if(id===search.current)setMessage(String(e))}
   }
-  return <details><summary>Find a line in this take</summary>
+  return <details data-help="source-text"><summary>Find a line in this take</summary>
     <p>Open a source SRT, WebVTT, TTML, SCC or MCC. Choose a result to mark the matching cues.</p>
     <input type="file" accept={captionExtensions} onChange={e=>{
       const id=++read.current;

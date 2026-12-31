@@ -102,7 +102,7 @@ struct SidebarPanelsView: View {
                 Button("Choose history storage (2 GiB)") { store.chooseHistoryStorage() }.padding(6)
             }
             if let offline = store.inspect?.offlineAssets, !offline.isEmpty {
-                Button("Locate \(offline.count) offline assets…") { store.recoverFolder() }.padding(6)
+                Button("Locate \(offline.count) offline assets…") { store.recoverFolder() }.padding(6).helpSpotlight("relink")
             }
             HStack {
                 Text("MEDIA POOL (\(store.project?.assets.count ?? 0))")
@@ -125,7 +125,7 @@ struct SidebarPanelsView: View {
                 Picker("Show", selection: $viewer.filter) {
                     ForEach(["All", "Used", "Unused", "Favorites"], id: \.self) { Text($0) }
                 }.labelsHidden().frame(width: 90)
-            }.padding(6).controlSize(.small)
+            }.padding(6).controlSize(.small).helpSpotlight("media-filter")
             Picker("Media Pool view", selection: $poolLayout) {
                 ForEach(MediaPoolLayout.allCases, id: \.self) { mode in
                     Text(mode.rawValue).tag(mode)

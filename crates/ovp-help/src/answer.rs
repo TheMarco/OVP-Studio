@@ -156,16 +156,7 @@ pub(crate) fn respond(
             } else {
                 "import"
             };
-            if let Some((index, step)) = lesson
-                .steps
-                .iter()
-                .enumerate()
-                .find(|(_, s)| s.control == start)
-            {
-                lesson.start = index;
-                lesson.panel = &step.panel;
-                lesson.instruction = &step.instruction;
-            }
+            lesson.begin_at(start);
         }
     }
     let (hint, panel) = if can_navigate {
@@ -330,6 +321,13 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
                 .collect()
         }
         "review" => vec![all[focus]],
+        "keys" if has(&["remap", "binding", "change", "customize"]) => {
+            with(&["To change a letter"])
+        }
+        "keys" if has(&["split", "blade", "cut", "scissor"]) => {
+            with(&["Press B", "To cut a video in half"])
+        }
+        "keys" => with(&["Press B", "To change a letter"]),
         "trim-tools" => {
             let mut markers = vec![];
             if has(&["slip"]) || (has(&["replace"]) && has(&["frame", "duration"])) {

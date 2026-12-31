@@ -68,7 +68,7 @@ struct ProgramMonitorView: View {
                 .help("Toggle VideoToolbox ProRes 422 Proxy playback (checked master exports always use original verified media)")
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Playback media")
-                .accessibilityValue(store.useProxies ? "Proxy" : "Original")
+                .accessibilityValue(store.useProxies ? "Proxy" : "Original").helpSpotlight("proxy-mode")
 
                 Spacer()
 

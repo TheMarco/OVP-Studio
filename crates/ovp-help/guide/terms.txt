@@ -16,7 +16,7 @@ cuts|versions|original cut|draft|alternate cut|another version
 alternate|duplicate timeline|new alternate|merge draft|different ending|separate version|compare cuts
 import-files|import video|bulk import|add footage|media batch|multiple files|import videos|import media|import footage|bring in files|import clips|import files
 favorites|organize|tagging|bins|favorite ranges|favourite
-clip-usage|source references|reference footage|used anywhere|appearances|where used|uses of clip|using this take|which cuts|occurrences
+clip-usage|usage clip|usage take|usage file|usage footage|clip used|source references|reference footage|used anywhere|appearances|where used|uses of clip|using this take|which cuts|occurrences
 proxies|proxy|proxy clips|lower resolution copies|choppy|stutter|slow playback|lightweight media|dropping frames|low performance|playback lag|camera originals|huge files|large footage|computer struggles|sluggish editing
 relink|moved media|lost footage|offline files|missing media|reconnect files|moved drive|offline|media disconnected|renamed folder|lost sources
 creator|source viewer|mark in out|source range
@@ -24,11 +24,14 @@ source-modes|three point edit|replace shot|insert overwrite|picture only
 source-dialogue|transcript search|find dialogue|spoken line|search caption text|find words|quote|matching words|search transcript|find quote take|find spoken quote
 visual-search|look alike|similar footage|match by color|looks like
 timeline-zoom|timeline scale|zoom|zooming|zoom slider
-editing|timeline selection|select clips|move clip
-trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap|trim gap|remove gap|ripple edit|cut point|replace frames|slide cut|move boundary|same duration|shift cut|different frames|remove space|space before clip|remove space clip|empty space before clip|close space before|remove a gap without deleting clip
+editing|edit the cut|basic cuts
+selection|select clips|select multiple clips|deselect|deselect clips|de select|de select everything|clear selection|unselect|select together|timeline selection|select more clips
+cut-middle|cut middle|remove middle|remove section|cut unwanted section|remove part|remove piece|cut part clip|cut something out|remove mistake|delete middle section
+snapping|snapping|turn snap off|turn snapping off|turn snapping on|magnetic drag|snap switch|snap cuts
+trim-tools|ripple|ripple mean|ripple mode|slip clip|slide clip|roll edit|trim edges|slip slide|ripple roll|adjust cut|close gap|trim gap|remove gap|ripple edit|cut point|replace frames|slide cut|move boundary|same duration|shift cut|different frames|remove space|space before clip|remove space clip|empty space before clip|close space before|remove a gap without deleting clip
 copy-edit|copy effects|paste attributes|transfer grade|duplicate clips
 groups|nested clips|compound clip|group copy
-keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split|cut clip|cut at playhead|current position|split footage|split shot|scissors|split in half|cut clip in half|cut video in two|list shortcuts|keyboard shortcuts|turn off snapping|disable snapping
+keys|cut video half|cut video two|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split|cut clip|cut at playhead|current position|split footage|split shot|scissors|split in half|cut clip in half|cut video in two|list shortcuts|keyboard shortcuts|turn off snapping|disable snapping
 reverse-freeze|freeze frame|reverse video|play backwards|video backwards|backward playback|reverse clip
 appearance|dark mode|light mode|dark theme|light theme
 cameras|camera tools|beats and camera angles
@@ -98,9 +101,9 @@ quick-start|beginner|start editing|first steps|learn Studio|complete beginner|vi
 save-project|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
 media-layout|grid|list view|details view|media pool|media bin|compact view|file list|asset grid|small thumbnails|smaller thumbnails|see more files|browse assets|too much scrolling|large cards|compact grid|show more assets|shrink cards|smaller cards|compact cards
 place-media|put video timeline|put a video on the timeline|add clip timeline|move video to timeline|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
-add-music|add music|add song|music track|import audio|add sound|add audio file|sound effects
+add-music|add background music|put music under video|background song|add soundtrack|add music|add song|music track|import audio|add sound|add audio file|sound effects
 manage-effects|add effects|remove effect|remove video effect|delete effect|take off an effect|remove fx|add fx|apply an effect|effects list
-move-clip|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
+move-clip|drag video left|drag video right|drag left|drag clip start|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
 remove-clip|delete a clip|remove clip|remove shot|delete clip timeline|delete music clip|delete audio clip|remove clip without gap|delete clip without leaving gap
 undo|undo|redo|recover deleted clip|bring back deleted shot|back shot deleted|undo delete|undo my last change|undo my change|undo last edit|go back a step|take back edit|mistake
 tracks|audio track|video track|new track|add track|add audio track|add video track

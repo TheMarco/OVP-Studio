@@ -64,7 +64,17 @@
           "detail": "Trimming changes how much of the recording you use. It keeps the original. Dragging the middle moves the whole clip. If that happens, use Undo and try again closer to the edge.",
           "control": "timeline",
           "panel": "Timeline",
-          "need": "timeline"
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Select one picture clip. Try Trim Tail -12f above the timeline to end it 12 frames earlier. Skip this if it already ends well.",
+          "detail": "Tail means the end. At 24 frames per second this removes half a second. Use Undo if that was too much. For a precise cut, split at the first unwanted frame and remove just the extra piece.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
         },
         {
           "label": "Check your cut",
@@ -287,7 +297,26 @@
           "detail": "Trimming changes how much of the recording you use. It keeps the original. Dragging the middle moves the whole clip. If that happens, use Undo and try again closer to the edge.",
           "control": "timeline",
           "panel": "Timeline",
-          "need": "timeline"
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Select one picture clip. Try Trim Tail -12f above the timeline to end it 12 frames earlier. Skip this if it already ends well.",
+          "detail": "Tail means the end. At 24 frames per second this removes half a second. Use Undo if that was too much. For a precise cut, split at the first unwanted frame and remove just the extra piece.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Set a precise length",
+          "instruction": "For an exact duration, select a picture clip and open Inspector. In Timing type the desired number of frames in Length and press Return.",
+          "detail": "At 24 frames per second, 48 frames last two seconds. Length changes the end. Extending a clip needs unused footage. Press Escape to discard a number before committing it.",
+          "control": "timing",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
         },
         {
           "label": "Check your cut",

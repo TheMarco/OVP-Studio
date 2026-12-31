@@ -30,7 +30,7 @@ trim-tools	How do I ripple trim a shot?
 copy-edit	Can I copy just the grade from another clip?
 groups	How do I change just one copy of a group?
 keys	Which keyboard shortcut splits the clip?
-keys	How do I turn off snapping?
+snapping	How do I turn off snapping?
 keys	Can I remap the blade shortcut?
 beat-edit	Can I cut every four beats?
 angles	How do I line up multiple cameras?
@@ -134,7 +134,7 @@ background-preview	The little section with loads of effects won't play in real t
 cameras,angles	Can I edit a scene recorded from three different angles?
 agent-recovery	So what does Revert mix keep?
 keys	What key makes a cut under the red line?
-keys	Which shortcut lets me turn off that magnetic drag?
+snapping	Which shortcut lets me turn off that magnetic drag?
 stabilize	My hand held clip wobbles.
 source-dialogue	Find a quote before I put a take on the timeline.
 captions,practice-captions	Can I import my subtitles?
@@ -263,3 +263,13 @@ playhead	What is the vertical line on my timeline?
 playhead	How do I play my video?
 playhead	What is a track?
 place-media	How do I put a video on the timeline?
+clip-usage	Where did I use this clip?
+clip-usage	Where have I used this file?
+trim-tools	What does ripple mean?
+trim-tools	How do I slip a clip?
+move-clip	Why can't I drag my video to the left?
+keys	How do I cut my video in half?
+cut-middle	I want to cut out the middle.
+cut-middle	How do I remove the middle of my video?
+selection	How do I de-select everything?
+add-music	How do I add background music?

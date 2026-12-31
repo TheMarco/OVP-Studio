@@ -57,11 +57,26 @@ struct GuidedHelp {
         case "Color": return store.workspaceMode == .color
         case "Inspector", "Motion", "Agent Review":
             return store.showRightSidebar && store.activeRightTab.rawValue == panel
+        case "Media": return store.showLeftSidebar && store.activeSidebarTab == .media && store.sourceViewer.asset == nil
         case "Source": return store.showLeftSidebar && store.activeSidebarTab == .media
         default:
             let tab = panel == "Captions" ? "CC" : panel
             return store.showLeftSidebar && store.activeSidebarTab.rawValue == tab
         }
+    }
+
+    @MainActor func spotlight(in store: StudioStore) -> String {
+        if inExport && !store.showExportSheet { return "export" }
+        if panel == "Source" && store.project?.assets.isEmpty == false {
+            guard let asset = store.sourceViewer.asset, store.project?.assets[asset] != nil else { return "open-source" }
+            if step.control == "open-source" || preparation(in: store) != nil { return "source" }
+        }
+        guard preparation(in: store) != nil else { return step.control }
+        let hasClips = store.sequence?.clips.isEmpty == false
+        if (step.need == "media" || !hasClips) && store.project?.assets.isEmpty != false { return "import" }
+        if step.control == "copy-effects", store.sourceViewer.copied.isEmpty,
+           let clip = store.selectedClip, store.sequence?.tracks[clip.trackId]?.locked == false { return "copy-clip" }
+        return hasClips ? "timeline" : "media"
     }
 
     var inExport: Bool { step.control.hasPrefix("delivery-") }
@@ -99,6 +114,24 @@ struct GuidedHelp {
                 guard let track else { return "Click a clip on the timeline to select it." }
                 if track.locked { return "That track is locked. Choose a clip on an unlocked track to edit it." }
             }
+        }
+        if panel == "Source" && step.control != "open-source" {
+            guard let asset = store.sourceViewer.asset, let take = store.project?.assets[asset] else {
+                return "Click the play rectangle on a recording, or Source in Details, to open its own viewer."
+            }
+            if step.control == "source-similar" && !take.streams.values.contains(where: { $0.kind != "audio" }) {
+                return "This recording has no picture. Go back to Media and open a video in Source."
+            }
+        }
+        if step.control == "group-options" && store.selectedClip?.source.sequenceId == nil {
+            return "Select a grouped picture on the timeline to see its contents. If you need to make one first, return to the previous step."
+        }
+        if step.control == "copy-effects" && store.sourceViewer.copied.isEmpty {
+            return "Select one graded clip. Click Copy in Tools before choosing the recipients."
+        }
+        if ["reverse", "freeze", "playback-speed"].contains(step.control),
+           let kind = store.selectedClip?.source.kind, !["asset", "sequence"].contains(kind) {
+            return "Choose a video recording or a picture group. A title has no moving footage to reverse or freeze."
         }
         guard color else { return nil }
         guard let shot = store.activeVideoClipAtPlayhead,

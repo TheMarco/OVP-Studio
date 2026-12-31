@@ -99,7 +99,7 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Toggle Ripple vs Place Edit Mode")
+                .help("Toggle Ripple vs Place Edit Mode").helpSpotlight("edit-mode-toggle")
 
                 Button {
                     store.linkSelectionEnabled.toggle()
@@ -115,7 +115,7 @@ struct TopToolbarView: View {
                 .help("Linked Selection (Move/Trim/Split Video & Audio Together)")
                 .accessibilityLabel("Linked selection")
                 .accessibilityValue(store.linkSelectionEnabled ? "On" : "Off")
-                .accessibilityHint("Move, trim, or split video and audio together")
+                .accessibilityHint("Move, trim, or split video and audio together").helpSpotlight("linked")
 
                 Button {
                     store.snapEnabled.toggle()
@@ -131,14 +131,14 @@ struct TopToolbarView: View {
                 .help("Snap to Cuts (S)")
                 .accessibilityLabel("Snapping")
                 .accessibilityValue(store.snapEnabled ? "On" : "Off")
-                .accessibilityHint("Snap edits to cuts")
+                .accessibilityHint("Snap edits to cuts").helpSpotlight("snap")
 
                 Button {
                     if let cid = store.selectedClipId {
                         store.splitClip(clipId: cid, atFrame: store.currentFrame)
                     }
                 } label: {
-                    Label("Split", systemImage: "scissors")
+                    actionLabel("Split", icon: "scissors", control: "split")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)

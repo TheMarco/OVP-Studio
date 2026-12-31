@@ -104,11 +104,11 @@ export function Inspector({
           <span className="meta-val">{clip.linkGroup ?? 'unlinked'}</span>
         </div>
         {onPlayback && track?.kind === 'video' && ['asset','sequence'].includes(clip.source.kind) &&
-          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-            <button className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,false)}>
+          <div data-help="playback-speed" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+            <button data-help="reverse" className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,false)}>
               {clip.speed.n === 0 ? 'Resume 1×' : clip.speed.n < 0 ? 'Play forward' : 'Reverse video'}
             </button>
-            <button className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,true)}>Freeze at playhead</button>
+            <button className="btn btn-sm" type="button" data-help="freeze" onClick={() => onPlayback(clipId,true)}>Freeze at playhead</button>
           </div>}
         {onRoute && isAudio && <select aria-label="Track routing" className="btn btn-sm" value="" onChange={event => {
           const value = event.target.value;

@@ -367,6 +367,11 @@ fn show_me_targets_follow_the_question_and_require_an_open_project() {
             let answer = ask(question, json!({"editor":editor,"projectOpen":true}));
             let link = &answer["destinations"][0];
             assert_eq!(link["control"], control, "{editor}: {question}");
+            let panel = if editor == "portable" && control == "split" {
+                "Timeline"
+            } else {
+                panel
+            };
             assert_eq!(link["panel"], panel);
             assert_eq!(answer["panel"], panel);
             if control == "media" {
@@ -380,13 +385,13 @@ fn show_me_targets_follow_the_question_and_require_an_open_project() {
             assert_eq!(closed["destinations"], json!([]));
         }
     }
-    for question in [
-        "How do I turn off snapping?",
+    let snap = ask("How do I turn off snapping?", json!({"projectOpen":true}));
+    assert_eq!(snap["destinations"][0]["control"], "snap");
+    let pause = ask(
         "What do agents see when I pause them?",
-    ] {
-        let answer = ask(question, json!({"projectOpen":true}));
-        assert_eq!(answer["destinations"], json!([]), "{question}");
-    }
+        json!({"projectOpen":true}),
+    );
+    assert_eq!(pause["destinations"], json!([]));
 }
 
 #[test]
@@ -542,4 +547,68 @@ fn every_catalog_card_leads_to_its_own_complete_tour() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn guide_matches_real_trim_controls_on_both_editors() {
+    for q in [
+        "I’m lost",
+        "How do I shorten a clip?",
+        "How do I ripple trim a shot?",
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(q, json!({"editor":editor,"projectOpen":true}));
+            let d = &a["destinations"][0];
+            let trim = d["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["label"] == "Trim the end")
+                .unwrap();
+            if editor == "portable" {
+                assert_eq!(trim["control"], "trim-tail");
+                assert!(trim["instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Trim Tail -12f"));
+            } else {
+                assert_eq!(trim["control"], "timeline");
+                assert!(trim["instruction"].as_str().unwrap().contains("right edge"));
+            }
+        }
+    }
+    for (question, control) in [
+        ("How do I slip a clip?", "edit-slip"),
+        ("How do I roll a cut?", "edit-roll"),
+        ("How do I slide a clip?", "edit-slide"),
+        ("How do I close a gap?", "close-gap"),
+    ] {
+        let a = ask(question, json!({"projectOpen":true}));
+        let d = &a["destinations"][0];
+        let start = d["start"].as_u64().unwrap() as usize;
+        assert_eq!(d["steps"][start]["control"], control, "{question}");
+    }
+}
+
+#[test]
+fn source_guides_distinguish_the_timeline_and_media_pool() {
+    for editor in ["mac", "portable"] {
+        let context = json!({"editor":editor, "projectOpen":true});
+        let line = ask(
+            "How do I find a spoken line in a recording?",
+            context.clone(),
+        );
+        let steps = line["destinations"][0]["steps"].as_array().unwrap();
+        assert_eq!(steps[0]["control"], "ruler");
+        assert_eq!(steps[0]["panel"], "Timeline");
+        assert_eq!(steps.last().unwrap()["control"], "source-place");
+        let favorites = ask("How do I organize my clips into bins?", context);
+        let steps = favorites["destinations"][0]["steps"].as_array().unwrap();
+        let last = &steps[steps.len() - 3..];
+        assert_eq!(last[0]["panel"], "Source");
+        assert_eq!(last[1]["panel"], "Media");
+        assert_eq!(last[1]["control"], "media-filter");
+        assert_eq!(last[2]["panel"], "Source");
+        assert_eq!(last[2]["control"], "source-favorite");
+    }
 }

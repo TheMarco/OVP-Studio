@@ -146,7 +146,7 @@ struct BottomTransportView: View {
                 Slider(value: $store.pixelsPerFrame, in: 1.2...14.0)
                     .frame(width: 80)
                     .controlSize(.mini)
-                    .accessibilityLabel("Timeline zoom")
+                    .accessibilityLabel("Timeline zoom").helpSpotlight("zoom")
                     .accessibilityValue(String(format: "%.1f pixels per frame", store.pixelsPerFrame))
                 Button { store.pixelsPerFrame = min(14.0, store.pixelsPerFrame * 1.28) } label: {
                     Image(systemName: "plus.magnifyingglass").font(.system(size: 11))

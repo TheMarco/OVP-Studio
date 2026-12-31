@@ -10,7 +10,7 @@ export function GroupPanel({project,id,child,amount,run}:{
   const [linked,confirm]=useState(false);
   if(!seq)return null;
   const edit=(partId:string,mode:string,extra={})=>void run('editCompound',{clipId:id,partId,mode,linked,...extra});
-  return <details>
+  return <details data-help="group-options">
     <summary>{project.sequences[project.mainSequenceId].name} › {seq.name} · {instances} instance{instances!==1?'s':''}</summary>
     {instances>1&&<>
       <div><button onClick={()=>void run('editCompound',{clipId:id,mode:'independent'})}>Make this instance independent</button></div>
