@@ -8,7 +8,7 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 swiftc -O -whole-module-optimization -swift-version 5 -I apps/macos/Sources/COvpEngine -L "$lib" \
     -Xlinker -rpath -Xlinker "$lib" "$base"/Models/*.swift "$base"/Engine/*.swift \
-    "$base"/Views/{MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift apps/macos/scripts/verify_ui_scale.swift -o "$dir/check"
+    "$base"/Views/{MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BezierEditor,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,PreviewRangePanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift apps/macos/scripts/verify_ui_scale.swift -o "$dir/check"
 if [[ "${1:-}" == "--branch-import" ]]; then
     mkdir "$dir/home" "$dir/tmp"
     HOME="$dir/home" CFFIXED_USER_HOME="$dir/home" TMPDIR="$dir/tmp" "$dir/check" --branch-import
