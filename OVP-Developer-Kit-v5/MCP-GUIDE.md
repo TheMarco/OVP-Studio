@@ -6,7 +6,7 @@ This guide covers Studio 0.9.0. On the desktop bridge, check for `collaboration_
 
 ## Help and editing requests
 
-In development builds after 0.9.0, Ask Studio answers typed questions from the local manual. Show me can reveal a control. Neither step authorizes a project edit, approves an import or grants MCP access. The optional local help model cannot run editing tools. A person who wants an agent to edit still pairs that agent and asks in its own client. In 0.9.0, use the searchable editor manual.
+In development builds after 0.9.0, Ask Studio answers typed questions from the local manual. Guides explain editing terms and Show me can reveal a control. Asking about a step keeps the current walkthrough in the editor. None of these actions authorizes a project edit, approves an import or grants MCP access. The optional local help model cannot run editing tools. A person who wants an agent to edit still pairs that agent and asks in its own client. In 0.9.0, use the searchable editor manual.
 
 ## First request
 
