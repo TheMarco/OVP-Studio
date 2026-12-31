@@ -130,7 +130,10 @@
 <li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
 <li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
 </ol>
+<h3 id="timeline-zoom">Zoom the timeline in or out</h3>
+<p>On Mac, use the magnifying glasses in the bottom bar or drag the <strong>Timeline zoom</strong> slider. On Windows and Ubuntu, choose <strong>Tracks</strong> and use the <strong>Zoom</strong> slider above the timeline. Drag left to see more of the cut or right to see more detail. Zoom changes your view and leaves every edit in place.</p>
 <h3 id="trim-tools">Choose the right trim</h3>
+<p>To ripple trim a shot, choose <strong>Ripple</strong> in the top toolbar on Mac or <strong>Mode: Ripple</strong> above the timeline on Windows and Ubuntu. Drag the right edge of the clip. Shortening it shifts later clips on that track earlier by the same amount. For a linked edit, check the sound track too. Switch to <strong>Place</strong> to leave later clips where they are.</p>
 <p>In <strong>Tools</strong>, select a clip, set the frame increment and use the minus or plus control. Try one frame at a time. Check that the source has enough extra material at the edge you want to extend.</p>
 <ul>
 <li><strong>Slip</strong> changes which source frames play inside the same timeline interval.</li>
@@ -147,7 +150,10 @@
 <h3 id="keys">Keyboard shortcuts</h3>
 <p>Press <kbd>B</kbd> to split at the playhead, <kbd>F</kbd> to match a frame, <kbd>M</kbd> to add or edit a marker and <kbd>S</kbd> to toggle snapping. Use <kbd>Command-D</kbd> to duplicate the selection. On Mac, <kbd>T</kbd> selects Trim, <kbd>V</kbd> Select, <kbd>C</kbd> Razor and <kbd>Y</kbd> Slip.</p>
 <p>To change a letter, open <strong>Sequence → Editing Shortcuts…</strong> on Mac or <strong>Tools → Editing shortcuts</strong> on Windows and Ubuntu. Choose a unique letter, save, then export a JSON preset to carry your bindings to another computer. The desktop editor reserves the Mac tool keys when importing a preset.</p>
-<p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward. On Mac, choose <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
+<h3 id="reverse-freeze">Reverse or freeze a picture</h3>
+<p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward.</p>
+<h3 id="appearance">Switch between dark and light mode on Mac</h3>
+<p>On Mac, choose <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
 </section>
 <section id="cameras">
 <h2>Beat edits and camera angles</h2>
@@ -448,7 +454,7 @@
 </ul>
 <h3 id="queue">Queue movies and audio together</h3>
 <p>Choose a preset, range and unique destination for each movie, then <strong>Add to Queue</strong>. To include a full mix, track, bus or music and effects file, choose <strong>Queue full WAV</strong>. WAV jobs cover the full timeline even when you marked a short movie range.</p>
-<p>Each job remembers its cut and revision. Video jobs also keep their marked range. Choose <strong>Run Queue</strong> to start pending jobs. Use <strong>Retry</strong> for a failed job. The queue stays on this device for this project folder. After reopening the project, check each destination in Export before resuming. An interrupted job starts again from the beginning.</p>
+<p>Each job remembers its cut and revision. Video jobs also keep their marked range. Choose <strong>Run Queue</strong> to start pending jobs. Use <strong>Retry</strong> for a failed job. The queue stays on this device for this project folder. After restarting Studio, reopen the project and check each destination in Export before resuming. An interrupted job starts again from the beginning.</p>
 <p>Studio protects the project and source files, including media used in other cuts and restorable edits. Remove a queued job before reusing its destination for a direct export. Declining Replace on a direct export leaves the queue unchanged. Cancelling a render keeps the prior output intact.</p>
 <h3 id="interchange">Move the timeline to another editor</h3>
 <p>Open <strong>Tools → Check interchange</strong>, choose OTIO, FCPXML, EDL or AAF manifest and select <strong>Preview losses</strong>. Read the issue counts before sending anything. Include a reference movie, a clean mix and separate subtitles when exact reproduction matters.</p>
@@ -482,6 +488,9 @@
 <p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in @studio_version@</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
+<h3 id="restore-revision">Restore an earlier revision</h3>
+<p>Open <strong>History</strong> for the cut you want to change. Find the first edit you want to roll back. On Mac open the row’s <strong>History…</strong> menu. Look for <strong>Restore r…</strong> with the number of the revision immediately before that edit. On Windows and Ubuntu the action is on the row itself. Inherited entries belong to another cut.</p>
+<p>Check the preview and the revision number before confirming. Restoring returns the whole cut to that revision, including other people’s edits. To keep independent edits, try <a href="#agent-recovery">undoing just the agent’s change</a>.</p>
 <h3 id="restore">A project looks different after reopening</h3>
 <p>If the cut looks different after you reopen a project, check the source files and the local history before replacing anything.</p>
 <ol>

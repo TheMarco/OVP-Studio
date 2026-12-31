@@ -1,0 +1,154 @@
+install	What do I need to run this on an Apple silicon Mac?
+install	Do I need WebView2 on my Windows laptop?
+install	How do I install the deb on Ubuntu?
+whats-new	What changed in 0.9.0?
+upgrade	Can I upgrade without converting my old project?
+first-pass	How do I try North Atlantic?
+finder	Can I open a movie straight from Finder?
+playback	No picture on Linux, what should I check?
+demo	How can I keep the changes to my demo?
+new-project	Where do I create a blank project?
+tabs	Can I have two projects open at once?
+settings	Where can I change the frame rate?
+settings	How do I switch to a 4K canvas?
+cuts,alternate	How do I make an alternate edit?
+alternate,cuts	I’d like to try a different ending without losing this one.
+import-files	Can I import several videos together?
+favorites	Where do I organize clips into bins?
+favorites	Can I save a favorite part of a take?
+clip-usage	How do I find all cuts using this take?
+clip-usage	Where else is this source used?
+proxies	Can I make lightweight copies to play back my 4K footage?
+proxies	How do I generate a proxy?
+relink	I moved the media to another drive and Studio can’t find it.
+relink	How can I relink offline files?
+source-modes	Insert versus overwrite, what changes?
+source-dialogue,captions	How can I search for a line of dialogue?
+visual-search	Can I find another shot that looks like this?
+trim-tools	What’s the difference between a slip and a slide?
+trim-tools	How do I ripple trim a shot?
+copy-edit	Can I copy just the grade from another clip?
+groups	How do I change just one copy of a group?
+keys	Which keyboard shortcut splits the clip?
+keys	How do I turn off snapping?
+keys	Can I remap the blade shortcut?
+beat-edit	Can I cut every four beats?
+angles	How do I line up multiple cameras?
+camera-pass	Can I switch cameras while playing?
+scenes	Can I detect scene cuts in a flattened movie?
+background-preview	How do I render a busy section in advance?
+background-preview	Preview storage is full. How do I clear it?
+stabilize	Can I smooth out shaky handheld footage?
+stabilize	Where is optical flow?
+transitions	How do I add a dissolve?
+media-transitions	Can I use a PNG as a transition?
+media-transitions	Will a transparent area in my wipe turn black?
+templates	Can I save a title as a template?
+custom-easing	How do I adjust a Bezier curve?
+custom-easing	My animation stops abruptly. Where are the easing handles?
+copy-keys	How do I paste keyframes at the playhead?
+masks,tracking	Where do I draw a polygon mask?
+cue-edit	Does Studio read MCC or SCC captions?
+captions,practice-captions	Where do I import an SRT file?
+cue-edit	How do I fix subtitle timing?
+cue-edit	How do I change the language of my captions?
+passage	Can I cut out a spoken sentence using the transcript?
+voiceover	How do I record a voice-over?
+missing-take	Where did the recording go after the app crashed?
+sync	I clapped at the start. Can I align the external mic with the camera?
+sync	How do I sync audio automatically?
+dynamic-loudness	How do I bring quiet speech up without making loud lines too hot?
+dynamic-loudness	Where can I set a LUFS target?
+music-fit	How do I fit a song to the length of my edit?
+music-fit	Can the music end exactly with the picture?
+ducking	How can I make music softer whenever someone talks?
+ducking	How do I duck background music?
+clean	Can I clean up a noisy voice?
+mix	How can I route audio through a bus?
+stems,queue	Can I export separate WAVs for each track?
+portrait	Can I make a vertical version for my phone?
+portrait,settings	How do I make a 9:16 cut?
+motion,layers	How do I add a motion layer?
+afterglow	Where should I start with Afterglow?
+karaoke	Can I highlight the lyrics one word at a time?
+adjustments	Where can I add an adjustment layer?
+shaders	How do I share a shader I wrote?
+beats	How do I link glow to audio?
+masks,tracking	How can I track a moving mask?
+vision	Do I need to set up a local vision model?
+review	How do I connect Claude Code?
+review	Where do I pair Codex?
+review	Can I make my agent ask before editing Original?
+review	What does the Trusted setting allow?
+review	Can I pause an agent’s edits?
+review	Why is there a dotted outline on a clip?
+review	What does Targets changed mean?
+agent-same-cut	Can my agent mix the sound while I trim a clip?
+agent-same-cut	Can I talk to Studio in the promo?
+agent-recovery	How do I undo only the agent’s mix?
+agent-recovery	How can I roll back one AI task?
+agent-recovery	Will restoring a checkpoint also undo my edits?
+agent-first-cut,review	How do I preview an agent proposal?
+markers	How can I leave a note at one frame?
+review-files	Can I share review notes?
+range-export	How do I export only the marked range?
+presets,range-export	Can I output a ProRes movie?
+queue	Can I queue a few exports and restart later?
+interchange	Can I import a Premiere Pro project?
+interchange	How do I send a timeline via AAF?
+collect	How do I send a project and all media to someone else?
+collect	Will a collected copy include private cuts?
+missing-tools	Why is the tool I need missing?
+restore-revision	How do I restore an old revision?
+credits,workflow-credits	Which parts came from FilmCraft?
+workflow-credits	What did Kdenlive inspire?
+component-credits,credits	Where are the open source license notices?
+agent-recovery	I sent my assistant off to fix dialogue, can I undo everything it did in one go?
+agent-recovery	I was cutting while Claude changed the track. Can I back out just what Claude did?
+agent-same-cut	While I shorten the first shot, can Codex take 6 dB off my surf?
+review	What if I don't trust an agent with my original edit?
+review	Can the bot keep editing when I'm looking at its draft?
+agent-recovery	Is it safe to press Restore checkpoint?
+review	If I click Cancel does my previous work disappear?
+dynamic-loudness	The interview goes from whispering to shouting. Can I even it up?
+ducking	My score is drowning out the dialogue, what can I do?
+sync	My zoom recorder starts late. How can I match it to the camera audio?
+sync	Someone recorded the sound separately on a recorder. Can Studio align it?
+clean	My speaker is hard to hear over a hiss.
+voiceover	I need to narrate over the opening titles.
+music-fit	I have four minutes of music and a two minute cut. Can it shorten the song?
+relink	I renamed the folder containing the rushes, now they're offline
+interchange	I have a .prproj. Will that work here?
+interchange	How much will transfer to Resolve?
+media-transitions	Can I reveal one still with another image?
+media-transitions	The wipe has a different shape from my timeline, will the sides fill?
+custom-easing	How can I make the motion ease to a stop?
+copy-keys	How do I reuse one clip’s animation on a second shot?
+clip-usage	Before deleting this source how do I check which edits reference it?
+queue	My render failed halfway through. Do I have to start it over?
+collect	I want to hand my whole film to someone with another computer for more editing.
+portrait	How do I go from widescreen to a phone reel?
+playback,proxies	Playback on my laptop is dropping frames.
+background-preview	The little section with loads of effects won't play in real time.
+cameras,angles	Can I edit a scene recorded from three different angles?
+agent-recovery	So what does Revert mix keep?
+keys	What key makes a cut under the red line?
+keys	Which shortcut lets me turn off that magnetic drag?
+stabilize	My hand held clip wobbles.
+source-dialogue	Find a quote before I put a take on the timeline.
+captions,practice-captions	Can I import my subtitles?
+cue-edit	Does Studio retain German in a TTML import?
+passage	I want to get rid of a word and the corresponding video.
+range-export	Do I have to render the entire timeline?
+stems,queue	My sound engineer wants the sound by itself.
+proxies	On this laptop my originals are too heavy. How do I switch to proxies?
+install	Does Studio run on an Intel Mac?
+playback	How do I change the playback output?
+playback	I DON'T hear any sound output.
+relink	I moved my media to an SSD and now it's offline.
+range-export	How do I export a movie to an SSD?
+queue	My export WON'T start
+agent-same-cut	Can I talk to Studio?
+timeline-zoom	How do I zoom back out?
+timeline-zoom	How do I zoom the timeline back out?
+timeline-zoom	Zooming back out

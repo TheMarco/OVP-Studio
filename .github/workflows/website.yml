@@ -13,6 +13,8 @@ on:
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
       - 'scripts/studio_help.py'
+      - 'scripts/help_index.py'
+      - 'crates/ovp-help/guide/manual.json'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -35,6 +37,8 @@ on:
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
       - 'scripts/studio_help.py'
+      - 'scripts/help_index.py'
+      - 'crates/ovp-help/guide/manual.json'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -69,6 +73,7 @@ jobs:
             OVP-Developer-Kit-v5
             OVP-Shader-SDK
             OVP-Developer-Kit-v4/docs
+            crates/ovp-help/guide
             crates/ovp-time/src
             crates/ovp-format/src
             crates/ovp-domain/src

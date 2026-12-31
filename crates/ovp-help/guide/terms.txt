@@ -1,0 +1,88 @@
+# Plain-language terms that connect a question to a real manual anchor.
+# Each group after the anchor is an alternative way to name that topic.
+start|beginner|start editing|first steps|learn Studio
+install|system requirements|install app|download editor|portable zip|supported computers|minimum Mac|WebView2
+whats-new|release notes|latest changes|what changed|new features
+upgrade|migrate|old projects|updating Studio|backwards compatible|new build
+first-pass|sample walkthrough|North Atlantic|practice edit
+finder|open with|double click a file|file association
+playback|blank monitor|black screen|no picture|playback problem|sound output|choppy playback|dropped frames|laptop performance
+demo|keep demo changes|save example project
+new-project|empty project|blank timeline|start from scratch
+tabs|multiple films|two projects|project tabs
+settings|resolution|resize canvas|fps|4K|frame rate|project settings
+cuts|versions|original cut|draft|alternate cut|another version
+alternate|duplicate timeline|new alternate|merge draft|different ending|separate version|compare cuts
+import-files|import video|bulk import|add footage|media batch|multiple files|import videos
+favorites|organize|tagging|bins|favorite ranges|favourite
+clip-usage|source references|reference footage|used anywhere|appearances|where used|uses of clip|using this take|which cuts|occurrences
+proxies|proxy|proxy clips|lower resolution copies|choppy|stutter|slow playback|lightweight media|dropping frames|low performance|playback lag
+relink|moved media|lost footage|offline files|missing media|reconnect files|moved drive|offline|media disconnected|renamed folder|lost sources
+creator|source viewer|mark in out|source range
+source-modes|three point edit|replace shot|insert overwrite|picture only
+source-dialogue|transcript search|find dialogue|spoken line|search caption text|find words|quote|matching words|search transcript
+visual-search|look alike|similar footage|match by color|looks like
+timeline-zoom|timeline scale|zoom|zooming|zoom slider
+editing|timeline selection|select clips|move clip
+trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap
+copy-edit|copy effects|paste attributes|transfer grade|duplicate clips
+groups|nested clips|compound clip|group copy
+keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split
+reverse-freeze|freeze frame|reverse video|play backwards
+appearance|dark mode|light mode|dark theme|light theme
+cameras|camera tools|beats and camera angles
+beat-edit|beat cut|cut on beat|automatic montage|cut every beat
+angles|multicam|sync cameras|camera alignment|different angles|camera angles|multi camera
+camera-pass|live switching|multicam pass|switch cameras
+scenes|scene detection|split flattened film|detect cuts
+background-preview|realtime|render preview|preview storage|cache full|pre render|render range|busy section|heavy effects|real time playback|slow effects
+stabilize|shaky footage|handheld video|camera shake|slow motion|optical flow|stabilization|speed ramp|wobble|jitter|handheld|shake
+transitions|crossfade|dissolve|transition duration
+media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal
+templates|title template|reuse title|animate property
+custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop
+copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation
+masks|track moving mask|draw mask|polygon|spline|before after|compare frames
+captions|subtitle panel|closed captions|CC|import captions|read subtitles
+practice-captions|practice SRT|subtitle file|sample captions
+cue-edit|subtitle format|import subtitles|TTML|SCC|MCC|subtitle timing|caption language|edit cues|subtitle style|correct caption|caption file compatibility|language metadata
+passage|word video|remove sentence|text based editing|cut dialogue|delete passage|transcript removal|remove word|remove dialogue|edit transcript|remove video
+voiceover|record microphone|record narration|voice over|voiceover input|narrate|record commentary
+sync|external recorder|align microphone|sync audio|clapper|separate mic|sound separately|align audio|synchronization|field recorder
+dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume
+music-fit|shorten song|remix music|fit soundtrack|music length|music end|song duration
+ducking|audio ducking|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech
+clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice|noise|hum|background noise
+mix|audio routing|submix|bus|master volume|mixer
+stems|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone
+portrait|9 16|vertical video|phone format|social reel|portrait framing
+motion|music video|motion panel|motion graphics
+afterglow|Afterglow|afterglow sample
+layers|motion layer|add graphics|motion stack
+karaoke|lyrics|highlight words|sing along|karaoke timing
+adjustments|blend mode|adjustment layer|compositing
+shaders|shader studio|shader preset|custom shader|share shader
+beats|audio reactive|link to audio|pulse glow|beat markers
+tracking|track mask|moving object|depth map|screen replacement|track motion
+vision|vision model|vision setup|local analysis|model dependencies
+skill|load skill|visual check
+review|connect agent|pair agent|Codex|Claude|Cursor|MCP|permission|trusted|supervised|autonomous|grant access|revoke|disconnect|pause agent|cancel task|dashed outline|dotted outline|reservation|targets changed|trust|permissions|agent access|watch draft|view draft|working draft|stop agent|pause|cancel
+agent-same-cut|surf|work together|simultaneous editing|live collaboration|mix while trimming|voice commands|talk to Studio|promo demo|spoken commands
+agent-recovery|undo agent|revert mix|roll back task|restore checkpoint|compare task|agent history|undo AI|undo|undo task|undo agent work|reverse changes|roll back|undo everything
+agent-first-cut|proposal preview|agent review walkthrough
+agent-prompt|sample request|example prompt
+markers|timeline note|add marker|chapter marker
+review-files|share notes|exchange feedback|review notes
+range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline
+presets|delivery format|export codec|ProRes|H264|quality preset
+queue|batch export|export queue|queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export
+interchange|Premiere Pro|import project|OTIO|FCPXML|AAF|EDL|timeline exchange|prproj|Resolve|DaVinci Resolve|Final Cut|FCP|Premiere
+handoff|send frame|send clip|external editor
+collect|project archive|package media|share project|portable copy|include history|private cuts|send project|move to another computer|hand off project|take project to laptop|share film|transfer film
+missing-tools|greyed out|disabled control|hidden tool|missing button|can't find tool|tool missing|missing tool|control unavailable
+missing-take|lost recording|missing voiceover|recover narration|crash recording|recording crashed|lost take
+restore-revision|restore revision|undo history|older version|roll back cut
+restore|recover project|reopen project|lost changes
+credits|FilmCraft|craft libs|attribution
+workflow-credits|OpenCut|Kdenlive|OpenShot|MLT
+component-credits|open source licenses|acknowledgements|copyright|third party notices
