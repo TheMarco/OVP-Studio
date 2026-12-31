@@ -71,7 +71,7 @@ final class Relay {
 
     func tool(_ name: String, _ extra: JSON = [:]) throws -> JSON {
         var args = extra
-        args["branchId"] = "main"
+        args["branchId"] = args["branchId"] ?? "main"
         args["projectId"] = "film"
         let result = try rpc("tools/call", ["name":name, "arguments":args])
         guard let content = result["structuredContent"] as? JSON else { throw Failure("Missing " + name) }
@@ -149,6 +149,23 @@ func verify() throws {
     try expect(replayed == saved && replay["resyncRequired"] as? Bool == false &&
                replay["revision"] as? Int == 2 && (replay["changes"] as? [JSON])?.count == 1,
                "Reconnected client missed Undo")
+    // Watching an agent-built cut must not stop the agent or grant Original access.
+    _ = try next.tool("branch_create", ["branchId":"rough", "fromBranchId":"main"])
+    let started = try next.tool("activity_update", ["branchId":"rough","task":"Trim opening"])
+    try expect(ovp_agent_watch_draft(engine, "rough"), "Watch alternate")
+    let progress = try next.tool("activity_update", ["branchId":"rough", "progress":0.5])
+    let head = try next.tool("project_inspect", ["branchId":"rough"])
+    try expect(progress["runId"] as? String == started["runId"] as? String &&
+               head["revision"] as? Int == 2, "Watching a draft interrupted the task")
+    let tx: JSON = ["apiVersion":"5.0.0-draft.1","projectId":"film","branchId":"rough",
+        "baseRevision":2,"transactionId":"trim_draft","description":"Trim the draft",
+        "operations":[["op":"clip.trim","sequenceId":"main","clipId":"opening","edge":"tail",
+                       "mode":"place","delta":-12] as JSON]]
+    let savedDraft = try next.rpc("tools/call", ["name":"project_commit","arguments":["transaction":tx]])
+    let original = try unpack(ovp_snapshot_json(engine, "main")) as? JSON
+    try expect((savedDraft["structuredContent"] as? JSON)?["revision"] as? Int == 3 &&
+               original?["revision"] as? Int == 2, "Agent draft did not save independently")
+    try expect(ovp_agent_original_access(engine, true), "Return to Original")
     let pending: JSON = ["clipId":"opening", "trackId":"v1", "startFrame":12, "endFrame":120]
     let update = try next.tool("activity_update", ["task":"Trim the opening", "clipIds":["opening"],
         "progress":0.5, "preview":[pending], "previewRevision":2])
@@ -162,7 +179,7 @@ func verify() throws {
     try unpack(ovp_pairing_revoke_json(engine, pairing))
     let cleared = try unpack(ovp_studio_request_json(engine, #"{"command":"status","action":"collaboration"}"#,"main")) as? JSON
     try expect((cleared?["participants"] as? [JSON])?.isEmpty == true, "Disconnected task remained visible")
-    print("Live subscription, suspension, gesture, relay restart with Undo, preview and disconnect passed")
+    print("Live subscription, suspension, gesture, relay restart with Undo, watching a draft, preview and disconnect passed")
 }
 
 do { try verify() }

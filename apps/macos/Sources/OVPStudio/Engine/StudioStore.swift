@@ -122,9 +122,16 @@ final class StudioStore {
     private(set) var activeBranch = "main"
     private(set) var originalAgentAccess = true
 
-    func setOriginalAgentAccess(_ enabled: Bool) {
-        guard let eng = engine, ovp_agent_original_access(eng,enabled) else {return}
+    @discardableResult
+    func setOriginalAgentAccess(_ enabled: Bool, viewing branch: String? = nil) -> Bool {
+        guard let eng = engine else { return false }
+        let updated = enabled ? ovp_agent_original_access(eng, true) : ovp_agent_watch_draft(eng, branch ?? activeBranch)
+        guard updated else {
+            errorMessage = "Could not change agent access for this cut."
+            return false
+        }
         originalAgentAccess = enabled
+        return true
     }
     var registry: [String: InspectorEffectSpec] = [:]
     var history: [ReceiptModel] = []
@@ -2776,6 +2783,7 @@ final class StudioStore {
             errorMessage = error.message
             return false
         }
+        guard setOriginalAgentAccess(branch == "main", viewing: branch) else { return false }
         if playing { stopTransport() }
         if branch != activeBranch {
             _ = coalescer.issue()
@@ -2805,7 +2813,6 @@ final class StudioStore {
         sourceViewer.keyCopy = [:]
         participants = []
         activeBranch = branch
-        setOriginalAgentAccess(branch == "main")
         project = snapshot
         restorePlayhead(from: previous)
         currentFrame = min(currentFrame, max(0, totalFrames - 1))

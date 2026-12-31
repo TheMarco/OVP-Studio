@@ -34,6 +34,7 @@ char *ovp_create_project_json(OvpEngine *eng, const char *dir, const char *name,
 
 // Project queries & history
 bool ovp_agent_original_access(OvpEngine *eng, bool enabled);
+bool ovp_agent_watch_draft(OvpEngine *eng, const char *branch);
 char *ovp_snapshot_json(OvpEngine *eng, const char *branch);
 // Returns null data if a complete main-sequence clip patch is unavailable.
 char *ovp_clip_updates_json(OvpEngine *eng, const char *branch, int64_t previous_revision, int64_t revision);

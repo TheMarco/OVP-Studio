@@ -35,7 +35,7 @@ impl ProjectAccess {
         if grant.project_id != project {
             return None;
         }
-        if host.automatic_paused() {
+        if !host.permits_cut(cut) {
             // A subscribed relay may retry this same editor, without receiving
             // timeline data or opening another approval prompt.
             return req["params"]["instance"]

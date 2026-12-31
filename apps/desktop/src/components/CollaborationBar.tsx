@@ -35,9 +35,9 @@ interface CollaborationBarProps {
 const PRESENCE_COLORS = [
   '#3CA2F5',
   '#9E78FA',
-  '#26E0B8',
+  '#F284DA',
   '#F5A62E',
-  '#F2636B',
+  '#B9DCFF',
   '#87DE4D',
 ];
 

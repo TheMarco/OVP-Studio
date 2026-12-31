@@ -245,14 +245,15 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     [client, notify]
   );
 
-  async function allowOriginal(enabled:boolean) {
-    if(client.isTauri) await invoke("agent_original_access",{enabled});
+  async function allowOriginal(enabled: boolean, viewed = activeBranch) {
+    if (client.isTauri) await invoke("agent_original_access", {enabled, viewed});
     setAgentAccess(enabled);
   }
 
   async function switchBranch(branch: string) {
     if (live.gesture.current) return false;
     const previous = activeBranch;
+    const previousAccess = agentAccess;
     setChangingCut(true);
     requestedBranch.current = branch;
     clearReview();
@@ -263,14 +264,14 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setInFrame(null);
     setOutFrame(null);
     try {
-      if (branch !== 'main') await allowOriginal(false);
+      if (branch !== 'main') await allowOriginal(false, branch);
       await refreshState(branch, true);
-      if(branch==='main'&&requestedBranch.current===branch)await allowOriginal(true);
+      if (branch === 'main' && requestedBranch.current === branch) await allowOriginal(true, branch);
       return requestedBranch.current === branch && generation === reviewGeneration.current;
     } catch (e) {
       if (generation === reviewGeneration.current) {
         requestedBranch.current = previous;
-        await allowOriginal(previous==="main").catch(e=>notify("err",String(e)));
+        await allowOriginal(previousAccess, previous).catch(e=>notify("err",String(e)));
         notify('err', String(e));
       }
       return false;
@@ -285,7 +286,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     let alive = true;
     void client.inspectorRegistry().then(reg => { if (alive) setRegistry(reg); })
       .catch(e => { if (alive) notify('err',messageFor(e)); });
-    void allowOriginal(initialCut==="main").catch(e=>notify("err",String(e)));
+    void allowOriginal(initialCut === "main", initialCut).catch(e=>notify("err",String(e)));
     void refreshState(initialCut).catch(e => {
       if (alive) notify('err',messageFor(e));
     });

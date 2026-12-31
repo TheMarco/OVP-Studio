@@ -616,8 +616,8 @@ private struct CutsPanel: View {
                 Text("Viewing " + CutName.display(store.activeBranch)).bold()
                 Text("Agent target · Original Cut")
                 if store.activeBranch != "main" {
-                    Text(store.originalAgentAccess ? "Agents may work on Original while you view this cut." : "Automatic access is paused while you view this cut.")
-                    Button(store.originalAgentAccess ? "Pause agent access" : "Allow agents on Original") {
+                    Text(store.originalAgentAccess ? "Agents may work on Original while you view this cut." : "Original access is paused. The agent that created this draft can keep working here.")
+                    Button(store.originalAgentAccess ? "Pause agents on Original" : "Allow agents on Original") {
                         store.setOriginalAgentAccess(!store.originalAgentAccess)
                     }
                     Button("View Original Cut") { _ = store.switchBranch("main") }

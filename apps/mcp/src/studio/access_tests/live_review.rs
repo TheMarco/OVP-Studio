@@ -749,3 +749,78 @@ fn preview_positions_follow_the_active_task_and_revision_without_saving() {
     s.host.session.unpair_id(&s.pairing).unwrap();
     assert_eq!(status()["participants"], json!([]));
 }
+
+#[test]
+fn watching_a_draft_keeps_the_owner_live_without_reopening_original() {
+    let (s, _) = two();
+    for cut in ["rough", "other"] {
+        let create = s.call(
+            "branch_create",
+            json!({"projectId":"film","branchId":cut,"fromBranchId":"main"}),
+        );
+        assert_eq!(create["branchId"], cut);
+    }
+    let scope = json!({"projectId":"film","branchId":"rough"});
+    let start = s.call("activity_update", scope.clone());
+    let mut watch =
+        json!({"method":"studio/watch","params":{"uri":"ovp://studio/timeline/film/rough"}});
+    let read = |args: &Value| s.project.request(s.agent.clone(), args);
+    let first = read(&watch);
+    watch["params"]["instance"] = first["instance"].clone();
+    s.host.set_original_access(false, Some("rough"));
+    assert_eq!(read(&watch), first);
+    let mut progress = scope.clone();
+    progress["runId"] = start["runId"].clone();
+    progress["progress"] = json!(0.5);
+    let update = s.call("activity_update", progress);
+    assert_eq!(update["participants"][0]["progress"], 0.5, "{update}");
+    let head = s.call("project_inspect", json!({"branchId":"rough"}));
+    assert_eq!(head["access"]["canCommitOriginal"], false);
+    assert_eq!(head["revision"], 2);
+    let mut edit = tx("draft_move", 2, mv("shot", 4));
+    edit["transaction"]["branchId"] = json!("rough");
+    assert_eq!(s.call("edit_replan", edit.clone())["safe"], true);
+    edit["runId"] = start["runId"].clone();
+    assert_eq!(s.call("project_commit", edit)["revision"], 3);
+    assert_eq!(read(&watch)["status"]["revision"], 3);
+    for args in [
+        json!({}),
+        json!({"branchId":"main"}),
+        json!({"branchId":"other"}),
+    ] {
+        assert_eq!(s.call("project_inspect", args)["code"], "CUT_MISMATCH");
+    }
+    let mut bypass = tx("original", 2, mv("shot", 4));
+    bypass["branchId"] = json!("rough");
+    assert_eq!(s.call("project_commit", bypass)["code"], "CUT_MISMATCH");
+    assert_eq!(
+        s.call(
+            "preview_compare",
+            json!({"branchId":"rough","targetBranchId":"main"})
+        )["code"],
+        "CUT_MISMATCH"
+    );
+    let session = &s.host.session;
+    let human = session.local_reviewer();
+    session
+        .collaboration_request(
+            &human,
+            "rough",
+            &json!({"command":"pause","actor":start["actor"],"runId":start["runId"]}),
+        )
+        .unwrap();
+    assert_eq!(
+        s.call("activity_update", scope)["code"],
+        "PERMISSION_DENIED"
+    );
+    s.host.set_original_access(false, Some("other"));
+    assert_eq!(read(&watch), json!({"suspended":true}));
+    assert_eq!(
+        s.call("project_inspect", json!({"branchId":"rough"}))["code"],
+        "CUT_MISMATCH"
+    );
+    s.host.set_automatic_access(true);
+    let original = s.call("project_inspect", json!({}));
+    assert_eq!(original["revision"], 2);
+    assert_eq!(original["access"]["canCommitOriginal"], true);
+}

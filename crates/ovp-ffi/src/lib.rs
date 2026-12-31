@@ -798,6 +798,23 @@ pub unsafe extern "C" fn ovp_agent_original_access(eng: *mut OvpEngine, enabled:
         .is_ok()
 }
 
+/// Restrict the bridge to the viewed alternate without pausing its owner.
+#[no_mangle]
+pub unsafe extern "C" fn ovp_agent_watch_draft(eng: *mut OvpEngine, branch: *const c_char) -> bool {
+    let (Some(engine), Some(branch)) = (eng.as_ref(), cstr_opt(branch)) else {
+        return false;
+    };
+    if branch == "main" || !ovp_format::is_valid_id(&branch) {
+        return false;
+    }
+    engine
+        .with_ws(|ws| {
+            ws._agent_host.set_original_access(false, Some(&branch));
+            Ok(())
+        })
+        .is_ok()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ovp_snapshot_json(
     eng: *mut OvpEngine,

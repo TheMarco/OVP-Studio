@@ -486,7 +486,7 @@ struct EditorialPanel: View {
         if store.activeBranch != "main" {
           Text(
             store.originalAgentAccess
-              ? "Agents can edit Original Cut." : "Agents paused while viewing this alternate cut."
+              ? "Agents can edit Original Cut." : "Original access paused. The draft’s agent can keep working here."
           ).foregroundStyle(.orange)
           Button("Show Original Cut") { _ = store.switchBranch("main") }
         }

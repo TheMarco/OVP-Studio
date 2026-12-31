@@ -46,6 +46,58 @@ fn tool_reply(req: &Value, result: OvpResult<Value>) -> Value {
         Err(err) => failure(req, err.code.as_str(), &err.message),
     }
 }
+// While watching a draft, keep project-wide tools and implicit targets
+// suspended. A transaction's actual target takes precedence over outer fields.
+fn draft_request(host: &ipc::DesktopHost, grant: &Grant, params: &Value) -> bool {
+    let args = &params["arguments"];
+    let target = match params["name"].as_str().unwrap_or_default() {
+        "media_import_status" | "export_status" => return true, // paired job IDs
+        "project_commit" | "project_validate" | "conflict_inspect" | "edit_replan" => {
+            &args["transaction"]
+        }
+        "project_inspect"
+        | "media_list"
+        | "media_import"
+        | "export_start"
+        | "collaboration_status"
+        | "timeline_changes"
+        | "activity_update"
+        | "edit_reserve"
+        | "edit_release"
+        | "available_actions"
+        | "timeline_query"
+        | "history_list"
+        | "project_diff"
+        | "edit_compile"
+        | "editor_compile"
+        | "motion_catalog"
+        | "motion_compile"
+        | "music_analyze"
+        | "music_video_import"
+        | "visual_qc"
+        | "vision_compile"
+        | "video_scopes"
+        | "audio_summary"
+        | "shader_list"
+        | "shader_validate"
+        | "shader_preview"
+        | "shader_apply"
+        | "shader_remove"
+        | "preview_get_frame"
+        | "preview_contact_sheet" => args,
+        "preview_compare" if args["targetBranchId"] == args["branchId"] => args,
+        _ => return false,
+    };
+    target["branchId"].as_str().is_some_and(|cut| {
+        cut != "main"
+            && host.permits_cut(cut)
+            && host
+                .session
+                .branch_status(grant, cut)
+                .is_ok_and(|state| state == "active")
+    })
+}
+
 fn unavailable(req: &Value) -> Value {
     failure(
         req,
@@ -476,11 +528,9 @@ impl ProjectAccess {
             return denied();
         };
         drop(d);
-        if host.automatic_paused()
-            && req["params"]["name"] != "media_import_status"
-            && req["params"]["name"] != "export_status"
-        {
-            return failure(req,"CUT_MISMATCH","Studio is viewing an alternate cut. Automatic edits target the Original Cut. Ask the editor to switch to Original or allow access to Original in Cuts, then inspect again.");
+        let original = host.permits_cut("main");
+        if !original && !draft_request(&host, &grant, &req["params"]) {
+            return failure(req,"CUT_MISMATCH","Original access is paused. Specify the branchId of your open draft, or ask the editor to allow Original access in Cuts.");
         }
         if let Some(reply) = collaboration::call(&host.session, &grant, req) {
             return reply;
@@ -508,6 +558,14 @@ impl ProjectAccess {
             .ok()
             .flatten()
             .unwrap_or_else(denied);
+        if !original
+            && req["params"]["name"] == "project_inspect"
+            && reply["result"]["isError"] == false
+        {
+            let mut data = reply["result"]["structuredContent"].clone();
+            data["access"]["canCommitOriginal"] = json!(false);
+            return tool_reply(&req, Ok(data));
+        }
         if reply["result"]["isError"] == false && grant.access_mode() != AccessMode::Supervised {
             let args = &req["params"]["arguments"];
             match req["params"]["name"].as_str() {
@@ -525,8 +583,7 @@ impl ProjectAccess {
                         .as_str()
                         .filter(|b| *b != "main")
                     {
-                        // Only follow the first playable edit. Never reopen a
-                        // cut the editor has deliberately switched away from.
+                        // Announce the first playable edit without switching the viewer.
                         if self.decisions.lock().unwrap().new_cuts.contains(cut)
                             && host
                                 .session

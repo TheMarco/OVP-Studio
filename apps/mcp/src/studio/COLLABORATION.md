@@ -9,6 +9,8 @@ These tools belong to Studio's local desktop bridge. Check `tools/list` first. O
 3. Save the returned `runId`. Each paired client can maintain one task per cut. Send that ID with subsequent updates. A task lasts five minutes by default. Each new commit on that run renews it for at least five minutes. During long analysis, refresh before expiry with `activity_update`. Set `ttlSeconds` from 1 to 1800 and `progress` from 0 to 1. Providing new targets replaces the target set. Omitting them keeps the existing set.
 4. Use `edit_reserve` with the same IDs and targets when you need other agents to leave those clips or frames alone. A reservation lasts 30 seconds by default and at most 120 seconds. Check `reservationExpiresInMs` separately from the task’s `expiresInMs`. Update or reserve again to extend protection. Saving an edit extends only the task. An editor can move or trim a reserved clip at any time. Respect pauses, cancellations and access changes. A pause releases the reservation. After resume, inspect again before reserving or editing.
 
+When the editor watches your draft, keep using its explicit `branchId` for progress, inspection, media, edits and exports. Leave Original and other cuts alone while their access is paused. Requests without a cut still default to Original. A task pause or revoked pairing still takes priority.
+
 ### Show a pending move or trim
 
 When you know the proposed clip positions, include `preview` and `previewRevision` in `activity_update` or `edit_reserve`. For example, these arguments show a pending trim of an existing clip at revision 7.

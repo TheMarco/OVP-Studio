@@ -28,7 +28,12 @@ struct Collaborator: Identifiable, Decodable, Equatable {
 
     /// Keep the same color on the task, clip dots and ruler.
     var color: Color {
-        StudioTheme.trackColor(colorIndex)
+        // Reserve mint for selection and coral for destructive controls.
+        switch colorIndex {
+        case 2: Color(red: 242 / 255.0, green: 132 / 255.0, blue: 218 / 255.0)
+        case 4: Color(red: 185 / 255.0, green: 220 / 255.0, blue: 1)
+        default: StudioTheme.trackColor(colorIndex)
+        }
     }
 
     var status: String {

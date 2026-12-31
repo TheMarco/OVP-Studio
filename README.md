@@ -102,7 +102,7 @@ For a multicam edit, select two to four takes in **Tools** and record a pass wit
 
 In a scene review, split or mark up to 450 candidates together. A delayed microphone follows the shot containing its first sample. Insert and Overwrite preserve that link on the surviving tail. In SRT, each timing line starts a new caption even if its blank separator is missing.
 
-**Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Manually switching to an alternate pauses desktop agent access. **Cuts** shows the target and lets you explicitly allow work on Original. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
+**Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Open an agent’s alternate to watch it work. The agent can keep editing and exporting that draft. Access to Original and other cuts pauses until you return to Original or explicitly allow access in **Cuts**. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
 
 ### New editing tools
 

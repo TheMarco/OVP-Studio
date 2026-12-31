@@ -275,7 +275,7 @@ impl ProjectAccess {
             &stage,
             preset,
             |frame, total| {
-                if host.automatic_paused() {
+                if !host.permits_cut(&input.branch_id) {
                     return Err(inactive());
                 }
                 if checked.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(500))
@@ -296,7 +296,9 @@ impl ProjectAccess {
         )?;
         host.session.paired_client(pairing, Some(binding))?;
         let d = self.decisions.lock().unwrap();
-        if d.closed || host.automatic_paused() || folder.canonicalize().map_err(io_error)? != folder
+        if d.closed
+            || !host.permits_cut(&input.branch_id)
+            || folder.canonicalize().map_err(io_error)? != folder
         {
             return Err(inactive());
         }

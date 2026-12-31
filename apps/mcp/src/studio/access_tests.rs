@@ -113,6 +113,8 @@ fn trusted_rough_cut_import_commit_export_without_review() {
         json!({"projectId":"film","branchId":"rough","fromBranchId":"main"}),
     );
     assert_eq!(create["branchId"], "rough", "{create}");
+    // Watch the Trusted agent build the cut, including its import and export.
+    s.host.set_original_access(false, Some("rough"));
     let imported = s.import("rough");
     let tx = s.edit(&imported["assets"][0]["assetId"], "rough", 1);
     let committed = s.call("project_commit", tx.clone());
@@ -129,6 +131,7 @@ fn trusted_rough_cut_import_commit_export_without_review() {
     );
     assert_eq!(s.call("project_commit", tx)["revision"], 2);
     assert!(s.project.decisions.lock().unwrap().ready_cut.is_none());
+    s.host.set_automatic_access(true);
     assert_eq!(s.call("project_inspect", json!({}))["revision"], 0);
     assert_eq!(s.call("media_list", json!({}))["total"], 0);
     assert_eq!(
@@ -140,6 +143,7 @@ fn trusted_rough_cut_import_commit_export_without_review() {
         s.edit(&imported["assets"][0]["assetId"], "main", 0),
     );
     assert_eq!(forbidden["code"], "PERMISSION_DENIED", "{forbidden}");
+    s.host.set_original_access(false, Some("rough"));
     let mut args =
         json!({"projectId":"film","branchId":"rough","revision":2,"preset":"review-720"});
     args["path"] = json!(s.source);
@@ -165,6 +169,7 @@ fn trusted_rough_cut_import_commit_export_without_review() {
     );
     assert!(out.is_file());
     assert_eq!(result["verifiedDecodedFrames"], 8, "{result}");
+    s.host.set_automatic_access(true);
     assert!(s.project.requests().is_empty());
     assert!(s.source.is_file());
     let sibling = s._tmp.path().join("Footage-elsewhere/outside.mov");
@@ -607,6 +612,22 @@ fn collaboration_two_agents_and_a_human_share_one_editor() {
             json!({"projectId":"film","branchId":"main","runId":run,"expectedRevision":34})
         )["code"],
         "PERMISSION_DENIED"
+    );
+    // Watching a draft is not an invitation to other paired agents.
+    let created = s.call(
+        "branch_create",
+        json!({"projectId":"film","branchId":"draft","fromBranchId":"main"}),
+    );
+    assert_eq!(created["branchId"], "draft");
+    s.host.set_original_access(false, Some("draft"));
+    let denied = s.project.request(
+        peer.clone(),
+        &json!({"jsonrpc":"2.0","id":8,"method":"tools/call",
+        "params":{"name":"project_inspect","arguments":{"branchId":"draft"}}}),
+    );
+    assert_eq!(
+        denied["result"]["structuredContent"]["code"],
+        "CUT_MISMATCH"
     );
     session.unpair_id(&peer_id).unwrap();
 }

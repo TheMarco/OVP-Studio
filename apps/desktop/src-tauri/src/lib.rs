@@ -620,9 +620,13 @@ async fn project_open_demo(
 }
 
 #[tauri::command]
-fn agent_original_access(state: EditorState<'_>, enabled: bool) -> Result<(), String> {
+fn agent_original_access(
+    state: EditorState<'_>,
+    enabled: bool,
+    viewed: Option<String>,
+) -> Result<(), String> {
     with_ws(&state, |ws| {
-        ws.agent.set_automatic_access(enabled);
+        ws.agent.set_original_access(enabled, viewed.as_deref());
         Ok(())
     })
 }

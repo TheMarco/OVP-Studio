@@ -14,7 +14,7 @@ This guide covers Studio 0.8.0. Check the installed `editor_compile` schema for 
 
 If the desktop advertises `activity_update`, announce your task on the intended cut and report progress and target clips. Consult `ovp://studio/guide` for the live workflow. If `preview` is available, you can show proposed positions for those clips using the revision you inspected. A preview never saves a change.
 
-Always use the same branch ID for inspection, import, compilation, validation, commit and export. An empty inspection defaults to Original even while Studio displays your alternate. Studio announces a playable alternate in **Cuts**. Tell the editor which cut to open when you finish. Switching to an alternate can pause access. If paused, explain which cut needs attention. Never redirect operations to another project or cut.
+Always use the same branch ID for inspection, import, compilation, validation, commit and export. An empty inspection defaults to Original even while Studio displays your alternate. Studio announces a playable alternate in **Cuts**. Tell the editor which cut to open when you finish. When the editor opens your draft, continue working on it with its explicit `branchId`. Access to Original and other cuts can be suspended. On `CUT_MISMATCH`, explain which cut needs attention. Never redirect operations to another project or cut.
 
 ## Make an edit
 

@@ -303,9 +303,6 @@ impl ProjectAccess {
     /// Only reached from the native editor's local Import / Decline buttons.
     pub(super) fn review_import(&self, id: &str, allow: bool) -> OvpResult<bool> {
         let host = self.host.upgrade().ok_or_else(stale)?;
-        if allow && host.automatic_paused() {
-            return Err(stale());
-        }
         {
             let mut d = self.decisions.lock().unwrap();
             d.prune();
@@ -318,6 +315,9 @@ impl ProjectAccess {
                 job.finish(json!({"status":"denied"}));
                 self.changed.notify_all();
                 return Ok(true);
+            }
+            if !host.permits_cut(&job.branch) {
+                return Err(stale());
             }
             job.state = State::Importing(0);
         }
@@ -498,7 +498,12 @@ impl ProjectAccess {
             .paired_client(&pairing, Some(&binding))
             .map_err(|_| stale())?;
         grant.check(&host.session.project_id(), Some("main"), Capability::Stage)?;
-        let check_import = || host.session.check_import(&grant, &activity);
+        let check_import = || {
+            if !host.permits_cut(&branch) {
+                return Err(stale());
+            }
+            host.session.check_import(&grant, &activity)
+        };
         check_import()?;
         if automatic && !approved_files(&grant, &files) {
             return Err(stale());
@@ -589,7 +594,7 @@ impl ProjectAccess {
             ovp_suite::media_import::publish_index(&root, &hash, &index)?;
         }
         let d = self.decisions.lock().unwrap();
-        if d.closed || host.automatic_paused() || !d.imports.iter().any(|j| j.id == id) {
+        if d.closed || !host.permits_cut(&branch) || !d.imports.iter().any(|j| j.id == id) {
             return Err(stale());
         }
         host.session
