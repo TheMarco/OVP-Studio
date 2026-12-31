@@ -89,6 +89,23 @@ struct VerifyAskStudio {
         precondition(!AskStudioModel.reveal("Export", in: store))
         precondition(AskStudioModel.reveal(panel, in: store) && store.activeSidebarTab == .history)
         precondition(store.project?.revision == revision && store.selectedClipId == "opening")
+        await chat.ask("How do I save a section as MP4?", context: context)
+        guard let section = chat.turns.last?.answer.destinations.first else {
+            throw StudioError(message: "No range guide")
+        }
+        var range = GuidedHelp(target: section, chat: chat)
+        range.move(by: 2)
+        precondition(range.step.control == "export" && range.dock(in: store) == .timeline)
+        precondition(range.spotlight(in: store) == "mark-in")
+        store.inFrame = 12
+        store.outFrame = 11
+        precondition(range.spotlight(in: store) == "mark-out")
+        store.outFrame = 12
+        precondition(range.spotlight(in: store) == "export" && range.dock(in: store) == .toolbar)
+        range.didOpenSheet("export")
+        precondition(range.step.control == "delivery-range")
+        store.inFrame = nil
+        store.outFrame = nil
         let grading = "how do I do color grading?"
         await chat.ask(grading, context: context)
         guard let target = chat.turns.last?.answer.destinations.first,

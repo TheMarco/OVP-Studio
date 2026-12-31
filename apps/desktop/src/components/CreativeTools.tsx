@@ -86,10 +86,10 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <div><button disabled={creating||Object.values(seq.tracks).some(t=>t.locked)} onClick={()=>{setCreating(true);void portrait(follow).finally(()=>setCreating(false))}}>{creating?'Creating portrait…':'Create portrait alternate'}</button></div>
       {Object.values(seq.tracks).some(t=>t.locked)&&<p>Unlock all tracks to change resolution.</p>}
     </details>
-    <details><summary>Check interchange</summary>
-      <div><select aria-label="Interchange format" value={format} onChange={e=>setFormat(e.target.value)}>
+    <details data-help="interchange"><summary>Check interchange</summary>
+      <div><select data-help="interchange-format" aria-label="Interchange format" value={format} onChange={e=>setFormat(e.target.value)}>
         {['otio','fcpxml','edl','aaf'].map(k=><option key={k} value={k}>{k==='aaf'?'AAF manifest':k.toUpperCase()}</option>)}
-      </select><button onClick={()=>void run('interchangeCheck',{format},r=>setLoss({revision:project.revision,format,text:[r.clips+' clips · '+r.transitions+' transitions · '+r.issues+' issues',...Object.entries(r.counts as Record<string,number>).map(([k,n])=>n+' × '+k)].join('\n')}))}>Preview losses</button></div>
+      </select><button data-help="interchange-check" onClick={()=>void run('interchangeCheck',{format},r=>setLoss({revision:project.revision,format,text:[r.clips+' clips · '+r.transitions+' transitions · '+r.issues+' issues',...Object.entries(r.counts as Record<string,number>).map(([k,n])=>n+' × '+k)].join('\n')}))}>Preview losses</button></div>
       {loss?.revision===project.revision&&loss.format===format&&<p style={{whiteSpace:'pre-wrap'}}>{loss.text}</p>}
       <p>Send a reference movie and a subtitle sidecar when the receiving editor cannot reproduce the cut.</p>
     </details>

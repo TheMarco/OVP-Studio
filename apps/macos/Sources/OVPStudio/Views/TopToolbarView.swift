@@ -210,7 +210,7 @@ struct TopToolbarView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .frame(minWidth: 100, maxWidth: 148)
-                .help("Current cut · " + CutName.display(store.activeBranch))
+                .help("Current cut · " + CutName.display(store.activeBranch)).helpSpotlight("current-cut")
             }
 
             Spacer(minLength: 8)

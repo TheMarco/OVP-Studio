@@ -1064,7 +1064,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
           <h1 className="sr-only">{tab.name}</h1>
           <span className="pill pill-committed mono">rev r{project?.revision ?? 0}</span>
           <button className="btn btn-sm cut-open" aria-controls="editing-panel" onClick={() => setRightTab('cuts')}>Cuts</button>
-          <select aria-label="Current cut" className="select-input active-cut" value={activeBranch}
+          <select data-help="current-cut" aria-label="Current cut" className="select-input active-cut" value={activeBranch}
             disabled={changingCut || merging} onChange={e => void switchBranch(e.target.value)}>
             {(inspectInfo?.branches ?? ['main']).map(b => <option key={b} value={b}>{cutName(b)}</option>)}
           </select>
@@ -1111,7 +1111,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
           </button>
           {client.isTauri && <>
             <button type="button" className="btn btn-sm" disabled={!project || activeBranch !== 'main' || exporting}
-              title="Collect Project and Media for sharing or backup" onClick={async () => {
+              data-help="collect" title="Collect Project and Media for sharing or backup" onClick={async () => {
                 try {
                   const out = await chooseProjectPath('Collect Project and Media', 'Project Copy.ovp');
                   if (!out) return;

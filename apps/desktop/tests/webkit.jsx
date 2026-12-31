@@ -480,23 +480,27 @@ async function askStudio() {
     await click('Grab the frame');
     await focused('mask-frame');
 
-    function PreviewGuide(){
+    function PreviewGuide({movie=false}){
       const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);
-      const step={control:'preview-render',panel:'Tools',need:'timeline',instruction:'Render the section'};
+      const step={control:movie?'export':'preview-render',panel:movie?'Toolbar':'Tools',need:'timeline',instruction:'Render the section'};
       return <div className="projects-workspace">
-        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}
+        <div data-guide-host="timeline"/>
+        <GuideBar target={{...step,steps:movie?[step,{control:'delivery-range',panel:'Toolbar'}]:[step]}} back={()=>{}} done={()=>{}}
           context={{selection:'none',hasClips:true}} timeline={{inFrame,outFrame}}/>
         <button data-help="mark-in" onClick={()=>setIn(2)}>Mark start</button>
         <button data-help="mark-out" onClick={()=>setOut(2)}>Mark end</button>
-        <button data-help="preview-render">Render</button>
+        <button data-help={step.control}>Render</button>
       </div>;
     }
-    root.render(<PreviewGuide/>);
-    await focused('mark-in');
-    await click('Mark start');
-    await focused('mark-out');
-    await click('Mark end');
-    await focused('preview-render');
+    for(const movie of [false,true]){
+      root.render(<PreviewGuide key={String(movie)} movie={movie}/>);
+      await focused('mark-in');
+      if(!document.querySelector('[data-guide-host="timeline"] .ask-guide'))throw Error('Range guidance missing near timeline');
+      await click('Mark start');
+      await focused('mark-out');
+      await click('Mark end');
+      await focused(movie?'export':'preview-render');
+    }
 
     function Starter(){
       const [open,setOpen]=useState(true);

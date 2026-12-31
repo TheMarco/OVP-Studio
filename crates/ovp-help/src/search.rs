@@ -632,6 +632,72 @@ pub(crate) fn cue_focus(text: &str, terms: &[String]) -> &'static str {
     }
 }
 
+// Keep the literal noun here. "One video from all my clips" has the
+// same stemmed words as "one video clip" but needs the entire timeline.
+pub(crate) fn partial_movie(text: &str, terms: &[String]) -> bool {
+    let raw = literal(text);
+    part_requested(terms, &raw)
+}
+
+fn part_requested(terms: &[String], raw: &[String]) -> bool {
+    if has(
+        terms,
+        &[
+            "range",
+            "part",
+            "portion",
+            "section",
+            "segment",
+            "excerpt",
+            "selection",
+            "selected",
+            "mark",
+            "marked",
+            "between",
+        ],
+    ) || has(terms, &["first", "last"]) && has(terms, &["second", "minute"])
+    {
+        return true;
+    }
+    // One clip might be the entire source clip. An "all" elsewhere
+    // ("all its effects") does not make that a full timeline export.
+    if has(raw, &["clip"]) && !has(raw, &["clips"]) {
+        return true;
+    }
+    raw.windows(2).any(|pair| pair == ["one", "of"]) && has(raw, &["clips"])
+}
+
+pub(crate) fn importing_timeline(text: &str, terms: &[String]) -> bool {
+    if has(terms, &["import", "prproj"]) {
+        return true;
+    }
+    let raw = literal(text);
+    // Identify where the edit is going. The app name alone is not a
+    // direction, and words such as "in" are dropped from the search index.
+    for pair in raw.windows(2).rev() {
+        if matches!(pair[0].as_str(), "in" | "to" | "into" | "with") {
+            match pair[1].as_str() {
+                "studio" | "ovp" | "here" => return true,
+                "premiere" | "resolve" | "davinci" | "final" | "fcp" | "adobe" => return false,
+                _ => (),
+            }
+        }
+    }
+    !has(terms, &["export", "send", "transfer"]) && has(terms, &["open", "premiere", "bring"])
+}
+
+fn backup_topic(raw: &[String]) -> &'static str {
+    for (i, word) in raw.iter().enumerate() {
+        match word.as_str() {
+            "restore" | "open" | "reopen" | "find" | "recover" => return "save-project",
+            "make" | "create" | "copy" | "collect" | "backup" => break,
+            "back" if raw.get(i + 1).is_some_and(|w| w == "up") => break,
+            _ => (),
+        }
+    }
+    "collect"
+}
+
 /// Disambiguate workflows whose words overlap. An editing agent and
 /// optional help inference have separate permissions and setup.
 fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
@@ -733,6 +799,56 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
             ]) || (asks_to(&["turn", "switch"]) && has(raw, &["on", "off"])))
         {
             return Some("cue-edit");
+        }
+        // A watchable file, an editable copy and a single frame sent
+        // out for retouching are different kinds of "sharing".
+        if contains(&["backup"])
+            || raw.windows(2).any(|pair| pair == ["back", "up"]) && contains(&["project"])
+        {
+            return Some(backup_topic(raw));
+        }
+        if contains(&["neuralchroma", "audacity", "handoff"])
+            && contains(&["frame", "clip", "picture", "send", "return", "suite"])
+        {
+            return Some("handoff");
+        }
+        let movie = contains(&["video", "movie", "film", "mp4"]);
+        let export = contains(&["save", "export", "send", "share"])
+            || contains(&["render"])
+                && !contains(&[
+                    "preview",
+                    "playback",
+                    "advance",
+                    "background",
+                    "busy",
+                    "smooth",
+                    "lag",
+                ]);
+        if !contains(&[
+            "caption", "subtitle", "wav", "audio", "music", "track", "sound", "stem", "agent",
+            "frame", "picture", "image", "project", "template", "preset", "queue", "premiere",
+            "aaf", "edl", "otio", "fcpxml",
+        ]) {
+            if export
+                && (movie || contains(&["clip", "range", "timeline", "section"]))
+                && part_requested(terms, raw)
+            {
+                return Some("range-export");
+            }
+            if contains(&["email", "attachment"]) && (movie || contains(&["file", "small", "size"]))
+            {
+                return Some("presets");
+            }
+            if movie
+                && !contains(&["mov", "prores", "quicktime"])
+                && contains(&["send", "share"])
+                && !contains(&[
+                    "editor", "computer", "edit", "editing", "laptop", "project", "library",
+                    "final", "resolve", "transfer", "timeline", "media",
+                ])
+            {
+                return Some("mp4");
+            }
         }
         // Offer a choice of scopes for two competing sources. A single
         // recording with alternating loud and quiet passages needs leveling.

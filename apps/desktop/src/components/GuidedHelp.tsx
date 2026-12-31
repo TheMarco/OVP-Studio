@@ -71,6 +71,8 @@ function soundSetup(target:HelpDestination, step:HelpStep, {sequence,selected}:G
 
 function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context?:HelpContext, timeline?:GuideTimeline) {
   if(!context)return;
+  if(target.control==='collect' && context.onOriginal===false)
+    return {control:'current-cut',message:'Collect starts from Original Cut. Switching cuts ends this guide. Reopen the guide on Original to continue.'};
   if(panel==='Agent Review' && context.onOriginal===false)
     return {control:'review',message:'Proposals are reviewed on Original Cut. Switching cuts ends this guide. Return to Original and reopen it there.'};
   const need=step.need ?? (panel==='Color'?'picture':undefined);
@@ -93,7 +95,7 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
     return {control:'import',message:'Click Import at the top right. Choose a recording, then look for it in Media.'};
   if(need!=='media' && context.hasClips===false)
     return {control:'append',message:'Open Media on the left. Click + Append to Timeline on your recording, then return to this step.'};
-  if(step.control==='preview-render' && timeline){
+  if(timeline && (step.control==='preview-render' || (step.control==='export' && target.steps?.some(s=>s.control==='delivery-range')))){
     if(timeline.inFrame==null)return {control:'mark-in',message:'Click the ruler where the section starts, then click In by the playback controls.'};
     if(timeline.outFrame==null || timeline.outFrame<timeline.inFrame)
       return {control:'mark-out',message:'Click the ruler at or after In, then click Out by the playback controls. This frame will be included.'};
@@ -209,9 +211,10 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       }
       const slot=['Color','Inspector','Agent Review','History','Motion','Cuts'].includes(panel)
         ? 'right' : ['Media','Source','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
+      const marking=setup?.control==='mark-in' || setup?.control==='mark-out';
       const destination=sheetHost ? sheetHost :
         (step.control==='import'||setup?.control==='import') && importHost ? importHost :
-        hosts.find(el=>el.dataset.guideHost===slot);
+        hosts.find(el=>el.dataset.guideHost===(marking?'timeline':slot));
       setHost(destination ?? null);
       const control=sheet && !sheetHost ? sheet : importHost && destination===importHost ?
         'import-select' : setup?.control ?? step.control;

@@ -51,8 +51,11 @@ struct ExportStudioSheetView: View {
                 Button("Add to Queue") {
                     store.runExport(preset: preset, outPath: outPath, marked: marked, queueOnly: true)
                 }.disabled(store.preflight == nil || incompatible || store.isExporting)
-                if store.deliveries.contains(where: { $0.status == "Queued" }) {
-                    Button("Run Queue") { store.startDeliveries() }.disabled(store.isExporting)
+                .helpSpotlight("delivery-add")
+                let waiting = store.deliveries.contains(where: { $0.status == "Queued" })
+                if waiting || guideBar?.guide.step.control == "delivery-run" {
+                    Button("Run Queue") { store.startDeliveries() }.disabled(store.isExporting || !waiting)
+                        .helpSpotlight("delivery-run")
                 }
                 Button("Render Checked Master") {
                     store.runExport(preset: preset, outPath: outPath, marked: marked)
@@ -152,6 +155,10 @@ struct ExportStudioSheetView: View {
 
             if let lo = store.inFrame, let hi = store.outFrame, hi >= lo {
                 Toggle("Export In to Out · frames \(lo)–\(hi) inclusive", isOn: $marked)
+                    .helpSpotlight("delivery-range")
+            } else if guideBar?.guide.step.control == "delivery-range" {
+                Text("No range set. Close Export to mark In and Out.").font(.callout)
+                    .helpSpotlight("delivery-range")
             }
             HStack {
                 Menu("Queue full WAV…") {
@@ -172,7 +179,7 @@ struct ExportStudioSheetView: View {
                     }
                 }.fixedSize().disabled(store.isExporting)
                 Text("WAV files use the full cut. Video uses your range settings.").font(.caption)
-            }
+            }.helpSpotlight("delivery-audio")
             if !store.deliveries.isEmpty {
                 ScrollView {
                     ForEach(store.deliveries) { job in
@@ -191,7 +198,9 @@ struct ExportStudioSheetView: View {
                             }
                         }.font(.caption).controlSize(.small)
                     }
-                }.frame(maxHeight: 88)
+                }.frame(maxHeight: 88).helpSpotlight("delivery-jobs")
+            } else if guideBar?.guide.step.control == "delivery-jobs" {
+                Text("No jobs in this project’s queue yet.").font(.callout).helpSpotlight("delivery-jobs")
             }
             if let rep = store.exportReport {
                 VStack(alignment: .leading, spacing: 5) {

@@ -445,3 +445,22 @@ agent-same-cut	How can we work on the same timeline?
 agent-prompt	What should I ask my agent?
 agent-first-cut,review	How do I review proposed edits?
 restore-revision	Can I return to an earlier revision?
+mp4	How do I make a video I can send to someone?
+range-export	How do I save just a section as MP4?
+range-export	How do I export just one video clip?
+range-export	How do I export the first 10 seconds of my video?
+presets	How do I make a file small enough to email?
+collect	How do I back up my project?
+collect	How do I make a backup?
+collect	How do I transfer this project to my laptop?
+queue	How do I queue a WAV?
+handoff	How can I send a picture to NeuralChroma?
+still-frame	How can I save a screenshot from a video?
+mov	How do I export as mov?
+interchange	How do I export my timeline to Premiere Pro?
+interchange	How do I open my timeline in Resolve?
+range-export,mp4	How do I export all my clips as one video?
+save-project	How do I restore my project from a backup?
+save-project	How do I open my saved backup?
+collect	How do I make a backup I can restore later?
+collect	How do I back up my project so I can open it on another computer?

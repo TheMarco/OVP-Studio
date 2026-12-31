@@ -273,7 +273,8 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
               : <div className="card">Checking project media…</div>
           )}
 
-          {client.isTauri&&marks&&<label><input type="checkbox" checked={marked} disabled={!!busy} onChange={e=>setMarked(e.target.checked)}/> Render In to Out · f{marks[0]}–{marks[1]-1} inclusive</label>}
+          {client.isTauri&&marks&&<label data-help="delivery-range"><input type="checkbox" checked={marked} disabled={!!busy} onChange={e=>setMarked(e.target.checked)}/> Render In to Out · f{marks[0]}–{marks[1]-1} inclusive</label>}
+          {client.isTauri&&!marks&&<small data-help="delivery-range">Full movie. To export a section, close Export and mark In and Out.</small>}
           <div className="field-group">
             <label htmlFor="export-preset" className="field-label">
               Delivery Preset
@@ -334,7 +335,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             </div>
           </div>
 
-          <div className="card">
+          <div className="card" data-help="delivery-interchange">
             <div className="card-title-row">
               <span className="panel-title">Editorial interchange</span>
             </div>
@@ -374,8 +375,8 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             </div>
           )}
         </div>
-        {client.isTauri&&<div className="card">
-          {client.renderAudio&&<div className="card-title-row">
+        {client.isTauri&&<div className="card" data-help="delivery-jobs">
+          {client.renderAudio&&<div className="card-title-row" data-help="delivery-audio">
             <select aria-label="Queued audio source" value={selectedAudio} onChange={e=>selectAudio(+e.target.value)}>
               {wavOptions.map((opt,i)=><option key={i} value={i}>{opt.label}</option>)}
             </select>
@@ -388,8 +389,8 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             {job.state==='failed'&&<button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>void drain([job])}>Retry</button>}
             <button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>setDeliveries(list=>list.filter(x=>x!==job))}>Remove</button>
           </div>)}
-          <button className="btn btn-sm" type="button" disabled={!!busy||!preflight||!!incompatible} onClick={()=>void enqueue()}>Add to queue…</button>
-          <button className="btn btn-sm" type="button" disabled={!!busy||!deliveries.some(j=>j.state==='queued')} onClick={()=>void drain(deliveries.filter(j=>j.state==='queued'))}>Run queue</button>
+          <button className="btn btn-sm" type="button" data-help="delivery-add" disabled={!!busy||!preflight||!!incompatible} onClick={()=>void enqueue()}>Add to queue…</button>
+          <button className="btn btn-sm" type="button" data-help="delivery-run" disabled={!!busy||!deliveries.some(j=>j.state==='queued')} onClick={()=>void drain(deliveries.filter(j=>j.state==='queued'))}>Run queue</button>
         </div>}
         <div className="dialog-footer">
           {busy === 'master' && <>

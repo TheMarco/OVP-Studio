@@ -50,6 +50,8 @@ struct GuidedHelp {
         if step.sheetOpener == "export" && store.showExportSheet { return .export }
         if step.sheetOpener == "connect" && store.showPairingSheet { return .pairing }
         if step.sheetOpener == "shaders" && store.showShaderSheet { return .shader }
+        if step.control == "export", let requirement = setup(in: store),
+           ["mark-in", "mark-out"].contains(requirement.control) { return .timeline }
         switch panel {
         case "Timeline": return .timeline
         case "Color": return .color
@@ -134,6 +136,12 @@ struct GuidedHelp {
     // Keep the instruction and its actual prerequisite together. A guide can
     // visit several different panels as selection and playback change.
     @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
+        if target.control == "suite" && store.activeBranch != "main" {
+            return ("current-cut", "Suite handoffs start from Original Cut. Switching cuts ends this guide. Reopen it on Original to continue.")
+        }
+        if target.control == "collect" && store.activeBranch != "main" {
+            return ("current-cut", "Collect starts from Original Cut. Switching cuts ends this guide. Reopen the guide on Original to continue.")
+        }
         if step.sheetOpener == "shaders" && !store.showShaderSheet {
             return ("shaders", "Click Shader Studio in Motion to continue with this step.")
         }
@@ -220,7 +228,7 @@ struct GuidedHelp {
                 if track.locked { return ("timeline", "That track is locked. Choose a clip on an unlocked track to edit it.") }
             }
         }
-        if step.control == "preview-render" {
+        if step.control == "preview-render" || (step.control == "export" && target.steps.contains { $0.control == "delivery-range" }) {
             guard let start = store.inFrame else {
                 return ("mark-in", "Click the ruler where the section starts, then click In by the playback controls.")
             }

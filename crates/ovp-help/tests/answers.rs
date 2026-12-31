@@ -1132,3 +1132,76 @@ fn existing_proposals_and_live_tasks_skip_the_demo_prompt() {
         }
     }
 }
+
+#[test]
+fn delivery_opens_the_right_step_before_any_file_dialog() {
+    for editor in ["mac", "portable"] {
+        for (q, control) in [
+            ("How do I save a section as MP4?", "mark-in"),
+            ("How do I export all my clips as one video?", "export"),
+            ("How do I save the video made of all my clips?", "export"),
+            (
+                "How do I export my timeline to Premiere Pro?",
+                "interchange-format",
+            ),
+            (
+                "How do I open my timeline in Resolve?",
+                "interchange-format",
+            ),
+            ("Can I export just part of the movie as a MOV?", "mark-in"),
+            ("How do I export a single clip?", "mark-in"),
+            ("How do I export just one of my clips?", "mark-in"),
+            (
+                "How do I export a single clip with all its effects?",
+                "mark-in",
+            ),
+            ("How do I export the whole clip?", "mark-in"),
+            ("How do I make a backup I can restore later?", "current-cut"),
+            (
+                "How do I back up my project so I can open it on another computer?",
+                "current-cut",
+            ),
+            ("How do I export the entire movie?", "export"),
+            ("How do I queue a WAV?", "delivery-audio"),
+            ("How do I send this to Final Cut?", "interchange-format"),
+            ("How do I send a project with all its media?", "current-cut"),
+        ] {
+            let a = ask(
+                q,
+                json!({"editor":editor, "projectOpen":true, "hasClips":true}),
+            );
+            let d = &a["destinations"][0];
+            if control == "export" {
+                assert!(
+                    !d["steps"].to_string().contains("delivery-range"),
+                    "Whole export must not require marks"
+                );
+            }
+            if control == "interchange-format" {
+                assert!(a["excerpts"].to_string().contains("Preview losses"));
+            }
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap_or_default() as usize]["control"],
+                control,
+                "{q} {}",
+                a["source"]["id"]
+            );
+        }
+        for q in [
+            "How do I import a Premiere Pro project?",
+            "How do I open a Premiere project in Studio?",
+            "How do I bring my Premiere project into Studio?",
+        ] {
+            let import = ask(q, json!({"editor":editor, "projectOpen":true}));
+            assert_eq!(import["source"]["id"], "interchange", "{q}");
+            assert_eq!(
+                import["destinations"],
+                json!([]),
+                "{q} must not suggest export"
+            );
+            assert!(import["excerpts"]
+                .to_string()
+                .contains("Import Premiere Pro"));
+        }
+    }
+}

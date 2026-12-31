@@ -77,12 +77,12 @@ agent-first-cut|proposal preview|agent review walkthrough|try agent review|first
 agent-prompt|sample request|example prompt|write a prompt|how to prompt an agent|ask the agent for a cutaway|what should I ask my agent|give an agent instructions|how to talk to agent
 markers|timeline note|add marker|chapter marker|add a note|place a marker|remember a frame|add chapter|mark chapter|resolve a note|find a marker|chapter list|mark a spot|make a note|put a note on the timeline|leave a comment|export chapter times|export chapters|save a chapter marker|jump to marker|set a bookmark
 review-files|share notes|exchange feedback|review notes|import review notes|feedback file|send notes|reviewer comments|notes json|export notes|exchange comments|send timestamped notes|export comments
-range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline|between marks|export part|in out marks|movie part|selected portion|export selection|export video|render movie|save video|render video|export film|master export|share movie|make video file|save movie|save movie file|save as a video|export my film
-presets|delivery format|export codec|ProRes|H264|quality preset
+range-export|export a section|save a section|export part of video|save an excerpt|export a clip|export a segment|export the first seconds|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline|between marks|export part|in out marks|movie part|selected portion|export selection|export video|render movie|save video|render video|export film|master export|share movie|make video file|save movie|save movie file|save as a video|export my film
+presets|email|small file|file size|high quality export|delivery format|export codec|ProRes|H264|quality preset
 queue|queue|batch export|export queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export|failed export|restart failed|retry export|retry job|queue stuck
 interchange|Premiere Pro|import project|OTIO|FCPXML|AAF|EDL|timeline exchange|prproj|Resolve|DaVinci Resolve|Final Cut|FCP|Premiere
-handoff|send frame|send clip|external editor
-collect|project archive|package media|share project|portable copy|include history|private cuts|send project|move to another computer|hand off project|take project to laptop|share film|transfer film
+handoff|NeuralChroma|Audacity Studio|suite handoff|send frame|send clip|external editor
+collect|backup|project backup|back up project|project archive|package media|share project|portable copy|include history|private cuts|send project|move to another computer|hand off project|take project to laptop|share film|transfer film
 missing-tools|greyed out|disabled control|hidden tool|missing button|can't find tool|tool missing|missing tool|control unavailable
 missing-take|lost recording|missing voiceover|recover narration|crash recording|recording crashed|lost take
 restore-revision|restore revision|undo history|older version|roll back cut|restore revision|return to an older version|earlier revision|recover older edit|go back to a version|return to an earlier cut|view edit history|history of changes|earlier version of the edit
@@ -98,7 +98,7 @@ color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|
 color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference|same look|two shots look the same|match my clips|match lighting shots|compare color|match color shots
 exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed|lighter|lighten|blown out|blown highlights|over exposed|hard to see dark|dark picture|lighten shot|brighten video|bright lights
 quick-start|beginner|start editing|first steps|learn Studio|complete beginner|video editing beginner|new to video editing|new to Studio|first video|make my first video|first movie|edit my first video|how to get started|beginner tutorial|getting started|get started|started|editor basics|first edit|basics|begin editing|what does this editor do|editor features|overview|introduction|how to edit a video|learn the basics|what can this editor do|what is this app|what can I do here
-save-project|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
+save-project|restore backup|restore project backup|recover backup|open saved backup|open backup|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
 media-layout|grid|list view|details view|media pool|media bin|compact view|file list|asset grid|small thumbnails|smaller thumbnails|see more files|browse assets|too much scrolling|large cards|compact grid|show more assets|shrink cards|smaller cards|compact cards
 place-media|put video timeline|put a video on the timeline|add clip timeline|move video to timeline|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
 add-music|add background music|put music under video|background song|add soundtrack|add music|add song|music track|import audio|add sound|add audio file|sound effects
@@ -126,7 +126,7 @@ volume|volume|gain|louder|turn up volume|increase volume|make voice louder|audio
 mute|mute|mute clip|mute track|mute audio|unmute|silence clip|disable clip|don't want sound clip|don't want audio clip|turn off audio|turn sound off|turn music off|switch off audio|silence audio|without sound|disable sound|disable audio
 fade-audio|fade music|fade sound|audio fade|fade audio|fade out song|audio fade out|fade dialogue|music stops suddenly|music end softly|sound cuts off abruptly|music die away|music gradually quieter|gradually lower music|volume ramp
 mov|mov|quicktime|export mov|quicktime file|quicktime movie
-mp4|mp4|mpeg4|export mp4|export to mp4|save as mp4
+mp4|send video|video send|share a video|send a movie|share a movie|watchable file|mp4|mpeg4|export mp4|export to mp4|save as mp4
 still-frame|export single frame|export frame|save frame|still frame|save screenshot|export still|grab still|snapshot|save picture
 ask-studio|ask a question|ask questions|help chat|use ask studio|chat with help|open help|F1
 help-answers|studio manual|manual search|source citation|local selection|answer wrong|how answers work|old manual|use manual|read the manual|manual only

@@ -502,7 +502,18 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
         {
             with(&["Render preview", all[focus]])
         }
-        "interchange" if has(&["premiere", "prproj"]) => with(&["Import Premiere Pro"]),
+        "interchange" if crate::search::importing_timeline(text, &terms) => {
+            with(&["Timeline Interchange", "Import Premiere Pro"])
+        }
+        "interchange" => with(&[
+            "Check interchange",
+            "FCPXML carries",
+            "OTIO substitutes",
+            "EDL lists",
+            "AAF has separate",
+            "Timeline Interchange",
+            "Editorial interchange",
+        ]),
         "stems"
             if has(&["whole", "full", "mix"])
                 && !has(&["bus", "track", "effect", "stem", "music", "dialogue"]) =>

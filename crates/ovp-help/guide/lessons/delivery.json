@@ -1,0 +1,428 @@
+{
+  "group": "Export and share",
+  "lessons": [
+    {
+      "id": "range-export",
+      "label": "Export part of a movie",
+      "question": "How do I export only the marked range?",
+      "panel": "Toolbar",
+      "control": "export",
+      "steps": [
+        {
+          "label": "Mark the first frame",
+          "instruction": "Click the ruler above the clips where your short movie should start. Click In by the playback controls.",
+          "detail": "To export one clip, mark its first picture here. In remembers this position without cutting anything. To change the start, move the red line and click In again.",
+          "control": "mark-in",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Mark the last frame",
+          "instruction": "Click the ruler at the last picture you want to include. Click Out. Check that the end comes after the start.",
+          "detail": "Out includes the picture under the red line. For three seconds at 24 frames per second, include 72 pictures, for example frames 0 through 71.",
+          "control": "mark-out",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Check both ends",
+          "instruction": "Open Export at the top right. Wait for Studio to check the recordings.",
+          "detail": "If you want the entire movie instead, leave In to Out off. You do not need to remove the marks.",
+          "control": "export",
+          "need": "timeline"
+        },
+        {
+          "label": "Use just that section",
+          "instruction": "Tick In to Out. Verify the first and last frames. If the option is missing, close Export and set both marks on the timeline.",
+          "detail": "Studio keeps your entire editable timeline. Only the movie you make now uses the marked section. The separate WAV queue always exports the full cut.",
+          "control": "delivery-range"
+        },
+        {
+          "label": "Pick a format",
+          "instruction": "Choose Review for quick feedback, Share for a larger MP4, or Apple ProRes for a MOV. Keep In to Out on.",
+          "detail": "Review and Share use H.264 video for easy playback. ProRes makes a larger file for further editing. Exporting one section leaves everything else in your project.",
+          "control": "delivery-preset"
+        },
+        {
+          "label": "Name the section",
+          "instruction": "Click Choose. Give the movie a new filename ending in .mp4 for Review or Share, or .mov for ProRes.",
+          "detail": "Include a clue in the name, such as Interview opening.mp4, so you can tell this short export from the complete movie. Never use a recording’s original path.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Name the section",
+          "instruction": "Click Browse. Give the movie a new filename ending in .mp4 for Review or Share, or .mov for ProRes.",
+          "detail": "Include a clue in the name, such as Interview opening.mp4, so you can tell this short export from the complete movie. Never use a recording’s original path.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "Click Render Checked Master. Wait for Export Verified. Use Reveal in Finder and play the file, including the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it has verified the result. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "After choosing the destination, click Render master. Wait for verification. Open the saved file and play it through the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it is done. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "mov",
+      "label": "Export a QuickTime movie",
+      "question": "How do I export a QuickTime MOV file?",
+      "panel": "Toolbar",
+      "control": "export",
+      "steps": [
+        {
+          "label": "Open Export",
+          "instruction": "Check the name of the cut beside Cuts, then click Export at the top right. Wait for Studio to check the recordings.",
+          "detail": "An export makes a playable copy. Missing footage can stop the check. Reconnect its drive or ask how to relink before continuing.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose an editing copy",
+          "instruction": "Choose Apple ProRes 422 HQ Mezzanine. Leave In to Out off to make the whole movie.",
+          "detail": "This saves a large, high quality file for someone who needs to edit the picture further. For a small file to watch, ask for an MP4 instead.",
+          "control": "delivery-preset"
+        },
+        {
+          "label": "Name the new file",
+          "instruction": "Click Choose. Find a folder with plenty of space and use a fresh name ending in .mov.",
+          "detail": "A .mov can hold different kinds of video. Changing the letters on a filename cannot turn an MP4 into ProRes. Always check the preset first.",
+          "control": "delivery-file",
+          "editor": "mac"
+        },
+        {
+          "label": "Name the new file",
+          "instruction": "Click Browse. Find a folder with plenty of space and use a fresh name ending in .mov.",
+          "detail": "A .mov can hold different kinds of video. Changing the letters on a filename cannot turn an MP4 into ProRes. Always check the preset first.",
+          "control": "delivery-file",
+          "editor": "portable"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "Click Render Checked Master. Wait for Export Verified. Use Reveal in Finder and play the file, including the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it has verified the result. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "After choosing the destination, click Render master. Wait for verification. Open the saved file and play it through the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it is done. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "presets",
+      "label": "Choose an export format",
+      "question": "Which delivery preset should I pick?",
+      "panel": "Toolbar",
+      "control": "export",
+      "steps": [
+        {
+          "label": "Open Export",
+          "instruction": "Check the name of the cut beside Cuts, then click Export at the top right. Wait for Studio to check the recordings.",
+          "detail": "An export makes a playable copy. Missing footage can stop the check. Reconnect its drive or ask how to relink before continuing.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline"
+        },
+        {
+          "label": "For watching or feedback",
+          "instruction": "For a friend to watch, choose Share. For quick comments or a smaller attachment, choose Review.",
+          "detail": "Both use H.264. Share fits the picture within 1080p and Review within 720p. A portrait video stays tall. A smaller original stays at its own size.",
+          "control": "delivery-preset"
+        },
+        {
+          "label": "For an archive or editor",
+          "instruction": "For a full-size viewing copy, choose Master SDR. For another editor who asked for ProRes, pick Apple ProRes 422 HQ.",
+          "detail": "Master SDR keeps your project resolution. ProRes needs more disk space. Lossless PNG-in-MOV is for checking individual frames. A movie file cannot replace an editable project.",
+          "control": "delivery-preset"
+        },
+        {
+          "label": "Match the filename",
+          "instruction": "Choose a new file. For Review or Share use .mp4. For ProRes or Lossless use .mov. Check the destination and range before rendering.",
+          "detail": "Choose a folder you can find again. The file extension signals how a player should open the movie. Pick the preset before naming the file.",
+          "control": "delivery-file"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "Click Render Checked Master. Wait for Export Verified. Use Reveal in Finder and play the file, including the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it has verified the result. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "After choosing the destination, click Render master. Wait for verification. Open the saved file and play it through the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it is done. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "label": "Queue movies and sound",
+      "question": "How can I queue multiple exports?",
+      "panel": "Toolbar",
+      "control": "export",
+      "steps": [
+        {
+          "label": "Open Export",
+          "instruction": "Check the name of the cut beside Cuts, then click Export at the top right. Wait for Studio to check the recordings.",
+          "detail": "An export makes a playable copy. Missing footage can stop the check. Reconnect its drive or ask how to relink before continuing.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline"
+        },
+        {
+          "label": "Prepare one movie",
+          "instruction": "Choose a preset. Leave In to Out off for the whole movie. If you only need sound, skip to Queue sound.",
+          "detail": "A queue is a list of files to make, one after another. Each job keeps its cut and revision. Edits you make later will not change a job already on the list.",
+          "control": "delivery-preset"
+        },
+        {
+          "label": "Choose where it goes",
+          "instruction": "Use Choose to give this movie its own destination. Check its name and folder.",
+          "detail": "Use a separate filename for each version, for example Interview review.mp4 and Interview master.mov. The full path tells you where to find it later.",
+          "control": "delivery-file",
+          "editor": "mac"
+        },
+        {
+          "label": "Queue a movie",
+          "instruction": "Click Add to Queue. Look for the filename in the list. Change the preset and file name before adding a second version.",
+          "detail": "Nothing starts until you run the queue. If Add to Queue is unavailable, check the status at the top and any warnings near the preset.",
+          "control": "delivery-add",
+          "editor": "mac"
+        },
+        {
+          "label": "Queue a movie",
+          "instruction": "Click Add to queue. Choose a folder and a new filename. Check the entry in the list before adding another version.",
+          "detail": "Each job needs its own destination. Try Interview review.mp4 and Interview master.mov. If the button is unavailable, look for warnings about the source files or preset.",
+          "control": "delivery-add",
+          "editor": "portable"
+        },
+        {
+          "label": "Queue sound",
+          "instruction": "For audio, open Queue full WAV and choose Full mix, a track or a bus. Give the WAV its own name. Skip this for movies only.",
+          "detail": "Full mix is everything audible together. A track isolates one row. A bus groups several tracks. All of these jobs include the full cut, even if you marked a short movie range.",
+          "control": "delivery-audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Queue sound",
+          "instruction": "For audio, pick Full mix, a track or a bus. Click Queue full WAV and name the file. Skip this for movies only.",
+          "detail": "Full mix is everything audible together. A track isolates one row. A bus groups several tracks. All of these jobs include the full cut, even if you marked a short movie range.",
+          "control": "delivery-audio",
+          "editor": "portable"
+        },
+        {
+          "label": "Run the queue",
+          "instruction": "Read back the list. Remove any wrong jobs, then click Run Queue when you are ready. Keep Studio open.",
+          "detail": "If there are no waiting files, queue a movie or WAV first. Reopening this project restores saved jobs on this device. Check their destinations before starting again.",
+          "control": "delivery-run"
+        },
+        {
+          "label": "Check each result",
+          "instruction": "If a job failed, check the source drive and destination, then click Retry on that job. Play the finished files to check them.",
+          "detail": "Retry starts that file again from the beginning. To use a newer edit instead, remove the old job and queue the new revision.",
+          "control": "delivery-jobs"
+        }
+      ]
+    },
+    {
+      "id": "still-frame",
+      "label": "Save a picture from a video",
+      "question": "How do I export one single frame?",
+      "panel": "Tools",
+      "control": "still",
+      "steps": [
+        {
+          "label": "Find the picture",
+          "instruction": "Pause playback. Click the ruler above the clips and check the picture in the viewer. Step one frame at a time until it looks right.",
+          "detail": "A frame is one picture in the movie. The red line is the playhead. The PNG will show that moment in the active cut, with any visible titles and effects.",
+          "control": "still",
+          "need": "timeline"
+        },
+        {
+          "label": "Save the picture",
+          "instruction": "Click Still PNG and choose a folder and filename. You can leave the In and Out marks alone.",
+          "detail": "PNG is a single image. It has no motion or sound. Try a unique name like Cover.png so it is easy to find.",
+          "control": "still",
+          "need": "timeline"
+        },
+        {
+          "label": "Check your file",
+          "instruction": "Open the saved image. Check the edges and any text. If it is black, move the red line over a visible picture and try again.",
+          "detail": "A tiny gap between clips can be hard to see when zoomed out. If a title is in the way, choose a frame just before or after it.",
+          "control": "still",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "interchange",
+      "label": "Send a timeline to another editor",
+      "question": "How do I send a timeline via AAF?",
+      "panel": "Tools",
+      "control": "interchange",
+      "steps": [
+        {
+          "label": "Choose the receiving format",
+          "instruction": "In Check interchange, choose a format the other editor accepts. If you are unsure, ask the recipient first.",
+          "detail": "Timeline exchange passes edit decisions between apps. Ask the recipient which format they can open. A movie lets them watch your cut but does not give them its individual clips.",
+          "control": "interchange-format",
+          "need": "timeline"
+        },
+        {
+          "label": "See what might change",
+          "instruction": "Click Preview losses. Check the issue counts before writing the file.",
+          "detail": "A loss means something may look or sound different in the other app. For example, a mask transition can become a dissolve. Send a reference movie and separate captions for comparison.",
+          "control": "interchange-check",
+          "need": "timeline"
+        },
+        {
+          "label": "Write the timeline",
+          "instruction": "Use File → Timeline Interchange at the top of the screen. Choose the matching Export item and a new file. Review any loss report.",
+          "detail": "For linked AAF, choose Export Linked AAF and give the recipient access to the source media. The AAF composition manifest is a JSON description. Confirm which one they need.",
+          "control": "interchange",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the export window",
+          "instruction": "Click Export at the top right. Look for Editorial interchange.",
+          "detail": "Exporting a timeline has a separate button from rendering a movie. AAF here produces a JSON description. If you need a linked AAF, the Mac editor has a separate option for that.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Write the timeline",
+          "instruction": "In Editorial interchange, select the same format as before. Click the Export button beside it and choose a new file.",
+          "detail": "Check the reported losses. Send the source media the recipient needs along with the timeline. Keep your original project in case anything needs rebuilding.",
+          "control": "delivery-interchange",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "collect",
+      "label": "Copy a project with its media",
+      "question": "How do I send a project and all media to someone else?",
+      "panel": "Toolbar",
+      "control": "collect",
+      "steps": [
+        {
+          "label": "Check the cut first",
+          "instruction": "Check the cut name near the top. To collect, you must be on Original Cut. If you change cuts, reopen this guide there.",
+          "detail": "A project copy is for further editing. To share one watchable file instead, export an MP4. Review what is in your project before giving a copy to someone else.",
+          "control": "current-cut"
+        },
+        {
+          "label": "Keep drafts private",
+          "instruction": "Leave Include edit history and all alternate cuts off unless you mean to share every draft and earlier edit.",
+          "detail": "This checkbox is in the Collect save window. Know your choice before opening it. The copy includes media, so also check your media pool for anything private.",
+          "control": "current-cut",
+          "editor": "mac"
+        },
+        {
+          "label": "Keep drafts private",
+          "instruction": "When asked, choose Original Cut Only unless you mean to include earlier edits and every alternate cut.",
+          "detail": "Include History also copies your private drafts. The copy includes media, so check your media pool for anything private before collecting.",
+          "control": "collect",
+          "editor": "portable"
+        },
+        {
+          "label": "Make the copy",
+          "instruction": "Choose File → Collect Project and Media at the top of the screen. Use a new .ovp name and location. Check the history choice, then Collect.",
+          "detail": "The project you are editing stays open. Wait for the collected message. Keep the copy together when transferring it to another computer.",
+          "control": "current-cut",
+          "editor": "mac"
+        },
+        {
+          "label": "Make the copy",
+          "instruction": "Click Collect Media. Give the copy a new .ovp name and location, then choose what to include. Wait for collection to finish.",
+          "detail": "The project you are editing stays open. Keep the copy together when transferring it to another computer.",
+          "control": "collect",
+          "editor": "portable"
+        },
+        {
+          "label": "Test on the other computer",
+          "instruction": "Open the copy. If you included history, use Restore History on first open to keep those drafts. Play a few clips and check titles and colors.",
+          "detail": "Some fonts, effects and color profiles need to be installed separately. If unsure which history to use, choose Cancel and decide later. Keep your originals until you verify the copy.",
+          "control": "current-cut"
+        }
+      ]
+    },
+    {
+      "id": "handoff",
+      "editor": "mac",
+      "label": "Retouch a frame or sound on Mac",
+      "question": "How do I send a frame to NeuralChroma?",
+      "panel": "Toolbar",
+      "control": "suite",
+      "steps": [
+        {
+          "label": "Begin on Original Cut",
+          "instruction": "Check the cut name at the top. In the Suite menu you can send one frame to NeuralChroma or the sound of one clip to Audacity Studio.",
+          "detail": "Studio prepares a working file to edit in the other app. Keep the originals, the exported folder and its two small companion files until you finish.",
+          "control": "current-cut",
+          "need": "timeline"
+        },
+        {
+          "label": "For a frame",
+          "instruction": "Pause at a picture. Choose Suite → Send Current Frame to NeuralChroma. Save the edited PNG at its original size. For audio, skip to the next step.",
+          "detail": "This uses one visible picture. Keep the color space and dimensions. A returned movie contributes only its first picture. Skip the audio step if you sent a frame.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "For sound",
+          "instruction": "Select one normal-speed audio clip. Choose Suite → Send Selected Clip to Audacity Studio. Return a 48 kHz stereo WAV.",
+          "detail": "Select a sound strip on A1 or A2. Keep any extra audio at the ends so Studio can line up your changes. Leave the timing of the target clip alone while you work.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Bring back your work",
+          "instruction": "Choose Suite → Import Verified Suite Handoff Return. Pick handoff.json in the working folder, then the finished picture or sound.",
+          "detail": "Keep context.sha256 in that folder. The two files tell Studio where the edit belongs. If the clip changed, prepare a fresh handoff before trying again.",
+          "control": "current-cut"
+        },
+        {
+          "label": "Compare before approving",
+          "instruction": "In Agent Review, check the returned change. Only approve if the right frame or clip will change.",
+          "detail": "A new picture appears for one frame on its own track. Edited sound keeps the clip’s fades, effects and mix settings. Listen at both ends to check the join.",
+          "control": "review",
+          "panel": "Agent Review"
+        }
+      ]
+    }
+  ]
+}

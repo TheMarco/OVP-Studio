@@ -225,6 +225,26 @@ pub(crate) fn target(
     } else {
         topic
     };
+    // Project import is a separate operation from exporting an edit.
+    if topic == "interchange" && crate::search::importing_timeline(text, terms) {
+        return None;
+    }
+    if topic == "handoff" {
+        let mut guide = crate::lessons::find(topic, editor)?;
+        if asks_about(&["import", "return", "back"]) {
+            guide.begin_where(|s| s.label == "Bring back your work");
+        } else if asks_about(&["audacity", "audio", "sound", "wav"]) {
+            guide.begin_where(|s| s.label == "For sound");
+        }
+        return Some(guide);
+    }
+    if matches!(topic, "mp4" | "mov" | "range-export") {
+        if crate::search::partial_movie(text, terms) {
+            return crate::lessons::find("range-export", editor);
+        } else if topic == "range-export" {
+            return crate::lessons::find("mp4", editor);
+        }
+    }
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
             "markers"
@@ -344,6 +364,15 @@ pub(crate) fn target(
                     return Some(lesson);
                 }
             }
+            "queue" if asks_about(&["failed", "retry", "interrupted", "restart", "resume"]) => {
+                "delivery-jobs"
+            }
+            "queue"
+                if asks_about(&["wav", "audio", "sound", "stem"])
+                    && !asks_about(&["movie", "video"]) =>
+            {
+                "delivery-audio"
+            }
             "reverse-freeze" if asks_about(&["reverse", "backward", "backwards"]) => "reverse",
             _ => return Some(lesson),
         };
@@ -351,16 +380,6 @@ pub(crate) fn target(
         return Some(lesson);
     }
     let (control, panel, label, instruction) = match topic {
-        "mov" | "presets" | "range-export" => (
-            "export", "Toolbar", "Export",
-            "Open Export to choose a preset and check the range before saving.",
-        ),
-        "still-frame" => (
-            "still",
-            "Tools",
-            "Still PNG",
-            "Pause on the frame you want. Choose Still PNG… to pick a filename.",
-        ),
         "close-color" if editor == Editor::Mac => (
             "edit-mode", "Toolbar", "Back to Edit",
             "Click Edit at the top left to hide Color and keep your adjustments. The Close button on the panel does the same thing.",

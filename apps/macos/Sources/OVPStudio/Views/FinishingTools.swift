@@ -104,13 +104,13 @@ struct FinishingTools: View {
         }
       }
     }
-    DisclosureGroup("Check interchange") {
+    HelpDisclosure("Check interchange", "interchange", reveals: ["interchange-format", "interchange-check"]) {
       VStack(alignment: .leading) {
         Picker("Format", selection: $format) {
           ForEach(["otio", "fcpxml", "edl", "aaf"], id: \.self) { f in
             Text(f == "aaf" ? "AAF manifest" : f.uppercased()).tag(f)
           }
-        }
+        }.helpSpotlight("interchange-format")
         Button("Preview losses") {
           let requestKey = key
           store.editAction("interchangeCheck", ["format": format]) { r in
@@ -122,7 +122,7 @@ struct FinishingTools: View {
               ] + items).joined(separator: "\n")
             checked = requestKey
           }
-        }
+        }.helpSpotlight("interchange-check")
         if checked == key { Text(report).textSelection(.enabled) }
         Text(
           "Send a reference movie and a subtitle sidecar for effects and captions the receiving editor cannot preserve."
