@@ -719,6 +719,10 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
                 let path = format!("/sequences/{sequence_id}/transitions/{tr_id}");
                 match &trn.kind {
                     TransitionKind::Dissolve => report.preserved_transitions += 1,
+                    TransitionKind::Mask(_) => report.add_loss(
+                        "warning", path, "transition.mask",
+                        "FCPXML keeps the timing only. Recreate the media mask in Final Cut.",
+                    ),
                     TransitionKind::Spatial(kind) => report.add_loss(
                         "warning", path, "transition.spatial",
                         format!("FCPXML keeps the timing as a generic transition. Recreate the {kind:?} effect in Final Cut."),
@@ -738,6 +742,7 @@ pub fn export_fcpxml(project: &Project, sequence_id: &str) -> OvpResult<(String,
     // FCPXML transitions are only emitted on the primary storyline.
     for (id, tr) in by_left.into_values().flatten() {
         let (feature, name) = match &tr.kind {
+            TransitionKind::Mask(_) => ("transition.mask", "Media mask".into()),
             TransitionKind::Spatial(kind) => ("transition.spatial", format!("{kind:?}")),
             TransitionKind::Envelope(_) => ("transition.envelope", "Custom mix".into()),
             TransitionKind::EqualPower => ("transition.equalPower", "Equal-power".into()),

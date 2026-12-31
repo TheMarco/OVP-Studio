@@ -118,6 +118,19 @@ char *ovp_present_metal_frame_preview_json(
     void *ca_metal_layer
 );
 
+// Only active playback may use reduced-size frames from the temporary preview cache.
+char *ovp_present_metal_viewer_json(
+    OvpEngine *eng,
+    const char *seq_id,
+    int64_t frame,
+    const char *branch,
+    const char *compare_proposal_id,
+    float wipe_fraction,
+    const char *live_override_json,
+    bool playing,
+    void *ca_metal_layer
+);
+
 // Render a single thumbnail/frame as PNG bytes (base64 JSON) for Media Pool cards
 char *ovp_render_thumbnail_base64_json(OvpEngine *eng, const char *asset_id, const char *stream_id);
 char *ovp_render_thumbnail_base64_on_branch_json(OvpEngine *eng, const char *branch, const char *asset_id, const char *stream_id);

@@ -49,22 +49,17 @@ test -s "$root/WebView2Loader.dll"
 cp -R "$MSYSTEM_PREFIX/share/licenses/." "$root/Notices/"
 pacman -Q > "$root/BuildPackages.txt"
 "$root/ffmpeg.exe" -version > "$root/FFmpeg-build.txt"
-ffpkg="$(pacman -Q mingw-w64-ucrt-x86_64-ffmpeg)"
-# Capture the exact package owners and versions of the bundled runtime.
+# Preserve the association between each file and its installed package.
+# The SDK loader is a separate redistribution, checked by windows_sources.py.
 for binary in "$root"/*.dll "$root"/ff*.exe; do
-    source="$MSYSTEM_PREFIX/bin/$(basename "$binary")"
-    [[ -f "$source" ]] || continue
-    pacman -Qoq "$source"
-done | sort -u | while read -r package; do
-    pacman -Q "$package"
+    name="$(basename "$binary")"
+    [[ "$name" != WebView2Loader.dll ]] || continue
+    owner="$(pacman -Qoq "$MSYSTEM_PREFIX/bin/$name")"
+    version="$(pacman -Q "$owner")"
+    printf '%s\t%s\n' "$name" "$version"
 done > "$stage/owners.txt"
-# Use pinned source digests offline. New codec revisions require a matching
-# MSYS2 archive before their source notices can be generated.
-python scripts/windows_sources.py \
-    --owners "$stage/owners.txt" \
-    --runtime-out "$root/Runtime-sources.txt" \
-    --ffmpeg-pkg "$ffpkg" \
-    --ffmpeg-out "$root/FFmpeg-source.txt"
+python scripts/windows_sources.py --owners "$stage/owners.txt" \
+    --db /var/lib/pacman/local --root "$root"
 # Remove the build toolchain from executable search paths for the installation test.
 cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
 (
@@ -77,4 +72,4 @@ cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
     [[ "${frames%$'\r'}" == 144 ]]
 )
 (cd "$stage" && zip -q -r studio.zip "OVP Studio")
-mv "$stage/studio.zip" "$out/OVP-Studio-0.6.1-windows-x64.zip"
+mv "$stage/studio.zip" "$out/OVP-Studio-0.8.0-windows-x64.zip"

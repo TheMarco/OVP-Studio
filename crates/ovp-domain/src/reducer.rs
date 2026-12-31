@@ -6,7 +6,7 @@ use ovp_format::{
     digest_serialize, is_valid_id, now_utc_iso, Clip, ClipFades, ClipSource, EditEdge, EditMode,
     ErrorCode, Operation, OvpError, OvpResult, ParamValue, Project, Receipt, ReceiptStatus,
     RemoveMode, Sequence, Stream, TimeMode, TimelineEdit, TrackKind, TrackMix, Transaction,
-    SCHEMA_VERSION,
+    TransitionKind, SCHEMA_VERSION,
 };
 use ovp_time::{frame_sample, Rational, MAX_SAFE_INT};
 use serde_json::Value;
@@ -744,6 +744,16 @@ pub fn apply_operation(p: &mut Project, op: &Operation) -> OvpResult<()> {
                 ));
             }
             for seq in p.sequences.values() {
+                if seq
+                    .transitions
+                    .values()
+                    .any(|t| matches!(&t.kind, TransitionKind::Mask(m) if &m.asset_id == asset_id))
+                {
+                    return Err(OvpError::new(
+                        ErrorCode::InUse,
+                        format!("asset {asset_id} is a transition mask"),
+                    ));
+                }
                 for clip in seq.clips.values() {
                     if let ClipSource::Asset { asset_id: used, .. } = &clip.source {
                         if used == asset_id {

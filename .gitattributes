@@ -6,3 +6,6 @@ OVP-Developer-Kit-v5/motion.json text eol=lf
 # Distribute the same help bytes in the application, MCP resource and SDK.
 OVP-Developer-Kit-v5/MCP-GUIDE.md text eol=lf
 OVP-Developer-Kit-v5/Studio-Help.html text eol=lf
+licenses/** text eol=lf
+# Two upstream package headings use seven equals signs as underlines.
+licenses/windows/RuntimeNotices.txt conflict-marker-size=16

@@ -71,12 +71,18 @@ warp = obj(dict(type={"const":"core.timewarp"}, version={"const":"1.0.0"}, enabl
 
 motion = (KIT.parent / "crates/ovp-domain/src/motion.json").read_bytes()
 (KIT/"motion.json").write_bytes(motion)
+mask = obj(dict(assetId=ID,streamId=ID,softness=dict(type="integer",minimum=0,maximum=100),
+                direction=dict(enum=["normal","mirrorX","mirrorY","rotate180"]),
+                invert=dict(type="boolean"),reverse=dict(type="boolean")))
+
 def studio_tools():
     number=dict(type="number")
     frame=dict(type="integer",minimum=0,maximum=MAX)
     flag=dict(type="boolean")
     text=dict(type="string")
     data=dict(type="object")
+    key = obj(dict(at=frame,value=number,toNext=dict(enum=["linear","hold"])))
+    key["properties"]["generated"] = flag
     known=dict(enum=list(json.loads(motion)["effects"]))
     effects=array(dict(type="object",properties=dict(type=known,params=data),required=["type"],additionalProperties=False),0,128)
     package=obj(dict(manifest=data,source=dict(type="string",minLength=1,maxLength=8192)))
@@ -101,12 +107,14 @@ def studio_tools():
         tool("shader_apply","Compile a shader edit for proposal_stage using an approved hash. Use clipId for a clip effect, effectId to update it, auxClipId for a second input, or start and length for a new layer.",dict(hash=shader_hash,enabled=flag,start=frame,length=frame,**shader_args),["hash"]),
         tool("shader_remove","Compile removal of a shader effect for proposal_stage.",dict(clipId=ID,effectId=ID),["clipId","effectId"]),
         tool("motion_catalog","Discover editable picture effects, defaults, shader tokens, numeric limits, map inputs and title modes. Pass family to resolve report.font.fontHash. OVP Manrope travels with Studio. Use motion_compile, then proposal_stage.",dict(family=text)),
-        tool("editor_compile","Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking, music remix and design edits. For remixMusic send clipId and target length in frames. Check actualFrames before apply=true. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
-            dict(action=dict(enum=["sourceEdit","matchFrame","organize","pasteClips","duplicate","pasteAttributes","slip","roll","slide","closeGap","marker","captions","importCaptions","editCaption","splitCaption","mergeCaption","exportCaptions","captionVisibility","captionStyle","extractRange","detectScenes","stabilize","syncAudio","duckMusic","remixMusic","reviewImport","reviewExport","exportChapters","resolveNote","transcriptSearch","template","ease","animationInfo","beatCut","angleCut","angleTake","visualSearch","routeAudio","audioMeter","editCompound","compound","unpack","interpolation","mixTrack","interchangeCheck","portrait","transition"]),partId=ID,clipId=ID,clipIds=array(ID,1,500),assetId=ID,assetIds=array(ID,1,500),trackId=ID,videoTrack=ID,audioTrack=ID,
+        tool("editor_compile","Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking, music remix and design edits. Use previewRange command render with start and exclusive end, then status, cancel or clear. Use clipUsage with assetId to find uses across permitted cuts. For ease with curve bezier send controlPoints [x1,y1,x2,y2]. For copyKeyframes use firstKey through lastKey in clip-local picture frames or audio samples. Pass keyframes and keyRate unchanged to pasteKeyframes at a sequence frame. For transition kind mask send mask. For levelAudio use clipId, targetLufs and maxGainDb. Check the report before apply=true. For remixMusic send clipId and target length in frames. Check actualFrames before apply=true. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
+            dict(action=dict(enum=["sourceEdit","matchFrame","organize","pasteClips","duplicate","pasteAttributes","slip","roll","slide","closeGap","marker","captions","importCaptions","editCaption","splitCaption","mergeCaption","exportCaptions","captionVisibility","captionStyle","extractRange","detectScenes","stabilize","syncAudio","duckMusic","levelAudio","remixMusic","reviewImport","reviewExport","exportChapters","resolveNote","transcriptSearch","template","ease","animationInfo","copyKeyframes","pasteKeyframes","previewRange","clipUsage","beatCut","angleCut","angleTake","visualSearch","routeAudio","audioMeter","editCompound","compound","unpack","interpolation","mixTrack","interchangeCheck","portrait","transition"]),partId=ID,clipId=ID,clipIds=array(ID,1,500),assetId=ID,assetIds=array(ID,1,500),trackId=ID,videoTrack=ID,audioTrack=ID,
+                 command=dict(enum=["render","status","cancel","clear"]),mask=mask,controlPoints=array(dict(type="number",minimum=0,maximum=1),4,4),
+                 firstKey=frame,lastKey=frame,keyRate=rat(1),keyframes=array(key,1,100000),
                  frame=frame,samples=frame,limit=frame,busId=ID,output=ID,layout=text,matrix=dict(type="array"),switches=array(obj(dict(at=frame,assetId=ID,sourceIn=frame)),1,500),media=dict(enum=["video","audio","both"]),mode=text,at=frame,sourceIn=frame,sourceOut=frame,linked=flag,fromClipId=ID,category=text,
                  delta=dict(type="integer",minimum=-MAX,maximum=MAX),bin=text,tags=text,favorite=text,removeFavorite=text,label=text,kind=text,markerId=ID,remove=flag,
                  start=frame,end=frame,length=frame,text=text,language=text,keepTimecodes=flag,enabled=flag,format=text,sensitivity=number,strength=number,apply=dict(anyOf=[flag,dict(enum=["markers","split","review"])]),
-                 splitFrames=array(frame,0,450),markerFrames=array(frame,0,450),method=text,gainDb=number,pan=number,solo=flag,referenceClap=frame,takeClap=frame,referenceId=ID,voiceId=ID,reductionDb=number,attackMs=number,releaseMs=number,maxSeconds=frame,allowStale=flag,resolved=flag,query=text,transcript=data,
+                 splitFrames=array(frame,0,450),markerFrames=array(frame,0,450),method=text,gainDb=number,pan=number,solo=flag,referenceClap=frame,takeClap=frame,referenceId=ID,voiceId=ID,reductionDb=number,targetLufs=dict(type="number",minimum=-36,maximum=-10),maxGainDb=dict(type="number",minimum=1,maximum=18),attackMs=number,releaseMs=number,maxSeconds=frame,allowStale=flag,resolved=flag,query=text,transcript=data,
                  effectId=ID,param=text,preset=text,curve=text,brand=text,follow=flag,every=frame,name=text),["action"]),
         tool("motion_compile","Compile a layer, title update, karaoke timing, effect, removal, audio link or markers. Returns a validated transaction for proposal_stage. Frames are local for keyframes and karaoke words. For a layer provide optional text and ordered effects. For a link use target effect ID, param, source and low/high.",
             dict(action=dict(enum=["layer","title","karaoke","effect","remove","link","markers"]),clipId=ID,effectId=ID,type=known,params=data,enabled=flag,
@@ -157,7 +165,7 @@ def update(s, dual):
     if "speed" in p and "n" in p["speed"].get("properties",{}):
         p["speed"]=rat(-MAX)
     if {"kind","left","right","before","after"} <= p.keys():
-        p["kind"]={"oneOf":[p["kind"],envelope,dict(type="object",required=["spatial"],properties=dict(spatial=dict(enum=["dip","wipe","push","zoom"])),additionalProperties=False)]}
+        p["kind"]={"oneOf":[p["kind"],envelope,dict(type="object",required=["spatial"],properties=dict(spatial=dict(enum=["dip","wipe","push","zoom"])),additionalProperties=False),obj(dict(mask=mask))]}
         p["before"]["minimum"]=0
         s["if"]=dict(properties=dict(before={"const":0}))
         s["then"]=dict(properties=dict(kind={"const":"dissolve"}))

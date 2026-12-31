@@ -56,9 +56,26 @@ struct SidebarPanelsView: View {
 
     // MARK: - 1. Media Pool + BS.1770 Loudness Card
 
+    private func usedAssets(_ p: ProjectModel) -> Set<String> {
+        var used = Set<String>()
+        for sequence in p.sequences.values {
+            for clip in sequence.clips.values {
+                if let id = clip.source.assetId { used.insert(id) }
+                for effect in clip.effects.values where ["motion.mask", "motion.depth"].contains(effect.type) {
+                    if let id = effect.params["assetId"]?.stringValue { used.insert(id) }
+                }
+            }
+            for t in sequence.transitions.values {
+                if case .object(let kind) = t.kind, case .object(let mask) = kind["mask"],
+                   let id = mask["assetId"]?.stringValue { used.insert(id) }
+            }
+        }
+        return used
+    }
+
     private func filteredAssets(_ p: ProjectModel) -> [String] {
         let viewer = store.sourceViewer
-        let used = Set(store.sequence?.clips.values.compactMap { $0.source.assetId } ?? [])
+        let used = ["Used", "Unused"].contains(viewer.filter) ? usedAssets(p) : []
         return p.assets.keys.sorted().filter { id in
             guard let a = p.assets[id] else { return false }
             switch viewer.filter {

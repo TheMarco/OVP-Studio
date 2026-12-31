@@ -240,6 +240,70 @@ pub fn import_history(dir: &Path) -> OvpResult<()> {
 mod tests {
     use super::*;
     #[test]
+    fn collect_keeps_mask_only_media_and_usage_in_nested_sequences() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("original");
+        let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        fs::create_dir_all(src.join("media")).unwrap();
+        fs::copy(
+            kit.join("media/numbered.mov"),
+            src.join("media/numbered.mov"),
+        )
+        .unwrap();
+        let mut p: Project = parse_dto(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let mut mask = p.assets["roll"].clone();
+        mask.uri = "media/mask.pgm".into();
+        fs::write(src.join(&mask.uri), b"P2\n2 1\n255\n0 255\n").unwrap();
+        mask.sha256 = media_path::content_hash(&src.join(&mask.uri), false, |_, _| {}).unwrap();
+        mask.streams = BTreeMap::from([(
+            "still".into(),
+            Stream::Still {
+                width: 2,
+                height: 1,
+                color: "srgb/rgb/full".into(),
+            },
+        )]);
+        p.assets.insert("mask".into(), mask);
+        let s = p.sequences.get_mut("main").unwrap();
+        s.clips.get_mut("opening").unwrap().length = 24;
+        let mut next = s.clips["opening"].clone();
+        next.start = 24;
+        s.clips.insert("next".into(), next);
+        s.transitions.insert(
+            "mix".into(),
+            serde_json::from_value(serde_json::json!({
+                "left":"opening","right":"next","before":2,"after":2,
+                "kind":{"mask":{"assetId":"mask","streamId":"still","direction":"normal",
+                "softness":10,"invert":false,"reverse":false}}
+            }))
+            .unwrap(),
+        );
+        p.sequences
+            .insert("child".into(), p.sequences["main"].clone());
+        let host = SessionHost::open(tmp.path().join("origin.sqlite"), Some(&p), None).unwrap();
+        let human = host.local_reviewer();
+        let usage = host.clip_usage(&human, "main", "mask").unwrap();
+        let rows = usage["report"]["uses"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows
+            .iter()
+            .any(|r| r["sequenceId"] == "child" && r["start"] == 22 && r["end"] == 26));
+        let dst = tmp.path().join("Copy.ovp");
+        host.export_package(&human, &src, &dst, false, |_, _| Ok(()))
+            .unwrap();
+        let copy = load_editor_project(&dst, false).unwrap();
+        verify_material(&dst, &copy).unwrap();
+        assert_ne!(copy.assets["mask"].uri, p.assets["mask"].uri);
+        assert_eq!(
+            copy.sequences["main"].transitions,
+            p.sequences["main"].transitions
+        );
+    }
+
+    #[test]
     fn portable_history_relinks_replays_and_excludes_local_access() {
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("original");

@@ -41,7 +41,10 @@ def build(output):
         'Build and run the examples from this folder. The V4 reference is included for compatibility.\n\n'
         '[Shader SDK](OVP-Shader-SDK/README.md) · '
         '[MCP editing guide](OVP-Developer-Kit-v5/MCP-GUIDE.md) · '
-        '[Offline editor manual](OVP-Developer-Kit-v5/Studio-Help.html)\n')
+        '[Offline editor manual](OVP-Developer-Kit-v5/Studio-Help.html)\n\n'
+        'The four Rust crates use [Apache-2.0](LICENSE-APACHE). '
+        'The shader examples, schema and guide retain their '
+        '[separate license](OVP-Shader-SDK/README.md#license).\n')
     manifest = (ROOT/'Cargo.toml').read_text()
     common = manifest[manifest.index('[workspace.package]'):manifest.index('[workspace.dependencies]')]
     # The standalone SDK builds the same host proc macros on macOS.

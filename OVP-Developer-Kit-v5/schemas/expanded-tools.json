@@ -4359,6 +4359,58 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mask": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "streamId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "softness": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "direction": {
+                            "enum": [
+                              "normal",
+                              "mirrorX",
+                              "mirrorY",
+                              "rotate180"
+                            ]
+                          },
+                          "invert": {
+                            "type": "boolean"
+                          },
+                          "reverse": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "streamId",
+                          "softness",
+                          "direction",
+                          "invert",
+                          "reverse"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "mask"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
@@ -8829,6 +8881,58 @@
                         ]
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mask": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "streamId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "softness": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "direction": {
+                            "enum": [
+                              "normal",
+                              "mirrorX",
+                              "mirrorY",
+                              "rotate180"
+                            ]
+                          },
+                          "invert": {
+                            "type": "boolean"
+                          },
+                          "reverse": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "streamId",
+                          "softness",
+                          "direction",
+                          "invert",
+                          "reverse"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "mask"
+                    ],
                     "additionalProperties": false
                   }
                 ]
@@ -13342,6 +13446,58 @@
                         ]
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mask": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "streamId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "softness": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "direction": {
+                            "enum": [
+                              "normal",
+                              "mirrorX",
+                              "mirrorY",
+                              "rotate180"
+                            ]
+                          },
+                          "invert": {
+                            "type": "boolean"
+                          },
+                          "reverse": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "streamId",
+                          "softness",
+                          "direction",
+                          "invert",
+                          "reverse"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "mask"
+                    ],
                     "additionalProperties": false
                   }
                 ]
@@ -17869,6 +18025,58 @@
                         ]
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mask": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "streamId": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                            "maxLength": 80
+                          },
+                          "softness": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "direction": {
+                            "enum": [
+                              "normal",
+                              "mirrorX",
+                              "mirrorY",
+                              "rotate180"
+                            ]
+                          },
+                          "invert": {
+                            "type": "boolean"
+                          },
+                          "reverse": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "streamId",
+                          "softness",
+                          "direction",
+                          "invert",
+                          "reverse"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "mask"
+                    ],
                     "additionalProperties": false
                   }
                 ]
@@ -23139,7 +23347,7 @@
     },
     {
       "name": "editor_compile",
-      "description": "Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking, music remix and design edits. For remixMusic send clipId and target length in frames. Check actualFrames before apply=true. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
+      "description": "Compile source ranges, trim, organize, clipboard, notes, captions, scene, sync, ducking, music remix and design edits. Use previewRange command render with start and exclusive end, then status, cancel or clear. Use clipUsage with assetId to find uses across permitted cuts. For ease with curve bezier send controlPoints [x1,y1,x2,y2]. For copyKeyframes use firstKey through lastKey in clip-local picture frames or audio samples. Pass keyframes and keyRate unchanged to pasteKeyframes at a sequence frame. For transition kind mask send mask. For levelAudio use clipId, targetLufs and maxGainDb. Check the report before apply=true. For remixMusic send clipId and target length in frames. Check actualFrames before apply=true. Read the guide. at, sourceIn and exclusive sourceOut are sequence frames. clipIds selects a group. Signed delta is in frames. Report-only unless a transaction is returned. Use proposal_stage for approval.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -23184,6 +23392,7 @@
               "stabilize",
               "syncAudio",
               "duckMusic",
+              "levelAudio",
               "remixMusic",
               "reviewImport",
               "reviewExport",
@@ -23193,6 +23402,10 @@
               "template",
               "ease",
               "animationInfo",
+              "copyKeyframes",
+              "pasteKeyframes",
+              "previewRange",
+              "clipUsage",
               "beatCut",
               "angleCut",
               "angleTake",
@@ -23258,6 +23471,130 @@
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
             "maxLength": 80
+          },
+          "command": {
+            "enum": [
+              "render",
+              "status",
+              "cancel",
+              "clear"
+            ]
+          },
+          "mask": {
+            "type": "object",
+            "properties": {
+              "assetId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                "maxLength": 80
+              },
+              "streamId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                "maxLength": 80
+              },
+              "softness": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "direction": {
+                "enum": [
+                  "normal",
+                  "mirrorX",
+                  "mirrorY",
+                  "rotate180"
+                ]
+              },
+              "invert": {
+                "type": "boolean"
+              },
+              "reverse": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "assetId",
+              "streamId",
+              "softness",
+              "direction",
+              "invert",
+              "reverse"
+            ],
+            "additionalProperties": false
+          },
+          "controlPoints": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "firstKey": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastKey": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "keyRate": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "d": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "n",
+              "d"
+            ],
+            "additionalProperties": false
+          },
+          "keyframes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "value": {
+                  "type": "number"
+                },
+                "toNext": {
+                  "enum": [
+                    "linear",
+                    "hold"
+                  ]
+                },
+                "generated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "at",
+                "value",
+                "toNext"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100000
           },
           "frame": {
             "type": "integer",
@@ -23492,6 +23829,16 @@
           },
           "reductionDb": {
             "type": "number"
+          },
+          "targetLufs": {
+            "type": "number",
+            "minimum": -36,
+            "maximum": -10
+          },
+          "maxGainDb": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 18
           },
           "attackMs": {
             "type": "number"

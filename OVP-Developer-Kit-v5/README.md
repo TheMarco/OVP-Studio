@@ -28,6 +28,17 @@ A matching Apple Silicon validator is included in the Mac application under `Con
 - [Practice subtitles](examples/north-atlantic.srt) follow the three shots of the 24 fps [North Atlantic project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip). Open the untrimmed project and follow the [caption exercise](Studio-Help.html#practice-captions). The second cue covers frames 96 through 167.
 - Read the [operation rules](OVP-Architecture-v5.md) for linked splits, marker movement, caption batches and editable animation keys. Keep each ordered transaction intact when submitting it for review.
 
+## Compatibility with Studio builds
+
+Studio 0.8.0 adds editing tools to the current V5 draft. Use the installed server’s `tools/list` and `available_actions` to check what a particular build and cut allow. The [0.8.0 guide](Studio-Help.html#whats-new) shows the editor controls.
+
+- A [mask transition](Studio-Help.html#media-transitions) references an asset and picture stream. Preserve its settings and include that media when collecting a project. Older readers can reject the mask even when the project’s schema version matches.
+- [Bézier easing](Studio-Help.html#custom-easing) writes editable keys. Preserve `generated` on intermediate samples. The [keyframe clipboard](Studio-Help.html#copy-keys) pairs offsets with the source rate so a paste can convert between picture frames and 48 kHz audio samples.
+- [Dynamic loudness](Studio-Help.html#dynamic-loudness) writes a separate `audio.gain` effect named `ovp_level`. Keep the clip’s other gain effects and fades.
+- [Clip usage](Studio-Help.html#clip-usage) and [background previews](Studio-Help.html#background-preview) return reports. No saved operation or preview media needs to travel with the document.
+
+The four Rust crates use [Apache-2.0](../LICENSE-APACHE). The bundled [Shader SDK](../OVP-Shader-SDK/README.md#license) has its own GPL-3.0-or-later license. See [project credits](Studio-Help.html#credits) for component acknowledgements and the projects that inspired these workflows.
+
 ## Using the SDK
 
 Extract the archive beside your Rust project. Add the path dependency below to Cargo.toml, put the Rust example in `src/main.rs` and run `cargo run` from your project directory. Keep the extracted workspace together so Cargo can find the three sibling crates that implement the wire format, exact time and editing rules.

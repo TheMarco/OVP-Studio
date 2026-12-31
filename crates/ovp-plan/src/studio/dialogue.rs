@@ -16,6 +16,7 @@ use ovp_time::Rational;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+mod level;
 mod remix;
 pub use remix::music_fit_source;
 
@@ -86,6 +87,7 @@ pub fn compile(
     match a.get("action").and_then(Value::as_str).unwrap_or("") {
         "syncAudio" => sync_audio(p, dir, sid, seq, fps, a, ops),
         "duckMusic" => duck_music(p, dir, sid, seq, fps, a, ops),
+        "levelAudio" => level::compile_level(p, dir, sid, seq, a, ops),
         "remixMusic" => remix::compile_remix(p, dir, sid, seq, a, ops),
         _ => Err(err("unknown dialogue action")),
     }
@@ -803,6 +805,94 @@ mod tests {
     fn run(p: &Project, dir: &Path, a: Value) -> OvpResult<Value> {
         let mut ops = vec![];
         compile(p, dir, "main", &a, &mut ops).map(|report| json!({"report": report, "ops": ops}))
+    }
+
+    #[test]
+    fn leveling_round_trip_preserves_automation_and_seeks() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = project();
+        let signal: Vec<f32> = (0..48_000 * 5)
+            .map(|i| {
+                let amp = if i < 48_000 * 2 { 0.02 } else { 0.4 };
+                amp * (i as f32 * std::f32::consts::TAU * 443. / 48000.).sin()
+            })
+            .collect();
+        let (aid, stream) = add_wav(&mut p, dir.path(), "dialogue.wav", &signal);
+        let mut seq = sequence();
+        let mut c = audio_clip("a", &aid, &stream, 3, 96, None);
+        c.source_in = wire(1, 2);
+        c.effects.insert(
+            "manual".into(),
+            Effect {
+                effect_type: "audio.gain".into(),
+                version: "1.0.0".into(),
+                enabled: true,
+                params: BTreeMap::from([("db".into(), json!(-3.0))]),
+                package_hash: None,
+            },
+        );
+        c.effect_order.push("manual".into());
+        seq.clips.insert("take".into(), c.clone());
+        p.sequences.insert("main".into(), seq);
+        let mut a = json!({"action":"levelAudio","clipId":"take"});
+        let preview = run(&p, dir.path(), a.clone()).unwrap();
+        assert_eq!(preview["ops"], json!([]));
+        assert!(preview["report"]["minDb"].as_f64().unwrap() < 0.);
+        assert!(preview["report"]["maxDb"].as_f64().unwrap() > 0.);
+        a["apply"] = json!(true);
+        // Exercise the same transaction validation and document round trip as a real edit.
+        let response = crate::studio::request(&p, dir.path(), "main", &a).unwrap();
+        let first = json!({"ops":response["transaction"]["operations"]});
+        let apply = |p: &mut Project, result: &Value| {
+            let op = serde_json::from_value(result["ops"][0].clone()).unwrap();
+            ovp_domain::reducer::apply_operation(p, &op).unwrap();
+        };
+        apply(&mut p, &first);
+        assert_eq!(
+            p.sequences["main"].clips["take"].effects["manual"],
+            c.effects["manual"]
+        );
+        let again = run(&p, dir.path(), a.clone()).unwrap();
+        assert_eq!(again["ops"], first["ops"]);
+        let mix = |start, end| {
+            ovp_media::mix_sequence_from_files(
+                &p,
+                "main",
+                c.start + start,
+                c.start + end,
+                dir.path(),
+            )
+            .unwrap()
+            .0
+        };
+        let whole = mix(0, c.length);
+        assert_eq!(mix(75_123, 103_999).left, whole.left[75_123..103_999]);
+        let saved: Project = ovp_format::parse_dto(&serde_json::to_string(&p).unwrap()).unwrap();
+        let movie = dir.path().join("leveled.mov");
+        crate::SceneRenderer::new(false)
+            .unwrap()
+            .export_master(
+                &saved,
+                "main",
+                dir.path(),
+                &movie,
+                crate::ExportPreset::LosslessPngMov,
+                false,
+            )
+            .unwrap();
+        let exported = ovp_media::decode_audio_48k(&movie, -1).unwrap();
+        let left = &exported.left[c.start as usize..];
+        assert_eq!(left.len(), whole.len());
+        let delta = left
+            .iter()
+            .zip(&whole.left)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(delta < 0.000001, "Mixed/exported peak error {delta}");
+        a["remove"] = json!(true);
+        let remove = run(&p, dir.path(), a).unwrap();
+        apply(&mut p, &remove);
+        assert_eq!(p.sequences["main"].clips["take"], c);
     }
 
     #[test]

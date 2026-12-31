@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${OVP_DIST_DIR:-${MACOS_DIR}/dist}"
 APP_BUNDLE="${DIST_DIR}/OVP Studio.app"
-VERSION="${OVP_VERSION:-0.6.1}"
+VERSION="${OVP_VERSION:-0.8.0}"
 ARCH="$(uname -m)"
 DMG_PATH="${DIST_DIR}/OVP-Studio-${VERSION}-${ARCH}.dmg"
 
@@ -29,7 +29,7 @@ trap 'rm -rf "${STAGE_DIR}"' EXIT
 ditto "${APP_BUNDLE}" "${STAGE_DIR}/OVP Studio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 cat > "${STAGE_DIR}/Quick Start.txt" << 'EOF'
-OVP Studio 0.6.1 · Quick start
+OVP Studio 0.8.0 · Quick start
 
 1. Drag "OVP Studio.app" into the Applications folder.
 2. Choose New Project, Open Project or Open Demo. Use Project Settings to change
@@ -39,6 +39,8 @@ OVP Studio 0.6.1 · Quick start
    Choose Help → OVP Studio Help for the offline manual.
 3. Try Motion with the Afterglow sample or import your own footage and music.
    Select a music clip and choose Fit music to length to preview the joins.
+   Mark In and Out for a background preview. Use Dynamic loudness on a voice clip.
+   Choose Help → OVP Studio Help → What’s new in 0.8.0 for the other tools.
    To bring in a Premiere Pro cut, use File → Timeline Interchange and relink media.
 4. Use Connect Agent to set up your assistant. Restart it after upgrading.
    Choose Trusted and a media folder for a separate playable cut, or Autonomous

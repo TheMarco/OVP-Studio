@@ -2,6 +2,10 @@
 
 A shader is one small function that returns the color of a pixel. Studio turns the controls in its manifest into sliders, pickers and switches. Artists can change the look and animate it on the timeline. Authors can share a single `.ovpshader` file.
 
+## License
+
+The project-owned shader examples, package schema and this guide use the repository’s [GNU GPL version 3 or later](LICENSE). When sharing an example or an adaptation, keep the license and copyright notices with it, identify your changes and provide the corresponding source. The standalone Rust SDK has its own Apache-2.0 license. Check the author’s terms for any third-party shader or asset you import.
+
 ## Try it in Studio
 
 1. Open a project, select a video clip and open **Motion → Shader Studio**.

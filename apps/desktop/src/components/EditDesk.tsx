@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useProjectInvoke } from '../projectIPC';
 import type { Project, Transaction, WireRational } from '../types';
 import { messageFor, cutName } from '../projectFormat';
 import { ProxyBatchPanel, useProxyBatch } from './ProxyBatchPanel';
+import { PreviewRangePanel } from './PreviewRangePanel';
 import { BusMixer } from './BusMixer';
 import { commandFor } from '../shortcuts';
 import { GroupPanel } from './GroupPanel';
 import { SourceTranscript } from './SourceTranscript';
 import { KeyboardPanel } from './KeyboardPanel';
-import { CreativeTools,Curve } from './CreativeTools';
+import { CreativeTools,Curve,type KeyCopy } from './CreativeTools';
 import type { PlaceTake } from '../voiceoverTakes';
 import { VoiceoverPanel } from './VoiceoverPanel';
 import { CaptionsPanel } from './CaptionsPanel';
@@ -16,30 +17,40 @@ import './motion.css';
 
 type Body = Record<string,unknown>;
 type EditPreview={summary:string;images:{label:string;frame:number;png?:string}[]};
+export type MediaUse = {
+  branchId:string; revision:number; sequenceName:string; sequenceId:string; main:boolean;
+  trackName:string; trackKind:string; clipId:string; clipName:string; start:number; end:number;
+  role:string; enabled:boolean; sourceStartSeconds?:number; sourceEndSeconds?:number;
+};
 type Props = {
+  revealUse:(use:MediaUse)=>void;
   directory:string;
   playing:boolean; play:()=>void;
   portrait:(follow:boolean)=>Promise<void>;
-  project: Project; out:number|null; branch: string; selected: string | null; selection: string[]; frame:number;
+  project: Project; inFrame:number|null; out:number|null; branch: string; selected: string | null; selection: string[]; frame:number;
   refresh:()=>Promise<void>; seek:(n:number)=>void; pause:()=>void; commit:(tx:Transaction, select?:string)=>Promise<void>;
   children:(matches:(id:string)=>boolean,open:(id:string)=>void)=>ReactNode;
 };
 const seconds = (x:WireRational)=>x.n/x.d;
 
-export function EditDesk({directory,playing,play,portrait,project,out,branch,frame,selected,selection,refresh,seek,pause,commit,children}:Props) {
+export function EditDesk({revealUse,directory,playing,play,portrait,project,inFrame,out,branch,frame,selected,selection,refresh,seek,pause,commit,children}:Props) {
   const invoke = useProjectInvoke();
   const seq=project.sequences[project.mainSequenceId];
   const [tab,setTab]=useState('Media');
   const proxyBatch = useProxyBatch({project, branch}, tab === 'Tools');
   const [message,setMessage]=useState('');
+  const [targetLufs,setTargetLufs]=useState(-18);
+  const [maxGainDb,setMaxGainDb]=useState(9);
   const [busy,setBusy]=useState(false);
   const [query,setQuery]=useState('');
   const [filter,setFilter]=useState('All');
+  const [keyCopy,setKeyCopy]=useState<KeyCopy>();
   const [copyRevision,setCopyRevision]=useState(0);
   const [copied,setCopied]=useState<string[]>([]);
   // Each explicit open can retry a failed preview, even at the same position.
   const [sourceRequest,setSourceRequest]=useState({asset:''});
   const {asset}=sourceRequest;
+  const [usage,setUsage]=useState<{asset:string;revision:number;uses:MediaUse[]}>();
   const [visualMatches,found]=useState<{assetId:string;frame:number;score:number}[]>([]);
   useEffect(()=>found([]),[asset,project.revision]);
   const [at,setAt]=useState(0);
@@ -71,7 +82,22 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
   const generation=useRef(0);
   const current=useRef(true);
   const pending=useRef(false);
-  const used=new Set(Object.values(seq.clips).flatMap(c=>c.source.kind==='asset'?[c.source.assetId]:[]));
+  const used=useMemo(()=>{
+    const assets=new Set<string>();
+    if(filter!=='Used'&&filter!=='Unused')return assets;
+    for(const sequence of Object.values(project.sequences)){
+      for(const c of Object.values(sequence.clips)){
+        if(c.source.kind==='asset')assets.add(c.source.assetId);
+        for(const fx of Object.values(c.effects)){
+          if(['motion.mask','motion.depth'].includes(fx.type)&&typeof fx.params.assetId==='string')assets.add(fx.params.assetId);
+        }
+      }
+      for(const {kind} of Object.values(sequence.transitions)){
+        if(typeof kind==='object'&&'mask' in kind)assets.add(kind.mask.assetId);
+      }
+    }
+    return assets;
+  },[filter,project.sequences]);
   const ids=selection.length ? selection : selected ? [selected] : [];
   const targets=(type:string)=>seq.trackOrder.filter(t=>seq.tracks[t].kind===type&&!seq.tracks[t].locked);
   function matches(id:string){
@@ -293,6 +319,14 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
         {tab==='Source'&&source&&<>
           <button onClick={()=>go('Media')}>‹ Media</button>
           <h3>{source.name}</h3>
+          <button disabled={busy} onClick={()=>void run('clipUsage',{assetId:asset},r=>setUsage({asset,revision:project.revision,uses:r.uses as MediaUse[]}))}>Find clip usage</button>
+          {usage?.asset===asset&&usage.revision===project.revision&&<div style={{maxHeight:200,overflowY:'auto'}}>
+            <p>{usage.uses.length} uses across accessible cuts · end frame excluded</p>
+            {usage.uses.map((u,i)=>{
+              const label=[cutName(u.branchId),u.sequenceName,u.trackName,u.clipName,u.role+' '+u.start+'–'+u.end,...(u.sourceStartSeconds!=null&&u.sourceEndSeconds!=null?['source '+u.sourceStartSeconds.toFixed(3)+'–'+u.sourceEndSeconds.toFixed(3)+' s']:[]),...(u.enabled?[]:['disabled'])].join(' · ');
+              return u.main?<button key={i} style={{whiteSpace:'normal',textAlign:'left'}} onClick={()=>{stop();pause();revealUse(u)}}>{label}</button>:<p key={i}>{label} · nested sequence</p>;
+            })}
+          </div>}
           {Object.values(source.streams).some(s=>s.kind!=='audio')&&<details>
             <summary>Find similar shots</summary>
             <p>Search by the colors and layout of this frame. Results open in Source.</p>
@@ -331,6 +365,7 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
             <button aria-label={'Remove '+f.label} onClick={()=>void run('organize',{assetId:asset,removeFavorite:f.label})}>×</button></div>)}
         </>}
         {tab==='Tools'&&<>
+          <PreviewRangePanel branch={branch} revision={project.revision} start={inFrame} out={out}/>
           <h3>{clip?.name??'Select a clip on the timeline'}</h3>
           <div><button disabled={!ids.length} onClick={copy}>Copy</button>
             <button disabled={!copied.length} onClick={()=>void run('pasteClips',{clipIds:copied,copyRevision})}>Paste here</button>
@@ -355,6 +390,16 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
               }}>{label}</button>)}<button onClick={stop}>Stop</button></div>
               <button onClick={()=>void printOutput('clean',selected??'')}>Save cleaned voice WAV…</button>
               <p>Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.</p>
+              {clip.source.kind==='asset'&&<details><summary>Dynamic loudness</summary>
+                <p>Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.</p>
+                <label>Target {targetLufs} LUFS<input type="range" min={-36} max={-10} value={targetLufs} onChange={e=>setTargetLufs(+e.target.value)}/></label>
+                <label>Max gain {maxGainDb} dB<input type="range" min={1} max={18} value={maxGainDb} onChange={e=>setMaxGainDb(+e.target.value)}/></label>
+                <div><button disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb},r=>
+                  setMessage('Gain '+Number(r.minDb).toFixed(1)+' to '+Number(r.maxDb).toFixed(1)+' dB'))}>Check gain</button>
+                  <button disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb,apply:true})}>{clip.effects.ovp_level?'Update leveling':'Apply leveling'}</button>
+                  {clip.effects.ovp_level&&<button disabled={busy} onClick={()=>void run('levelAudio',{remove:true,apply:true})}>Remove leveling</button>}
+                </div>
+              </details>}
               <details><summary>Fit music to length</summary>
                 <p>Keep the intro and ending. Join similar beats with editable crossfades.</p>
                 <label>Target frames<input type="number" min="1" step="1" value={remixLength}
@@ -417,7 +462,7 @@ export function EditDesk({directory,playing,play,portrait,project,out,branch,fra
           </>}
           <KeyboardPanel/>
           <details><summary>Batch proxies</summary><ProxyBatchPanel batch={proxyBatch}/></details>
-          <CreativeTools playing={playing} play={play} pause={pause} branch={branch} portrait={portrait} project={project} out={out} selected={selected} frame={frame} run={run} status={setMessage}/>
+          <CreativeTools clipboard={keyCopy} setClipboard={setKeyCopy} playing={playing} play={play} pause={pause} branch={branch} portrait={portrait} project={project} out={out} selected={selected} frame={frame} run={run} status={setMessage}/>
           <details><summary>Voiceover</summary><VoiceoverPanel scope={JSON.stringify([directory,project.projectId,branch,project.mainSequenceId])} frame={frame} branch={branch} revision={project.revision} onTake={placeTake}/></details>
           <details><summary>Mixer and delivery</summary>
             {seq.trackOrder.map(tid=>{

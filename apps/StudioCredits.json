@@ -9,10 +9,17 @@
   },
   "credits": [
     { "role": "Video and audio", "name": "FFmpeg developers and contributors" },
+    { "role": "Music fit and sync", "name": "FilmCraft · ArtCraft Team and contributors" },
+    { "role": "Premiere and captions", "name": "craft-libs · ArtCraft Team and contributors" },
+    { "role": "Premiere parser", "name": "willluecke · LLM Video Editor" },
     { "role": "Color management", "name": "OpenColorIO contributors" },
     { "role": "Rendering", "name": "The wgpu project and contributors" },
     { "role": "Project history", "name": "SQLite developers" },
     { "role": "AAF interchange", "name": "Mark Reid · pyaaf2" },
-    { "role": "Typography", "name": "The Manrope Project Authors" }
+    { "role": "Typography", "name": "The Manrope Project Authors and the FreeType Project" },
+    { "role": "Curves and keyframes", "name": "Inspired by OpenCut Classic" },
+    { "role": "Clip usage and previews", "name": "Inspired by Kdenlive" },
+    { "role": "Mask transitions", "name": "Inspired by OpenShot" },
+    { "role": "Leveling and export tests", "name": "Inspired by the MLT Framework" }
   ]
 }

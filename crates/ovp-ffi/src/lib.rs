@@ -1050,6 +1050,20 @@ pub unsafe extern "C" fn ovp_studio_request_json(
         let br = cstr_or(branch, "main");
         let res = (|| {
             let args: serde_json::Value = parse_dto(&cstr_or(body, ""))?;
+            if args["action"] == "previewRange" {
+                return (&*eng).with_ws(|ws| {
+                    let p = ws.host.preview_head(&ws.human, &br)?;
+                    ws._agent_host
+                        .playback
+                        .request(p, &ws.dir, &br, &args, None)
+                });
+            }
+            if args["action"] == "clipUsage" {
+                return (&*eng).with_ws(|ws| {
+                    ws.host
+                        .clip_usage(&ws.human, &br, args["assetId"].as_str().unwrap_or_default())
+                });
+            }
             let (p, dir, copy) = (&*eng).with_ws(|ws| {
                 let copy = args["copyRevision"]
                     .as_i64()
@@ -2012,6 +2026,33 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
     live_override_json: *const c_char,
     ca_metal_layer: *mut c_void,
 ) -> *mut c_char {
+    ovp_present_metal_viewer_json(
+        eng,
+        seq_id,
+        frame,
+        branch,
+        compare_proposal_id,
+        wipe_fraction,
+        live_override_json,
+        false,
+        ca_metal_layer,
+    )
+}
+
+// Older callers request individual frames. Only a running viewer opts in
+// to the reduced-size monitor cache, including during reverse playback.
+#[no_mangle]
+pub unsafe extern "C" fn ovp_present_metal_viewer_json(
+    eng: *mut OvpEngine,
+    seq_id: *const c_char,
+    frame: i64,
+    branch: *const c_char,
+    compare_proposal_id: *const c_char,
+    wipe_fraction: f32,
+    live_override_json: *const c_char,
+    playing: bool,
+    ca_metal_layer: *mut c_void,
+) -> *mut c_char {
     guard_json(|| {
         if eng.is_null() {
             return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
@@ -2023,13 +2064,13 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
         let live_ovr = cstr_opt(live_override_json).filter(|s| !s.is_empty());
 
         let res = (|| -> OvpResult<Value> {
-            let (mut proj, dir, after_proj) = eng.with_ws(|ws| {
+            let (mut proj, dir, after_proj, playback) = eng.with_ws(|ws| {
                 let snap = ws.host.preview_head(&ws.human, &br)?;
                 let after = cmp_pid
                     .as_deref()
                     .map(|id| ws.host.preview_comparison(&ws.human, &br, id, &snap))
                     .transpose()?;
-                Ok((snap, ws.dir.clone(), after))
+                Ok((snap, ws.dir.clone(), after, ws._agent_host.playback.clone()))
             })?;
 
             if let Some(ref ovr) = live_ovr {
@@ -2040,6 +2081,7 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
             let renderer = OvpEngine::ensure_renderer(&mut r_guard)?;
 
             renderer.prepare_timeline(&proj);
+            let mut used_preview = false;
             let warnings = if let Some(ref after) = after_proj {
                 renderer.present_compare_to_metal_layer(
                     &proj,
@@ -2050,6 +2092,13 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
                     &dir,
                     ca_metal_layer,
                 )?
+            } else if let Some(cached) = (playing && live_ovr.is_none())
+                .then(|| playback.lookup(&proj, &dir, &br, &sid, frame))
+                .flatten()
+            {
+                renderer.present_preview(&proj, &cached, ca_metal_layer)?;
+                used_preview = true;
+                cached.warnings
             } else {
                 renderer.present_frame_to_metal_layer(&proj, &sid, frame, &dir, ca_metal_layer)?
             };
@@ -2064,6 +2113,7 @@ pub unsafe extern "C" fn ovp_present_metal_frame_preview_json(
                 "gpuMs": stats.last_gpu_ms,
                 "zeroCopyFrames": stats.zero_copy_cv_frames,
                 "comparing": after_proj.is_some(),
+                "usedPreview": used_preview,
                 "warnings": warnings
             }))
         })();
@@ -3428,6 +3478,67 @@ mod tests {
             assert_eq!(px_on["ok"], true);
             assert_eq!(px_on["data"]["useProxies"], true);
 
+            ovp_engine_destroy(eng);
+        }
+    }
+
+    #[test]
+    fn preview_range_viewer_bypasses_cached_playback_when_paused() {
+        let kit =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4/fixture");
+        let mut p: Project =
+            parse_dto(&fs::read_to_string(kit.join("project.json")).unwrap()).unwrap();
+        let seq = p.sequences.get_mut("main").unwrap();
+        seq.width = 1920;
+        seq.height = 1080;
+        let tmp = TempDir::new().unwrap();
+        fs::create_dir(tmp.path().join("media")).unwrap();
+        fs::copy(
+            kit.join("media/numbered.mov"),
+            tmp.path().join("media/numbered.mov"),
+        )
+        .unwrap();
+        unsafe {
+            let eng = ovp_engine_create();
+            (*eng)
+                .attach_workspace(tmp.path().to_owned(), Some(&p))
+                .unwrap();
+            let command = |cmd| {
+                let body = CString::new(
+                    json!({"action":"previewRange","command":cmd,"start":0,"end":1}).to_string(),
+                )
+                .unwrap();
+                let result = take(ovp_studio_request_json(
+                    eng,
+                    body.as_ptr(),
+                    c"main".as_ptr(),
+                ));
+                assert_eq!(result["ok"], true, "{result}");
+                result["data"]["report"].clone()
+            };
+            let mut status = command("render");
+            let start = std::time::Instant::now();
+            while status["state"] == "rendering" && start.elapsed().as_secs() < 30 {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                status = command("status");
+            }
+            assert_eq!(status["state"], "ready", "{status}");
+            assert_eq!(status["bytes"], 1280 * 720 * 4);
+            // A null drawable exercises frame selection without opening a window.
+            for playing in [true, false] {
+                let result = take(ovp_present_metal_viewer_json(
+                    eng,
+                    c"main".as_ptr(),
+                    0,
+                    c"main".as_ptr(),
+                    std::ptr::null(),
+                    0.5,
+                    std::ptr::null(),
+                    playing,
+                    std::ptr::null_mut(),
+                ));
+                assert_eq!(result["data"]["usedPreview"], playing, "{result}");
+            }
             ovp_engine_destroy(eng);
         }
     }

@@ -503,7 +503,20 @@ fn independent<'a>(
                     }
                 }
             }
-            Track(s, _) | Transition(s, _) | Marker(s, _) => todo.push(Format(s)),
+            Transition(s, id) => {
+                todo.push(Format(s));
+                for p in projects {
+                    if let Some(ovp_format::TransitionKind::Mask(m)) = p
+                        .sequences
+                        .get(s)
+                        .and_then(|seq| seq.transitions.get(id))
+                        .map(|t| &t.kind)
+                    {
+                        todo.push(Asset(&m.asset_id));
+                    }
+                }
+            }
+            Track(s, _) | Marker(s, _) => todo.push(Format(s)),
             _ => {}
         }
     }

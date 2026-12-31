@@ -115,45 +115,47 @@ fn template(
         "effectIds":["title","frame"],"preset":preset,"start":start,"end":end}))
 }
 
-fn numeric_range(effect_type: &str, param: &str) -> Option<(f64, f64)> {
-    if motion::definition(effect_type).is_some() {
-        motion::range(effect_type, param)
+pub fn numeric_range(fx: &Effect, param: &str) -> Option<(f64, f64)> {
+    if fx.effect_type == ovp_domain::shader::KIND {
+        ovp_domain::shader::slider_range(fx, param)
     } else {
-        ovp_domain::param_spec(effect_type, param)
+        ovp_domain::param_spec(&fx.effect_type, param)
     }
 }
 
-fn numeric_params(effect_type: &str) -> Vec<(&'static str, f64, f64)> {
-    if motion::definition(effect_type).is_some() {
-        return motion::definition(effect_type).unwrap()["params"]
-            .as_object()
-            .map(|params| {
-                params
-                    .iter()
-                    .filter(|(_, v)| v["type"] == "number")
-                    .filter_map(|(k, _)| {
-                        motion::range(effect_type, k).map(|(lo, hi)| (k.as_str(), lo, hi))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+// Handles are normalized in both axes. Time is x, not the cubic parameter.
+// Bisection also works with vertical tangents and crossed handles.
+fn bezier([x1, y1, x2, y2]: [f64; 4], u: f64) -> f64 {
+    if u == 0. || u == 1. {
+        return u;
     }
-    ovp_domain::builtin_param_keys(effect_type)
-        .map(|keys| {
-            keys.iter()
-                .filter_map(|k| ovp_domain::param_spec(effect_type, k).map(|(lo, hi)| (*k, lo, hi)))
-                .collect()
-        })
-        .unwrap_or_default()
+    let cubic = |a: f64, b: f64, t: f64| {
+        let r = 1. - t;
+        t * (3. * r * (r * a + t * b) + t * t)
+    };
+    let (mut lo, mut hi) = (0., 1.);
+    for _ in 0..40 {
+        let t = (lo + hi) / 2.;
+        if cubic(x1, x2, t) < u {
+            lo = t
+        } else {
+            hi = t
+        }
+    }
+    cubic(y1, y2, (lo + hi) / 2.).clamp(0., 1.)
 }
 
-fn ease_fn(curve: &str, u: f64) -> OvpResult<f64> {
+fn ease_fn(curve: &str, points: Option<[f64; 4]>, u: f64) -> OvpResult<f64> {
     match curve {
         "linear" => Ok(u),
         "in" => Ok(u * u),
         "out" => Ok(1. - (1. - u) * (1. - u)),
         "both" => Ok(u * u * (3. - 2. * u)),
-        _ => Err(err("curve must be in, out, both or linear")),
+        "bezier" => Ok(bezier(
+            points.ok_or_else(|| err("Missing controlPoints"))?,
+            u,
+        )),
+        _ => Err(err("curve must be in, out, both, linear or bezier")),
     }
 }
 
@@ -164,8 +166,17 @@ fn ease(seq: &Sequence, sid: &str, a: &Value, ops: &mut Vec<Operation>) -> OvpRe
     let fx = c.effects.get(eid).ok_or_else(|| err("unknown effectId"))?;
     let param = string(a, "param")?.to_owned();
     let curve = a["curve"].as_str().unwrap_or("linear");
-    numeric_range(&fx.effect_type, &param)
-        .ok_or_else(|| err("param is not an animatable number"))?;
+    let controls = if curve == "bezier" {
+        Some(
+            serde_json::from_value::<[f64; 4]>(a["controlPoints"].clone())
+                .ok()
+                .filter(|p| p.iter().all(|v| (0.0..=1.0).contains(v)))
+                .ok_or_else(|| err("Choose four controlPoints between 0 and 1"))?,
+        )
+    } else {
+        None
+    };
+    numeric_range(fx, &param).ok_or_else(|| err("param is not an animatable number"))?;
     let keys = match ovp_domain::parse_param_value(fx.params.get(&param).unwrap_or(&Value::Null))? {
         ovp_format::ParamValue::Curve(curve) => curve.keys,
         ovp_format::ParamValue::Scalar(_) => {
@@ -209,9 +220,9 @@ fn ease(seq: &Sequence, sid: &str, a: &Value, ops: &mut Vec<Operation>) -> OvpRe
         } else {
             (t - k0.at) as f64 / (k1.at - k0.at) as f64
         };
-        let v = k0.value + (k1.value - k0.value) * ease_fn(curve, u.clamp(0., 1.))?;
+        let v = k0.value + (k1.value - k0.value) * ease_fn(curve, controls, u.clamp(0., 1.))?;
         if t == last {
-            points.push(key(t, k1.value))
+            points.push(json!(k1))
         } else if k0.to_next == Interpolation::Hold {
             if t == k0.at {
                 points.push(json!(k0))
@@ -237,6 +248,149 @@ fn ease(seq: &Sequence, sid: &str, a: &Value, ops: &mut Vec<Operation>) -> OvpRe
     )
 }
 
+// Rate conversion is monotonic, so collisions are contiguous. An authored
+// key wins over all samples. Otherwise keep the nearest sample, earlier on ties.
+fn retime_keys(keys: Vec<Keyframe>, ratio: Rational) -> OvpResult<Vec<Keyframe>> {
+    let mut out: Vec<Keyframe> = Vec::with_capacity(keys.len());
+    let mut previous_distance = Rational::ZERO;
+    for mut key in keys {
+        let time = Rational::from_i64(key.at).checked_mul(ratio)?;
+        key.at = time.checked_add(Rational::new(1, 2)?)?.floor_i64()?;
+        let frame = Rational::from_i64(key.at);
+        let distance = time.max(frame).checked_sub(time.min(frame))?;
+        if let Some(last) = out.last_mut().filter(|k| k.at == key.at) {
+            if !last.generated && !key.generated {
+                return Err(err("Two authored keys land on the same destination frame"));
+            }
+            if !last.generated || (key.generated && distance >= previous_distance) {
+                continue;
+            }
+            *last = key;
+        } else {
+            out.push(key);
+        }
+        previous_distance = distance;
+    }
+    Ok(out)
+}
+
+// A clipboard is a value snapshot, so changing the source afterwards cannot
+// change a paste. Copy one key or an inclusive range in clip-local frames.
+fn clipboard(seq: &Sequence, sid: &str, a: &Value, ops: &mut Vec<Operation>) -> OvpResult<Value> {
+    let cid = string(a, "clipId")?;
+    let clip = seq.clips.get(cid).ok_or_else(|| err("unknown clipId"))?;
+    let eid = string(a, "effectId")?;
+    let fx = clip
+        .effects
+        .get(eid)
+        .ok_or_else(|| err("unknown effectId"))?;
+    let name = string(a, "param")?;
+    let (lo, hi) =
+        numeric_range(fx, name).ok_or_else(|| err("Choose an animatable numeric control"))?;
+    let mut keys = match ovp_domain::parse_param_value(
+        fx.params.get(name).ok_or_else(|| err("unknown param"))?,
+    )? {
+        ParamValue::Curve(c) => c.keys,
+        ParamValue::Scalar(_) => Vec::new(),
+    };
+    let key_rate = ovp_domain::track_rate(seq, clip)?;
+    if a["action"] == "copyKeyframes" {
+        let start = a["firstKey"]
+            .as_i64()
+            .ok_or_else(|| err("Choose the first key"))?;
+        let end = match a.get("lastKey") {
+            Some(v) => v.as_i64().ok_or_else(|| err("Choose the last key"))?,
+            None => start,
+        };
+        keys.retain(|k| (start..=end).contains(&k.at));
+        if start < 0
+            || keys.first().map(|k| k.at) != Some(start)
+            || keys.last().map(|k| k.at) != Some(end)
+        {
+            return Err(err("Select existing keyframes in time order"));
+        }
+        for key in &mut keys {
+            if key.at == start || key.at == end {
+                key.generated = false;
+            }
+            key.at -= start;
+        }
+        return Ok(json!({"keyframes":keys,"keyRate":key_rate.to_wire_nonneg()?,"param":name}));
+    }
+    let frame = a["at"]
+        .as_i64()
+        .ok_or_else(|| err("Choose a timeline frame"))?;
+    let position = if seq.tracks[&clip.track_id].kind == TrackKind::Audio {
+        frame_sample(frame, Rational::from_wire_positive(seq.fps)?)?
+    } else {
+        frame
+    };
+    let at = position
+        .checked_sub(clip.start)
+        .filter(|t| (0..clip.length).contains(t))
+        .ok_or_else(|| err("Move the playhead inside the destination clip"))?;
+    let mut incoming: Vec<Keyframe> = serde_json::from_value(a["keyframes"].clone())
+        .map_err(|_| err("Invalid keyframe clipboard"))?;
+    // Validate the source first. Rounding must not hide bad clipboard data.
+    if incoming.first().is_none_or(|k| k.at != 0 || k.generated)
+        || incoming.last().is_some_and(|k| k.generated)
+        || incoming.windows(2).any(|k| k[0].at >= k[1].at)
+    {
+        return Err(err(
+            "Keys must start at zero, be ordered and have authored endpoints",
+        ));
+    }
+    if incoming.iter().any(|k| !(lo..=hi).contains(&k.value)) {
+        return Err(err(format!(
+            "Values for {name} must be between {lo} and {hi}"
+        )));
+    }
+    if let Some(rate) = a.get("keyRate") {
+        let from = Rational::from_wire_positive(
+            serde_json::from_value(rate.clone()).map_err(|_| err("Invalid keyRate"))?,
+        )?;
+        if from != key_rate {
+            incoming = retime_keys(incoming, key_rate.checked_div(from)?)?;
+        }
+    }
+    if incoming.last().is_some_and(|k| k.at >= clip.length - at) {
+        return Err(err("Pasted keys must fit inside the destination clip"));
+    }
+    for k in &mut incoming {
+        k.at += at;
+    }
+    // Drop stale easing samples on touched segments only. Keep authored
+    // keys between pasted times, even if the source had a sample there.
+    let end = incoming.last().unwrap().at;
+    let prev = keys
+        .iter()
+        .rev()
+        .find(|k| !k.generated && k.at < at)
+        .map(|k| k.at);
+    let next = keys
+        .iter()
+        .find(|k| !k.generated && k.at > end)
+        .map(|k| k.at);
+    keys.retain(|k| {
+        !k.generated || prev.is_some_and(|t| k.at < t) || next.is_some_and(|t| k.at > t)
+    });
+    let mut result: BTreeMap<_, _> = keys.into_iter().map(|k| (k.at, k)).collect();
+    for k in incoming {
+        if k.generated {
+            result.entry(k.at).or_insert(k);
+        } else {
+            result.insert(k.at, k);
+        }
+    }
+    let mut updated = fx.clone();
+    updated.params.insert(
+        name.into(),
+        json!({"keys":result.into_values().collect::<Vec<_>>()}),
+    );
+    ops.push(put(sid, cid, clip, eid, updated));
+    Ok(json!({"clipId":cid,"effectId":eid,"param":name,"span":[at,end]}))
+}
+
 fn animation_info(seq: &Sequence, a: &Value) -> OvpResult<Value> {
     let cid = string(a, "clipId")?;
     let c = seq.clips.get(cid).ok_or_else(|| err("unknown clipId"))?;
@@ -245,10 +399,11 @@ fn animation_info(seq: &Sequence, a: &Value) -> OvpResult<Value> {
         .iter()
         .filter_map(|id| c.effects.get(id).map(|fx| (id, fx)))
         .map(|(id, fx)| {
-            let params: Vec<Value> = numeric_params(&fx.effect_type)
-                .into_iter()
-                .filter_map(|(name, lo, hi)| {
-                    let raw = fx.params.get(name)?;
+            let params: Vec<Value> = fx
+                .params
+                .iter()
+                .filter_map(|(name, raw)| {
+                    let (lo, hi) = numeric_range(fx, name)?;
                     let mut info = json!({"param":name,"range":[lo,hi]});
                     match ovp_domain::parse_param_value(raw).ok()? {
                         ovp_format::ParamValue::Scalar(v) => {
@@ -258,6 +413,12 @@ fn animation_info(seq: &Sequence, a: &Value) -> OvpResult<Value> {
                         ovp_format::ParamValue::Curve(curve) => {
                             info["kind"] = json!("curve");
                             info["keyCount"] = json!(curve.keys.len());
+                            info["anchors"] = json!(curve
+                                .keys
+                                .iter()
+                                .filter(|k| !k.generated)
+                                .map(|k| k.at)
+                                .collect::<Vec<_>>());
                             if let (Some(f), Some(l)) = (curve.keys.first(), curve.keys.last()) {
                                 info["span"] = json!([f.at, l.at]);
                             }
@@ -269,7 +430,9 @@ fn animation_info(seq: &Sequence, a: &Value) -> OvpResult<Value> {
             json!({"effectId":id,"type":fx.effect_type,"enabled":fx.enabled,"params":params})
         })
         .collect();
-    Ok(json!({"clipId":cid,"effects":effects}))
+    Ok(
+        json!({"clipId":cid,"keyRate":ovp_domain::track_rate(seq,c)?.to_wire_nonneg()?,"effects":effects}),
+    )
 }
 
 /// A template carries only declarative layer data. Fonts and shader packages
@@ -447,6 +610,7 @@ pub(super) fn compile(
         "exportTemplate" => export_template(p, seq, a),
         "importTemplate" => import_template(p, seq, sid, a, ops),
         "ease" => ease(seq, sid, a, ops),
+        "copyKeyframes" | "pasteKeyframes" => clipboard(seq, sid, a, ops),
         "animationInfo" => animation_info(seq, a),
         other => Err(err(format!("unknown studio action {other}"))),
     }
@@ -553,6 +717,140 @@ mod tests {
             "action":"template","preset":"intro","text":"x","brand":"red","start":0,"end":1})
         )
         .is_err());
+    }
+
+    #[test]
+    fn eased_audio_pastes_at_picture_rate_and_preserves_authored_keys() {
+        for seconds in [1, 2, 4] {
+            let mut p = fixture();
+            let samples = seconds * 48_000;
+            let frames = seconds * 24;
+            let seq = p.sequences.get_mut(&p.main_sequence_id).unwrap();
+            seq.fps = WireRational::from_reduced(24, 1);
+            seq.tracks
+                .insert("audio".into(), track("Audio", TrackKind::Audio));
+            seq.track_order.push("audio".into());
+            p.assets.get_mut("roll").unwrap().streams.insert(
+                "audio".into(),
+                Stream::Audio {
+                    index: 1,
+                    time_base: WireRational::from_reduced(1, 48000),
+                    duration: WireRational::from_reduced(5, 1),
+                    sample_rate: 48000,
+                    channels: 2,
+                    layout: "stereo".into(),
+                    start_offset: None,
+                    sample_count: Some(240000),
+                },
+            );
+            let mut clip = layer(
+                ClipSource::Asset {
+                    asset_id: "roll".into(),
+                    stream_id: "audio".into(),
+                },
+                "Sound",
+                "audio",
+                0,
+                samples + 1,
+            );
+            add(
+                &mut clip,
+                "gain",
+                serde_json::from_value(json!({
+                    "type":"audio.gain","version":"1.0.0","enabled":true,
+                    "params":{"db":{"keys":[key(0,0.),key(samples/2,0.75),
+                        {"at":samples,"value":1.0,"toNext":"hold"}]}}
+                }))
+                .unwrap(),
+            );
+            seq.clips.insert("sound".into(), clip);
+            let dst = apply(
+                &mut p,
+                json!({"action":"layer","length":frames+1,"effects":[{"type":"motion.finish"}]}),
+            );
+            apply(
+                &mut p,
+                json!({"action":"ease","clipId":"sound","effectId":"gain","param":"db","curve":"both"}),
+            );
+            let copy = request(
+                &p,
+                Path::new("."),
+                "main",
+                &json!({"action":"copyKeyframes","clipId":"sound",
+                "effectId":"gain","param":"db","firstKey":0,"lastKey":samples}),
+            )
+            .unwrap();
+            let mut paste = json!({"action":"pasteKeyframes","clipId":dst["clipId"],"effectId":"fx_1",
+                "param":"threshold","at":0,"keyRate":copy["report"]["keyRate"],"keyframes":copy["report"]["keyframes"]});
+            apply(&mut p, paste.clone());
+            let keys = &p.sequences[&p.main_sequence_id].clips[dst["clipId"].as_str().unwrap()]
+                .effects["fx_1"]
+                .params["threshold"]["keys"];
+            assert_eq!(keys.as_array().unwrap().len(), frames as usize + 1);
+            assert_eq!(keys[0], key(0, 0.));
+            assert_eq!(keys[frames as usize / 2], key(frames / 2, 0.75));
+            assert_eq!(keys[frames as usize]["toNext"], "hold");
+            assert_eq!(keys[1]["generated"], true);
+            assert!((keys[frames as usize / 4]["value"].as_f64().unwrap() - 0.375).abs() < 0.002);
+            // A real edit near the first anchor cannot be silently discarded.
+            paste["keyframes"][1]["generated"] = json!(false);
+            assert!(request(&p, Path::new("."), "main", &paste).is_err());
+        }
+    }
+
+    #[test]
+    fn custom_timing_and_keyframe_clipboard() {
+        let mut p = fixture();
+        let src = apply(
+            &mut p,
+            json!({"action":"layer","length":12,"effects":[
+            {"type":"motion.finish","params":{"bloom":{"keys":[
+                {"at":1,"value":0.0,"toNext":"linear"},
+                {"at":9,"value":1.0,"toNext":"hold"},
+                {"at":11,"value":0.0,"toNext":"linear"}]}}}]}),
+        );
+        let mut action = json!({"action":"ease","clipId":src["clipId"],"effectId":"fx_1","param":"bloom",
+            "curve":"bezier","controlPoints":[0,0,0,1]});
+        let result = apply(&mut p, action.clone());
+        // x(t)=t^3, so the first eighth of the time is halfway up the curve.
+        assert!((result["graph"][1][1].as_f64().unwrap() - 0.5).abs() < 1e-9);
+        action["controlPoints"][0] = json!(-1);
+        assert!(request(&p, Path::new("."), "main", &action).is_err());
+        let copied = request(
+            &p,
+            Path::new("."),
+            "main",
+            &json!({"action":"copyKeyframes",
+            "clipId":src["clipId"],"effectId":"fx_1","param":"bloom","firstKey":1,"lastKey":9}),
+        )
+        .unwrap();
+        assert!(copied.get("transaction").is_none());
+        let dst = apply(
+            &mut p,
+            json!({"action":"layer","start":20,"length":12,"effects":[{"type":"motion.finish"}]}),
+        );
+        let mut paste = json!({"action":"pasteKeyframes","clipId":dst["clipId"],"effectId":"fx_1",
+            "param":"threshold","at":22,"keyRate":copied["report"]["keyRate"],"keyframes":copied["report"]["keyframes"]});
+        let report = apply(&mut p, paste.clone());
+        assert_eq!(report["span"], json!([2, 10]));
+        let saved = &p.sequences[&p.main_sequence_id].clips[dst["clipId"].as_str().unwrap()]
+            .effects["fx_1"]
+            .params["threshold"]["keys"];
+        assert_eq!(saved[8]["toNext"], "hold");
+        assert_eq!(saved[1]["generated"], true);
+        let mut single = paste.clone();
+        single["keyframes"] = json!([{"at":0,"value":0.375,"toNext":"linear"}]);
+        single["at"] = json!(21);
+        assert_eq!(apply(&mut p, single)["span"], json!([1, 1]));
+        let mut timed = paste.clone();
+        timed["keyRate"] = json!({"n":48000,"d":1});
+        timed["keyframes"] = json!([{"at":0,"value":0.0,"toNext":"linear"},{"at":12012,"value":1.0,"toNext":"hold"}]);
+        assert_eq!(apply(&mut p, timed)["span"], json!([2, 8]));
+        paste["at"] = json!(24);
+        assert!(request(&p, Path::new("."), "main", &paste).is_err());
+        paste["at"] = json!(22);
+        paste["keyframes"][1]["value"] = json!(9000);
+        assert!(request(&p, Path::new("."), "main", &paste).is_err());
     }
 
     #[test]

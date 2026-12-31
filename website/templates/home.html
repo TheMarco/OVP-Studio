@@ -141,7 +141,22 @@
     <a href="manual/index.html#finishing"><strong>Finish a shot {{arrow-up-right}}</strong>Track a mask, smooth motion and save reusable titles.</a>
     <a href="manual/index.html#export"><strong>Queue deliveries {{arrow-up-right}}</strong>Export review copies, full-resolution masters and WAV stems.</a>
   </div>
-  <p class="workflow-credits" id="credits">Thanks to the ArtCraft Team and contributors to <a href="https://github.com/storytold/filmcraft">FilmCraft</a> and <a href="https://github.com/storytold/craft-libs">craft-libs</a>. Studio uses FilmCraft to fit music to a cut and sync longer recordings by waveform. We use craft-libs to open Premiere Pro projects and exchange TTML, SCC and MCC captions. <a href="manual/index.html#credits">Full credits</a></p>
+  <div id="whats-new" class="release-notes">
+    <p class="kicker">New in Studio 0.8.0</p>
+    <h3>Six new editing tools</h3>
+    <p>Use them on Mac, Windows and Ubuntu or <a href="manual/index.html#review">work with a connected agent</a>.</p>
+    <div class="release-tools">
+      <div><strong>Check a cut</strong><p><a href="manual/index.html#clip-usage">Find every use of a take</a> before replacing it. <a href="manual/index.html#background-preview">Render a busy section</a> in the background, then pause to inspect the live picture.</p></div>
+      <div><strong>Reuse a move</strong><p>Shape the acceleration with <a href="manual/index.html#custom-easing">Bézier handles</a>. <a href="manual/index.html#copy-keys">Copy the keyframes</a> to a second clip and line them up with the playhead.</p></div>
+      <div><strong>Finish picture and sound</strong><p>Reveal a shot with a <a href="manual/index.html#media-transitions">still or movie mask</a>. Use <a href="manual/index.html#dynamic-loudness">dynamic loudness</a> to lift quiet speech across pauses.</p></div>
+    </div>
+  </div>
+  <div id="credits" class="workflow-credits">
+    <h3>Open-source credits</h3>
+    <p>Thanks to the ArtCraft Team and contributors. Studio uses <a href="https://github.com/storytold/filmcraft">FilmCraft</a> to fit music to a cut and sync longer recordings, and <a href="https://github.com/storytold/craft-libs">craft-libs</a> to read Premiere Pro projects and exchange TTML, SCC and MCC captions.</p>
+    <p>We built the new tools in Studio’s engine. <a href="https://github.com/OpenCut-app/opencut-classic">OpenCut Classic</a> inspired the curve editor and keyframe clipboard, <a href="https://github.com/KDE/kdenlive">Kdenlive</a> inspired clip usage and background previews, and <a href="https://github.com/OpenShot/openshot-qt">OpenShot</a> inspired mask transitions. <a href="https://github.com/mltframework/mlt">MLT Framework</a> inspired loudness leveling and automated export checks for sync and picture quality.</p>
+    <a href="manual/index.html#credits">Full credits and notices {{arrow-up-right}}</a>
+  </div>
 </section>
 
 <section class="shell format-block block">
@@ -170,7 +185,7 @@
     <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>What’s new in 0.6.1? {{plus}}</summary><p>When you <a href="manual/index.html#relink">reconnect footage</a> after an offline split or trim, Studio keeps the edited source range. This patch also improves <a href="manual/index.html#ducking">music ducking</a>, audio sync, short video previews and <a href="manual/index.html#captions">overlapping captions</a>. See the <a href="manual/index.html#upgrade">upgrade guide</a> before sharing edits.</p></details>
+    <details><summary>What’s new in 0.8.0? {{plus}}</summary><p>Find a take across cuts, copy animation, adjust Bézier easing, use a mask transition, render background previews and level speech. <a href="manual/index.html#whats-new">See all six tools</a>. If you share a project, update all editors before adding mask transitions.</p></details>
     <details><summary>Can I keep two versions of a film? {{plus}}</summary><p>Yes. Project tabs switch between separate folders. Open <a href="manual/index.html#cuts">Cuts</a> to create an alternate edit inside one project. You can compare it with the Original Cut and review a merge before accepting it.</p></details>
     <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. Studio also exports <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
     <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>
@@ -182,11 +197,13 @@
   <h2 id="get-title">Get <span class="spectrum">OVP Studio.</span></h2>
   <p>@platforms@</p>
   <div class="downloads">@download@</div>
-  <div class="text-links"><a href="manual/index.html" class="link">{{book-2}} Read the manual</a><a href="manual/index.html#upgrade" class="link">Upgrade to 0.6.1 {{arrow-right}}</a>@availability@</div>
+  <div class="text-links"><a href="manual/index.html" class="link">{{book-2}} Read the manual</a><a href="manual/index.html#upgrade" class="link">Upgrade to 0.8.0 {{arrow-right}}</a>@availability@</div>
+  <p class="fine"><a class="link" href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0">0.8.0 source and license notices {{arrow-up-right}}</a></p>
   <details id="source"><summary>Build from source {{chevron-down}}</summary>
-    <p>To build the Mac app from source, use a Mac with Xcode and the Metal toolchain, Rust 1.93 or newer, Python 3.11 or newer and Homebrew. Run these commands at the root of the project.</p>
+    <p>On Apple silicon, use macOS 14 or later, Xcode with the Metal toolchain, Rust 1.95 or newer, Python 3.11 or newer and Homebrew. The checkout pins Rust 1.100.0. Run these commands at the root of the project.</p>
     <div class="snippet"><pre><code id="build-code">brew install ffmpeg pkg-config opencolorio
 apps/macos/scripts/package_dmg.sh</code></pre><button class="icon copy" data-copy="build-code" aria-label="Copy build commands">{{copy}}</button></div>
     <p>The app and disk image appear in <code>apps/macos/dist/</code>. @repo_more@</p>
+    <p>For Windows and Ubuntu, follow the <a href="https://github.com/TheMarco/OVP-Studio#build-the-desktop-packages">desktop build instructions</a>.</p>
   </details>
 </section>

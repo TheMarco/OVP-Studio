@@ -1,16 +1,20 @@
 import { AngleGrid } from './AngleGrid';
 import { LookPanel } from './LookPanel';
 import { useState } from 'react';
-import type { Project } from '../types';
+import type { Project, Clip, TransitionMask } from '../types';
+import { BezierEditor } from './BezierEditor';
+import { keyframes } from '../keyframes';
 import { useProjectInvoke } from '../projectIPC';
 
 type Body = Record<string,unknown>;
+export type KeyCopy = {keyframes:unknown[];keyRate:unknown};
 type Props = {
   playing:boolean; play:()=>void; pause:()=>void;
   portrait:(follow:boolean)=>Promise<void>;
   branch:string; project:Project; frame:number; out:number|null; selected:string|null;
   run:(action:string,fields?:Body,done?:(r:Body)=>void)=>Promise<void>;
   status:(text:string)=>void;
+  clipboard:KeyCopy|undefined; setClipboard:(keys:KeyCopy|undefined)=>void;
 };
 
 type Point = {at:number;value:number};
@@ -23,13 +27,14 @@ export function Curve({keys}:{keys:Point[]}) {
   </svg>;
 }
 
-export function CreativeTools({playing,play,pause,portrait,branch,project,frame,out,selected,run,status}:Props){
+export function CreativeTools({playing,play,pause,portrait,branch,project,frame,out,selected,run,status,clipboard,setClipboard}:Props){
   const invoke=useProjectInvoke();
   const seq=project.sequences[project.mainSequenceId];
   const clip=selected?seq.clips[selected]:undefined;
   const [text,setText]=useState(''),[brand,setBrand]=useState('#14cfb0');
   const [preset,setPreset]=useState('lowerThird'),[duration,setDuration]=useState(96);
-  const [curve,setCurve]=useState('both');
+  const [mask,setMask]=useState<TransitionMask>({assetId:'',streamId:'',softness:10,direction:'normal',invert:false,reverse:false});
+  const selectedMask=project.assets[mask.assetId]?.streams[mask.streamId];
   const [track,setTrack]=useState(''),[sources,setSources]=useState<string[]>([]);
   const [every,setEvery]=useState(4),[search,setSearch]=useState('');
   const [allowStale,setStale]=useState(false);
@@ -49,11 +54,31 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
     <details><summary>Transitions</summary>
       <p>Select the shot before a cut. Both shots need extra source frames.</p>
       <div><select aria-label="Transition" value={transition} onChange={e=>setTransition(e.target.value)}>
-        {['dissolve','dip','wipe','push','zoom'].map(k=><option key={k}>{k}</option>)}
+        {['dissolve','dip','wipe','push','zoom','mask'].map(k=><option key={k}>{k}</option>)}
       </select>
       <input aria-label="Transition frames" type="number" min={2} max={600} value={length} onChange={e=>setLength(+e.target.value)}/> frames</div>
+      {transition==='mask'&&<>
+        <select aria-label="Mask media" value={selectedMask?mask.assetId+'/'+mask.streamId:''} onChange={e=>{
+          const [assetId,streamId]=e.target.value.split('/');
+          setMask({...mask,assetId,streamId,reverse:false,softness:project.assets[assetId]?.streams[streamId]?.kind==='video'?100:10});
+        }}>
+          <option value="" disabled>Choose a still or video…</option>
+          {Object.entries(project.assets).flatMap(([id,asset])=>Object.entries(asset.streams).map(([stream,s])=>s.kind!=='audio'&&
+            <option key={id+'/'+stream} value={id+'/'+stream}>{asset.name} · {stream}</option>))}
+        </select>
+        {selectedMask&&<>
+          <p>{selectedMask.kind==='video'?'Video fits the full transition. White shows the incoming shot.':'Dark areas reveal the incoming shot first.'}</p>
+          <label>Softness {mask.softness}% <input type="range" min={0} max={100} value={mask.softness} onChange={e=>setMask({...mask,softness:+e.target.value})}/></label>
+          <select aria-label="Mask direction" value={mask.direction} onChange={e=>setMask({...mask,direction:e.target.value as TransitionMask['direction']})}>
+            <option value="normal">Original direction</option><option value="mirrorX">Flip horizontal</option>
+            <option value="mirrorY">Flip vertical</option><option value="rotate180">Rotate 180°</option>
+          </select>
+          <label><input type="checkbox" checked={mask.invert} onChange={e=>setMask({...mask,invert:e.target.checked})}/> Invert brightness</label>
+          {selectedMask.kind==='video'&&<label><input type="checkbox" checked={mask.reverse} onChange={e=>setMask({...mask,reverse:e.target.checked})}/> Play backwards</label>}
+        </>}
+      </>}
       <p>Needs {Math.ceil(length/2)} more frames after the outgoing shot and {Math.floor(length/2)} before the next.</p>
-      <button disabled={!clip||length<2||length>600} onClick={()=>void run('transition',{kind:transition,length},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
+      <button disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
     </details>
     <details><summary>Portrait cut</summary>
       <p>Make a 1080 × 1920 alternate. Existing transforms stay editable. Check titles against safe guides.</p>
@@ -83,16 +108,7 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
         if(file.size>16777216){status('Choose a layer preset under 16 MB.');return}
         void file.text().then(raw=>run('importTemplate',{text:raw,label:text,assetId:clip?.source.kind==='asset'?clip.source.assetId:undefined})).catch(e=>status(String(e)));
       }}/></div>
-      {clip&&<>
-        <div>Easing <select aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
-          <option value="both">Ease both</option><option value="in">Ease in</option><option value="out">Ease out</option><option value="linear">Linear</option></select></div>
-        <p>Add two keyframes to a control. Apply easing to bake the curve into editable keys.</p>
-        {Object.entries(clip.effects).flatMap(([effectId,fx])=>Object.entries(fx.params).map(([param,v])=>{
-          const keys=(v as {keys?:Point[]} | null)?.keys;
-          return Array.isArray(keys)&&keys.length>1&&typeof keys[0].at==='number'&&typeof keys[0].value==='number'?<div key={effectId+'/'+param}>
-            <Curve keys={keys}/><button onClick={()=>void run('ease',{effectId,param,curve})}>Apply to {effectId} · {param}</button></div>:null;
-        }))}
-      </>}
+      {clip&&<AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/>}
     </details>
     <details><summary>Beat edit and camera angles</summary>
       <div><select aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
@@ -119,5 +135,52 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
         void file.text().then(text=>run('reviewImport',{text,allowStale},r=>status(r.added+' added · '+r.skipped+' unchanged'))).catch(e=>status(String(e)));
       }}/></div>
     </details>
+  </>;
+}
+
+
+function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'run'|'clipboard'|'setClipboard'>&{clip:Clip;audio:boolean}){
+  const [curve,setCurve]=useState('both');
+  const [controlPoints,setPoints]=useState([0.42,0,0.58,1]);
+  const [target,setTarget]=useState('');
+  const [first,setFirst]=useState<number>(),[last,setLast]=useState<number>();
+  const options=clip.effectOrder.flatMap(effectId=>Object.entries(clip.effects[effectId].params).flatMap(([param,v])=>{
+    const keys=keyframes(v);
+    return keys.length||(clipboard&&param!=='ovpMix'&&typeof v==='number')?[{id:effectId+'/'+param,effectId,param,keys}]:[];
+  }));
+  const chosen=options.find(o=>o.id===target)??options.find(o=>o.keys.length)??options[0];
+  if(!chosen)return <p>Add keyframes to a numeric control to edit its timing.</p>;
+  const {effectId,param,keys}=chosen;
+  const anchors=keys.filter((k,i)=>!k.generated||i===0||i===keys.length-1);
+  const firstKey=anchors.find(k=>k.at===first)?.at??anchors[0]?.at;
+  const lastKey=anchors.find(k=>k.at===last&&k.at>=firstKey)?.at??firstKey;
+  return <>
+    <h3>Animation</h3>
+    <select aria-label="Animated property" value={chosen.id} onChange={e=>{setTarget(e.target.value);setFirst(undefined);setLast(undefined)}}>
+      {options.map(o=><option key={o.id} value={o.id}>{o.effectId} · {o.param}</option>)}
+    </select>
+    {anchors.length>1&&<>
+      <Curve keys={keys}/>
+      <div>Easing <select aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
+        <option value="both">Ease both</option><option value="in">Ease in</option><option value="out">Ease out</option>
+        <option value="linear">Linear</option><option value="bezier">Custom Bézier</option>
+      </select></div>
+      {curve==='bezier'&&<BezierEditor points={controlPoints} onChange={setPoints}/>}
+      <button onClick={()=>void run('ease',{effectId,param,curve,...(curve==='bezier'?{controlPoints}:{})})}>Apply easing to {param}</button>
+    </>}
+    {anchors.length>0&&<>
+      <p>Copy a key or range in {audio?'audio samples':'clip frames'}</p>
+      <div><select aria-label="First key" value={firstKey} onChange={e=>{setFirst(+e.target.value);setLast(undefined)}}>
+        {anchors.map(k=><option key={k.at} value={k.at}>{k.at} · {+k.value.toFixed(3)}</option>)}
+      </select> to <select aria-label="Last key" value={lastKey} onChange={e=>setLast(+e.target.value)}>
+        {anchors.filter(k=>k.at>=firstKey).map(k=><option key={k.at} value={k.at}>{k.at}</option>)}
+      </select>
+      <button onClick={()=>void run('copyKeyframes',{effectId,param,firstKey,lastKey},r=>setClipboard({keyframes:r.keyframes as unknown[],keyRate:r.keyRate}))}>Copy</button></div>
+    </>}
+    {clipboard&&<div>
+      <button onClick={()=>void run('pasteKeyframes',{effectId,param,...clipboard})}>Paste at playhead</button>
+      <button onClick={()=>setClipboard(undefined)}>Clear copy</button>
+      <p>Choose a numeric property on this or another clip. Keys at matching frames are replaced.</p>
+    </div>}
   </>;
 }

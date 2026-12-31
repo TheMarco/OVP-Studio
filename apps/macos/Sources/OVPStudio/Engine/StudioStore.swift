@@ -1297,6 +1297,7 @@ final class StudioStore {
         let cmp = compareProposalId ?? ""
         let wipe = compareWipeFraction
         let ovr = liveOverrideJson ?? ""
+        let isPlaying = playing
         let coalescerRef = coalescer
 
         metalRenderQueue.async { [weak self] in
@@ -1306,7 +1307,7 @@ final class StudioStore {
             defer { withExtendedLifetime(lease) {} }
             let layerPtr = Unmanaged.passUnretained(lease.layer).toOpaque()
             let raw = Self.takeCString(
-                ovp_present_metal_frame_preview_json(engPtr, seqId, frame, branch, cmp, wipe, ovr, layerPtr)
+                ovp_present_metal_viewer_json(engPtr, seqId, frame, branch, cmp, wipe, ovr, isPlaying, layerPtr)
             )
             guard coalescerRef.isCurrent(ticket) else { return }
             if case .success(let tel) = Self.decodeFfiStatic(raw, as: MetalPresentTelemetry.self) {
@@ -1665,6 +1666,7 @@ final class StudioStore {
                 guard let self, self.engine != nil, self.transportGeneration == generation, self.playing else { return }
                 if !raw.contains("\"ok\":true") {
                     self.playing = false
+                    self.presentCurrentFrame()
                     self.errorMessage = "Could not start playback. " + raw
                     return
                 }
@@ -1726,7 +1728,10 @@ final class StudioStore {
     func stopTransport() {
         playbackTimer?.invalidate()
         playbackTimer = nil
+        let wasPlaying = playing
         playing = false
+        // Replace the last playback preview even when the playhead hasn't moved.
+        if wasPlaying { presentCurrentFrame() }
         peakL = -96
         peakR = -96
         if let eng = engine, let proj = project {
@@ -2659,6 +2664,7 @@ final class StudioStore {
         let previous = sequence?.fps
         sourceViewer.close()
         sourceViewer.copied = []
+        sourceViewer.keyCopy = [:]
         activeBranch = branch
         if !followAgent { setOriginalAgentAccess(branch == "main") }
         project = snapshot

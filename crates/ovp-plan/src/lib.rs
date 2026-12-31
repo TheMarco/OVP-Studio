@@ -28,6 +28,7 @@ mod graphics;
 mod motion;
 pub mod ocio;
 pub mod plugins;
+pub mod preview;
 mod proxy;
 mod spatial;
 mod window;
@@ -400,6 +401,13 @@ pub fn preflight_export(
             .sequences
             .get(id)
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
+        for t in seq.transitions.values() {
+            if let TransitionKind::Mask(mask) = &t.kind {
+                if seq.tracks[&seq.clips[&t.left].track_id].enabled {
+                    verify_asset(&mask.asset_id)?;
+                }
+            }
+        }
         for (cid, clip) in &seq.clips {
             if !clip.enabled || !seq.tracks[&clip.track_id].enabled {
                 continue;
@@ -527,6 +535,11 @@ impl SceneItem {
     }
 }
 
+enum PictureMix {
+    Spatial(ovp_format::SpatialTransition),
+    Mask(ovp_format::TransitionMask, Box<SceneItem>, bool),
+}
+
 /// One video track's ordered contribution: a single covering clip, or a dissolve
 /// pair evaluated in place on that track.
 enum Contribution {
@@ -534,7 +547,7 @@ enum Contribution {
         a: SceneItem,
         b: SceneItem,
         weight: f32,
-        kind: ovp_format::SpatialTransition,
+        kind: PictureMix,
     },
     Single {
         clip: Clip,
@@ -1762,8 +1775,7 @@ impl SceneRenderer {
             if tr.kind != TrackKind::Video {
                 continue;
             }
-            let mut matched: Option<(Clip, Clip, f32, Option<ovp_format::SpatialTransition>)> =
-                None;
+            let mut matched = None;
             for trn in seq.transitions.values() {
                 if trn.kind == TransitionKind::EqualPower {
                     continue;
@@ -1785,15 +1797,42 @@ impl SceneRenderer {
                     let weight = trn.kind.video_weight(weight).ok_or_else(|| {
                         OvpError::new(ErrorCode::InvalidTransition, "invalid video mix envelope")
                     })?;
-                    matched = Some((
-                        left.clone(),
-                        right.clone(),
-                        weight,
-                        match trn.kind {
-                            TransitionKind::Spatial(k) => Some(k),
-                            _ => None,
-                        },
-                    ));
+                    let mix = match &trn.kind {
+                        TransitionKind::Spatial(k) => Some(PictureMix::Spatial(*k)),
+                        TransitionKind::Mask(m) => {
+                            let stream = project
+                                .assets
+                                .get(&m.asset_id)
+                                .and_then(|a| a.streams.get(&m.stream_id))
+                                .ok_or_else(|| {
+                                    OvpError::new(
+                                        ErrorCode::InvalidTransition,
+                                        "Missing transition mask",
+                                    )
+                                })?;
+                            let (clip, sample, rate) =
+                                spatial::mask_sample(m, stream, frame_idx - t0, t1 - t0)?;
+                            let item = self.decode_source(
+                                project,
+                                project_dir,
+                                &clip,
+                                sample,
+                                rate,
+                                cw,
+                                ch,
+                                depth,
+                                visited,
+                                &mut warnings,
+                            )?;
+                            Some(PictureMix::Mask(
+                                m.clone(),
+                                Box::new(item),
+                                matches!(stream, Stream::Video { .. }),
+                            ))
+                        }
+                        _ => None,
+                    };
+                    matched = Some((left.clone(), right.clone(), weight, mix));
                     break;
                 }
             }
@@ -1933,14 +1972,43 @@ impl SceneRenderer {
                     false,
                     true,
                 )?;
-                spatial::apply(
-                    &mut outgoing,
-                    &incoming,
-                    cw as usize,
-                    ch as usize,
-                    *kind,
-                    *weight,
-                );
+                match kind {
+                    PictureMix::Spatial(effect) => spatial::apply(
+                        &mut outgoing,
+                        &incoming,
+                        cw as usize,
+                        ch as usize,
+                        *effect,
+                        *weight,
+                    ),
+                    PictureMix::Mask(mask, item, animated) => {
+                        // The compositor normally fits footage inside the canvas.
+                        // A matte must cover it. Scale up from fit to a centered
+                        // crop using the actual decoded and output dimensions.
+                        let mut layer = build_layer(item, true);
+                        let sx = cw as f32 / layer.src_w as f32;
+                        let sy = ch as f32 / layer.src_h as f32;
+                        layer.scale = sx.max(sy) / sx.min(sy);
+                        let matte = self.gpu.composite_encoded(
+                            cw,
+                            ch,
+                            &[layer],
+                            None,
+                            TransferMode::Linear,
+                            false,
+                            true,
+                        )?;
+                        spatial::apply_mask(
+                            &mut outgoing,
+                            &incoming,
+                            &matte,
+                            cw as usize,
+                            mask,
+                            *animated,
+                            *weight,
+                        );
+                    }
+                }
                 mixed.push(outgoing);
             } else if let Contribution::Dissolve { a, b, weight } = c {
                 if !lone {
@@ -2036,11 +2104,7 @@ impl SceneRenderer {
         let mut visited = vec![sequence_id.to_owned()];
         let (mut plan, warnings) =
             self.plan_scene(project, sequence_id, frame, project_dir, 0, &mut visited)?;
-        let scale = (1280.0 / plan.canvas_w as f64)
-            .min(720.0 / plan.canvas_h as f64)
-            .min(1.0);
-        plan.canvas_w = ((plan.canvas_w as f64 * scale).round() as u32).max(1);
-        plan.canvas_h = ((plan.canvas_h as f64 * scale).round() as u32).max(1);
+        (plan.canvas_w, plan.canvas_h) = preview::dimensions(plan.canvas_w, plan.canvas_h);
         let rgba = self.composite_plan(
             project,
             &plan,
@@ -2101,6 +2165,24 @@ impl SceneRenderer {
                 .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
         }
         Ok((out, w, h, warnings))
+    }
+
+    /// Present an already display-encoded monitor frame without evaluating the scene again.
+    /// # Safety
+    /// The layer must be a valid CAMetalLayer or null.
+    pub unsafe fn present_preview(
+        &mut self,
+        project: &Project,
+        frame: &preview::Frame,
+        layer: *mut std::ffi::c_void,
+    ) -> OvpResult<()> {
+        if !layer.is_null() {
+            let display = Self::display_transfer(project);
+            let image = MetalLayer::from_rgba(frame.width, frame.height, &frame.rgba, display);
+            self.gpu
+                .present_to_layer(frame.width, frame.height, &[image], None, display, layer)?;
+        }
+        Ok(())
     }
 
     /// Zero-CPU-readback live Metal presentation directly into a native `CAMetalLayer*`.

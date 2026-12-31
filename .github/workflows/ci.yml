@@ -14,6 +14,13 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  package-notices:
+    name: Offline packaging and license checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 scripts/test_release_notices.py
+
   rust-advisories:
     name: Rust dependency advisories
     runs-on: ubuntu-24.04
@@ -90,6 +97,7 @@ jobs:
           python3 scripts/verify_interchange.py
           python3 scripts/verify_v5.py
           python3 scripts/verify_shader_workflow.py
+          python3 scripts/verify_render_quality.py
           python3 scripts/verify_long_audio.py --seconds 61
           python3 scripts/verify_large_edit.py
           bash apps/macos/scripts/verify_ui_scale.sh --branch-import
@@ -145,8 +153,10 @@ jobs:
           python -m pip install jsonschema==4.26.0
           python scripts/verify_interchange.py
           XDG_RUNTIME_DIR="$RUNNER_TEMP" OVP_COMPOSITOR=cpu python scripts/verify_shader_workflow.py
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" OVP_COMPOSITOR=cpu python scripts/verify_render_quality.py
           bash scripts/package_linux.sh target/release
           sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
+          python scripts/verify_package_notices.py linux /usr/share/doc/ovp-studio
           cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
           /usr/bin/ovp render export "$RUNNER_TEMP/ovp-fixture" --out "$RUNNER_TEMP/cut.mov"
           test "$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$RUNNER_TEMP/cut.mov")" = 144
@@ -242,6 +252,8 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"
+          python scripts/verify_package_notices.py windows "$env:RUNNER_TEMP/portable/OVP Studio"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/verify_desktop_agent.py "$env:RUNNER_TEMP/portable/OVP Studio"
       - name: Exercise shader approval, restoration and export with the extracted Windows tools
         shell: pwsh
@@ -250,6 +262,8 @@ jobs:
         run: |
           $env:OVP_TEST_BIN_DIR = "$env:RUNNER_TEMP/portable/OVP Studio"
           python -u scripts/verify_shader_workflow.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -u scripts/verify_render_quality.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name != 'pull_request'
         with:

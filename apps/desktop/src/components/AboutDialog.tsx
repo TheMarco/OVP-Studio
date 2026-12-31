@@ -122,7 +122,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <button onClick={() => external('social')}>@AIandDesign</button>
           <button onClick={() => external('profile')}>ai-created.com</button>
         </div>
-        <dl>
+        <dl tabIndex={0} aria-label="Contributors and project credits">
           {credits.map(({ role, name }) => <div key={role}><dt>{role}</dt><dd>{name}</dd></div>)}
         </dl>
         <button className="about-notices" onClick={() => external('notices')}>Third-party notices ↗</button>

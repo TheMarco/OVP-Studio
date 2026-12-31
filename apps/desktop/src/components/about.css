@@ -174,9 +174,10 @@
     min-height: 28px;
     padding-inline: 11px;
   }
-  .about-detail dl { margin: 0; width: 100%; }
+  .about-detail:has(dl) { height: auto; max-height: max(456px, calc(100dvh - 34px)); }
+  .about-detail dl { margin: 0 0 12px; width: 100%; min-height: 0; overflow-y: auto; }
   .about-detail dl div { display: flex; padding-block: 4px; }
-  .about-detail dt { flex: none; width: 160px; color: var(--about-muted); }
+  .about-detail dt { flex: none; width: 190px; padding-right: 12px; color: var(--about-muted); }
   .about-detail dd { margin: 0; font-weight: 500; }
   .about-detail .about-notices { margin: auto 0 0 -12px; color: #7ce4ef; }
   .about-error {

@@ -10,6 +10,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 NONE = "NOASSERTION"
+CARGO_TEXTS = ROOT / "licenses/cargo"
 
 
 def digest(data):
@@ -17,17 +18,52 @@ def digest(data):
 
 
 def cargo_notices(known):
+    # A crate may be published without the license file from its parent
+    # workspace. Keep those exceptions version-specific and usable offline.
+    supplements = json.loads((CARGO_TEXTS / "supplements.json").read_text(encoding="utf-8"))
+    required = set()
     notices = bytearray()
     for (name, version), pkg in sorted(known.items()):
         if not (pkg.get("source") or "").startswith("registry+"):
             continue
         directory = Path(pkg["manifest_path"]).parent
-        notices.extend(f"\n\n--- {name} {version} | {pkg['license'] or NONE} ---\n".encode())
+        key = f"{name} {version}"
+        license = pkg["license"]
+        if not license:
+            raise ValueError(f"License declaration requires review: {key}")
+        notices.extend(f"\n\n--- {key} | {license} ---\n".encode())
+        notices.extend(f"Source: https://crates.io/api/v1/crates/{name}/{version}/download\n".encode())
+        found = False
         for doc in sorted(directory.iterdir()):
             if doc.is_symlink() or not doc.is_file() or not doc.name.upper().startswith(
                     ("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT")):
                 continue
-            notices.extend(f"\n{doc.name}\n".encode() + doc.read_bytes() + b"\n")
+            content = doc.read_bytes()
+            if content.strip():
+                notices.extend(f"\n{doc.name}\n".encode() + content + b"\n")
+                found = True
+        if found:
+            continue
+        extra = supplements.pop(key, None)
+        if not extra or extra["license"] not in re.split(r"\s+OR\s+|/", license):
+            raise ValueError(f"Missing or incompatible supplemental notice for {key} ({license})")
+        doc = extra["notice"]
+        text = f"Selected license: {extra['license']}. See supplemental text [{doc}] below.\n"
+        if extra.get("upstream"):
+            text += f"Upstream: {extra['upstream']}\n"
+        if doc in {"steven-sheldon", "objc2"}:
+            text += "See also [MIT] below.\n"
+            required.add("MIT")
+        notices.extend(text.encode())
+        required.add(doc)
+    if supplements:
+        raise ValueError(f"Review stale notice entries: {sorted(supplements)}")
+    for doc in sorted(required):
+        path = ROOT / doc if doc == "LICENSE-APACHE" else CARGO_TEXTS / (doc + ".txt")
+        content = path.read_bytes()
+        if not content.strip():
+            raise ValueError(f"Empty supplemental notice: {path}")
+        notices.extend(f"\n\nSupplemental text [{doc}]\n\n".encode() + content + b"\n")
     return notices
 
 
@@ -63,15 +99,23 @@ def build(bundle=None, check=False):
     missing = {(p["name"], p["version"]) for p in locked} - known.keys()
     if missing:
         raise SystemExit(f"Missing metadata for locked packages: {sorted(missing)}")
+    if bundle or check:
+        notices = cargo_notices(known)
     if bundle:
         resources = bundle / "Contents/Resources"
         origins = json.loads((resources/"NativeOrigins.json").read_text())
-        notices = cargo_notices(known)
         output = resources / "CargoNotices.txt"
         if check:
             if output.read_bytes() != notices:
                 raise SystemExit("Stale Cargo notices in app")
             for record in origins.values():
+                if not record.get("recipe") or not (resources / record["recipe"]).is_file():
+                    raise SystemExit(f"Missing source recipe for {record['formula']}")
+                if record["formula"] == "freetype":
+                    credit = resources / "FreeType.txt"
+                    if ("FreeType.txt" not in record["notices"] or
+                            credit.read_bytes() != (ROOT / "licenses/FreeType.txt").read_bytes()):
+                        raise SystemExit("Missing or stale FreeType credit in app")
                 for notice in record["notices"]:
                     if not (resources/notice).is_file():
                         raise SystemExit(f"Missing notice {notice}")

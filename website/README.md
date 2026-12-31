@@ -1,6 +1,6 @@
 # OVP Studio website
 
-The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo, an exposure comparison and an interactive portrait crop. The workflow links describe the 0.6.1 preview. Each installer card reads its own version from the linked release tag or filename. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
+The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo, an exposure comparison and an interactive portrait crop. The 0.8.0 release notes link to the six new tools in the manual. Update these links and the manual together when preparing a release. Keep historical download notices tied to their release. Each installer card reads its own version from the linked release tag or filename. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
 
 The [manual chapters](templates/chapters.html) supply the website and the offline help included in each app. Give every section an ID and an h2, and each h3 a unique ID. The chapter list and [local search](manual-search.js) use those headings. Search works from a file without a server. The [practice SRT](../OVP-Developer-Kit-v5/examples/north-atlantic.srt) is embedded in offline help and ships separately in its ZIP. After editing them, run `python3 scripts/studio_help.py` and then `python3 scripts/package_sdk.py` from the root. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
 
@@ -23,7 +23,7 @@ Visit [the local site](http://127.0.0.1:8080/) or open `website/dist/index.html`
 For local installer testing, build the disk image first and use the command below. It copies the locally signed installer to the ignored preview folder. A normal rebuild removes that copy.
 
 ```sh
-python3 website/build.py --local-mac apps/macos/dist/v0.6.1/OVP-Studio-0.6.1-arm64.dmg
+python3 website/build.py --local-mac apps/macos/dist/v0.8.0/OVP-Studio-0.8.0-arm64.dmg
 ```
 
 ## GitHub Pages

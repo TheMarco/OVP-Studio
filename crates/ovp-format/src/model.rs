@@ -339,6 +339,30 @@ pub enum TransitionKind {
     Envelope(MixEnvelope),
     #[serde(rename = "spatial")]
     Spatial(SpatialTransition),
+    #[serde(rename = "mask")]
+    Mask(TransitionMask),
+}
+
+/// Library media, never a host path. Stills are threshold maps and movies
+/// provide a time-varying matte. Softness is an integer percentage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransitionMask {
+    pub asset_id: String,
+    pub stream_id: String,
+    pub softness: u8,
+    pub direction: MaskDirection,
+    pub invert: bool,
+    pub reverse: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MaskDirection {
+    Normal,
+    MirrorX,
+    MirrorY,
+    Rotate180,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,7 +387,7 @@ impl TransitionKind {
     pub fn video_weight(&self, t: f32) -> Option<f32> {
         match self {
             Self::EqualPower => None,
-            Self::Dissolve | Self::Spatial(_) => Some(t),
+            Self::Dissolve | Self::Spatial(_) | Self::Mask(_) => Some(t),
             Self::Envelope(e) if e.weights.len() >= 2 => {
                 let x = t.clamp(0., 1.) * (e.weights.len() - 1) as f32;
                 let i = (x as usize).min(e.weights.len() - 2);

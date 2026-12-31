@@ -248,6 +248,10 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                     let (ttype, envelope) = match &trn.kind {
                         TransitionKind::Dissolve => ("SMPTE_Dissolve", Value::Null),
                         TransitionKind::EqualPower => ("OVP_EqualPower", Value::Null),
+                        TransitionKind::Mask(_) => {
+                            report.add_loss("warning",format!("/sequences/{sequence_id}/transitions/{tr_id}"),"transition.mask","Media mask exported as a dissolve. Reapply the mask from the library.");
+                            ("SMPTE_Dissolve", Value::Null)
+                        }
                         TransitionKind::Spatial(_) => {
                             report.add_loss("warning",format!("/sequences/{sequence_id}/transitions/{tr_id}"),"transition.spatial","OVP retains the transition in metadata. Other editors may substitute a dissolve.");
                             ("OVP_Spatial", Value::Null)
@@ -273,7 +277,9 @@ pub fn export_otio(project: &Project, sequence_id: &str) -> OvpResult<(String, L
                         "out_offset": rt(trn.after as f64, rate),
                         "metadata": { "ovp": { "envelope": envelope, "kind": trn.kind } }
                     }));
-                    report.preserved_transitions += 1;
+                    if !matches!(trn.kind, TransitionKind::Mask(_)) {
+                        report.preserved_transitions += 1;
+                    }
                 }
             }
         }

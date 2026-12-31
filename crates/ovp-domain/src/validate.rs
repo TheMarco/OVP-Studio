@@ -1389,10 +1389,27 @@ fn validate_inner(
                     .with_path(tid));
                 }
             }
+            if let TransitionKind::Mask(m) = &x.kind {
+                let stream = p
+                    .assets
+                    .get(&m.asset_id)
+                    .and_then(|a| a.streams.get(&m.stream_id));
+                if m.softness > 100
+                    || !matches!(stream, Some(Stream::Video { .. } | Stream::Still { .. }))
+                    || (m.reverse && matches!(stream, Some(Stream::Still { .. })))
+                {
+                    return Err(OvpError::new(ErrorCode::InvalidTransition,
+                        "Choose a still or video mask and softness from 0 to 100. Only video can play backwards.")
+                        .with_path(tid));
+                }
+            }
             let valid_kind =
                 (v5 && matches!(
                     (&x.kind, kind),
-                    (TransitionKind::Spatial(_), TrackKind::Video)
+                    (
+                        TransitionKind::Spatial(_) | TransitionKind::Mask(_),
+                        TrackKind::Video
+                    )
                 )) || matches!(
                     (&x.kind, kind),
                     (TransitionKind::Envelope(_), TrackKind::Video)

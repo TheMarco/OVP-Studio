@@ -29,6 +29,7 @@ cp "${REPO_ROOT}/target/release/libovp_engine.dylib" "${APP_BUNDLE}/Contents/Fra
 
 cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/LICENSE-APACHE" "${REPO_ROOT}/apps/StudioCredits.json" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/website/assets/fonts/Manrope-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/"
+cp "${REPO_ROOT}/licenses/FreeType.txt" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/OVP-Developer-Kit-v5/"{Studio-Help.html,MCP-GUIDE.md} "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/crates/ovp-io/vendor/pyaaf2-LICENSE" "${APP_BUNDLE}/Contents/Resources/"
 # Bundle SPDX inventory & third-party notices for clean-machine distribution (SHIP-001)
@@ -83,6 +84,8 @@ def record_origin(dst, source):
             (resources / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(doc, resources / path)
             record["notices"].append(str(path))
+        if package == "freetype":
+            record["notices"].append("FreeType.txt")
         # Preserve the exact installed build recipe, including upstream
         # source URL, checksums, build flags and any inline patches.
         recipe = base / ".brew" / (package + ".rb")
@@ -209,9 +212,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.6.1</string>
+    <string>0.8.0</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>13</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

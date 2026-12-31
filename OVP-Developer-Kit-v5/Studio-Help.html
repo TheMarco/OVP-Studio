@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVP Studio 0.6.1 · Editor manual</title>
+<title>OVP Studio 0.8.0 · Editor manual</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
 body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
@@ -15,7 +15,7 @@ p,li{overflow-wrap:anywhere}
 #manual-search [role=status]:not(:empty){margin:.6em 0}
 @media print{html,body,h2,a{background:white;color:black}#manual-search{display:none}}
 </style>
-<h1>OVP Studio 0.6.1</h1><p>Editor manual · Available offline</p>
+<h1>OVP Studio 0.8.0</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
 <a href="#cuts">Projects and alternate cuts</a>
@@ -38,17 +38,25 @@ p,li{overflow-wrap:anywhere}
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
 <h2>Start a project</h2>
-<p>This manual covers OVP Studio 0.6.1. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
+<p>This manual covers Studio <a href="#whats-new">0.8.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
-<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.6.1-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.8.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="upgrade">Upgrade to 0.6.1</h3>
-<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. If you share edit history, update every computer to 0.6.1 before trimming or splitting offline shots. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
+<h3 id="whats-new">What’s new in 0.8.0?</h3>
+<p>In Studio 0.8.0 you can trace a shot across cuts, reuse animation and prepare demanding sections for playback. These tools are available in both editors and through MCP.</p>
+<ul>
+<li><a href="#clip-usage">Find where a take appears</a> and <a href="#background-preview">prepare a section for playback</a>.</li>
+<li><a href="#custom-easing">Shape a Bézier curve</a> and <a href="#copy-keys">reuse its keyframes</a> on another clip.</li>
+<li><a href="#media-transitions">Reveal the next shot through a mask</a> and <a href="#dynamic-loudness">even out speech</a>.</li>
+</ul>
+<p>Before sharing a cut with a mask transition, check that the other editor can read it. Include the mask media when you collect the project. Background previews stay on your machine.</p>
+<h3 id="upgrade">Upgrade to 0.8.0</h3>
+<p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
 <h3 id="first-pass">Try a first edit with North Atlantic</h3>
@@ -113,6 +121,9 @@ p,li{overflow-wrap:anywhere}
 <li>Mark the start and end of a useful moment with <kbd>I</kbd> and <kbd>O</kbd>. Give the favorite a name such as “second verse” and save. Repeat to mark other moments in the same take.</li>
 <li>In Media, search for a name, bin or tag. Filter for <strong>Used</strong>, <strong>Unused</strong> or <strong>Favorites</strong>. Open a take and choose a saved range to restore its marks.</li>
 </ol>
+<h3 id="clip-usage">Find every use of a take</h3>
+<p>Open a take in <strong>Source</strong> and choose <strong>Find clip usage</strong>. Studio checks the current cut and other accessible active cuts. Each result names the sequence, track and clip. The frame range ends just before the second number. For example, 32–40 includes frames 32 through 39. Source times appear in seconds.</p>
+<p>Select a main sequence result to open that cut, select the clip and move the playhead. Nested sequences appear for reference. The list includes disabled clips and media used as masks. Run the search again after an edit. The <strong>Used</strong> and <strong>Unused</strong> filters cover all sequences in the current cut.</p>
 <h3 id="proxies">Speed up playback with proxies</h3>
 <p>Open <strong>Tools → Batch proxies</strong>. Show all media or just <strong>1080p and up</strong>, select takes and choose <strong>Queue selected</strong>. The queue continues when you leave the panel. <strong>Cancel remaining</strong> lets the current file finish. Use <strong>Retry</strong> on a failed item after checking the source and available disk space.</p>
 <p>Enable proxy playback for editing. Switch back to originals to judge fine detail. A proxy is a smaller preview copy. Keep the original media for export.</p>
@@ -207,18 +218,33 @@ p,li{overflow-wrap:anywhere}
 <li>Apply up to 450 decisions together. Linked audio splits at the matching sample boundaries. A microphone that starts partway through a shot follows the piece it starts under. For example, a cut at frame 30 leaves a mic starting at frame 50 linked to the second shot. One Undo restores the full pass.</li>
 </ol>
 <p>The recovered shots still contain any titles, dissolves or color changes already rendered into the movie.</p>
+<h3 id="background-preview">Prepare a section for playback</h3>
+<p>If an effect or transition slows playback, mark <strong>In</strong> on the first frame and <strong>Out</strong> on the last. Open <strong>Background preview</strong> in the timeline tools and choose <strong>Render preview</strong>. Keep editing while Studio prepares the picture. The ready count shows progress for the latest range. Audio continues through the live mixer.</p>
+<p>Studio checks the picture against the current cut during playback. It renders changed frames live and reuses the rest. If the panel says <strong>stale</strong>, render the same range again to refresh it. <strong>Cancel preview</strong> keeps finished frames. <strong>Clear previews</strong> frees all ranges for the current sequence in this cut.</p>
+<p>Playback previews use original media at up to 1280 × 720. Pause to inspect the frame at the viewer’s usual resolution. Exports and comparison views always render independently.</p>
+<p>All cuts in an open project share 1 GiB of temporary storage, enough for 291 frames at that size. Studio keeps up to 32 ranges and up to 1,800 frames in each range, subject to the storage limit. If other cuts or sequences have reserved space, choose <strong>Clear all project previews</strong> to discard every range and stop any preview render in this project. Your edits and media stay intact. Closing the project also discards the previews.</p>
 <h3 id="stabilize">Stabilize and retime</h3>
 <p>For a shaky shot, start with modest <strong>Stabilize</strong> strength. Check the reported crop, scrub the corners and inspect the resulting transform keys. Studio leaves an existing transform alone. Try a different strength on an alternate or undo the previous correction first.</p>
 <p>For a slow or retimed shot, compare <strong>Sample</strong> (hold a recorded frame), <strong>Blend</strong> (mix adjacent frames) and <strong>Optical flow</strong> (estimate motion on the CPU). Inspect fast edges and objects passing in front of each other. Changing interpolation keeps the audio and cut timing in place.</p>
 <h3 id="transitions">Add a transition</h3>
 <p>Select the outgoing picture clip. The next shot must touch it on the same track. Open <strong>Transitions</strong>, choose dissolve, dip, wipe, push or zoom, enter 2–600 frames and choose <strong>Apply at end of shot</strong>.</p>
 <p>Both sources need spare frames called handles. A 12-frame transition needs six frames after the outgoing shot’s last used frame and six before the incoming shot’s first. If it fails, shorten the transition or trim the shots to leave more material.</p>
+<h3 id="media-transitions">Use your own still or movie as a transition</h3>
+<p>Import a grayscale image or movie into Media. Select the outgoing shot and open <strong>Transitions → Mask</strong>. Choose the media and set the transition length. Studio centers the mask and crops its edges to fill the frame without stretching it. Transparent areas use a normal dissolve. Partly transparent areas blend the mask with that dissolve. For a still, dark areas reveal the next shot first. A black-to-white gradient makes a wipe. Flip it to change direction, invert the brightness to swap light and dark, or increase softness to feather the edge.</p>
+<p>A movie plays once over the transition. At 100% softness, white shows the incoming shot, black keeps the outgoing shot and gray blends them. Try a movie that starts black and ends white. Use <strong>Play backwards</strong> to reverse its timing. Choose <strong>Apply at end of shot</strong> and scrub across the cut. Apply again to replace the mask or use Undo.</p>
+<p>Keep the mask with the project. Use a build that supports media masks to open the edit. For other editors, send a rendered reference and the mask file. OTIO substitutes a dissolve and FCPXML carries generic timing on the primary storyline.</p>
 <h3 id="templates">Reuse a title or animate a control</h3>
 <ol>
 <li>Open <strong>Titles and animation</strong>. Pick Lower third, Intro or End card. Enter the text, brand color and duration, then add the title at the playhead.</li>
 <li>Select a title, generated layer or still and choose <strong>Save layer…</strong> to write a JSON preset with its effects. To reuse it, enter replacement text or select a still on the timeline, then choose <strong>Load layer</strong>. Install the same fonts and shader packages on another machine.</li>
-<li>Set at least two numeric keys on one control in <a href="#motion">Motion</a>. In <strong>Easing</strong>, inspect the value graph, select Ease in, Ease out, Ease both or Linear, and apply it to the named parameter. Changing the curve again starts from the authored keys. The intermediate keys stay editable.</li>
+<li>Set at least two numeric keys on one control in <a href="#motion">Motion</a>. In <strong>Easing</strong>, inspect the value graph, choose a preset and select <strong>Apply easing</strong>.</li>
 </ol>
+<h3 id="custom-easing">Adjust Bézier easing</h3>
+<p>Open <strong>Titles and animation</strong> and choose <strong>Custom Bézier</strong> under <strong>Easing</strong>. The horizontal axis shows elapsed time. The vertical axis shows progress between two values. Drag the first handle to change how the move starts and the second to change how it ends.</p>
+<p>For a slow start and finish, enter <strong>0.42, 0, 0.58, 1</strong> in the four boxes in order. Each coordinate ranges from 0 to 1. Choose <strong>Apply easing</strong> and play the move. Hold spans keep their steps. Applying another curve starts from the keys you set. Editing an intermediate key makes it one of those keys.</p>
+<h3 id="copy-keys">Copy a keyframe or a range</h3>
+<p>In <strong>Titles and animation</strong>, choose a property and set the first and last key. Use the same key twice to copy one value. Choose <strong>Copy</strong>, select the receiving clip and property, then position the playhead inside that clip and choose <strong>Paste at playhead</strong>.</p>
+<p>Studio places the first key at the playhead and keeps the timing between keys. Picture keys use local frames and audio keys use local samples. Keys at matching times are replaced. When several easing samples land on one frame, Studio keeps the closest sample. A key you set takes priority. If two keys you set land on the same frame, the paste stops so you can adjust their timing. A range that runs past the clip or has values outside the destination control’s limits is rejected as a whole. Undo removes the entire paste.</p>
 <h3 id="masks">Compare frames and draw a mask</h3>
 <ol>
 <li>Open <strong>Compare shots and draw a mask</strong>. Park on a reference frame and choose <strong>Pin reference</strong>. Select the shot to adjust, choose <strong>Grab current</strong> and move the wipe to compare the two.</li>
@@ -267,6 +293,11 @@ p,li{overflow-wrap:anywhere}
 <li>Choose <strong>Align</strong> to move the take and its linked picture. Check a visible sound at both ends. With at least a minute of overlap, the end check can flag drift. Alignment moves the clip once and keeps its playback speed.</li>
 </ol>
 <p>For a weak match, use <strong>Align by hand</strong>. Find the same clap on both recordings. Enter the time in milliseconds from the start of each clip. For example, a clap two seconds into the reference is 2000 ms, wherever the reference sits on the timeline.</p>
+<h3 id="dynamic-loudness">Even out an uneven recording</h3>
+<p>Select a recorded audio clip up to ten minutes long and open <strong>Dynamic loudness</strong>. Start at −18 LUFS with 9 dB maximum gain. Choose <strong>Check gain</strong> to see the proposed adjustment without changing the clip.</p>
+<p>If a passage measures −31 LUFS, a 9 dB boost can lift it to about −22 LUFS. To bring it closer to −18 LUFS, raise <strong>Max gain</strong> and listen for room noise between words. The gain limit ranges from 1 to 18 dB and the target from −36 to −10 LUFS. Peak protection can reduce the boost.</p>
+<p>Choose <strong>Apply leveling</strong> to add a separate gain curve. Choose <strong>Update leveling</strong> to replace it or <strong>Remove leveling</strong> to remove it. Studio measures short passages of the trimmed take, holds the gain through speech pauses and anticipates peaks. Your gain keys, fades, ducking and mixer settings still apply. The target guides individual passages. Check the final mix for delivery loudness and peaks.</p>
+<p><strong>Update leveling</strong> replaces the leveling curve, including any changes you made to its keys. Use <strong>Remove leveling</strong> to keep only your other processing. You can undo either edit.</p>
 <h3 id="music-fit">Fit music to length</h3>
 <p>Select an unlinked music clip at normal speed before you add effects, fades or transitions. Open <strong>Fit music to length</strong>, enter a duration in frames and choose <strong>Check fit</strong>. Review the nearest beat-aligned duration and the number of joins. Choose <strong>Apply fit</strong>, then listen at each crossfade. You can edit these cuts or undo the fit without changing your source file. The clip and the target can each be up to ten minutes long.</p>
 <h3 id="ducking">Lower music under speech</h3>
@@ -445,8 +476,8 @@ p,li{overflow-wrap:anywhere}
 <h3 id="interchange">Move the timeline to another editor</h3>
 <p>Open <strong>Tools → Check interchange</strong>, choose OTIO, FCPXML, EDL or AAF manifest and select <strong>Preview losses</strong>. Read the issue counts before sending anything. Include a reference movie, a clean mix and separate subtitles when exact reproduction matters.</p>
 <ul>
-<li><strong>FCPXML</strong> carries time maps. Dip, wipe, push and zoom on the primary storyline retain their timing as generic transitions. Recreate the look in Final Cut. Transitions outside the primary storyline are omitted. Check custom curves and audio crossfades too.</li>
-<li><strong>OTIO</strong> can carry custom envelope weights in OVP metadata. Other editors may ignore them. Review the first and last source frames of retimed shots.</li>
+<li><strong>FCPXML</strong> carries time maps. Dip, wipe, push, zoom and mask transitions on the primary storyline retain their timing as generic transitions. Recreate the look in Final Cut. Transitions outside the primary storyline are omitted. Check custom curves and audio crossfades too.</li>
+<li><strong>OTIO</strong> substitutes a dissolve for a mask transition. It can carry custom envelope weights in OVP metadata. Other editors may ignore them. Review the first and last source frames of retimed shots.</li>
 <li><strong>CMX 3600 EDL</strong> lists source ranges. Rebuild speed changes manually.</li>
 <li><strong>AAF</strong> has separate options for a linked composition and a JSON manifest. If the recipient wants a linked AAF, include access to the media it references.</li>
 </ul>
@@ -471,7 +502,7 @@ p,li{overflow-wrap:anywhere}
 <section id="recovery">
 <h2>Recover when things go wrong</h2>
 <h3 id="missing-tools">I can’t find a tool</h3>
-<p>Check the build in About OVP Studio. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
+<p>Check your version in About OVP Studio. The <a href="#whats-new">latest editing tools</a> require Studio 0.8.0 or later. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
 <h3 id="restore">A project looks different after reopening</h3>
@@ -489,7 +520,18 @@ p,li{overflow-wrap:anywhere}
 <p>Thank you to the ArtCraft Team and the contributors to <a href="https://github.com/storytold/filmcraft">FilmCraft</a> and <a href="https://github.com/storytold/craft-libs">craft-libs</a> for sharing these tools with other editors.</p>
 <p>When you <a href="#music-fit">fit music to a cut</a>, <strong>FilmCraft’s audio library</strong> finds places to join the music on the beat. Studio also uses it to <a href="#sync">match waveforms</a> on longer recordings. We adapted one of FilmCraft’s Premiere Pro test files for our import tests.</p>
 <p>Studio uses <strong>craft-libs</strong> to <a href="#interchange">open Premiere Pro projects</a> and <a href="#captions">import and export TTML, SCC and MCC captions</a>. The Premiere reader includes a port of <a href="https://github.com/willluecke/llm-video-editor">willluecke’s LLM Video Editor parser</a>.</p>
-<p>Our <a href="https://github.com/TheMarco/OVP-Studio/blob/main/THIRD_PARTY_NOTICES.md#filmcraft-and-craft-libraries">third-party notices</a> list the source revisions, copyright credits and MIT license.</p>
+<p>Our <a href="https://github.com/TheMarco/OVP-Studio/blob/main/THIRD_PARTY_NOTICES.md#filmcraft-and-craft-libraries">third-party notices</a> list the source revisions, copyright credits and MIT license for those libraries.</p>
+<h3 id="workflow-credits">Projects that inspired editing tools</h3>
+<p>We implemented these ideas independently in Studio’s engine. Thank you to the people who shared these workflows.</p>
+<ul>
+<li><a href="https://github.com/OpenCut-app/opencut-classic">OpenCut Classic</a> inspired <a href="#custom-easing">Bézier easing</a> and <a href="#copy-keys">copying keyframes</a>.</li>
+<li><a href="https://github.com/KDE/kdenlive">KDE’s Kdenlive</a> inspired <a href="#clip-usage">Find clip usage</a> and <a href="#background-preview">background previews</a>.</li>
+<li><a href="https://github.com/OpenShot/openshot-qt">OpenShot</a> inspired <a href="#media-transitions">still and movie mask transitions</a>.</li>
+<li><a href="https://github.com/mltframework/mlt">MLT Framework</a> inspired <a href="#dynamic-loudness">dynamic loudness leveling</a> and the <a href="https://github.com/TheMarco/OVP-Studio/blob/main/scripts/verify_render_quality.py">automated export checks</a> for audio sync and picture quality.</li>
+</ul>
+<h3 id="component-credits">Libraries, fonts and build notices</h3>
+<p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
+<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0">0.8.0 source and notice index</a> for build instructions and component records.</p>
 </section>
 </main>
 <script>// The packaged manual runs this same script from a local file, without a server.

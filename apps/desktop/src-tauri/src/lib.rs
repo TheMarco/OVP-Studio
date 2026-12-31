@@ -101,6 +101,16 @@ fn software_preview(
     let (pixels, dw, dh, warnings) = renderer
         .render_monitor_rgba(project, sid, frame, dir)
         .map_err(err_str)?;
+    monitor_png(state, &pixels, dw, dh, warnings)
+}
+
+fn monitor_png(
+    state: &AppState,
+    pixels: &[u8],
+    dw: u32,
+    dh: u32,
+    warnings: Vec<String>,
+) -> Result<(String, Vec<String>), String> {
     let mut png = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut png, dw, dh);
@@ -108,9 +118,7 @@ fn software_preview(
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer
-            .write_image_data(&pixels)
-            .map_err(|e| e.to_string())?;
+        writer.write_image_data(pixels).map_err(|e| e.to_string())?;
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
     let mut frames = state.monitor.lock().unwrap();
@@ -1388,6 +1396,31 @@ async fn studio_request(
     body: Value,
     branch: String,
 ) -> Result<Value, String> {
+    if body["action"] == "previewRange" {
+        let (p, dir, playback) = with_ws(&state, |ws| {
+            Ok((
+                ws.host.preview_head(&ws.human, &branch)?,
+                ws.dir.clone(),
+                ws.agent.playback.clone(),
+            ))
+        })?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            playback
+                .request(p, &dir, &branch, &body, None)
+                .map_err(err_str)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    if body["action"] == "clipUsage" {
+        return with_ws(&state, |ws| {
+            ws.host.clip_usage(
+                &ws.human,
+                &branch,
+                body["assetId"].as_str().unwrap_or_default(),
+            )
+        });
+    }
     let (proj, dir, copy) = with_ws(&state, |ws| {
         let copy = body["copyRevision"]
             .as_i64()
@@ -1566,6 +1599,7 @@ async fn preview_render_frame(
     revision: Option<i64>,
     compare_proposal_id: Option<String>,
     present_native: Option<bool>,
+    playing: Option<bool>,
     wipe_fraction: Option<f32>,
 ) -> Result<RenderedFramePayload, String> {
     // Decoding, GPU readback and image compression can take longer than a
@@ -1584,6 +1618,7 @@ async fn preview_render_frame(
             revision,
             compare_proposal_id,
             present_native,
+            playing.unwrap_or(false),
             wipe_fraction,
         )
     })
@@ -1600,28 +1635,33 @@ fn render_preview(
     revision: Option<i64>,
     compare_proposal_id: Option<String>,
     present_native: Option<bool>,
+    playing: bool,
     wipe_fraction: Option<f32>,
 ) -> Result<RenderedFramePayload, String> {
     let started = std::time::Instant::now();
     let br = branch.as_deref().unwrap_or("main");
-    let (proj, dir, proposal_after): (Arc<Project>, PathBuf, Option<Arc<Project>>) =
-        with_ws(&state, |ws| {
-            let snap = match revision {
-                Some(r) => Arc::new(ws.host.snapshot(&ws.human, Some(r), br)?),
-                None => ws.host.preview_head(&ws.human, br)?,
-            };
-            let after_proj = compare_proposal_id
-                .as_deref()
-                .map(|id| ws.host.preview_comparison(&ws.human, br, id, &snap))
-                .transpose()?;
-            Ok((snap, ws.dir.clone(), after_proj))
-        })?;
+    let (proj, dir, proposal_after, playback) = with_ws(&state, |ws| {
+        let snap = match revision {
+            Some(r) => Arc::new(ws.host.snapshot(&ws.human, Some(r), br)?),
+            None => ws.host.preview_head(&ws.human, br)?,
+        };
+        let after_proj = compare_proposal_id
+            .as_deref()
+            .map(|id| ws.host.preview_comparison(&ws.human, br, id, &snap))
+            .transpose()?;
+        Ok((snap, ws.dir.clone(), after_proj, ws.agent.playback.clone()))
+    })?;
 
     let mut r_guard = state.renderer.lock().unwrap();
     state.check()?;
     let renderer = ensure_renderer(&mut r_guard).map_err(err_str)?;
 
     renderer.prepare_timeline(&proj);
+    let mut cached = if playing && proposal_after.is_none() && revision.is_none() {
+        playback.lookup(&proj, &dir, br, &sequence_id, frame)
+    } else {
+        None
+    };
     let mut presented_native = false;
     let mut generation = 0u64;
     let mut native_warnings = Vec::new();
@@ -1641,6 +1681,8 @@ fn render_preview(
                             &dir,
                         )
                         .map_err(err_str)?
+                } else if let Some(hit) = cached.take() {
+                    (hit.rgba, hit.width, hit.height, hit.warnings)
                 } else {
                     let seq = proj.sequences.get(&sequence_id).ok_or("Unknown sequence")?;
                     let (rgba, warnings) = renderer
@@ -1670,6 +1712,10 @@ fn render_preview(
                             &dir,
                             ml,
                         )
+                    } else if let Some(hit) = cached.take() {
+                        renderer
+                            .present_preview(&proj, &hit, ml)
+                            .map(|_| hit.warnings)
                     } else {
                         renderer.present_frame_to_metal_layer(&proj, &sequence_id, frame, &dir, ml)
                     }
@@ -1687,7 +1733,11 @@ fn render_preview(
     let mut frame_handle = None;
     let mut after_handle = None;
     if !presented_native {
-        let (handle, extra) = software_preview(&state, renderer, &proj, &sequence_id, frame, &dir)?;
+        let (handle, extra) = if let Some(hit) = cached.take() {
+            monitor_png(&state, &hit.rgba, hit.width, hit.height, hit.warnings)?
+        } else {
+            software_preview(&state, renderer, &proj, &sequence_id, frame, &dir)?
+        };
         frame_handle = Some(handle);
         warnings.extend(extra);
         if let Some(after) = &proposal_after {

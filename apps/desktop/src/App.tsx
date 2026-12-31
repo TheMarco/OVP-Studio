@@ -338,6 +338,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         const rendered = await client.previewRenderFrame({
           sequenceId: project.mainSequenceId, frame, branch: activeBranch, compareProposalId,
           wipeFraction: renderWipe,
+          playing,
           presentNative: client.isTauri && hostMode !== 'canvas',
         });
         if (current()) {
@@ -1072,7 +1073,17 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         {/* Left: Media Library & BS.1770 Loudness */}
         <section className="panel" aria-label="Media Library">
           {project && client.isTauri ? <EditDesk directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
-            project={project} branch={activeBranch} frame={frame} out={outFrame} selected={selectedClipId} selection={selection}
+            project={project} branch={activeBranch} frame={frame} inFrame={inFrame} out={outFrame} selected={selectedClipId} selection={selection}
+            revealUse={async use=>{
+              if(changingCut||merging||requestedBranch.current!==activeBranch)return;
+              if(use.branchId!==activeBranch&&!await switchBranch(use.branchId))return;
+              try {
+                const snapshot=await client.snapshot(use.branchId);
+                if(requestedBranch.current!==use.branchId)return;
+                if(snapshot.revision!==use.revision){notify('err','The cut changed. Find clip usage again.');return}
+                setFrame(use.start);setSelectedClipId(use.clipId);setSelection([use.clipId]);
+              } catch(e){notify('err',messageFor(e))}
+            }}
             portrait={async follow=>{
               try {
                 if(requestedBranch.current!==activeBranch || changingCut || merging)return;

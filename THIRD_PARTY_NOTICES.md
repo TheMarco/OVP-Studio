@@ -1,18 +1,22 @@
 # Third-Party Notices & Software Bill of Materials (OVP Studio)
 
-OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domain and ovp-sdk crates declare [Apache-2.0](LICENSE-APACHE). Individual schemas and specifications retain their own notices.
+OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domain and ovp-sdk crates declare [Apache-2.0](LICENSE-APACHE). The separately packaged Shader SDK retains the repository license. Individual schemas and specifications retain their own notices.
 
 ## Finding the source for a build
 
-The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. Each package includes the Cargo notices. The SPDX inventory lists source URLs and hashes for locked registry crates.
+For Studio 0.8.0, use the matching Studio source archive and the [platform source and notice index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0). The packages include the records that identify their native libraries and helpers.
+
+The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. See the [0.6.1 source index and supplemental notices](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.6.1) for the original downloads. The SPDX inventory lists source URLs and hashes for locked registry crates. Unmodified MPL-covered crate sources are available at the versioned download URLs in that inventory.
 
 * macOS includes the installed Homebrew recipes under `Notices/` when available. Find the matching recipe using `NativeOrigins.json`. For FFmpeg, the recipe gives the source URL, checksum, patches and build options. Check `FFmpeg-build.txt` for the executable configuration.
-* Windows includes `BuildPackages.txt`, `FFmpeg-build.txt` and `FFmpeg-source.txt` with the installed package version, upstream archive and MSYS2 packaging history. Match the package revision when obtaining patches.
+* On Windows, use `RuntimeFiles.json` to identify each DLL, its package and archive. `Runtime-sources.txt` lists the exact source archives, including MSYS2 build recipes and patches. See `RuntimeNotices.txt`, `Notices/` and `WebView2Loader.txt` for notices. Use the linked supplement above for the original 0.6.1 ZIP.
 * Linux uses the distribution's FFmpeg package. Use the matching distribution source package and its copyright records.
 
 Before distributing a build, verify the exact corresponding sources for all bundled components, including build scripts and patches, are available alongside the release. A version list alone does not establish that.
 
 The fallback typeface is Manrope Bold (Latin), copyright 2019 The Manrope Project Authors, distributed under the [SIL Open Font License 1.1](website/assets/fonts/Manrope-LICENSE.txt). The renderer uses the decompressed TrueType outlines from the website font.
+
+The Mac build uses FreeType. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved. See `FreeType.txt` for the FreeType License and BDF and PCF driver notices.
 
 ## Inventory scope
 
@@ -27,7 +31,7 @@ The color engine links OpenColorIO 2.1 or newer. Its native CPU processor is bui
 Inside the macOS app, see `Contents/Resources` for the following records.
 
 - `SPDX-INVENTORY.json` lists all locked Rust packages, including optional and build-only components, and checksums of packaged helper binaries and libraries.
-- `CargoNotices.txt` includes declarations and available root license, copyright and notice files from the locked registry packages.
+- `CargoNotices.txt` includes registry package declarations, source URLs, published notice files and reviewed supplements for crates whose archives omit those files.
 - `NativeOrigins.json` maps bundled libraries to their local Homebrew formula, version, license metadata and available notice files under `Notices/`. Formula metadata may describe different build options than the installed executable. Run the included `ffmpeg -version` and `ffmpeg -L` to inspect that build.
 - `pyaaf2-LICENSE` covers the embedded Python module. Python itself is supplied by the host.
 
@@ -38,7 +42,9 @@ The workspace also uses bundled SQLite through libsqlite3-sys. The fallback clie
 
 ## FilmCraft and Craft libraries
 
-The audio processing library and the adapted Premiere test fixture come from [FilmCraft at df6f86f](https://github.com/storytold/filmcraft/tree/df6f86f4bbcee1177942ffbb1f375d3328f4da70). Premiere and caption exchange use the reader, captions, time, timeline and XML libraries from [craft-libs at cdc0c31](https://github.com/storytold/craft-libs/tree/cdc0c31a0585ae0f2d9fe5b9409499134720c44f). The Premiere reader includes a port of the [LLM Video Editor parser](https://github.com/willluecke/llm-video-editor/tree/1539ae2be12c0a783df86182dffb08dabef25ba1).
+Studio uses `filmcraft-audio-dsp` from [FilmCraft at df6f86f](https://github.com/storytold/filmcraft/tree/df6f86f4bbcee1177942ffbb1f375d3328f4da70) for beat-aligned music edits and waveform matching on longer recordings. The Premiere import tests also use an adapted FilmCraft project fixture.
+
+Studio uses `craft-prproj` to read Premiere Pro projects and `craft-captions` for TTML, SCC and MCC exchange. These crates bring in `craft-timeline`, `craft-time` and `craft-xml`. All five come from [craft-libs at cdc0c31](https://github.com/storytold/craft-libs/tree/cdc0c31a0585ae0f2d9fe5b9409499134720c44f). The Premiere reader includes a port of [willluecke’s LLM Video Editor parser](https://github.com/willluecke/llm-video-editor/tree/1539ae2be12c0a783df86182dffb08dabef25ba1).
 
 MIT License
 
@@ -65,3 +71,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Workflow acknowledgements
+
+We thank these projects for the editing and verification ideas we implemented independently in Studio. These features use Studio’s existing engine and FFmpeg. They add no code, artwork or runtime dependencies from the four projects.
+
+- [OpenCut Classic](https://github.com/OpenCut-app/opencut-classic) inspired the interactive Bézier editor and the keyframe clipboard.
+- [KDE’s Kdenlive](https://github.com/KDE/kdenlive) inspired clip usage across sequences and background previews of selected ranges.
+- [OpenShot](https://github.com/OpenShot/openshot-qt) inspired transitions driven by a still image or a movie.
+- [MLT Framework](https://github.com/mltframework/mlt) inspired dynamic loudness leveling, timed flashes and audio pulses for sync checks, and frame comparisons for export quality.

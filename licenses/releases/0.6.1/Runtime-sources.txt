@@ -1,0 +1,492 @@
+MSYS2 UCRT64 runtime sources
+See RuntimeFiles.json for the file-to-package mapping. Verify each archive and its detached MSYS2 signature. Extract and run makepkg-mingw -sCLf from the directory containing PKGBUILD.
+
+mingw-w64-ucrt-x86_64-aom 3.15.3-1
+https://packages.msys2.org/base/mingw-w64-aom
+https://repo.msys2.org/mingw/sources/mingw-w64-aom-3.15.3-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-aom-3.15.3-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-brotli 1.2.1-2
+https://packages.msys2.org/base/mingw-w64-brotli
+https://repo.msys2.org/mingw/sources/mingw-w64-brotli-1.2.1-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-brotli-1.2.1-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-bzip2 1.0.8-4
+https://packages.msys2.org/base/mingw-w64-bzip2
+https://repo.msys2.org/mingw/sources/mingw-w64-bzip2-1.0.8-4.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-bzip2-1.0.8-4.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-cairo 1.18.6-2
+https://packages.msys2.org/base/mingw-w64-cairo
+https://repo.msys2.org/mingw/sources/mingw-w64-cairo-1.18.6-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-cairo-1.18.6-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-dav1d 1.6.0-1
+https://packages.msys2.org/base/mingw-w64-dav1d
+https://repo.msys2.org/mingw/sources/mingw-w64-dav1d-1.6.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-dav1d-1.6.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-expat 2.11.0-1
+https://packages.msys2.org/base/mingw-w64-expat
+https://repo.msys2.org/mingw/sources/mingw-w64-expat-2.11.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-expat-2.11.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-ffmpeg 9.1-4
+https://packages.msys2.org/base/mingw-w64-ffmpeg
+https://repo.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-4.src.tar.zst
+SHA256 310bf499df2fd9d9ee2c7fc9f9e02ebdbd30503024c7df39ae7e9598e5ead56f
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-4.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-fontconfig 2.19.0-1
+https://packages.msys2.org/base/mingw-w64-fontconfig
+https://repo.msys2.org/mingw/sources/mingw-w64-fontconfig-2.19.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-fontconfig-2.19.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-freetype 2.15.0-1
+https://packages.msys2.org/base/mingw-w64-freetype
+https://repo.msys2.org/mingw/sources/mingw-w64-freetype-2.15.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-freetype-2.15.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-fribidi 1.0.18-1
+https://packages.msys2.org/base/mingw-w64-fribidi
+https://repo.msys2.org/mingw/sources/mingw-w64-fribidi-1.0.18-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-fribidi-1.0.18-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-gdk-pixbuf2 2.44.8-2
+https://packages.msys2.org/base/mingw-w64-gdk-pixbuf2
+https://repo.msys2.org/mingw/sources/mingw-w64-gdk-pixbuf2-2.44.8-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gdk-pixbuf2-2.44.8-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-gettext-runtime 1.0-2
+https://packages.msys2.org/base/mingw-w64-gettext
+https://repo.msys2.org/mingw/sources/mingw-w64-gettext-1.0-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gettext-1.0-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-ggml 1.3.0-1
+https://packages.msys2.org/base/mingw-w64-ggml
+https://repo.msys2.org/mingw/sources/mingw-w64-ggml-1.3.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-ggml-1.3.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-glib2 2.90.3-2
+https://packages.msys2.org/base/mingw-w64-glib2
+https://repo.msys2.org/mingw/sources/mingw-w64-glib2-2.90.3-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-glib2-2.90.3-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-gmp 6.3.0-3
+https://packages.msys2.org/base/mingw-w64-gmp
+https://repo.msys2.org/mingw/sources/mingw-w64-gmp-6.3.0-3.src.tar.zst
+SHA256 b6c3b65a1d7139fd143b1bc5dd210e59cf5ec8b846692a044732bddfcfe24770
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gmp-6.3.0-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-gnutls 3.8.14-5
+https://packages.msys2.org/base/mingw-w64-gnutls
+https://repo.msys2.org/mingw/sources/mingw-w64-gnutls-3.8.14-5.src.tar.zst
+SHA256 8de7a718d0182a34e2628eddb3fed31352275e6639eeab4a5d0959921d61ce5f
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gnutls-3.8.14-5.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-graphite2 1.3.15-1
+https://packages.msys2.org/base/mingw-w64-graphite2
+https://repo.msys2.org/mingw/sources/mingw-w64-graphite2-1.3.15-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-graphite2-1.3.15-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-gsm 1.0.24-1
+https://packages.msys2.org/base/mingw-w64-gsm
+https://repo.msys2.org/mingw/sources/mingw-w64-gsm-1.0.24-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gsm-1.0.24-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-harfbuzz 15.2.0-4
+https://packages.msys2.org/base/mingw-w64-harfbuzz
+https://repo.msys2.org/mingw/sources/mingw-w64-harfbuzz-15.2.0-4.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-harfbuzz-15.2.0-4.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-highway 1.4.0-3
+https://packages.msys2.org/base/mingw-w64-highway
+https://repo.msys2.org/mingw/sources/mingw-w64-highway-1.4.0-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-highway-1.4.0-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-imath 3.2.3-5
+https://packages.msys2.org/base/mingw-w64-imath
+https://repo.msys2.org/mingw/sources/mingw-w64-imath-3.2.3-5.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-imath-3.2.3-5.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-jbigkit 2.2-1
+https://packages.msys2.org/base/mingw-w64-jbigkit
+https://repo.msys2.org/mingw/sources/mingw-w64-jbigkit-2.2-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-jbigkit-2.2-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-lame 4.1-1
+https://packages.msys2.org/base/mingw-w64-lame
+https://repo.msys2.org/mingw/sources/mingw-w64-lame-4.1-1.src.tar.zst
+SHA256 3b8abb843ced7923663bb98d51ac2303298196582d1c01c2b78e95e12880f4f9
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-lame-4.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-lcms2 2.20-1
+https://packages.msys2.org/base/mingw-w64-lcms2
+https://repo.msys2.org/mingw/sources/mingw-w64-lcms2-2.20-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-lcms2-2.20-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-leancrypto 1.9.1-1
+https://packages.msys2.org/base/mingw-w64-leancrypto
+https://repo.msys2.org/mingw/sources/mingw-w64-leancrypto-1.9.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-leancrypto-1.9.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-lerc 4.3.1-1
+https://packages.msys2.org/base/mingw-w64-lerc
+https://repo.msys2.org/mingw/sources/mingw-w64-lerc-4.3.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-lerc-4.3.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libass 0.17.5-1
+https://packages.msys2.org/base/mingw-w64-libass
+https://repo.msys2.org/mingw/sources/mingw-w64-libass-0.17.5-1.src.tar.zst
+SHA256 4a68edae2c1454ffcf7cf0a6fccf6930c876caa5fe2422cdb0b34d1fc0f5fb03
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libass-0.17.5-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libbluray 1.5.0-1
+https://packages.msys2.org/base/mingw-w64-libbluray
+https://repo.msys2.org/mingw/sources/mingw-w64-libbluray-1.5.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libbluray-1.5.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libcaca 0.99.beta20-8
+https://packages.msys2.org/base/mingw-w64-libcaca
+https://repo.msys2.org/mingw/sources/mingw-w64-libcaca-0.99.beta20-8.src.tar.zst
+SHA256 09b0b6f08a58ddb4ffd16d43641ccae526094ac48687109ff2c2b503cf9c5b3f
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libcaca-0.99.beta20-8.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libdatrie 0.2.14-1
+https://packages.msys2.org/base/mingw-w64-libdatrie
+https://repo.msys2.org/mingw/sources/mingw-w64-libdatrie-0.2.14-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libdatrie-0.2.14-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libdeflate 1.27-1
+https://packages.msys2.org/base/mingw-w64-libdeflate
+https://repo.msys2.org/mingw/sources/mingw-w64-libdeflate-1.27-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libdeflate-1.27-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libdovi 3.5.0-1
+https://packages.msys2.org/base/mingw-w64-libdovi
+https://repo.msys2.org/mingw/sources/mingw-w64-libdovi-3.5.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libdovi-3.5.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libffi 3.8.3-1
+https://packages.msys2.org/base/mingw-w64-libffi
+https://repo.msys2.org/mingw/sources/mingw-w64-libffi-3.8.3-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libffi-3.8.3-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libgcc 16.2.0-9
+https://packages.msys2.org/base/mingw-w64-gcc
+https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libgme 0.6.6-1
+https://packages.msys2.org/base/mingw-w64-libgme
+https://repo.msys2.org/mingw/sources/mingw-w64-libgme-0.6.6-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libgme-0.6.6-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libgomp 16.2.0-9
+https://packages.msys2.org/base/mingw-w64-gcc
+https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libiconv 1.19.1-1
+https://packages.msys2.org/base/mingw-w64-libiconv
+https://repo.msys2.org/mingw/sources/mingw-w64-libiconv-1.19.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libiconv-1.19.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libidn2 2.3.8-5
+https://packages.msys2.org/base/mingw-w64-libidn2
+https://repo.msys2.org/mingw/sources/mingw-w64-libidn2-2.3.8-5.src.tar.zst
+SHA256 0d8c964fc0a203bd982070c736e0fad9ca53db409c95e215b907f8a384d2e3ec
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libidn2-2.3.8-5.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libjpeg-turbo 3.2.2-1
+https://packages.msys2.org/base/mingw-w64-libjpeg-turbo
+https://repo.msys2.org/mingw/sources/mingw-w64-libjpeg-turbo-3.2.2-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libjpeg-turbo-3.2.2-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libjxl 0.13.0-1
+https://packages.msys2.org/base/mingw-w64-libjxl
+https://repo.msys2.org/mingw/sources/mingw-w64-libjxl-0.13.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libjxl-0.13.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-liblc3 1.1.3-1
+https://packages.msys2.org/base/mingw-w64-liblc3
+https://repo.msys2.org/mingw/sources/mingw-w64-liblc3-1.1.3-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-liblc3-1.1.3-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libmodplug 0.8.9.2-1
+https://packages.msys2.org/base/mingw-w64-libmodplug
+https://repo.msys2.org/mingw/sources/mingw-w64-libmodplug-0.8.9.2-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libmodplug-0.8.9.2-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libogg 1.3.6-1
+https://packages.msys2.org/base/mingw-w64-libogg
+https://repo.msys2.org/mingw/sources/mingw-w64-libogg-1.3.6-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libogg-1.3.6-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libplacebo 7.387.0-1
+https://packages.msys2.org/base/mingw-w64-libplacebo
+https://repo.msys2.org/mingw/sources/mingw-w64-libplacebo-7.387.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libplacebo-7.387.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libpng 1.6.59-2
+https://packages.msys2.org/base/mingw-w64-libpng
+https://repo.msys2.org/mingw/sources/mingw-w64-libpng-1.6.59-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libpng-1.6.59-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-librsvg 2.63.5-1
+https://packages.msys2.org/base/mingw-w64-librsvg
+https://repo.msys2.org/mingw/sources/mingw-w64-librsvg-2.63.5-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-librsvg-2.63.5-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libsoxr 0.1.3-6
+https://packages.msys2.org/base/mingw-w64-libsoxr
+https://repo.msys2.org/mingw/sources/mingw-w64-libsoxr-0.1.3-6.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libsoxr-0.1.3-6.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libssh 0.12.2-2
+https://packages.msys2.org/base/mingw-w64-libssh
+https://repo.msys2.org/mingw/sources/mingw-w64-libssh-0.12.2-2.src.tar.zst
+SHA256 e2c0bb2713326729e301333e6203dee061bfae4e36be02e04d774939dcea251a
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libssh-0.12.2-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libstdc++ 16.2.0-9
+https://packages.msys2.org/base/mingw-w64-gcc
+https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-9.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libtasn1 4.21.0-3
+https://packages.msys2.org/base/mingw-w64-libtasn1
+https://repo.msys2.org/mingw/sources/mingw-w64-libtasn1-4.21.0-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libtasn1-4.21.0-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libthai 0.1.30-1
+https://packages.msys2.org/base/mingw-w64-libthai
+https://repo.msys2.org/mingw/sources/mingw-w64-libthai-0.1.30-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libthai-0.1.30-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libtheora 1.2.0-2
+https://packages.msys2.org/base/mingw-w64-libtheora
+https://repo.msys2.org/mingw/sources/mingw-w64-libtheora-1.2.0-2.src.tar.zst
+SHA256 932ce8332b49f1ba1390db9324258d212004e1bb07b6a4846eeed64157d78b63
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libtheora-1.2.0-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libtiff 4.7.2-3
+https://packages.msys2.org/base/mingw-w64-libtiff
+https://repo.msys2.org/mingw/sources/mingw-w64-libtiff-4.7.2-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libtiff-4.7.2-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libunibreak 7.0-1
+https://packages.msys2.org/base/mingw-w64-libunibreak
+https://repo.msys2.org/mingw/sources/mingw-w64-libunibreak-7.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libunibreak-7.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libunistring 1.5-1
+https://packages.msys2.org/base/mingw-w64-libunistring
+https://repo.msys2.org/mingw/sources/mingw-w64-libunistring-1.5-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libunistring-1.5-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libva 2.24.1-1
+https://packages.msys2.org/base/mingw-w64-libva
+https://repo.msys2.org/mingw/sources/mingw-w64-libva-2.24.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libva-2.24.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libvorbis 1.3.7-3
+https://packages.msys2.org/base/mingw-w64-libvorbis
+https://repo.msys2.org/mingw/sources/mingw-w64-libvorbis-1.3.7-3.src.tar.zst
+SHA256 429f3219de93435cbaa7737627b3b548ba8917d09c525f2005b9283ac5b39142
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libvorbis-1.3.7-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libvpl 2.18.0-1
+https://packages.msys2.org/base/mingw-w64-libvpl
+https://repo.msys2.org/mingw/sources/mingw-w64-libvpl-2.18.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libvpl-2.18.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libvpx 1.17.0-1
+https://packages.msys2.org/base/mingw-w64-libvpx
+https://repo.msys2.org/mingw/sources/mingw-w64-libvpx-1.17.0-1.src.tar.zst
+SHA256 7b322fffe50501d26bbbb489135e5001f6096da2529ad992c712c00c94bb38dd
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libvpx-1.17.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libwebp 1.6.0-1
+https://packages.msys2.org/base/mingw-w64-libwebp
+https://repo.msys2.org/mingw/sources/mingw-w64-libwebp-1.6.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libwebp-1.6.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libwinpthread 14.0.0.r861.g1ab7bf398-1
+https://packages.msys2.org/base/mingw-w64-winpthreads
+https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-14.0.0.r861.g1ab7bf398-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-14.0.0.r861.g1ab7bf398-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libx264 0.165.r3222.b35605a-3
+https://packages.msys2.org/base/mingw-w64-x264
+https://repo.msys2.org/mingw/sources/mingw-w64-x264-0.165.r3222.b35605a-3.src.tar.zst
+SHA256 6a4d3620201074edec84681aeb25ffa1eceaa9451f7347ca1448f532634eed55
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-x264-0.165.r3222.b35605a-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-libxml2 2.15.4-3
+https://packages.msys2.org/base/mingw-w64-libxml2
+https://repo.msys2.org/mingw/sources/mingw-w64-libxml2-2.15.4-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-libxml2-2.15.4-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-minizip-ng 4.2.2-2
+https://packages.msys2.org/base/mingw-w64-minizip-ng
+https://repo.msys2.org/mingw/sources/mingw-w64-minizip-ng-4.2.2-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-minizip-ng-4.2.2-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-mpg123 1.34.1-1
+https://packages.msys2.org/base/mingw-w64-mpg123
+https://repo.msys2.org/mingw/sources/mingw-w64-mpg123-1.34.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-mpg123-1.34.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-nettle 4.0-1
+https://packages.msys2.org/base/mingw-w64-nettle
+https://repo.msys2.org/mingw/sources/mingw-w64-nettle-4.0-1.src.tar.zst
+SHA256 453187e86139bce3c5b94542cc709ead7f523f0fc33ce4cc2b8fe9d5a9719cdd
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-nettle-4.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-openal 1.25.2-1
+https://packages.msys2.org/base/mingw-w64-openal
+https://repo.msys2.org/mingw/sources/mingw-w64-openal-1.25.2-1.src.tar.zst
+SHA256 303b60d2a227b97a667449e607991c74243a2f1225ad2e954b4c8d8e35172c10
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-openal-1.25.2-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-opencolorio 2.6.0-3
+https://packages.msys2.org/base/mingw-w64-opencolorio
+https://repo.msys2.org/mingw/sources/mingw-w64-opencolorio-2.6.0-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-opencolorio-2.6.0-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-opencore-amr 0.1.6-1
+https://packages.msys2.org/base/mingw-w64-opencore-amr
+https://repo.msys2.org/mingw/sources/mingw-w64-opencore-amr-0.1.6-1.src.tar.zst
+SHA256 359bb4bcea1f8f49f875898887c25ab5c3c95af5b34afeca00fffd7256e5bccb
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-opencore-amr-0.1.6-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-openjpeg2 2.5.4-2
+https://packages.msys2.org/base/mingw-w64-openjpeg2
+https://repo.msys2.org/mingw/sources/mingw-w64-openjpeg2-2.5.4-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-openjpeg2-2.5.4-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-openssl 4.1.1-3
+https://packages.msys2.org/base/mingw-w64-openssl
+https://repo.msys2.org/mingw/sources/mingw-w64-openssl-4.1.1-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-openssl-4.1.1-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-opus 1.6.1-2
+https://packages.msys2.org/base/mingw-w64-opus
+https://repo.msys2.org/mingw/sources/mingw-w64-opus-1.6.1-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-opus-1.6.1-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-p11-kit 0.26.6-2
+https://packages.msys2.org/base/mingw-w64-p11-kit
+https://repo.msys2.org/mingw/sources/mingw-w64-p11-kit-0.26.6-2.src.tar.zst
+SHA256 b6b6d0b0fab63fb61c77b876c772f31aab48e91c9f9e8b8731868fe62ce3c11b
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-p11-kit-0.26.6-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-pango 1.59.0-1
+https://packages.msys2.org/base/mingw-w64-pango
+https://repo.msys2.org/mingw/sources/mingw-w64-pango-1.59.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-pango-1.59.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-pcre2 10.50-2
+https://packages.msys2.org/base/mingw-w64-pcre2
+https://repo.msys2.org/mingw/sources/mingw-w64-pcre2-10.50-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-pcre2-10.50-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-pixman 0.46.4-3
+https://packages.msys2.org/base/mingw-w64-pixman
+https://repo.msys2.org/mingw/sources/mingw-w64-pixman-0.46.4-3.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-pixman-0.46.4-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-rav1e 0.8.1-1
+https://packages.msys2.org/base/mingw-w64-rav1e
+https://repo.msys2.org/mingw/sources/mingw-w64-rav1e-0.8.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-rav1e-0.8.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-rtmpdump 2.6-2
+https://packages.msys2.org/base/mingw-w64-rtmpdump
+https://repo.msys2.org/mingw/sources/mingw-w64-rtmpdump-2.6-2.src.tar.zst
+SHA256 1f2b4eb1886b9934e60728cbe4b60fffa5a316b339e8ccae4b1eef9180d32cb5
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-rtmpdump-2.6-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-shaderc 2026.5-1
+https://packages.msys2.org/base/mingw-w64-shaderc
+https://repo.msys2.org/mingw/sources/mingw-w64-shaderc-2026.5-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-shaderc-2026.5-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-speex 1.2.1-1
+https://packages.msys2.org/base/mingw-w64-speex
+https://repo.msys2.org/mingw/sources/mingw-w64-speex-1.2.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-speex-1.2.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-spirv-cross 1~1.4.370.0-1
+https://packages.msys2.org/base/mingw-w64-spirv-cross
+https://repo.msys2.org/mingw/sources/mingw-w64-spirv-cross-1~1.4.370.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-spirv-cross-1~1.4.370.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-srt 1.5.7-2
+https://packages.msys2.org/base/mingw-w64-srt
+https://repo.msys2.org/mingw/sources/mingw-w64-srt-1.5.7-2.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-srt-1.5.7-2.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-svt-av1 4.3.1-1
+https://packages.msys2.org/base/mingw-w64-svt-av1
+https://repo.msys2.org/mingw/sources/mingw-w64-svt-av1-4.3.1-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-svt-av1-4.3.1-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-vid.stab 1.1.2-1
+https://packages.msys2.org/base/mingw-w64-vid.stab
+https://repo.msys2.org/mingw/sources/mingw-w64-vid.stab-1.1.2-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-vid.stab-1.1.2-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-vulkan-loader 1~1.4.370.0-1
+https://packages.msys2.org/base/mingw-w64-vulkan-loader
+https://repo.msys2.org/mingw/sources/mingw-w64-vulkan-loader-1~1.4.370.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-vulkan-loader-1~1.4.370.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-whisper.cpp 1~1.9.6.r305.gc331e9ca3-1
+https://packages.msys2.org/base/mingw-w64-whisper.cpp
+https://repo.msys2.org/mingw/sources/mingw-w64-whisper.cpp-1~1.9.6.r305.gc331e9ca3-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-whisper.cpp-1~1.9.6.r305.gc331e9ca3-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-x265 4.4-1
+https://packages.msys2.org/base/mingw-w64-x265
+https://repo.msys2.org/mingw/sources/mingw-w64-x265-4.4-1.src.tar.zst
+SHA256 98c99d4f06a5a40c92d9831dfcd06c1972ba2609c3358a2d184715f0a92e78da
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-x265-4.4-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-xvidcore 1.3.7-5
+https://packages.msys2.org/base/mingw-w64-xvidcore
+https://repo.msys2.org/mingw/sources/mingw-w64-xvidcore-1.3.7-5.src.tar.zst
+SHA256 400fb6859dcfbfa3f416098a3ff0cde2ca89daaae587b59dc34d150175d4841a
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-xvidcore-1.3.7-5.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-xz 5.8.5-1
+https://packages.msys2.org/base/mingw-w64-xz
+https://repo.msys2.org/mingw/sources/mingw-w64-xz-5.8.5-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-xz-5.8.5-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-yaml-cpp 0.9.0-1
+https://packages.msys2.org/base/mingw-w64-yaml-cpp
+https://repo.msys2.org/mingw/sources/mingw-w64-yaml-cpp-0.9.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-yaml-cpp-0.9.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-zimg 3.0.6-3
+https://packages.msys2.org/base/mingw-w64-zimg
+https://repo.msys2.org/mingw/sources/mingw-w64-zimg-3.0.6-3.src.tar.zst
+SHA256 0e6026b3899ff49d109b89cbd51b9768b475f7c1b29c7655517da9c1a564a41e
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-zimg-3.0.6-3.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-zlib 1.4-4
+https://packages.msys2.org/base/mingw-w64-zlib
+https://repo.msys2.org/mingw/sources/mingw-w64-zlib-1.4-4.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-zlib-1.4-4.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-zstd 1.6.0-1
+https://packages.msys2.org/base/mingw-w64-zstd
+https://repo.msys2.org/mingw/sources/mingw-w64-zstd-1.6.0-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-zstd-1.6.0-1.src.tar.zst.sig
+
+mingw-w64-ucrt-x86_64-zvbi 0.2.47-1
+https://packages.msys2.org/base/mingw-w64-zvbi
+https://repo.msys2.org/mingw/sources/mingw-w64-zvbi-0.2.47-1.src.tar.zst
+Signature https://repo.msys2.org/mingw/sources/mingw-w64-zvbi-0.2.47-1.src.tar.zst.sig

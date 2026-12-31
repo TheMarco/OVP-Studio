@@ -109,8 +109,17 @@ export interface Clip {
   fades?: ClipFades;
 }
 
+export interface TransitionMask {
+  assetId: string;
+  streamId: string;
+  softness: number;
+  direction: 'normal' | 'mirrorX' | 'mirrorY' | 'rotate180';
+  invert: boolean;
+  reverse: boolean;
+}
+
 export interface Transition {
-  kind: 'dissolve' | 'equalPower' | { spatial: 'dip'|'wipe'|'push'|'zoom' } | { envelope: { id: string; version: 1; weights: number[] } };
+  kind: 'dissolve' | 'equalPower' | { mask: TransitionMask } | { spatial: 'dip'|'wipe'|'push'|'zoom' } | { envelope: { id: string; version: 1; weights: number[] } };
   left: string;
   right: string;
   before: number;

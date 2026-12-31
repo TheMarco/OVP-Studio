@@ -4,6 +4,55 @@ struct FinishingTools: View {
   @Bindable var store: StudioStore
   @AppStorage("ovp.transitionLength") private var length = 12
   @State private var kind = "dissolve"
+  @State private var media = ""
+  @State private var direction = "normal"
+  @State private var softness = 10.0
+  @State private var invert = false
+  @State private var reverse = false
+
+  private struct MaskInput: Identifiable {
+    let asset: String
+    let stream: String
+    let name: String
+    let video: Bool
+    var id: String { asset + "/" + stream }
+  }
+
+  private var masks: [MaskInput] {
+    guard let project = store.project else { return [] }
+    var result: [MaskInput] = []
+    for (id, asset) in project.assets {
+      for (sid, stream) in asset.streams where stream.kind != "audio" {
+        result.append(MaskInput(asset: id, stream: sid, name: asset.name, video: stream.kind == "video"))
+      }
+    }
+    return result.sorted { $0.id < $1.id }
+  }
+
+  @ViewBuilder private var maskControls: some View {
+    let options = masks
+    Picker("Media", selection: $media) {
+      Text("Choose a still or video…").tag("")
+      ForEach(options) { m in Text("\(m.name) · \(m.stream)").tag(m.id) }
+    }.onChange(of: media) { _, id in
+      reverse = false
+      softness = options.first { $0.id == id }?.video == true ? 100 : 10
+    }
+    if let mask = options.first(where: { $0.id == media }) {
+      Text(mask.video ? "Video fits the full transition. White shows the incoming shot."
+                      : "Dark areas reveal the incoming shot first.").foregroundStyle(.secondary)
+      Text("Softness \(Int(softness))%")
+      Slider(value: $softness, in: 0...100, step: 1).accessibilityLabel("Mask softness")
+      Picker("Direction", selection: $direction) {
+        Text("Original").tag("normal")
+        Text("Flip horizontal").tag("mirrorX")
+        Text("Flip vertical").tag("mirrorY")
+        Text("Rotate 180°").tag("rotate180")
+      }
+      Toggle("Invert brightness", isOn: $invert)
+      if mask.video { Toggle("Play backwards", isOn: $reverse) }
+    }
+  }
   @State private var follow = false
   @State private var format = "otio"
   @State private var report = ""
@@ -14,16 +63,22 @@ struct FinishingTools: View {
     DisclosureGroup("Transitions") {
       VStack(alignment: .leading) {
         Picker("Mix", selection: $kind) {
-          ForEach(["dissolve", "dip", "wipe", "push", "zoom"], id: \.self) { value in
+          ForEach(["dissolve", "dip", "wipe", "push", "zoom", "mask"], id: \.self) { value in
             Text(value.capitalized).tag(value)
           }
         }
+        if kind == "mask" { maskControls }
         Stepper("\(length) frames", value: $length, in: 2...600)
         Text("Needs \((length+1)/2) extra frames after this shot and \(length/2) before the next.")
           .foregroundStyle(.secondary)
         Button("Apply at end of shot") {
-          store.editAction("transition", ["kind": kind, "length": length])
-        }.disabled(store.selectedClipId == nil)
+          var fields: [String: Any] = ["kind": kind, "length": length]
+          if kind == "mask", let m = masks.first(where: { $0.id == media }) {
+            fields["mask"] = ["assetId": m.asset, "streamId": m.stream, "direction": direction,
+                              "softness": Int(softness), "invert": invert, "reverse": reverse && m.video] as [String: Any]
+          }
+          store.editAction("transition", fields)
+        }.disabled(store.selectedClipId == nil || (kind == "mask" && !masks.contains { $0.id == media }))
       }
     }
     DisclosureGroup("Portrait cut") {

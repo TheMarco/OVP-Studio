@@ -7,6 +7,7 @@ use ovp_time::{frame_sample, Rational, WireRational};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
 mod design;
+pub use design::numeric_range;
 mod dialogue;
 pub use dialogue::music_fit_source;
 mod editor;
@@ -154,7 +155,7 @@ fn track(name: &str, kind: TrackKind) -> Track {
         extensions: None,
     }
 }
-fn layer(source: ClipSource, name: &str, tid: &str, start: i64, length: i64) -> Clip {
+pub(super) fn layer(source: ClipSource, name: &str, tid: &str, start: i64, length: i64) -> Clip {
     Clip {
         name: name.into(),
         track_id: tid.into(),
@@ -668,15 +669,16 @@ pub fn request_with_clipboard(
         "portrait" => finish::portrait(p, dir, sid, branch, a, &mut ops)?,
         "transition" => finish::transition(seq, sid, a, &mut ops)?,
         "detectScenes" | "stabilize" => shots::compile(p, dir, sid, a, &mut ops)?,
-        "template" | "exportTemplate" | "importTemplate" | "ease" | "animationInfo" => {
-            design::compile(p, sid, a, &mut ops)?
-        }
+        "template" | "exportTemplate" | "importTemplate" | "ease" | "copyKeyframes"
+        | "pasteKeyframes" | "animationInfo" => design::compile(p, sid, a, &mut ops)?,
         "reviewExport" | "reviewImport" | "resolveNote" | "exportChapters" | "transcriptSearch" => {
             let (edits, report) = review::compile(p, a)?;
             ops.extend(edits);
             report
         }
-        "syncAudio" | "duckMusic" | "remixMusic" => dialogue::compile(p, dir, sid, a, &mut ops)?,
+        "syncAudio" | "duckMusic" | "remixMusic" | "levelAudio" => {
+            dialogue::compile(p, dir, sid, a, &mut ops)?
+        }
         "interpolation" => interpolation::compile(p, dir, sid, a, &mut ops)?,
         _ => editor::compile(p, dir, sid, branch, a, &mut ops, clipboard)?,
     };

@@ -2,6 +2,7 @@
 //! waveform tile generator, PCM WAV writer, and lock-free CPAL playback clock.
 
 pub mod creator;
+pub mod leveling;
 pub mod music;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ovp_domain::{eval_param, parse_param_value, routing};

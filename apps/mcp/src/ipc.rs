@@ -74,6 +74,7 @@ fn configure(s: &TcpStream, seconds: u64) -> io::Result<()> {
 }
 
 pub struct DesktopHost {
+    pub playback: ovp_plan::preview::PreviewCache,
     port: u16,
     path: PathBuf,
     pub(crate) dir: PathBuf,
@@ -100,6 +101,7 @@ impl DesktopHost {
             port,
             path,
             dir: dir.to_owned(),
+            playback: Default::default(),
             session: session.clone(),
             clients: Mutex::new(BTreeMap::new()),
             active: AtomicUsize::new(0),
@@ -160,6 +162,7 @@ impl DesktopHost {
                 .or_insert_with(|| {
                     Arc::new(McpServer::bound(
                         &self.session,
+                        self.playback.clone(),
                         &self.dir,
                         grant.token.clone(),
                     ))
@@ -179,8 +182,14 @@ impl Drop for DesktopHost {
 }
 
 impl McpServer {
-    fn bound(session: &Arc<SessionHost>, dir: &Path, token: String) -> Self {
+    fn bound(
+        session: &Arc<SessionHost>,
+        playback: ovp_plan::preview::PreviewCache,
+        dir: &Path,
+        token: String,
+    ) -> Self {
         Self {
+            playback,
             session: session.clone(),
             project_dir: dir.to_owned(),
             default_token: Some(token),

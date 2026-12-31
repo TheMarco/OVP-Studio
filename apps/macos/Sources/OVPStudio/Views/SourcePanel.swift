@@ -43,6 +43,7 @@ struct SavedSelect: Decodable {
   var pending = false
   var message = ""
   var previewEdits = false
+  var keyCopy: [String: Any] = [:]
   var copied: [String] = []
   var copyRevision: Int64 = 0
   private var sound: NSSound?
@@ -315,6 +316,7 @@ struct SourcePanel: View {
             Button("Match") { store.editAction("matchFrame") }.help("Match frame (F)")
           }
           Text(asset.name).fontWeight(.semibold).lineLimit(2)
+          UsageList(store: store, asset: id).id("\(id)/\(store.activeBranch)/\(store.project?.revision ?? -1)")
           if let image = viewer.image {
             Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("Source preview")
           }
@@ -450,6 +452,8 @@ struct EditorialPanel: View {
   @State private var cuts: [Int64] = []
   @State private var shotSensitivity = 0.55
   @State private var strength = 0.65
+  @State private var targetLufs = -18.0
+  @State private var maxGainDb = 9.0
   @State private var duck = 12.0
   @State private var attack = 80
   @State private var release = 320
@@ -472,6 +476,8 @@ struct EditorialPanel: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         Text("Timeline tools").fontWeight(.semibold)
+        PreviewRangePanel(store: store)
+          .id([store.projectDir, store.activeBranch, store.project?.mainSequenceId ?? ""])
         Toggle(
           "Preview edits before applying",
           isOn: Binding(
@@ -584,6 +590,32 @@ struct EditorialPanel: View {
     Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }
     Text("Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.")
       .foregroundStyle(.secondary)
+    if let clip = store.sequence?.clips[id], clip.source.assetId != nil {
+      DisclosureGroup("Dynamic loudness") {
+        Text("Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.")
+          .foregroundStyle(.secondary)
+        Text("Target \(Int(targetLufs)) LUFS")
+        Slider(value: $targetLufs, in: -36 ... -10, step: 1).accessibilityLabel("Target LUFS")
+        Text("Max gain \(Int(maxGainDb)) dB")
+        Slider(value: $maxGainDb, in: 1...18, step: 1).accessibilityLabel("Maximum gain in dB")
+        let hasLevel = clip.effects["ovp_level"] != nil
+        HStack {
+          Button("Check gain") {
+            store.editAction("levelAudio", ["targetLufs": targetLufs, "maxGainDb": maxGainDb]) { r in
+              if let lo = r["minDb"] as? Double, let hi = r["maxDb"] as? Double {
+                message = String(format: "Gain %.1f to %.1f dB", lo, hi)
+              }
+            }
+          }
+          Button(hasLevel ? "Update leveling" : "Apply leveling") {
+            store.editAction("levelAudio", ["targetLufs": targetLufs, "maxGainDb": maxGainDb, "apply": true])
+          }
+        }
+        if hasLevel {
+          Button("Remove leveling") { store.editAction("levelAudio", ["remove": true, "apply": true]) }
+        }
+      }
+    }
     DisclosureGroup("Fit music to length") {
       Text("Keep the intro and ending. Join similar beats with editable crossfades.")
         .foregroundStyle(.secondary)
@@ -921,6 +953,59 @@ private struct SimilarShots: View {
     .onChange(of: store.project?.revision) { _, _ in
       results = []
       message = ""
+    }
+  }
+}
+
+
+private struct UsageList: View {
+  @Bindable var store: StudioStore
+  let asset: String
+  @State private var uses: [Use]?
+
+  private struct Use: Decodable {
+    let branchId, sequenceName, trackName, clipId, clipName, role: String
+    let main, enabled: Bool
+    let start, end, revision: Int64
+    let sourceStartSeconds, sourceEndSeconds: Double?
+    var source: String {
+      guard let a = sourceStartSeconds, let b = sourceEndSeconds else { return "" }
+      return String(format: " · source %.3f–%.3f s", a, b)
+    }
+    var label: String {
+      "\(CutName.display(branchId)) · \(sequenceName) · \(trackName) · \(clipName) · \(role) \(start)–\(end)" + source + (enabled ? "" : " · disabled")
+    }
+  }
+
+  var body: some View {
+    Button("Find clip usage") {
+      store.editAction("clipUsage", ["assetId": asset]) { report in
+        do {
+          let data = try JSONSerialization.data(withJSONObject: report["uses"] ?? [])
+          uses = try JSONDecoder().decode([Use].self, from: data)
+        } catch { store.errorMessage = error.localizedDescription }
+      }
+    }
+    if let uses {
+      Text("\(uses.count) uses across accessible cuts · end frame excluded").foregroundStyle(.secondary)
+      ForEach(uses.indices, id: \.self) { i in
+        let item = uses[i]
+        if item.main {
+          Button(item.label) {
+            store.sourceViewer.stop()
+            if store.activeBranch != item.branchId && !store.switchBranch(item.branchId) { return }
+            guard store.project?.revision == item.revision else {
+              store.errorMessage = "The cut changed. Find clip usage again."
+              return
+            }
+            if store.playing { store.stopTransport() }
+            store.selectClip(item.clipId, extending: false)
+            store.seek(to: item.start)
+          }.buttonStyle(.link)
+        } else {
+          Text(item.label + " · nested sequence")
+        }
+      }
     }
   }
 }

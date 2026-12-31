@@ -1,14 +1,14 @@
 # OVP Studio
 
-[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.6.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.1) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
+[Website](https://themarco.github.io/OVP-Studio/) · [Download 0.8.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.8.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[What’s new in 0.6.1](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.6.1)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[What’s new in 0.8.0](#new-editing-tools)** · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
-You can split or shorten an offline shot and reconnect the media later. Studio keeps the source trim, playback speed and selected audio stream. This patch also improves audio sync, music ducking, overlapping TTML captions and playback of short H.264 and HEVC clips.
+Find a take across cuts, reuse animated moves and reveal a shot through a still or movie mask. Render demanding sections in the background and level speech without losing your manual gain edits. Both editors and MCP support these workflows.
 
 Fit music to the length of your cut, search phrases across caption breaks and exchange TTML, SCC and MCC captions. [Import a Premiere Pro project](#effects-and-interchange) on Mac or via the CLI on any platform. [Connect an agent](#pair-an-agent) to compare rendered frames across cuts and check exposure.
 
@@ -18,13 +18,13 @@ Studio opens on **Recent Projects**. Keep multiple projects open in tabs, try al
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
-Back up important projects before using a preview. Use 0.6.1 on every computer that shares a project before splitting or trimming offline clips. Since 0.6.0, sync and ducking edits can use `clip.require` to check the reference clip. Update custom transaction readers with the V5 kit. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use motion layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
+Back up important projects before using a preview. Update every computer sharing a project to 0.8.0 before adding mask transitions. Earlier builds cannot read those transitions. Since 0.6.0, sync and ducking edits can use `clip.require` to check the reference clip. Update custom transaction readers with the V5 kit. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use motion layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
 
 | System | Installation |
 | --- | --- |
 | macOS 14 or later, Apple silicon | Open the signed and notarized DMG and drag OVP Studio to Applications. |
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
-| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.6.1-1_amd64.deb`. Open OVP Studio from Applications. |
+| Ubuntu 24.04 x86-64 | From the download directory run `sudo apt install ./ovp-studio_0.8.0-1_amd64.deb`. Open OVP Studio from Applications. |
 
 The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
@@ -70,7 +70,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
 
-- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.6.1-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
+- On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.8.0-1_$(dpkg --print-architecture).deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
 
 ## Playback acceleration
@@ -90,7 +90,7 @@ On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Py
 
 ## Editing a rough cut
 
-The 0.6.1 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
+The 0.8.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
 
 Import files to **Media**, search by name, bin or tag and open a take in **Source**. Use J, K and L to skim, I and O to mark a range, then Insert or Overwrite. Choose picture only to leave a locked song alone. Press F on a timeline shot to return to the source frame. **Preview edits before applying** shows both edges for supported edits. Undo and redo work independently in each cut.
 
@@ -103,6 +103,21 @@ For a multicam edit, select two to four takes in **Tools** and record a pass wit
 In a scene review, split or mark up to 450 candidates together. A delayed microphone follows the shot containing its first sample. Insert and Overwrite preserve that link on the surviving tail. In SRT, each timing line starts a new caption even if its blank separator is missing.
 
 **Portrait cut** makes an alternate at 1080 × 1920. Review its framing before delivery. Manually switching to an alternate pauses desktop agent access. **Cuts** shows the target and lets you explicitly allow work on Original. Export a checked range or queue jobs with their cut and revision. See the [offline workflow guide](OVP-Developer-Kit-v5/Studio-Help.html#creator) and [editor_compile examples](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands).
+
+### New editing tools
+
+Studio 0.8.0 brings the new editing tools and playback improvements together. Start with a copy of a shared project if another editor is still using an older build.
+
+| What you want to do | Where to start |
+| --- | --- |
+| Find where a take appears | Choose **Source → Find clip usage**. Inspect clips, masks and transitions across accessible cuts. Select a main sequence result to jump to it. |
+| Shape a move | In **Titles and animation**, choose **Custom Bézier**. Drag the handles or type the four coordinates. Hold spans keep their steps. |
+| Reuse animation | Copy a single key or a range. Select the destination property and choose **Paste at playhead**. Studio converts the timing between audio samples and picture frames. |
+| Reveal one shot through another | In **Transitions → Mask**, choose a still or a movie. Studio crops the mask to fill the frame. Transparent areas dissolve normally. |
+| Play a demanding section | Mark In and Out and choose **Background preview → Render preview**. Studio reuses unchanged frames during playback. Pause to inspect the live render. All cuts share 1 GiB of temporary space. |
+| Even out speech | Select a recorded audio clip up to ten minutes long. In **Dynamic loudness**, check the gain, then apply or remove the editable curve. It holds gain through pauses and preserves your fades and manual gain keys. |
+
+Both editors and MCP share the editing commands. The [offline manual](OVP-Developer-Kit-v5/Studio-Help.html) covers the controls and the [MCP guide](OVP-Developer-Kit-v5/MCP-GUIDE.md#editor-commands) covers actions, permissions and timing units. Only the local editor can clear previews across the whole project.
 
 ## Editing with the Mac app
 
@@ -236,15 +251,22 @@ python3 scripts/verify_v5.py
 python3 scripts/verify_v01_acceptance.py
 python3 scripts/run_eval_harness.py
 python3 scripts/verify_interchange.py
+python3 scripts/verify_render_quality.py
 python3 scripts/verify_large_edit.py
 python3 scripts/verify_long_audio.py
 ```
+
+The [export check](scripts/verify_render_quality.py) uses FFmpeg and ffprobe to measure timing between flashes and audio pulses. It compares decoded frames against a lossless reference with SSIM and PSNR and checks that deliberate offsets, drift and picture damage are detected. These checks run on synthetic test footage in CI.
 
 The one-hour check writes a temporary 1.38 GB stereo WAV. Use `--seconds 61` for a smaller window-boundary check. With Codex and Claude Code installed, `python3 scripts/verify_mcp_clients.py` checks local tool discovery without a model turn. The Swift timeline index benchmark command is in CI. In a logged-in Mac session, `bash apps/macos/scripts/verify_ui_scale.sh` builds the production SwiftUI timeline and transcript panel against the packaged engine. It sends local ruler events to an offscreen test window, checks the resulting playhead and rendered pixels, decodes native receipts and history, and compares the updated view model with the engine snapshot and an alternate branch.
 
 Without `OVP_TEST_APP`, the harnesses use `target/release`. The [CI workflow](.github/workflows/ci.yml) lists Rust, GPU, storage and frontend checks. For the React client, run `npm ci`, `npm test` and `npm run build` in `apps/desktop`. The native Tauri host also needs the platform development libraries.
 
 ## Open-source credits
+
+Open **About OVP Studio → Credits** in either editor. The [0.8.0 source index](licenses/releases/0.8.0/README.md) links the matching source, packaging instructions and supplemental notices for the published downloads.
+
+### Libraries and test material
 
 Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://github.com/storytold/filmcraft) and [craft-libs](https://github.com/storytold/craft-libs) for sharing their work.
 
@@ -253,6 +275,10 @@ Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://githu
 
 See the [third-party notices](THIRD_PARTY_NOTICES.md#filmcraft-and-craft-libraries) for the exact source revisions, copyright credits and MIT license.
 
+### Workflow inspiration
+
+[OpenCut Classic](https://github.com/OpenCut-app/opencut-classic) inspired the interactive easing graph and keyframe clipboard. [Kdenlive](https://github.com/KDE/kdenlive) inspired clip usage across sequences and background timeline previews. [OpenShot](https://github.com/OpenShot/openshot-qt) inspired the image and video mask transitions. [MLT](https://github.com/mltframework/mlt) inspired dynamic loudness leveling and our [export sync and picture checks](scripts/verify_render_quality.py). We implemented these workflows independently with Studio’s existing engine and FFmpeg.
+
 ## License
 
-OVP Studio is distributed under [GPL-3.0-or-later](LICENSE). The standalone SDK and the ovp-time, ovp-format and ovp-domain crates declare [Apache-2.0](LICENSE-APACHE). See the [third-party notices](THIRD_PARTY_NOTICES.md), [workspace inventory](SPDX-INVENTORY.json) and the license information supplied with the V4 kit. The Mac bundle contains a separate inventory with checksums of its packaged helpers and libraries.
+OVP Studio is distributed under [GPL-3.0-or-later](LICENSE). The four Rust crates in the [V5 developer kit](OVP-Developer-Kit-v5/README.md) declare [Apache-2.0](LICENSE-APACHE) — `ovp-sdk`, `ovp-time`, `ovp-format` and `ovp-domain`. The [Shader SDK’s guide, schema and examples](OVP-Shader-SDK/README.md#license) use GPL-3.0-or-later. See the [third-party notices](THIRD_PARTY_NOTICES.md), [workspace inventory](SPDX-INVENTORY.json) and the license information supplied with the V4 kit. The Mac bundle contains a separate inventory with checksums of its packaged helpers and libraries.

@@ -95,7 +95,134 @@ fn summary(original: &Project, alternate: &Project) -> Vec<String> {
     lines
 }
 
+/// The audio in picture frame f covers [B(f), B(f+1)). Invert both
+/// boundaries exactly, including rates where frame edges split a sample.
+fn covering_frames(first: i64, end: i64, rate: WireRational) -> OvpResult<(i64, i64)> {
+    let fps = Rational::from_wire_positive(rate)?;
+    let boundary = |sample| {
+        Rational::from_i64(sample)
+            .checked_mul(fps)?
+            .checked_div(Rational::from_i64(AUDIO_RATE))?
+            .ceil_i64()
+    };
+    Ok((boundary(first + 1)? - 1, boundary(end)?))
+}
+
+#[cfg(test)]
+#[test]
+fn usage_maps_fractional_audio_boundaries_to_covering_frames() {
+    let fps = WireRational::from_reduced(30000, 1001);
+    assert_eq!(covering_frames(1601, 3203, fps).unwrap(), (1, 2));
+    assert_eq!(covering_frames(1600, 1602, fps).unwrap(), (0, 2));
+}
+
 impl SessionHost {
+    /// Search the live cut heads under the same read and ownership rules as
+    /// branch_status. Never load a private snapshot to decide whether to show it.
+    pub fn clip_usage(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        asset_id: &str,
+    ) -> OvpResult<serde_json::Value> {
+        use ovp_format::{ClipSource, TransitionKind};
+        use serde_json::json;
+        self.authorize_branch(grant, branch)?;
+        let store = self.store.lock().unwrap();
+        let current = store.shared_head(branch)?;
+        let source = current
+            .assets
+            .get(asset_id)
+            .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "Unknown media asset"))?;
+        let mut uses = Vec::new();
+        let mut searched = Vec::new();
+        for cut in store.branches()? {
+            let id = cut.branch_id;
+            if (cut.status != "active" && id != branch)
+                || (id != "main" && grant.actor != "human" && grant.actor != cut.author)
+                || grant
+                    .check(store.project_id(), Some(&id), Capability::Read)
+                    .is_err()
+            {
+                continue;
+            }
+            let head = store.shared_head(&id)?;
+            searched.push(id.clone());
+            // IDs can be allocated independently after a fork.
+            if !head
+                .assets
+                .get(asset_id)
+                .is_some_and(|a| a.sha256 == source.sha256)
+            {
+                continue;
+            }
+            for (sid, seq) in &head.sequences {
+                let row = |cid: &str, clip: &Clip, start: i64, end: i64, role: &str| {
+                    let track = &seq.tracks[&clip.track_id];
+                    json!({"branchId":id,"revision":head.revision,"sequenceId":sid,"sequenceName":seq.name,
+                        "main":sid == &head.main_sequence_id, "fps":seq.fps,"trackId":clip.track_id,
+                        "trackName":track.name,"trackKind":track.kind,"clipId":cid,"clipName":clip.name,
+                        "start":start,"end":end,"role":role,"enabled":track.enabled && clip.enabled})
+                };
+                for (cid, clip) in &seq.clips {
+                    let end = clip_end(clip)?;
+                    if matches!(&clip.source, ClipSource::Asset { asset_id: aid,.. } if aid == asset_id)
+                    {
+                        let mut item = row(cid, clip, clip.start, end, "clip");
+                        if seq.tracks[&clip.track_id].kind == TrackKind::Audio {
+                            let (first, stop) = covering_frames(clip.start, end, seq.fps)?;
+                            item["startSample"] = json!(clip.start);
+                            item["endSample"] = json!(end);
+                            item["start"] = json!(first);
+                            item["end"] = json!(stop);
+                        }
+                        item["sourceIn"] = json!(clip.source_in);
+                        item["sourceStartSeconds"] =
+                            json!(Rational::from_wire_nonneg(clip.source_in)?.to_f64());
+                        item["sourceEndSeconds"] =
+                            json!(
+                                ovp_domain::validate::clip_handle(seq, clip, clip.length)?.to_f64()
+                            );
+                        uses.push(item);
+                    }
+                    for (eid, fx) in &clip.effects {
+                        if matches!(fx.effect_type.as_str(), "motion.mask" | "motion.depth")
+                            && ovp_domain::motion::option(fx, "assetId") == asset_id
+                        {
+                            let mut item = row(cid, clip, clip.start, end, "effect");
+                            item["effectId"] = json!(eid);
+                            item["enabled"] = json!(fx.enabled && item["enabled"] == true);
+                            uses.push(item);
+                        }
+                    }
+                }
+                for (tid, t) in &seq.transitions {
+                    if matches!(&t.kind,TransitionKind::Mask(m) if m.asset_id == asset_id) {
+                        let left = &seq.clips[&t.left];
+                        let cut = clip_end(left)?;
+                        let mut item =
+                            row(&t.left, left, cut - t.before, cut + t.after, "transition");
+                        item["transitionId"] = json!(tid);
+                        item["enabled"] = json!(seq.tracks[&left.track_id].enabled);
+                        uses.push(item);
+                    }
+                }
+            }
+        }
+        uses.sort_by(|a, b| {
+            let order = |v: &serde_json::Value| {
+                (
+                    v["branchId"] != branch,
+                    v["start"].as_i64().unwrap_or_default(),
+                )
+            };
+            order(a).cmp(&order(b))
+        });
+        Ok(
+            json!({"revision":current.revision,"report":{"assetId":asset_id,"branches":searched,"uses":uses}}),
+        )
+    }
+
     pub fn editor_branch_compare(
         &self,
         grant: &Grant,

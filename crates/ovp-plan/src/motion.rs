@@ -32,7 +32,7 @@ fn find<'a>(clip: &'a Clip, kind: &str) -> Option<&'a Effect> {
         .values()
         .find(|fx| fx.enabled && fx.effect_type == kind)
 }
-fn resolve(clip: &Clip, at: i64) -> Clip {
+pub(super) fn resolve(clip: &Clip, at: i64) -> Clip {
     let mut out = clip.clone();
     for fx in clip
         .effects
@@ -48,6 +48,17 @@ fn resolve(clip: &Clip, at: i64) -> Clip {
     }
     out
 }
+
+/// Read the resolved effect at the tap's local time, including audio links.
+pub(super) fn trail_taps(fx: &Effect, at: i64) -> impl Iterator<Item = (i64, i64)> {
+    let step = number(fx, "step", at).round() as i64;
+    let count = number(fx, "count", at).round() as i64;
+    (1..=count).rev().filter_map(move |offset| {
+        let delta = offset * step;
+        (delta <= at).then_some((offset, delta))
+    })
+}
+
 pub(super) fn title(clip: &Clip, at: i64) -> Option<titles::Motion<'_>> {
     let f = find(clip, "motion.type")?;
     let n = |k| number(f, k, at);
@@ -530,11 +541,7 @@ impl SceneRenderer {
                         "lighten" => 3.,
                         _ => 7.,
                     };
-                    for offset in (1..=n("count").round() as i64).rev() {
-                        let delta = offset * n("step").round() as i64;
-                        if at < delta {
-                            continue;
-                        }
+                    for (offset, delta) in trail_taps(fx, at) {
                         let older = self.motion_item(
                             project,
                             dir,

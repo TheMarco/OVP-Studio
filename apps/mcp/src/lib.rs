@@ -104,6 +104,7 @@ impl PreviewEntry {
 }
 
 pub struct McpServer {
+    playback: ovp_plan::preview::PreviewCache,
     previews: Mutex<std::collections::VecDeque<PreviewEntry>>,
     pub session: std::sync::Arc<SessionHost>,
     pairing: Option<String>,
@@ -132,6 +133,7 @@ impl McpServer {
         ovp_plan::plugins::refresh()?;
         let session = SessionHost::open(db_path, initial.as_ref(), Some(proj_file))?;
         Ok(Self {
+            playback: Default::default(),
             session: std::sync::Arc::new(session),
             pairing: None,
             project_dir,
@@ -622,6 +624,24 @@ impl McpServer {
                     "editor_compile" => {
                         grant.check(pid, Some(br), Capability::Compile)?;
                         let action = Self::req_str(args, "action")?;
+                        if action == "previewRange" {
+                            grant.check(pid, Some(br), Capability::PreviewRead)?;
+                            let owner = ovp_format::sha256_hex(grant.token.as_bytes());
+                            return self.playback.request(
+                                project,
+                                &self.project_dir,
+                                br,
+                                args,
+                                Some(&owner),
+                            );
+                        }
+                        if action == "clipUsage" {
+                            return self.session.clip_usage(
+                                &grant,
+                                br,
+                                Self::req_str(args, "assetId")?,
+                            );
+                        }
                         if !matches!(
                             action,
                             "sourceEdit"
@@ -648,6 +668,7 @@ impl McpServer {
                                 | "stabilize"
                                 | "syncAudio"
                                 | "duckMusic"
+                                | "levelAudio"
                                 | "remixMusic"
                                 | "reviewImport"
                                 | "reviewExport"
@@ -656,6 +677,8 @@ impl McpServer {
                                 | "transcriptSearch"
                                 | "template"
                                 | "ease"
+                                | "copyKeyframes"
+                                | "pasteKeyframes"
                                 | "animationInfo"
                                 | "beatCut"
                                 | "angleCut"
@@ -683,6 +706,7 @@ impl McpServer {
                                 | "stabilize"
                                 | "syncAudio"
                                 | "duckMusic"
+                                | "levelAudio"
                                 | "remixMusic"
                                 | "portrait"
                                 | "visualSearch"
@@ -1333,6 +1357,112 @@ mod tests {
         )
         .unwrap();
         assert_eq!(prop["status"], "pending");
+        assert_eq!(
+            srv.session.preview_head(&agent, "main").unwrap().revision,
+            0
+        );
+    }
+
+    #[test]
+    fn phase_three_actions_require_preview_access_and_stay_on_the_granted_cut() {
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("project.json"),
+            include_bytes!("../../../OVP-Developer-Kit-v5/examples/project.json"),
+        )
+        .unwrap();
+        let srv = McpServer::open(dir.path(), dir.path().join("test.sqlite"), None).unwrap();
+        let agent = Grant::agent_default("editor", "film", 5);
+        let mut restricted = agent.clone();
+        restricted.capabilities.remove(&Capability::PreviewRead);
+        let mut args = json!({"projectId":"film","branchId":"main","action":"previewRange","command":"status"});
+        assert_eq!(
+            srv.execute(restricted.clone(), "editor_compile", &args)
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        let status = srv.execute(agent.clone(), "editor_compile", &args).unwrap();
+        assert_eq!(status["report"]["state"], "idle");
+        assert!(status.get("transaction").is_none());
+        args["branchId"] = json!("other");
+        assert_eq!(
+            srv.execute(agent.clone(), "editor_compile", &args)
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        let audio = json!({"projectId":"film","branchId":"main","action":"levelAudio","clipId":"opening","targetLufs":-16,"maxGainDb":8});
+        assert_eq!(
+            srv.execute(restricted, "editor_compile", &audio)
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        assert!(srv
+            .execute(agent.clone(), "editor_compile", &audio)
+            .unwrap_err()
+            .message
+            .contains("audio track"));
+        assert_eq!(
+            srv.session.preview_head(&agent, "main").unwrap().revision,
+            0
+        );
+    }
+
+    #[test]
+    fn editor_compiles_animation_and_media_masks_through_the_tool_contract() {
+        let dir = TempDir::new().unwrap();
+        let mut doc: Value = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let clips = &mut doc["sequences"]["main"]["clips"];
+        clips["opening"]["length"] = json!(24);
+        clips["opening"]["effects"]["fade"] = json!({"type":"core.opacity","version":"1.0.0","enabled":true,
+            "params":{"amount":{"keys":[{"at":0,"value":0.0,"toNext":"linear"},{"at":10,"value":1.0,"toNext":"hold"}]}}});
+        clips["opening"]["effectOrder"] = json!(["fade"]);
+        clips["next"] = clips["opening"].clone();
+        clips["next"]["start"] = json!(24);
+        fs::write(
+            dir.path().join("project.json"),
+            serde_json::to_vec(&doc).unwrap(),
+        )
+        .unwrap();
+        let srv = McpServer::open(dir.path(), dir.path().join("test.sqlite"), None).unwrap();
+        let agent = Grant::agent_default("editor", "film", 5);
+        let run = |mut args: Value| {
+            args["projectId"] = json!("film");
+            args["branchId"] = json!("main");
+            let result = srv.execute(agent.clone(), "editor_compile", &args).unwrap();
+            if let Some(tx) = result.get("transaction") {
+                srv.execute(
+                    agent.clone(),
+                    "project_validate",
+                    &json!({"transaction":tx}),
+                )
+                .unwrap();
+            }
+            result
+        };
+        let copy = run(
+            json!({"action":"copyKeyframes","clipId":"opening","effectId":"fade","param":"amount","firstKey":0,"lastKey":10}),
+        );
+        let paste = run(
+            json!({"action":"pasteKeyframes","clipId":"next","effectId":"fade","param":"amount",
+            "keyRate":copy["report"]["keyRate"],"keyframes":copy["report"]["keyframes"],"at":25}),
+        );
+        assert_eq!(paste["report"]["span"], json!([1, 11]));
+        let ease = run(
+            json!({"action":"ease","clipId":"opening","effectId":"fade","param":"amount",
+            "curve":"bezier","controlPoints":[0.42,0,0.58,1]}),
+        );
+        assert_eq!(ease["report"]["keyCount"], 11);
+        let mix = run(
+            json!({"action":"transition","clipId":"opening","kind":"mask","length":8,
+            "mask":{"assetId":"roll","streamId":"picture","softness":100,"direction":"mirrorX","invert":true,"reverse":true}}),
+        );
+        assert_eq!(mix["report"]["cut"], 24);
         assert_eq!(
             srv.session.preview_head(&agent, "main").unwrap().revision,
             0

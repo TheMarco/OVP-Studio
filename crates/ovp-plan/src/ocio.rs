@@ -188,6 +188,29 @@ impl DisplayProcessor {
         }
         Ok(processor)
     }
+    // Keep cache hits tied to the installed view and all its dependent
+    // transforms, even when no project transaction has occurred.
+    pub(super) fn preview_digest(color: &ColorConfig) -> OvpResult<String> {
+        let ColorConfig::Ocio { config_hash, .. } = color else {
+            return Err(mismatch());
+        };
+        let saved: Manifest = serde_json::from_slice(&fs::read(registry(color)?).map_err(invalid)?)
+            .map_err(invalid)?;
+        if saved.color != *color {
+            return Err(mismatch());
+        }
+        for (path, hash) in saved
+            .files
+            .iter()
+            .chain(std::iter::once((&saved.config, config_hash)))
+        {
+            if ovp_format::media_path::content_hash(path, true, |_, _| {})? != *hash {
+                return Err(mismatch());
+            }
+        }
+        digest_serialize(&saved)
+    }
+
     pub fn load(color: &ColorConfig) -> OvpResult<Self> {
         let ColorConfig::Ocio {
             config_hash,

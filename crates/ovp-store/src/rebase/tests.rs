@@ -314,6 +314,30 @@ fn edits_after_validation_and_undo_do_not_erase_a_conflict() {
 }
 
 #[test]
+fn transition_mask_relink_invalidates_the_proposed_mix() {
+    let mut p = project();
+    p.assets.insert("matte".into(), p.assets["roll"].clone());
+    p.sequences
+        .get_mut("main")
+        .unwrap()
+        .clips
+        .get_mut("ending")
+        .unwrap()
+        .start = 24;
+    let transition = serde_json::from_value(json!({"op":"transition.put","sequenceId":"main",
+        "transitionId":"mix","transition":{"left":"opening","right":"ending","before":2,"after":2,
+        "kind":{"mask":{"assetId":"matte","streamId":"picture","direction":"normal",
+        "softness":100,"invert":false,"reverse":false}}}}))
+    .unwrap();
+    let relink = Operation::AssetRelink {
+        asset_id: "matte".into(),
+        expected_hash: p.assets["matte"].sha256.clone(),
+        uri: "media/moved.mov".into(),
+    };
+    blocked(p, vec![transition], relink);
+}
+
+#[test]
 fn source_relinks_and_edits_inside_a_nested_cut_are_dependencies() {
     let p = project();
     let relink = Operation::AssetRelink {

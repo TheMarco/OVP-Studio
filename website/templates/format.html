@@ -118,8 +118,10 @@ target/release/ovp-check diff OVP-Developer-Kit-v5/examples scenes.json</code></
       <li><strong>Nesting.</strong> Map the parent’s source time to seconds, multiply by the child frame rate and round down. At 30000/1001 fps, frame 50 selects frame 40 of a 24000/1001 fps child starting at zero.</li></ul>
       <p><code>clip.interpolation</code> chooses how to display a moment between source frames. Sample holds a frame, blend combines neighbors and flow estimates motion. The choice leaves the timeline clock and audio positions intact.</p>
       <p>When editing an eased curve, keep <code>generated</code> on untouched intermediate samples. Clearing the flag marks that key as authored. A later easing pass then respects the edit.</p>
+      <p>In <a href="../manual/index.html#whats-new">Studio 0.8.0</a>, <a href="../manual/index.html#custom-easing">Bézier easing</a> creates editable intermediate keys. When you <a href="../manual/index.html#copy-keys">paste keys</a> across rates, a key you set takes priority over generated samples at the same time. Two authored keys cannot share a destination tick.</p>
       <p>Video transitions can carry an envelope of 2 to 256 weights. A value of 0 shows the outgoing picture and 10000 shows the incoming picture. Effects carry type, version, parameters and package identity. Unavailable effects survive unrelated edits. A fidelity export stops if a required implementation is missing.</p>
-      <p>Check the <a href="../manual/index.html#interchange">interchange loss report</a> for each delivery. FCPXML represents a primary-storyline dip, wipe, push or zoom with a generic transition of the same timing. Rebuild the visual effect in the receiving editor.</p>
+      <p>The current draft also supports a <a href="../manual/index.html#media-transitions">mask transition</a> with an asset and picture stream. Collect the mask even if no clip uses that media directly. Studio crops it to cover the canvas and uses a dissolve in transparent areas. Readers built for 0.6.1 cannot open this transition.</p>
+      <p>Check the <a href="../manual/index.html#interchange">interchange loss report</a> for each delivery. OTIO substitutes a dissolve for a mask. FCPXML represents a primary-storyline dip, wipe, push, zoom or mask with a generic transition of the same timing. Rebuild the visual effect in the receiving editor.</p>
     </section>
     <section id="audio">
       <h2>Audio routing</h2>
@@ -127,6 +129,7 @@ target/release/ovp-check diff OVP-Developer-Kit-v5/examples scenes.json</code></
       <div class="snippet"><pre><code id="route">@route@</code></pre><button class="icon copy" data-copy="route" aria-label="Copy routing graph">{{copy}}</button></div>
       <p>Channel matrices run after track pan and gain. Mono averages the two channels and sends the result to both sides. Routes cannot form cycles. The format accepts any positive rational audio speed. Studio’s stereo mixer renders constant speeds from 0.25× to 4× while preserving pitch.</p>
       <p>Automatic ducking stores a gain curve for each music and voice pair. Reapplying it replaces that curve and preserves manual levels. Sync shifts move the take and its linked picture without time stretching.</p>
+      <p><a href="../manual/index.html#dynamic-loudness">Dynamic loudness</a> writes a separate <code>audio.gain</code> effect named <code>ovp_level</code>. Its keys use sample positions relative to the start of the clip. Reapplying leveling replaces only that effect.</p>
       <p>A <a href="../manual/index.html#stems">bus stem</a> includes processing through the selected bus. The music and effects mix follows the selected routes through master. All files share a common start for alignment.</p>
     </section>
     <section id="motion">
@@ -144,7 +147,9 @@ target/release/ovp-check diff OVP-Developer-Kit-v5/examples scenes.json</code></
     </section>
     <section id="tools">
       <h2>Validator and SDK</h2>
+      <p><a href="../manual/index.html#clip-usage">Clip usage</a> is a query across permitted cuts and sequences. <a href="../manual/index.html#background-preview">Background previews</a> live in temporary storage for playback. Neither operation adds data to the saved project.</p>
       <p>For agent editing, start with the <a href="../assets/MCP-GUIDE.md">MCP guide</a>. Read the same document at <code>ovp://studio/guide</code> through MCP or fetch <a href="../llms.txt">llms.txt</a>. Use <code>motion_catalog</code> for supported effects and <code>schema_get</code> for exact operations. Compile and validate an edit, then stage it in Studio for review.</p>
+      <p>The four Rust crates in the developer kit use Apache-2.0. The included Shader SDK examples, schema and guide use GPL-3.0-or-later. See the <a href="../manual/index.html#credits">project credits</a> and the license files in the download.</p>
       <p>The Rust SDK runs independently of Studio, FFmpeg and the GPU. Download and unpack the developer kit. From the <code>OVP-SDK-5</code> folder, use Rust 1.93 or newer to build the command-line validator.</p>
       <a class="link" href="../files/OVP-Developer-Kit-v5.zip" download>{{download}} Download the developer kit</a>
       <div class="snippet"><pre><code id="compile">cargo build --locked --release -p ovp-sdk

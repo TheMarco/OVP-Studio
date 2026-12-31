@@ -45,6 +45,10 @@ pub(super) fn transition(
         .ok_or_else(|| err("Choose 2–600 frames"))?;
     let kind = match string(a, "kind")? {
         "dissolve" => TransitionKind::Dissolve,
+        "mask" => TransitionKind::Mask(
+            serde_json::from_value(a["mask"].clone())
+                .map_err(|_| err("Select a transition mask and its settings"))?,
+        ),
         _ => TransitionKind::Spatial(
             serde_json::from_value(a["kind"].clone()).map_err(|_| err("Unknown transition"))?,
         ),
@@ -314,6 +318,181 @@ mod tests {
         assert_eq!(again["report"]["kept"], 1);
         assert!(again.get("transaction").is_none());
     }
+    #[test]
+    fn mask_fills_every_edge_and_transparent_pixels_dissolve() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("media")).unwrap();
+        let mut p = sample();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
+        std::fs::copy(fixture, root.join(&p.assets["roll"].uri)).unwrap();
+        let mut still = |name: &str, w: u32, h: u32, pixel: [u8; 4]| {
+            let mut asset = p.assets["roll"].clone();
+            asset.uri = format!("media/{name}.png");
+            let path = root.join(&asset.uri);
+            crate::write_png_rgba(&path, w, h, &pixel.repeat((w * h) as usize)).unwrap();
+            asset.sha256 = ovp_media::sha256_file(&path).unwrap();
+            asset.streams = BTreeMap::from([(
+                "picture".into(),
+                Stream::Still {
+                    width: w.into(),
+                    height: h.into(),
+                    color: "srgb/rgb/full".into(),
+                },
+            )]);
+            p.assets.insert(name.into(), asset);
+        };
+        still("square", 64, 64, [128, 128, 128, 255]);
+        still("clear", 64, 64, [0, 0, 0, 0]);
+        for (name, shade) in [("black", 0), ("white", 255)] {
+            for (w, h) in [(320, 180), (180, 320)] {
+                still(&format!("{name}{w}"), w, h, [shade, shade, shade, 255]);
+            }
+        }
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        let mut render = |id: &str, w: i64, h: i64, softness: u8, invert: bool| {
+            let s = p.sequences.get_mut("main").unwrap();
+            (s.width, s.height) = (w, h);
+            for (cid, name, start) in [("opening", "black", 0), ("second", "white", 40)] {
+                s.clips.insert(
+                    cid.into(),
+                    layer(
+                        ClipSource::Asset {
+                            asset_id: format!("{name}{w}"),
+                            stream_id: "picture".into(),
+                        },
+                        name,
+                        "v1",
+                        start,
+                        40,
+                    ),
+                );
+            }
+            s.transitions.insert(
+                "join".into(),
+                Transition {
+                    left: "opening".into(),
+                    right: "second".into(),
+                    before: 6,
+                    after: 6,
+                    kind: TransitionKind::Mask(TransitionMask {
+                        asset_id: id.into(),
+                        stream_id: "picture".into(),
+                        softness,
+                        direction: MaskDirection::Normal,
+                        invert,
+                        reverse: false,
+                    }),
+                },
+            );
+            renderer
+                .render_frame_rgba(&p, "main", 34, root, true, None)
+                .unwrap()
+                .0
+        };
+        for softness in [0, 10] {
+            let pixels = render("square", 320, 180, softness, false);
+            assert!(
+                pixels.chunks_exact(4).all(|px| px[0] == 0),
+                "square matte left bars at {softness}%"
+            );
+        }
+        let clear = render("clear", 320, 180, 0, false);
+        assert!(
+            clear.chunks_exact(4).all(|px| px[0] > 0 && px[0] < 128),
+            "clear mask must dissolve"
+        );
+        // A binary movie matte and its inverse must choose opposite shots
+        // everywhere, including the first and last rows of a portrait frame.
+        let a = render("roll", 180, 320, 0, false);
+        let b = render("roll", 180, 320, 0, true);
+        assert!(a
+            .chunks_exact(4)
+            .zip(b.chunks_exact(4))
+            .all(|(a, b)| a[0].abs_diff(b[0]) > 250));
+    }
+
+    #[test]
+    fn mask_transition_uses_library_media_in_preview_and_export_checks() {
+        use crate::{preflight_export, write_png_rgba};
+        let mut p = sample();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("media")).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../OVP-Developer-Kit-v4/fixture/media/numbered.mov");
+        std::fs::copy(fixture, root.join(&p.assets["roll"].uri)).unwrap();
+        let mut still = p.assets["roll"].clone();
+        still.name = "Split".into();
+        still.uri = "media/split.png".into();
+        let image = root.join(&still.uri);
+        let pixels: Vec<u8> = (0..320 * 180)
+            .flat_map(|i| {
+                let v = if i % 320 < 160 { 0 } else { 255 };
+                [v, v, v, 255]
+            })
+            .collect();
+        write_png_rgba(&image, 320, 180, &pixels).unwrap();
+        still.sha256 = ovp_media::sha256_file(&image).unwrap();
+        still.streams = BTreeMap::from([(
+            "picture".into(),
+            Stream::Still {
+                width: 320,
+                height: 180,
+                color: "srgb/rgb/full".into(),
+            },
+        )]);
+        p.assets.insert("split".into(), still);
+        let s = p.sequences.get_mut("main").unwrap();
+        s.clips.get_mut("opening").unwrap().length = 40;
+        let mut b = s.clips["opening"].clone();
+        b.start = 40;
+        b.source_in = WireRational::from_reduced(5, 1);
+        s.clips.insert("second".into(), b);
+        let mut a = json!({"action":"transition","clipId":"opening","kind":"mask","length":12,
+            "mask":{"assetId":"split","streamId":"picture","direction":"normal","invert":false,"reverse":false,"softness":0}});
+        let compile = |a: &Value| {
+            let result = request(&p, root, "main", a).unwrap();
+            let tx = serde_json::from_value(result["transaction"].clone()).unwrap();
+            ovp_domain::ProjectReducer::reduce_snapshot(&p, "main", &tx, "human", false, None)
+                .unwrap()
+                .0
+        };
+        let edited = compile(&a);
+        preflight_export(&edited, "main", root).unwrap();
+        let (_, report) = ovp_io::export_otio(&edited, "main").unwrap();
+        assert!(report.losses.iter().any(|l| l.feature == "transition.mask"));
+        assert_eq!(report.preserved_transitions, 0);
+        let mut renderer = SceneRenderer::new(true).unwrap();
+        let mut render = |project: &Project| {
+            renderer
+                .render_frame_rgba(project, "main", 39, root, true, None)
+                .unwrap()
+                .0
+        };
+        let original = render(&p);
+        let split = render(&edited);
+        a["mask"]["invert"] = json!(true);
+        let inverse = render(&compile(&a));
+        assert!(split != inverse && original != split);
+        a["mask"]["assetId"] = json!("roll");
+        a["mask"]["softness"] = json!(100);
+        let movie = render(&compile(&a));
+        a["mask"]["reverse"] = json!(true);
+        assert!(movie != render(&compile(&a)));
+        a["mask"]["assetId"] = json!("split");
+        assert!(request(&p, root, "main", &a).is_err());
+        a["mask"]["reverse"] = json!(false);
+        a["mask"]["assetId"] = json!("missing");
+        assert!(request(&p, root, "main", &a).is_err());
+        std::fs::write(image, [0]).unwrap();
+        assert_eq!(
+            preflight_export(&edited, "main", root).unwrap_err().code,
+            ErrorCode::HashMismatch
+        );
+    }
+
     #[test]
     fn spatial_transitions_roundtrip_and_report_loss() {
         let mut p = sample();

@@ -105,8 +105,18 @@ html:has(dialog[open]){overflow:hidden}
 .workflow-guides strong{display:flex;justify-content:space-between;align-items:center;color:var(--ink);margin-bottom:6px;font-size:19px}
 .workflow-guides .glyph,.workflow-guides a:hover strong{color:var(--sky)}
 .workflow-guides a:hover{border-color:var(--sky)}
-.workflow-credits{margin-top:34px;max-width:80ch;font-size:16px}
-.workflow-credits a{color:var(--sky);text-decoration:underline;text-underline-offset:3px}
+.release-notes,.workflow-credits{margin-top:56px;padding-top:32px;border-top:1px solid var(--line)}
+.release-notes .kicker{margin-bottom:10px}
+.release-notes h3{font-size:clamp(30px,3.1vw,44px)}
+.release-notes h3+p,.workflow-credits p{margin-top:12px;max-width:85ch}
+.release-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 5%;margin-top:28px}
+.release-tools strong{font-size:19px}
+.release-tools p,.workflow-credits{font-size:16px}
+.release-tools p{margin-top:6px}
+.release-notes a,.workflow-credits a{color:var(--sky);text-decoration:underline;text-underline-offset:3px}
+.workflow-credits>a{display:inline-flex;align-items:center;gap:5px;margin-top:14px}
+.workflow-credits .glyph{width:16px;height:16px}
+@media(max-width:800px){.release-tools{grid-template-columns:minmax(0,1fr);gap:18px}}
 @media(max-width:900px){.workflows{max-width:690px}.workflow-guides{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.workflow-guides{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:34px}.reframe figcaption{gap:10px}}
 .motion-study figure{margin:0;min-width:0}

@@ -74,6 +74,59 @@ fn actions(
             "Import source media first.",
         );
         offer("editor_compile.marker", true, "");
+        offer(
+            "editor_compile.clipUsage",
+            !project.assets.is_empty(),
+            "Import media first.",
+        );
+        let params = selected
+            .into_iter()
+            .flat_map(|c| c.effects.values())
+            .flat_map(|fx| {
+                fx.params.iter().filter_map(move |(key, v)| {
+                    ovp_plan::studio::numeric_range(fx, key)?;
+                    ovp_domain::parse_param_value(v).ok()
+                })
+            });
+        let mut numeric = false;
+        let mut anchors = 0;
+        for param in params {
+            numeric = true;
+            if let ovp_format::ParamValue::Curve(c) = param {
+                anchors = anchors.max(c.keys.iter().filter(|k| !k.generated).count());
+            }
+        }
+        offer(
+            "editor_compile.animationInfo",
+            selected.is_some(),
+            "Select a clip.",
+        );
+        offer(
+            "editor_compile.copyKeyframes",
+            anchors > 0,
+            "Select an animated control.",
+        );
+        offer(
+            "editor_compile.pasteKeyframes",
+            unlocked && numeric,
+            "Select an unlocked clip with a numeric control.",
+        );
+        offer(
+            "editor_compile.ease",
+            unlocked && anchors >= 2,
+            "Select an unlocked clip with two or more keys on one control.",
+        );
+        offer(
+            "editor_compile.transition",
+            unlocked
+                && selected.is_some_and(|c| {
+                    seq.tracks[&c.track_id].kind == TrackKind::Video
+                        && seq.clips.values().any(|other| {
+                            other.track_id == c.track_id && other.start == c.start + c.length
+                        })
+                }),
+            "Choose an unlocked video cut with adjacent shots and spare source frames.",
+        );
         let main = args["sequenceId"]
             .as_str()
             .is_none_or(|sid| sid == project.main_sequence_id);
@@ -97,6 +150,11 @@ fn actions(
             },
         );
         if grant.capabilities.contains(&Capability::PreviewRead) {
+            offer(
+                "editor_compile.previewRange",
+                frames > 0,
+                "Add clips to the timeline first.",
+            );
             let audio =
                 |clip: &ovp_format::Clip| seq.tracks[&clip.track_id].kind == TrackKind::Audio;
             offer(
@@ -105,6 +163,16 @@ fn actions(
                     && selected.is_some_and(audio)
                     && seq.clips.values().filter(|c| audio(c)).take(2).count() == 2,
                 "Select an unlocked audio take and a second audio reference.",
+            );
+            offer(
+                "editor_compile.levelAudio",
+                unlocked
+                    && selected.is_some_and(|c| {
+                        audio(c)
+                            && matches!(c.source, ovp_format::ClipSource::Asset { .. })
+                            && c.length <= 600 * 48_000
+                    }),
+                "Choose an unlocked recorded audio clip up to ten minutes long.",
             );
             offer(
                 "editor_compile.duckMusic",
@@ -419,6 +487,30 @@ mod tests {
         compare["targetBranchId"] = json!("ending");
         compare["targetRevision"] = json!(0);
         let other = Grant::agent_default("other", "film", 5);
+        let usage =
+            json!({"projectId":"film","branchId":"main","action":"clipUsage","assetId":"roll"});
+        let own = srv
+            .execute(agent.clone(), "editor_compile", &usage)
+            .unwrap();
+        assert!(own["report"]["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["branchId"] == "ending" && u["clipId"] == "opening"));
+        assert!(own.get("transaction").is_none());
+        let mut restricted = agent.clone();
+        restricted.allowed_branches = vec!["main".into()];
+        let original_only = srv.execute(restricted, "editor_compile", &usage).unwrap();
+        assert_eq!(original_only["report"]["branches"], json!(["main"]));
+        let visible = srv
+            .execute(other.clone(), "editor_compile", &usage)
+            .unwrap();
+        assert_eq!(visible["report"]["branches"], json!(["main"]));
+        assert!(visible["report"]["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u["branchId"] == "main"));
         assert_eq!(
             srv.execute(other, "preview_compare", &compare)
                 .unwrap_err()

@@ -73,6 +73,7 @@ export interface OvpClient {
     revision?: number;
     compareProposalId?: string | null;
     presentNative?: boolean;
+    playing?: boolean;
     wipeFraction?: number;
   }): Promise<RenderedFramePayload>;
   transportSet(playing: boolean, frame: number, sequenceId: string, branch?: string): Promise<{ playing: boolean; positionSamples: number }>;
@@ -239,6 +240,7 @@ class TauriOvpClient implements OvpClient {
     revision?: number;
     compareProposalId?: string | null;
     presentNative?: boolean;
+    playing?: boolean;
     wipeFraction?: number;
   }) {
     return this.invoke<RenderedFramePayload>('preview_render_frame', {
@@ -248,6 +250,7 @@ class TauriOvpClient implements OvpClient {
       revision: args.revision ?? null,
       compareProposalId: args.compareProposalId ?? null,
       presentNative: args.presentNative ?? false,
+      playing: args.playing ?? false,
       wipeFraction: args.wipeFraction ?? 0.5,
     });
   }

@@ -1,5 +1,6 @@
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useState } from 'react';
+import { BezierEditor } from '../src/components/BezierEditor';
 import { AngleGrid } from '../src/components/AngleGrid';
 import { createRoot } from 'react-dom/client';
 import { VoiceoverPanel } from '../src/components/VoiceoverPanel';
@@ -30,6 +31,35 @@ function type(field, value) {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set;
   setter.call(field, value);
   field.dispatchEvent(new Event('input', {bubbles:true}));
+}
+
+async function bezierDecimal() {
+  let x;
+  function Graph() {
+    const [points, setPoints] = useState([0.42, 0, 0.58, 1]);
+    x = points[0];
+    return <BezierEditor points={points} onChange={setPoints}/>;
+  }
+  root.render(<Graph/>);
+  const field = await until(() => document.querySelector('input[aria-label="X1"]'), 'Bézier X1');
+  field.focus();
+  field.select();
+  // Insert individual characters so Chrome goes through its transient "."
+  // state. Assigning the final value in one event would miss the regression.
+  for (const char of '.25') {
+    document.execCommand('insertText', false, char);
+    await wait(20);
+    if (char === '.' && x !== 0.42) throw Error('Incomplete decimal moved the handle to ' + x);
+  }
+  field.blur();
+  await wait(20);
+  if (x !== 0.25 || Number(field.value) !== 0.25) throw Error('Bézier .25 became ' + x);
+  field.focus();
+  field.select();
+  document.execCommand('delete');
+  field.blur();
+  await wait(20);
+  if (x !== 0.25 || Number(field.value) !== 0.25) throw Error('Blank coordinate reset the handle');
 }
 
 async function captionCorrections() {
@@ -67,6 +97,53 @@ async function captionCorrections() {
   cues = [next];
   render(3);
   await until(()=>!document.querySelector('textarea'), 'Deleted cue cleared');
+}
+
+async function previewAndLeveling() {
+  const track = {kind:'audio', name:'A1', enabled:true, locked:false};
+  const clip = {name:'Mic', start:0, length:96000, trackId:'a', effects:{}, effectOrder:[],
+    source:{kind:'asset', assetId:'mic', streamId:'voice'}};
+  const seq = {fps:{n:24,d:1}, tracks:{a:track}, trackOrder:['a'], clips:{take:clip}, markers:{}, transitions:{}};
+  const project = {projectId:'film',assets:{mic:media('Mic')},revision:1,mainSequenceId:'main',sequences:{main:seq}};
+  const calls = [];
+  let state = 'idle';
+  let otherRanges = 1;
+  const invoke = async (command, args) => {
+    if (command === 'proxy_status') return {ready:{}, useProxies:false};
+    if (command !== 'studio_request') throw Error(command);
+    const body = args.body;
+    calls.push(body);
+    if (body.action === 'previewRange') {
+      if (body.command === 'clearProject') otherRanges = 0;
+      state = ({render:'rendering',cancel:'cancelled',clear:'idle'})[body.command] || state;
+      return {revision:1,report:{state,start:4,end:10,total:6,ready:0,ranges:state==='idle'?0:1,bytes:512,
+        otherRanges,otherBytes:otherRanges*291*1280*720*4}};
+    }
+    if (body.action === 'levelAudio') return {revision:1, report:{minDb:-3,maxDb:7}};
+    throw Error(body.action);
+  };
+  root.render(<ProjectIPC.Provider value={invoke}><EditDesk key="preview" directory="proj"
+    project={project} branch="main" frame={7} inFrame={4} out={9} selected="take" selection={[]} pause={()=>{}}>
+    {()=>null}</EditDesk></ProjectIPC.Provider>);
+  await click('Tools');
+  const open = name => [...document.querySelectorAll('summary')].find(el=>el.textContent===name).click();
+  open('Background preview');
+  await until(()=>calls.some(c=>c.command==='status'), 'Initial preview status');
+  await until(()=>document.body.innerText.includes('Other cuts and sequences reserve 1024 MiB'), 'Shared preview budget');
+  await click('Clear all project previews');
+  await until(()=>!otherRanges && !document.body.innerText.includes('Clear all project previews'), 'Clear other cuts from an idle cut');
+  await click('Render preview');
+  const job = calls.find(c=>c.command==='render');
+  if (job?.start!==4 || job?.end!==10) throw Error('Preview dropped the inclusive Out frame');
+  await click('Cancel preview');
+  await click('Clear previews');
+  open('Dynamic loudness');
+  await click('Check gain');
+  await until(()=>document.body.innerText.includes('Gain -3.0 to 7.0 dB'), 'Gain report');
+  await click('Apply leveling');
+  const edits=calls.filter(c=>c.action==='levelAudio');
+  if (edits.length!==2 || edits[0].apply || edits[1].apply!==true || edits[1].clipId!=='take'
+    || edits[1].targetLufs!==-18 || edits[1].maxGainDb!==9) throw Error('Unexpected leveling settings');
 }
 
 async function retryVoicePlacement() {
@@ -156,9 +233,14 @@ async function repeatedMatchFrame(delay = false) {
   const project = { assets, revision: 1, mainSequenceId: 'main', sequences: {main: sequence} };
   const png = document.createElement('canvas').toDataURL().split(',')[1];
   const edits = [];
-  let matches = 0;
+  let matches = 0, revealed;
+  const use = {branchId:'main', revision:1, sequenceName:'Edit', main:true, trackName:'Picture',
+    clipId:'shot', clipName:'Opening shot', start:16, end:28, role:'clip', enabled:true};
   const invoke = async (command, { body }) => {
     if (command !== 'studio_request') throw Error(command);
+    if (body.action === 'clipUsage' && body.assetId === 'a') {
+      return {revision:1, report:{uses:[use]}};
+    }
     if (body.action === 'matchFrame') {
       matches++;
       return { revision: 1, report: {assetId: 'a', frame: 7} };
@@ -174,7 +256,7 @@ async function repeatedMatchFrame(delay = false) {
     throw Error(body.action);
   };
   root.render(<ProjectIPC.Provider value={invoke}>
-    <EditDesk key={delay?"slow":"repeat"} project={project} branch="main" frame={23} selected="shot" selection={[]} pause={() => {}}>
+    <EditDesk revealUse={row => {revealed = row}} key={delay?"slow":"repeat"} project={project} branch="main" frame={23} selected="shot" selection={[]} pause={() => {}}>
       {() => null}
     </EditDesk>
   </ProjectIPC.Provider>);
@@ -192,6 +274,9 @@ async function repeatedMatchFrame(delay = false) {
     return;
   }
   await until(monitor, 'First match');
+  await click('Find clip usage');
+  await click('Opening shot');
+  if (revealed?.clipId !== 'shot' || revealed.start !== 16) throw Error('Wrong clip usage destination');
   key('i');
   await until(() => document.body.innerText.includes('65 selected'), 'Source in point');
   key('f');
@@ -370,7 +455,7 @@ async function proxies(cancel) {
 
 window.addEventListener('error', e => { document.title = 'FAILED ' + e.message; });
 (async () => {
-  const tests = [captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
+  const tests = [bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
   const failures = [];
   for(const test of tests) {
     try { await test(); } catch(error) { failures.push(String(error)); }

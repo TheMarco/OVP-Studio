@@ -24,6 +24,18 @@ pub fn register(hash: &str, manifest: &Value) {
         .insert(hash.into(), manifest.clone());
 }
 
+/// Only approved slider controls have an animation range. Reserved host
+/// parameters such as ovpMix accept scalars only.
+pub fn slider_range(fx: &Effect, key: &str) -> Option<(f64, f64)> {
+    let approved = APPROVED.get()?.read().ok()?;
+    let manifest = approved.get(fx.package_hash.as_ref()?)?;
+    let control = &manifest["controls"][key];
+    if control["type"] != "slider" {
+        return None;
+    }
+    Some((control["min"].as_f64()?, control["max"].as_f64()?))
+}
+
 pub fn check_value(name: &str, c: &Value, v: &Value, animated: bool) -> OvpResult<()> {
     let valid = match c["type"].as_str() {
         Some("slider") => {

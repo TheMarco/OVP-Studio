@@ -9,7 +9,6 @@ struct CreativeTools: View {
   @State private var brand = Color.cyan
   @State private var preset = "lowerThird"
   @State private var duration = 96
-  @State private var curve = "both"
   @State private var sources = [String]()
   @State private var target = ""
   @State private var spacing = 4
@@ -50,27 +49,7 @@ struct CreativeTools: View {
         ).foregroundStyle(.secondary)
         if let c = store.selectedClip {
           Divider()
-          Picker("Easing", selection: $curve) {
-            Text("Ease in").tag("in")
-            Text("Ease out").tag("out")
-            Text("Ease both").tag("both")
-            Text("Linear").tag("linear")
-          }
-          Text("Add two keyframes to a control. Apply easing to bake the curve into editable keys.")
-            .foregroundStyle(.secondary)
-          ForEach(c.effectOrder, id: \.self) { id in
-            if let fx = c.effects[id] {
-              ForEach(fx.params.keys.sorted(), id: \.self) { param in
-                let keys = extractKeyframes(from: fx.params[param])
-                if keys.count > 1 {
-                  CurvePreview(keys: keys)
-                  Button("Apply to \(id) · \(param)") {
-                    store.editAction("ease", ["effectId": id, "param": param, "curve": curve])
-                  }
-                }
-              }
-            }
-          }
+          AnimationControls(store: store, clip: c)
         }
       }.padding(.vertical, 6)
     }
@@ -207,5 +186,110 @@ struct CurvePreview: View {
       }
       ctx.stroke(line, with: .color(StudioTheme.studioCyan), lineWidth: 1.4)
     }.frame(height: 60).background(StudioTheme.bgVoid)
+  }
+}
+
+
+private struct AnimationControls: View {
+  @Bindable var store: StudioStore
+  let clip: ClipModel
+  @State private var curve = "both"
+  @State private var points = [0.42, 0.0, 0.58, 1.0]
+  @State private var target = ""
+  @State private var first: Int64?
+  @State private var last: Int64?
+
+  private struct Control: Identifiable {
+    let effect: String
+    let param: String
+    let keys: [KeyframeEntry]
+    var id: String { effect + "/" + param }
+    var fields: [String: Any] { ["effectId": effect, "param": param] }
+    var anchors: [KeyframeEntry] {
+      keys.filter { !$0.generated || $0.at == keys.first?.at || $0.at == keys.last?.at }
+    }
+  }
+
+  private var controls: [Control] {
+    var result: [Control] = []
+    for id in clip.effectOrder {
+      guard let effect = clip.effects[id] else { continue }
+      for param in effect.params.keys.sorted() {
+        let raw = effect.params[param]
+        let keys = extractKeyframes(from: raw)
+        if !keys.isEmpty || (!store.sourceViewer.keyCopy.isEmpty && param != "ovpMix" && raw?.doubleValue != nil) {
+          result.append(Control(effect: id, param: param, keys: keys))
+        }
+      }
+    }
+    return result
+  }
+
+  var body: some View {
+    let options = controls
+    if let c = options.first(where: { $0.id == target })
+      ?? options.first(where: { !$0.keys.isEmpty }) ?? options.first {
+      Picker("Property", selection: Binding(get: { c.id }, set: {
+        target = $0
+        first = nil
+        last = nil
+      })) {
+        ForEach(options) { item in Text("\(item.effect) · \(item.param)").tag(item.id) }
+      }
+      if c.anchors.count > 1 {
+        CurvePreview(keys: c.keys)
+        Picker("Easing", selection: $curve) {
+          Text("Ease in").tag("in")
+          Text("Ease out").tag("out")
+          Text("Ease both").tag("both")
+          Text("Linear").tag("linear")
+          Text("Custom Bézier").tag("bezier")
+        }
+        if curve == "bezier" { BezierEditor(points: $points) }
+        Button("Apply easing to \(c.param)") {
+          var fields = c.fields
+          fields["curve"] = curve
+          if curve == "bezier" { fields["controlPoints"] = points }
+          store.editAction("ease", fields)
+        }
+      }
+      clipboard(c)
+    } else {
+      Text("Add keyframes to a numeric control to edit its timing.").foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private func clipboard(_ c: Control) -> some View {
+    let anchors = c.anchors
+    if let start = (anchors.first { $0.at == first } ?? anchors.first)?.at {
+      let end = anchors.first { $0.at == last && $0.at >= start }?.at ?? start
+      Text(store.sequence?.tracks[clip.trackId]?.kind == "audio" ? "Copy a key or range in audio samples" : "Copy a key or range in clip frames").foregroundStyle(.secondary)
+      Picker("First", selection: Binding(get: { start }, set: { first = $0; last = nil })) {
+        ForEach(anchors) { k in Text("\(k.at) · \(k.value, specifier: "%.3f")").tag(k.at) }
+      }
+      Picker("Last", selection: Binding(get: { end }, set: { last = $0 })) {
+        ForEach(anchors.filter { $0.at >= start }) { k in Text("\(k.at)").tag(k.at) }
+      }
+      Button("Copy") {
+        var fields = c.fields
+        fields["firstKey"] = start
+        fields["lastKey"] = end
+        store.editAction("copyKeyframes", fields) { report in
+          store.sourceViewer.keyCopy = report.filter { $0.key == "keyframes" || $0.key == "keyRate" }
+        }
+      }
+    }
+    if !store.sourceViewer.keyCopy.isEmpty {
+      HStack {
+        Button("Paste at playhead") {
+          var fields = c.fields
+          fields.merge(store.sourceViewer.keyCopy) { _, value in value }
+          store.editAction("pasteKeyframes", fields)
+        }
+        Button("Clear copy") { store.sourceViewer.keyCopy = [:] }
+      }
+      Text("Choose a numeric property on this or another clip. Keys at matching frames are replaced.")
+        .foregroundStyle(.secondary)
+    }
   }
 }

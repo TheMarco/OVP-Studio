@@ -25,7 +25,7 @@ PAGES = {
     "spec": ("Open Video Project — Format specification",
              "Technical reference for implementing OVP readers, writers, editing operations and validators."),
     "manual": ("OVP Studio — Editor manual",
-               "Learn source editing, camera switching, captions, voiceover, masks, music videos, portrait cuts and the export queue."),
+               "Learn to cut an interview, mix speech and deliver a movie. Explore Studio 0.8.0 tools including mask transitions, Bézier easing and background previews."),
 }
 
 
@@ -119,10 +119,10 @@ def build(args):
     study = KIT / "examples/motion/Afterglow.ovp/project.json"
     sdk_crates = ["crates/ovp-time", "crates/ovp-format", "crates/ovp-domain"]
     shaders = ROOT / "OVP-Shader-SDK"
-    if not (shaders / "README.md").is_file() or not (shaders / "package.schema.json").is_file():
+    if not all((shaders / f).is_file() for f in ["README.md", "package.schema.json", "LICENSE"]):
         raise ValueError("Missing OVP-Shader-SDK. Include the shader SDK in the website checkout.")
     shader_files = sorted(p for p in shaders.rglob("*") if p.is_file()
-                          and p.suffix in {".md", ".json", ".glsl", ".wgsl"})
+                          and (p.name == "LICENSE" or p.suffix in {".md", ".json", ".glsl", ".wgsl"}))
     sdk_sources = sorted((KIT / "src").rglob("*.rs"))
     sdk_sources.extend(shader_files)
     sdk_sources.extend(ROOT / "scripts" / name for name in ("setup_vision.py", "vision.lock", "vision-tracking.lock"))
@@ -182,7 +182,7 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.6.1-1_amd64.deb"
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.8.0-1_amd64.deb"
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
     variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
