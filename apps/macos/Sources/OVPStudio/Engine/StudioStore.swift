@@ -630,6 +630,7 @@ final class StudioStore {
     var showNewBranchSheet: Bool = false
     var rejectTargetProposalId: String?
     var preflight: PreflightModel?
+    private(set) var exportCheckFailure: String?
     var exportReport: ExportReportModel?
     var isExporting: Bool = false
     var statusMessage: String = "Ready"
@@ -3440,6 +3441,7 @@ final class StudioStore {
         guard let eng = engine, let proj = project else { return }
         exportReport = nil
         preflight = nil
+        exportCheckFailure = nil
         showExportSheet = true
         let address = UInt(bitPattern: eng), branch = activeBranch, sid = proj.mainSequenceId, revision = proj.revision
         fileTasks += 1
@@ -3454,7 +3456,9 @@ final class StudioStore {
                 }
                 switch self.decodeFfi(raw, as: PreflightModel.self) {
                 case .success(let pf): self.preflight = pf
-                case .failure(let err): self.errorMessage = err.message
+                case .failure(let err):
+                    self.exportCheckFailure = err.message
+                    self.errorMessage = err.message
                 }
             }
         }

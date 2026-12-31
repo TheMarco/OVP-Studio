@@ -3,9 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import type { HelpDestination } from './GuidedHelp';
 import './askStudio.css';
 
-export type HelpPanel = 'Toolbar' | 'Media' | 'Tools' | 'Captions' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
+export type HelpPanel = 'Timeline' | 'Toolbar' | 'Media' | 'Tools' | 'Captions' | 'History' | 'Cuts' | 'Motion' | 'Color' | 'Inspector';
 export interface HelpContext {
   projectOpen: boolean;
+  hasMedia?: boolean;
+  hasClips?: boolean;
   onOriginal: boolean;
   selection: 'none' | 'audio' | 'picture' | 'other';
   locked: boolean;
@@ -13,7 +15,9 @@ export interface HelpContext {
 }
 type Progress = { stage: 'verify' | 'answer' | 'download'; bytes: number };
 type Status = { installed: boolean; incomplete: boolean; unavailable: string | null; work: Progress | null };
+type Lesson = {id:string; group:string; label:string; question:string; count:number};
 type Info = {
+  lessons?: Lesson[];
   status: Status;
   model: { name: string; bytes: number; license: string; licenseSha256: string; summary: string; licensor: string };
   licenseText: string;
@@ -45,12 +49,35 @@ const request = <T,>(value: object) => invoke<T>('help_request', {request: JSON.
 const empty: HelpContext = {projectOpen:false, onOriginal:false, selection:'none', locked:false, taskActive:false};
 
 export function suggestions(c: HelpContext) {
-  if (!c.projectOpen) return ['How do I try North Atlantic?', 'Where do I create a blank project?', 'Can I import several videos together?'];
-  return [
-    c.selection === 'audio' ? 'How do I duck background music?' : 'How do I ripple trim a shot?',
-    c.taskActive ? 'How do I undo only the agent’s mix?' : 'Can my agent mix the sound while I trim a clip?',
-    'Which keyboard shortcut splits the clip?',
-  ];
+  const first = 'How do I make my first video?';
+  if (!c.projectOpen) return [first,'How do I try North Atlantic?', 'Where do I create a blank project?'];
+  if (c.hasClips===false) return [first, c.hasMedia ? 'How do I put a video on the timeline?' : 'How do I import files?', 'What is a playhead?'];
+  return [first, c.selection === 'audio' ? 'How do I duck background music?' : 'How do I do color grading?',
+    c.taskActive ? 'How do I undo only the agent’s mix?' : 'How do I export an MP4?'];
+}
+
+function Guides({lessons,projectOpen,choose}:{lessons:Lesson[];projectOpen:boolean;choose:(question:string)=>void}) {
+  const [filter,setFilter]=useState('');
+  const terms=filter.toLowerCase().trim().split(/\s+/);
+  const results=lessons.filter(item=>{
+    const text=[item.label,item.question,item.group].join(' ').toLowerCase();
+    return terms.every(term=>text.includes(term));
+  });
+  return <section className="ask-welcome ask-guides">
+    <h3>Step-by-step guides</h3>
+    <p>{projectOpen ? 'Choose a topic, then Show me to follow along. You make every edit.'
+      : 'Choose a topic to read the instructions. Open a project to follow along in the editor.'}</p>
+    <input type="search" className="text-input" autoFocus aria-label="Find a guide" placeholder="Find a guide"
+      value={filter} onChange={e=>setFilter(e.target.value)}/>
+    {!results.length && <p>No matching guide. Try one word, or ask in your own words in chat.</p>}
+    {Array.from(new Set(results.map(item=>item.group)), group=><div key={group}>
+      <h4>{group}</h4>
+      {results.filter(item=>item.group===group).map(item=>
+        <button type="button" key={item.id} title={item.question} onClick={()=>choose(item.question)}>
+          {item.label}<small>{item.count} steps ›</small>
+        </button>)}
+    </div>)}
+  </section>;
 }
 
 function Citation({topic, primary}: {topic: Topic; primary: boolean}) {
@@ -75,7 +102,7 @@ export function Reply({answer:a, current, reveal, guide}: {
       {current && a.hint && <p className="ask-hint">{a.hint}</p>}
       {guide && !!a.destinations?.length ?
         <div className="ask-links">{a.destinations.map(target=>
-          <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>Show me · {target.label}</button>
+          <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>Show me · {target.label}{target.steps && target.steps.length>1 ? ' · '+target.steps.length+' steps' : ''}</button>
         )}</div> :
         current && !a.destinations?.length && panel && reveal && <button type="button" className="btn ask-reveal" onClick={()=>reveal(panel)}>Open {panel} ↗</button>}
       {a.excerpts.map((line,i)=><p key={i} className={a.highlight===i?'ask-highlight':undefined}>{line}</p>)}
@@ -110,6 +137,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
   const [text,setText] = useState(resume?.text??'');
   const [busy,setBusy] = useState<Busy|null>(null);
   const [cancelled,setCancelled] = useState(false);
+  const [browsing,setBrowsing] = useState(false);
   const [setup,setSetup] = useState(false);
   const [inviteDismissed,setInviteDismissed] = useState(resume?.inviteDismissed??false);
   const [accepted,setAccepted] = useState(false);
@@ -156,7 +184,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
     return ()=>{done=true; clearTimeout(poll)};
   },[busy]);
   useEffect(()=>{
-    if(setup) {scroll.current?.scrollTo(0,0);return}
+    if(setup || browsing) {scroll.current?.scrollTo(0,0);return}
     const el=scroll.current;
     if(el) {
       const last=el.querySelector('article:last-child');
@@ -165,7 +193,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
         : el.scrollHeight;
     }
     if(!busy) field.current?.focus({preventScroll:true});
-  },[turns,setup,busy]);
+  },[turns,setup,busy,browsing]);
 
   async function run(action: Busy, input='') {
     if (waiting.current || (action==='ask' && !input.trim())) return;
@@ -229,13 +257,15 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
     onClose={e=>{if(dialog.current && !e.currentTarget.open) onClose()}}>
     <header>
       <h2 id="ask-heading">Ask Studio</h2>
-      {!setup && <button className="ask-model" disabled={!!busy || !info} onClick={toggleSetup}>
+      {!setup && !!info?.lessons?.length && <button type="button" className="ask-link" disabled={!!busy}
+        onClick={()=>setBrowsing(!browsing)}>{browsing?'Back to chat':'Guides'}</button>}
+      {!setup && !browsing && <button className="ask-model" disabled={!!busy || !info} onClick={toggleSetup}>
         {modelLabel}
       </button>}
       <button className="ask-link" onClick={()=>void invoke('open_editor_help').catch(e=>setProblem(String(e)))}>Manual ↗</button>
       <button className="ask-close" aria-label="Close help" disabled={!!busy && !cancelled} onClick={close}>×</button>
     </header>
-    {!setup && bookmark && turns.length>0 && onGuide &&
+    {!browsing && !setup && bookmark && turns.length>0 && onGuide &&
       <div className="ask-resume">
         <div><strong>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).label}</strong>
           <p>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).instruction}</p></div>
@@ -244,7 +274,9 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
           Resume guide</button>
       </div>}
     <div className="ask-scroll" ref={scroll}>
-      {setup && info ? <section className="ask-setup">
+      {browsing && info?.lessons ? <Guides lessons={info.lessons} projectOpen={context.projectOpen}
+        choose={question=>{setBrowsing(false);void run('ask',question)}}/>
+        : setup && info ? <section className="ask-setup">
         <span className="ask-caption">Optional · {(info.model.bytes/1e9).toFixed(2)} GB</span>
         <h3>{info.model.name}</h3>
         <p><strong>Already included.</strong> Search the manual offline, with no download.</p>
@@ -274,8 +306,8 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
       </section> : <>
         {turns.length===0 && !busy && <section className="ask-welcome">
           <span className="ask-caption">Offline help · Read only</span>
-          <h3>What are you working on?</h3>
-          <p>Ask in your own words. Answers come from the Studio manual.</p>
+          <h3>What would you like to make?</h3>
+          <p>Describe what you want to do or browse Guides. Choose Show me in a project to follow along at each control.</p>
           <div>{suggestions(context).map(q=><button type="button" key={q} onClick={()=>void run('ask',q)}>{q}<span aria-hidden>↗</span></button>)}</div>
         </section>}
         <div role="log" aria-label="Help conversation" aria-live="polite">
@@ -303,7 +335,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
       {job && job.stage!=='answer' && info && <progress max={info.model.bytes} value={job.bytes} aria-label={label}/>}
       {busy!=='remove' && <button onClick={stop} disabled={cancelled} className="btn">Cancel</button>}
     </div>}
-    {setup?<footer><button className="btn" disabled={!!busy} onClick={toggleSetup}>Back to chat</button></footer>:
+    {browsing?<footer><button type="button" className="btn" onClick={()=>setBrowsing(false)}>Back to chat</button></footer>:setup?<footer><button className="btn" disabled={!!busy} onClick={toggleSetup}>Back to chat</button></footer>:
       <footer>
         <form onSubmit={e=>{e.preventDefault();void run('ask',text)}}>
           <input type="text" autoComplete="off" spellCheck={false} ref={field} maxLength={500} aria-label="Ask a question" placeholder={turns.length?'Ask a follow-up…':'How do I…'} disabled={!!busy} value={text} onChange={e=>setText(e.target.value)}/>

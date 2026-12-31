@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Inspector } from '../src/components/Inspector';
 import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
 import { AskStudio } from '../src/components/AskStudio';
+import { NativeModal } from '../src/components/Dialogs';
 import { Timeline } from '../src/components/Timeline';
 import { HistoryPanel } from '../src/components/CutsPanel';
 import { CollaborationBar } from '../src/components/CollaborationBar';
@@ -141,12 +142,13 @@ async function askStudio() {
   let counter=0, stopped=false, finish;
   const calls=[];
   const model={name:'LiquidAI LFM3-1.7B',license:'Test terms',licenseSha256:'current',bytes:1099627808,summary:'Optional'};
+  const starter={id:'quick-start',label:'Make my first video',question:'How do I make my first video?',count:4,group:'Start here'};
   const status={installed:false,unavailable:null,incomplete:false,work:null};
   window.__TAURI_INTERNALS__={invoke:async (name,args)=>{
     if (name!=='help_request') throw Error('Help sent an editor command');
     const req=JSON.parse(args.request);
     calls.push(req);
-    if(req.action==='info') return {model,licenseText:'full test terms',status};
+    if(req.action==='info') return {model,lessons:[starter],licenseText:'full test terms',status};
     if(req.action==='status') return status;
     if(req.action==='install'){
       if(req.licenseSha256!=='current') throw Error('Wrong license');
@@ -154,6 +156,16 @@ async function askStudio() {
     }
     if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
     if(req.action==='ask'){
+      if(req.question.text===starter.question){
+        return {mode:'guide',source:{id:starter.id,title:starter.label,chapter:'Start',passages:['Start here.']},
+          passageIds:[0],excerpts:['Start here.'],hint:null,highlight:null,scopes:[],related:[],panel:'Timeline',
+          destinations:[{panel:'Timeline',control:'first-video',start:1,label:starter.label,steps:[
+            {panel:'Media',control:'append',label:'Append',instruction:'Click Append.',need:'media'},
+            {panel:'Timeline',control:'ruler',label:'Find a moment',instruction:'Click the ruler.',need:'timeline'},
+            {panel:'Toolbar',control:'export',label:'Make a movie',instruction:'Click Export.',need:'timeline'},
+            {panel:'Toolbar',control:'delivery-preset',label:'Choose a size',instruction:'Choose Share.'},
+          ]}]};
+      }
       if(req.question.text==='Save a single frame?'){
         return {mode:'guide',source:{id:'still-frame',title:'Save a still',chapter:'Export',passages:['Use Still PNG.']},
           passageIds:[0],excerpts:['Use Still PNG.'],hint:null,highlight:null,scopes:[],related:[],panel:'Tools',
@@ -283,6 +295,69 @@ async function askStudio() {
     await focused('grade-gamma');
     if(!document.querySelector('.ask-guide')?.textContent.includes('Look at gamma'))throw Error('Explanation carried over');
     if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
+
+    function Starter(){
+      const [open,setOpen]=useState(true);
+      const [exporting,show]=useState(false);
+      const [hasClips,setClips]=useState(true);
+      const [hasMedia,setMedia]=useState(true);
+      const [importing,pick]=useState(false);
+      return <div className="projects-workspace">
+        <HelpHost open={open} onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)}
+          context={{projectOpen:true,selection:'none',hasMedia,hasClips,onOriginal:true,taskActive:false,locked:false}}/>
+        <div data-guide-host="left"/><button data-help="append" onClick={()=>setClips(true)}>Append video</button>
+        <div data-guide-host="timeline"/><button data-help="ruler">Time ruler</button>
+        <button onClick={()=>setClips(false)}>Clear test timeline</button>
+        <button onClick={()=>setMedia(false)}>Empty test bin</button>
+        <button data-help="import" onClick={()=>pick(true)}>Import video</button>
+        {importing && <NativeModal open title="Import" onClose={()=>pick(false)}>
+          <div data-guide-host="import"/>
+          <button data-help="import-select" onClick={()=>{pick(false);setMedia(true)}}>Browse for a recording</button>
+        </NativeModal>}
+        <button data-help="export" onClick={()=>show(true)}>Export video</button>
+        {exporting && <NativeModal open title="Export" onClose={()=>show(false)}>
+          <div data-guide-host="export"/><select aria-label="Preset" data-help="delivery-preset"><option>Share</option></select>
+        </NativeModal>}
+      </div>
+    }
+    root.render(<Starter/>);
+    await click('Guides');
+    const search=await until(()=>document.querySelector('.ask-guides input'),'Find a guide');
+    type(search,'nothing');
+    await until(()=>!document.querySelector('.ask-guides button'),'Filter guide list');
+    type(search,'first');
+    await click('Make my first video');
+    await click('Show me · Make my first video');
+    await focused('ruler');
+    if(!document.querySelector('[data-guide-host="timeline"] .ask-guide'))throw Error('Guide away from the ruler');
+    await click('Clear test timeline');
+    await focused('append');
+    if(!document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Missing prerequisite');
+    await click('Empty test bin');
+    await focused('import');
+    await click('Import video');
+    await focused('import-select');
+    const hint=await until(()=>document.querySelector('dialog[open] .ask-guide'),'Import guidance');
+    if(!hint.innerText.includes('Click Browse') || hint.innerText.includes('ruler') || hint.querySelector('.ask-why'))
+      throw Error('Prerequisite import showed the timeline instructions');
+    await click('Browse for a recording');
+    await focused('append');
+    await click('Append video');
+    await focused('ruler');
+    await click('Next');
+    await focused('export');
+    await click('Back to answer');
+    await click('Resume guide');
+    await focused('export');
+    if(document.querySelector('dialog[open]'))throw Error('Guide opened export automatically');
+    await click('Export video');
+    await focused('delivery-preset');
+    await until(()=>document.querySelector('dialog[open] .ask-guide'),'Guide must move inside the export dialog');
+    if(!document.querySelector('.ask-guide-steps button:first-child').disabled)throw Error('Leaving modal through guide');
+    await click('Close');
+    await focused('export');
+    await click('Done');
+    if(document.querySelector('.ask-guide,[data-help-active]'))throw Error('Export highlight leaked');
 
   } finally {
     root.render(null);

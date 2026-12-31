@@ -1,6 +1,6 @@
 # Plain-language terms that connect a question to a real manual anchor.
 # Each group after the anchor is an alternative way to name that topic.
-start|beginner|start editing|first steps|learn Studio
+start|start a project|recent projects
 studio-cost|cost of studio|studio free|free software|free app|pay for studio|without paying|app subscription|is this program free
 install|system requirements|install app|download editor|portable zip|supported computers|minimum Mac|WebView2|computer requirements|which computer|hardware requirements|computer need|kind of computer|computer hardware
 whats-new|release notes|latest changes|what changed|new features
@@ -94,10 +94,10 @@ color-lut|lut|luts|cube|apply lut|lut mix|look up table
 color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|video scopes
 color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference
 exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed
-quick-start|beginner tutorial|getting started|get started|started|editor basics|first edit|basics|begin editing|what does this editor do|editor features|overview|introduction|how to edit a video|learn the basics|what can this editor do|what is this app|what can I do here
+quick-start|beginner|start editing|first steps|learn Studio|complete beginner|video editing beginner|new to video editing|new to Studio|first video|make my first video|first movie|edit my first video|how to get started|beginner tutorial|getting started|get started|started|editor basics|first edit|basics|begin editing|what does this editor do|editor features|overview|introduction|how to edit a video|learn the basics|what can this editor do|what is this app|what can I do here
 save-project|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
 media-layout|grid|list view|details view|media pool|media bin|compact view|file list|asset grid|small thumbnails|smaller thumbnails|see more files|browse assets|too much scrolling|large cards|compact grid|show more assets|shrink cards|smaller cards|compact cards
-place-media|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
+place-media|put video timeline|put a video on the timeline|add clip timeline|move video to timeline|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
 add-music|add music|add song|music track|import audio|add sound|add audio file|sound effects
 manage-effects|add effects|remove effect|remove video effect|delete effect|take off an effect|remove fx|add fx|apply an effect|effects list
 move-clip|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
@@ -105,6 +105,7 @@ remove-clip|delete a clip|remove clip|remove shot|delete clip timeline|delete mu
 undo|undo|redo|recover deleted clip|bring back deleted shot|back shot deleted|undo delete|undo my last change|undo my change|undo last edit|go back a step|take back edit|mistake
 tracks|audio track|video track|new track|add track|add audio track|add video track
 linked-sound|unlink|unlink sound|split audio video|split audio from video|separate picture sound|detach audio|remove sound from clip|remove audio video|video only|separate sound|linked selection|remove audio|remove sound|remove sound shot|remove audio clip|remove sound clip|lose audio keep video|delete audio only|strip sound
+playhead|playhead|play head|time ruler|vertical line|red line|understand timeline|what is a track|what is a clip|how to play|play video|play pause|move playhead|timeline basics
 shorten|shorten clip|trim clip|trim video|cut shorter|shorter clip|trim end|trim start
 speed|speed|slow motion|speed up|time warp|change speed|retime video|playback speed|slow down clip|speed ramp|timewarp|slowmo|fast motion
 transform|transform|zoom into video|zoom on picture|zoom in on clip|scale video|fit frame|rotate|rotation|tilted video|flip sideways|rotate clip|zoom shot|position video|change size|resize clip|enlarge|bigger picture|image bigger|enlarge picture|enlarge image|shrink picture

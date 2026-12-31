@@ -5,10 +5,28 @@ struct ProjectWorkspaceView: View {
     @Bindable var workspace: StudioWorkspace
 
     private var guideBar: HelpGuideBar? {
-        guard let guide, !workspace.showingHelp else { return nil }
-        return HelpGuideBar(guide: guide, preparation: guide.preparation(in: workspace.active),
-                            move: { self.guide?.move(by: $0) },
-                            back: { workspace.showingHelp = true }, done: { self.guide = nil })
+        guard let guide, !workspace.showingHelp, let store = workspace.active else { return nil }
+        let away = !guide.isShowing(in: store)
+        return HelpGuideBar(guide: guide,
+                            preparation: away ? "Return to \(guide.panel) to follow this step." : guide.preparation(in: store),
+                            move: { offset in
+                                self.guide?.move(by: offset)
+                                if let next = self.guide, next.panel != guide.panel || !next.isShowing(in: store) {
+                                    AskStudioModel.reveal(next.panel, in: store)
+                                }
+                            },
+                            back: { workspace.showingHelp = true }, done: { self.guide = nil },
+                            showPanel: away ? { AskStudioModel.reveal(guide.panel, in: store) } : nil)
+    }
+
+    private var spotlight: String? {
+        guard !workspace.showingHelp, let guide, let store = workspace.active, guide.isShowing(in: store) else { return nil }
+        if guide.inExport && !store.showExportSheet { return "export" }
+        if guide.preparation(in: store) != nil {
+            if store.project?.assets.isEmpty != false { return "import" }
+            return store.sequence?.clips.isEmpty == false ? "timeline" : "media"
+        }
+        return guide.step.control
     }
 
     var body: some View {
@@ -35,10 +53,13 @@ struct ProjectWorkspaceView: View {
             }
         }
         .background(StudioTheme.bgVoid)
-        .environment(\.helpSpot, workspace.showingHelp ? nil : guide?.step.control)
+        .environment(\.helpSpot, spotlight)
         .sheet(isPresented: $workspace.showingHelp) {
             AskStudioView(store: workspace.active, resuming: guide) { next in guide = next }
                 .onAppear { guide = nil }
+        }
+        .onChange(of: workspace.active?.showExportSheet) { _, open in
+            if open == true { guide?.didOpenExport() }
         }
         .onChange(of: workspace.active?.workspaceMode) { _, mode in
             if (guide?.panel == "Color" && mode != .color)

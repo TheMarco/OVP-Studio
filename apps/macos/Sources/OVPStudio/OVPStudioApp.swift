@@ -319,9 +319,14 @@ struct StudioRootView: View {
     @Bindable var store: StudioStore
     var guideBar: HelpGuideBar?
 
+    private func guide(at dock: GuidedHelp.Dock) -> HelpGuideBar? {
+        guard let guideBar, guideBar.guide.dock(in: store) == dock else { return nil }
+        return guideBar
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            if let guideBar, guideBar.guide.panel != "Color" { guideBar }
+            guide(at: .toolbar)
             TopToolbarView(store: store)
             CollaborationBar(participants: store.participants, onControl: store.controlParticipant,
                              showPreviews: store.showAgentPreviews,
@@ -351,7 +356,7 @@ struct StudioRootView: View {
             VSplitView {
                 HSplitView {
                     if store.showLeftSidebar {
-                        SidebarPanelsView(store: store)
+                        SidebarPanelsView(store: store, guideBar: guide(at: .left))
                             .frame(minWidth: 236, idealWidth: 268, maxWidth: 340)
                     }
 
@@ -359,19 +364,22 @@ struct StudioRootView: View {
                         .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
 
                     if store.showRightSidebar {
-                        InspectorReviewView(store: store)
+                        InspectorReviewView(store: store, guideBar: guide(at: .right))
                             .frame(minWidth: 290, idealWidth: 340, maxWidth: 430)
                     }
                 }
                 .frame(minHeight: store.workspaceMode == .color ? 210 : 300, idealHeight: 460)
 
-                MultitrackTimelineView(store: store)
-                    .frame(minHeight: store.workspaceMode == .color ? 140 : 200, idealHeight: store.workspaceMode == .color ? 220 : 320)
+                VStack(spacing: 0) {
+                    guide(at: .timeline)
+                    MultitrackTimelineView(store: store).helpSpotlight("timeline")
+                }
+                .frame(minHeight: store.workspaceMode == .color ? 140 : 200, idealHeight: store.workspaceMode == .color ? 220 : 320)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if store.workspaceMode == .color {
-                if let guideBar, guideBar.guide.panel == "Color" { guideBar }
+                guide(at: .color)
                 ColorGradingDockView(store: store)
             }
 
@@ -385,7 +393,7 @@ struct StudioRootView: View {
             ProjectSettingsView(store: store)
         }
         .sheet(isPresented: $store.showExportSheet) {
-            ExportStudioSheetView(store: store)
+            ExportStudioSheetView(store: store, guideBar: guide(at: .export))
         }
         .sheet(isPresented: $store.showPairingSheet) {
             PairingSheetView(store: store)

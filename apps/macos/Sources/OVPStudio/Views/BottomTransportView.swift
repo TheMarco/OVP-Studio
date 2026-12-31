@@ -57,7 +57,7 @@ struct BottomTransportView: View {
                     active: store.playing && store.playbackRate > 0,
                     activeColor: StudioTheme.meterGreen
                 ) { store.togglePlayPause() }
-                .help("Play / Pause (Space / K)")
+                .help("Play / Pause (Space / K)").helpSpotlight("play")
                 transportBtn(icon: "forward.fill", label: "Shuttle forward", active: store.playing && store.playbackRate > 1, activeColor: StudioTheme.studioBlue) {
                     store.jog(direction: 1)
                 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InspectorReviewView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
     @State private var showEntityJson: Bool = false
 
     var body: some View {
@@ -41,6 +42,7 @@ struct InspectorReviewView: View {
             .background(StudioTheme.bgVoid)
             .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
 
+            if let guideBar { guideBar.card() }
             Group {
                 switch store.activeRightTab {
                 case .inspector: inspectorBody.helpViewport()

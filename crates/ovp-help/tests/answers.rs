@@ -471,3 +471,75 @@ fn beginner_color_guide_names_controls_in_order_and_closes_without_resetting() {
         assert_eq!(outside["destinations"], json!([]));
     }
 }
+
+#[test]
+fn first_walkthrough_picks_up_at_the_right_control() {
+    for (media, clips, start, control) in [
+        (false, false, 0, "import"),
+        (true, false, 1, "append"),
+        (true, true, 2, "ruler"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(
+                "I'm lost",
+                json!({"editor":editor,"projectOpen":true, "hasMedia":media,"hasClips":clips}),
+            );
+            let d = &a["destinations"][0];
+            assert_eq!(d["start"], start);
+            let steps = d["steps"].as_array().unwrap();
+            assert_eq!(steps[start]["control"], control);
+            assert_eq!(d["panel"], steps[start]["panel"]);
+            assert_eq!(d["instruction"], steps[start]["instruction"]);
+            assert_eq!(steps[0]["control"], "import");
+            assert_eq!(steps.last().unwrap()["control"], "delivery-render");
+        }
+    }
+    let home = ask("I have no idea where to start", json!({}));
+    assert!(home["hint"].as_str().unwrap().contains("Open Demo"));
+    assert_eq!(home["destinations"], json!([]));
+}
+
+#[test]
+fn every_catalog_card_leads_to_its_own_complete_tour() {
+    let mut failures = vec![];
+    for editor in ["mac", "portable"] {
+        let info = request(&json!({"action":"info","editor":editor}).to_string()).unwrap();
+        let cards = info["lessons"].as_array().unwrap();
+        let mut ids = std::collections::HashSet::new();
+        assert!(!cards.is_empty());
+        for card in cards {
+            let id = card["id"].as_str().unwrap();
+            assert!(ids.insert(id));
+            let text = card["question"].as_str().unwrap();
+            let a = ask(text, json!({"editor":editor, "projectOpen":true}));
+            let d = &a["destinations"][0];
+            if a["source"]["id"] != id
+                || d["label"] != card["label"]
+                || d["steps"].as_array().map(Vec::len)
+                    != Some(card["count"].as_u64().unwrap() as usize)
+            {
+                failures.push(format!(
+                    "{editor} {id} {text} -> {} {}",
+                    a["source"]["id"], d["label"]
+                ));
+                continue;
+            }
+            for s in d["steps"].as_array().unwrap() {
+                for field in ["control", "panel", "label", "instruction", "detail"] {
+                    assert!(
+                        !s[field].as_str().unwrap().trim().is_empty(),
+                        "{id} {field}"
+                    );
+                }
+                assert!(
+                    matches!(
+                        s["need"].as_str(),
+                        None | Some("media" | "timeline" | "audio" | "picture" | "clip")
+                    ),
+                    "{id} {s}"
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

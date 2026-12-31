@@ -5,6 +5,8 @@ import COvpEngine
 struct HelpContext: Encodable, Equatable, Sendable {
     let editor = "mac"
     var projectOpen = false
+    var hasMedia = false
+    var hasClips = false
     var onOriginal = false
     var selection = "none"
     var locked = false
@@ -13,6 +15,8 @@ struct HelpContext: Encodable, Equatable, Sendable {
     @MainActor init(_ store: StudioStore? = nil) {
         guard let store, store.project != nil else { return }
         projectOpen = true
+        hasMedia = store.project?.assets.isEmpty == false
+        hasClips = store.sequence?.clips.isEmpty == false
         onOriginal = store.activeBranch == "main"
         taskActive = store.participants.contains { !$0.cancelled && !$0.paused }
         if let clip = store.selectedClip, let track = store.sequence?.tracks[clip.trackId] {
@@ -22,13 +26,16 @@ struct HelpContext: Encodable, Equatable, Sendable {
     }
 
     var suggestions: [String] {
+        let first = "How do I make my first video?"
         if !projectOpen {
-            return ["How do I try North Atlantic?", "Where do I create a blank project?",
-                    "Can I import several videos together?"]
+            return [first, "How do I try North Atlantic?", "Where do I create a blank project?"]
         }
-        return [selection == "audio" ? "How do I duck background music?" : "How do I ripple trim a shot?",
-                taskActive ? "How do I undo only the agent’s mix?" : "Can my agent mix the sound while I trim a clip?",
-                "Which keyboard shortcut splits the clip?"]
+        if !hasClips {
+            return [first, hasMedia ? "How do I put a video on the timeline?" : "How do I import files?",
+                    "What is a playhead?"]
+        }
+        return [first, selection == "audio" ? "How do I duck background music?" : "How do I do color grading?",
+                taskActive ? "How do I undo only the agent’s mix?" : "How do I export an MP4?"]
     }
 }
 
@@ -48,6 +55,11 @@ struct HelpInfo: Decodable, Sendable {
         let name, license, summary, licenseSha256, licensor: String
         let bytes: Int
     }
+    struct Lesson: Decodable, Sendable, Identifiable {
+        let id, group, label, question: String
+        let count: Int
+    }
+    let lessons: [Lesson]
     let model: Model
     let licenseText: String
     var status: HelpStatus
@@ -273,7 +285,14 @@ final class AskStudioModel {
     static func reveal(_ panel: String, in store: StudioStore) -> Bool {
         let left: SidebarTab
         switch panel {
-        case "Toolbar": return true
+        case "Toolbar", "Timeline": return true
+        case "Source": left = .media
+        case "Script": left = .transcript
+        case "Effects": left = .effects
+        case "Agent Review":
+            store.showRightSidebar = true
+            store.activeRightTab = .review
+            return true
         case "Media":
             if store.sourceViewer.asset != nil { store.sourceViewer.close() }
             left = .media

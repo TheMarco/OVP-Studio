@@ -26,6 +26,7 @@ struct VerifyAskStudio {
               !info.licenseText.isEmpty, !chat.accepted else {
             throw StudioError(message: chat.problem ?? "Expected an opt-in help model")
         }
+        precondition(info.lessons.first?.id == "quick-start")
         chat.toggleSetup()
         chat.accepted = true
         chat.toggleSetup()
@@ -52,6 +53,26 @@ struct VerifyAskStudio {
         store.selectedClipId = "opening"
         let context = HelpContext(store)
         precondition(context.projectOpen && context.onOriginal && context.selection == "picture")
+        precondition(context.hasClips && context.hasMedia)
+        await chat.ask("I have no idea what to do", context: context)
+        guard let intro = chat.turns.last?.answer.destinations.first else {
+            throw StudioError(message: "No beginner walkthrough")
+        }
+        var firstVideo = GuidedHelp(target: intro, chat: chat)
+        precondition(firstVideo.step.control == "ruler" && firstVideo.dock(in: store) == .timeline)
+        firstVideo.move(by: -1)
+        precondition(firstVideo.step.control == "append" && firstVideo.dock(in: store) == .left)
+        precondition(AskStudioModel.reveal(firstVideo.panel, in: store) && firstVideo.isShowing(in: store))
+        firstVideo.move(by: 5)
+        precondition(firstVideo.step.control == "export" && !store.showExportSheet)
+        firstVideo.didOpenExport()
+        precondition(firstVideo.step.control == "delivery-preset" && firstVideo.preparation(in: store) != nil)
+        store.showExportSheet = true
+        precondition(firstVideo.dock(in: store) == .export && firstVideo.preparation(in: store) == nil)
+        store.showExportSheet = false
+        firstVideo.move(by: -4)
+        precondition(AskStudioModel(resuming: firstVideo).bookmark?.index == 3)
+        precondition(store.project?.revision == revision && store.selectedClipId == "opening")
         await chat.ask("Undo the agent’s picture trim but keep the audio", context: context)
         guard let reply = chat.turns.last?.answer, reply.scopes.count == 6,
               let panel = reply.panel, panel == "History" else {

@@ -4,6 +4,7 @@ struct SidebarPanelsView: View {
     @AppStorage("ovp.mediaPool.layout") private var poolLayout: MediaPoolLayout = .grid
     @State private var visibleAsset: String?
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,6 +37,7 @@ struct SidebarPanelsView: View {
             .background(StudioTheme.bgVoid)
             .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
 
+            if let guideBar { guideBar.card() }
             Group {
                 switch store.activeSidebarTab {
                 case .media:
@@ -275,7 +277,7 @@ struct SidebarPanelsView: View {
                     .lineLimit(1)
                 Spacer()
                 Button("Source") { store.sourceViewer.open(assetId, store: store) }
-                    .controlSize(.small).help("View this source and mark a range")
+                    .controlSize(.small).help("View this source and mark a range").helpAction("open-source")
                 Button {
                     store.appendAssetToTimeline(assetId: assetId)
                 } label: {
@@ -286,7 +288,7 @@ struct SidebarPanelsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Append \(asset.name) to timeline")
                 .accessibilityHint("Adds this asset to the end of a compatible track")
-                .help("Append Asset to Timeline")
+                .help("Append Asset to Timeline").helpAction("append")
             }
 
             if asset.assumedColor {
@@ -847,12 +849,12 @@ private struct CompactPoolItem: View {
                 Image(systemName: "play.rectangle").frame(width: 19, height: 20).contentShape(Rectangle())
             }
             .foregroundStyle(grid ? Color.white : StudioTheme.textSecondary)
-            .help("Open in Source").accessibilityLabel("Open \(asset.name) in Source")
+            .help("Open in Source").helpAction("open-source").accessibilityLabel("Open \(asset.name) in Source")
             Button { store.appendAssetToTimeline(assetId: assetId) } label: {
                 Image(systemName: "plus.square.fill").frame(width: 19, height: 20).contentShape(Rectangle())
             }
             .foregroundStyle(grid ? Color.mint : StudioTheme.studioCyan)
-            .help("Append to timeline").accessibilityLabel("Append \(asset.name) to timeline")
+            .help("Append to timeline").helpAction("append").accessibilityLabel("Append \(asset.name) to timeline")
         }
         .font(.system(size: 12, weight: .semibold)).buttonStyle(.plain)
     }

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Debug, Clone, Copy)]
 pub struct Destination {
+    pub start: usize,
     pub control: &'static str,
     pub panel: &'static str,
     pub label: &'static str,
@@ -101,19 +102,19 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         return Some(lesson);
     }
     let (control, panel, label, instruction) = match topic {
-        "media-layout" | "place-media" if editor == Editor::Mac => (
+        "media-layout" if editor == Editor::Mac => (
             "media", "Media", "Media Pool",
             "Choose Grid, List or Details. Drag a thumbnail or name to empty space on the timeline. Use + to append.",
         ),
-        "media-layout" | "place-media" => (
+        "media-layout" => (
             "media", "Media", "Media Bin",
             "Search by name, bin or tag. Choose Source to set a range, or append the whole asset.",
         ),
-        "import-files" | "add-music" => (
+        "add-music" => (
             "import", "Toolbar", "Import media",
             "Choose Import and select your files. You can add them to the timeline later.",
         ),
-        "mp4" | "mov" | "presets" | "range-export" => (
+        "mov" | "presets" | "range-export" => (
             "export", "Toolbar", "Export",
             "Open Export to choose a preset and check the range before saving.",
         ),
@@ -244,6 +245,7 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         panel,
         label,
         instruction,
+        start: 0,
         steps: &[],
     })
 }

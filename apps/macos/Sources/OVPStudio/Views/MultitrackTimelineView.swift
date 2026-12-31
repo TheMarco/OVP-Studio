@@ -104,7 +104,7 @@ struct MultitrackTimelineView: View {
                     TimelineRulerCanvas(store: store, width: reader.size.width, height: rulerHeight, offset: hScrollOffset)
                         .onChange(of: reader.size.width, initial: true) { _, width in viewportWidth = width }
                 }
-                .frame(height: rulerHeight)
+                .frame(height: rulerHeight).helpSpotlight("ruler")
                 .clipped()
                 .background(StudioTheme.bgVoid)
             }

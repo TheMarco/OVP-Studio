@@ -6,7 +6,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 
-const BOOKS: &[&str] = &[include_str!("../guide/lessons/color.json")];
+const BOOKS: &[&str] = &[
+    include_str!("../guide/lessons/first.json"),
+    include_str!("../guide/lessons/color.json"),
+];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +84,7 @@ pub(crate) fn find(id: &str, editor: Editor) -> Option<Destination> {
         .flat_map(|b| &b.lessons)
         .find(|s| s.id == id)?;
     Some(Destination {
+        start: 0,
         control: &lesson.control,
         label: &lesson.label,
         panel: &lesson.steps[0].panel,

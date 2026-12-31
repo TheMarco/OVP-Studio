@@ -309,7 +309,7 @@ export function ProgramMonitor({
           <button
             type="button"
             className={`btn btn-sm ${playing && rate > 0 ? 'btn-primary' : ''}`}
-            onClick={onTogglePlay}
+            data-help="play" onClick={onTogglePlay}
             title="Play / Pause (Space / K)"
           >
             {playing ? '⏸ Pause' : '▶ Play'}

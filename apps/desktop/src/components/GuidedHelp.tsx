@@ -13,6 +13,7 @@ interface HelpStep {
 export interface HelpDestination extends HelpStep {
   panel:HelpPanel;
   steps?:HelpStep[];
+  start?:number;
 }
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number }
@@ -30,18 +31,35 @@ export function HelpHost({open,onOpen,onClose,onReveal,context}:HostProps) {
   const [tour,setTour] = useState<Tour>();
   if(open) return <AskStudio context={context} resume={tour?.chat} bookmark={tour} onReveal={onReveal}
     onClose={()=>{setTour(undefined);onClose()}}
-    onGuide={(target,chat,index=0)=>{
+    onGuide={(target,chat,index=target.start??0)=>{
       setTour({target,chat,index});
       onReveal?.(target.steps?.[index]?.panel ?? target.panel);
       onClose();
     }}/>;
   if(!tour)return null;
-  return <GuideBar target={tour.target} start={tour.index} reveal={onReveal}
+  return <GuideBar target={tour.target} start={tour.index} context={context} reveal={onReveal}
     back={index=>{setTour({...tour,index});onOpen()}} done={()=>setTour(undefined)}/>;
 }
 
-export function GuideBar({target,start=0,reveal,back,done}:{
-  target:HelpDestination;start?:number;reveal?:(panel:HelpPanel)=>void;back:(index:number)=>void;done:()=>void;
+function prepare(step:HelpStep, panel:HelpPanel, context?:HelpContext) {
+  if(!context)return;
+  const need=step.need ?? (panel==='Color'?'picture':undefined);
+  if(!need)return;
+  if((need==='media'||context.hasClips===false) && context.hasMedia===false)
+    return {control:'import',message:'Click Import at the top right. Choose a recording, then look for it in Media.'};
+  if(need!=='media' && context.hasClips===false)
+    return {control:'append',message:'Open Media on the left. Click + Append to Timeline on your recording, then return to this step.'};
+  if(!['clip','picture','audio'].includes(need))return;
+  if(need==='audio' && context.selection!=='audio')
+    return {control:'timeline',message:'Click the sound strip on an audio track like A1. Look for the little peaks below the pictures.'};
+  if(need==='picture' && context.selection!=='picture')
+    return {control:'timeline',message:'Click a picture strip on a video track like V1. Click its middle, away from the edges.'};
+  if(context.selection==='none')return {control:'timeline',message:'Click a clip on the timeline to select it.'};
+  if(context.locked)return {control:'timeline',message:'That track is locked. Choose a clip on an unlocked track to edit it.'};
+}
+
+export function GuideBar({target,start=target.start??0,reveal,back,done,context}:{
+  target:HelpDestination;start?:number;context?:HelpContext;reveal?:(panel:HelpPanel)=>void;back:(index:number)=>void;done:()=>void;
 }) {
   const anchor=useRef<HTMLSpanElement>(null);
   const [host,setHost]=useState<HTMLElement|null>(null);
@@ -57,6 +75,11 @@ export function GuideBar({target,start=0,reveal,back,done}:{
     setDetail(false);
     setIndex(next);
   };
+  const delivery=step.control.startsWith('delivery-');
+  const setup=prepare(step,panel,context);
+  const inExport=host?.dataset.guideHost==='export';
+  const inImport=host?.dataset.guideHost==='import';
+  const inSheet=inExport||inImport;
   const [status,setStatus]=useState<'missing'|'setup'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
@@ -67,14 +90,26 @@ export function GuideBar({target,start=0,reveal,back,done}:{
       if(!root)return;
       // The engine chooses only a named UI anchor. Never interpret a help
       // response as HTML, a CSS selector, an action or a simulated click.
+      const hosts=Array.from(root.querySelectorAll<HTMLElement>('[data-guide-host]'));
+      const exportHost=hosts.find(el=>el.dataset.guideHost==='export' && el.closest('dialog[open]'));
+      const importHost=hosts.find(el=>el.dataset.guideHost==='import' && el.closest('dialog[open]'));
+      if(exportHost && step.control==='export' && target.steps?.[index+1]?.control.startsWith('delivery-')) {
+        setDetail(false);
+        setIndex(index+1);
+        return;
+      }
       const slot=['Color','Inspector','History','Motion','Cuts'].includes(panel)
-        ? 'right' : ['Media','Tools','Captions'].includes(panel) ? 'left' : null;
-      const destination=slot ? Array.from(root.querySelectorAll<HTMLElement>('[data-guide-host]'))
-        .find(el=>el.dataset.guideHost===slot) : null;
+        ? 'right' : ['Media','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
+      const destination=delivery && exportHost ? exportHost :
+        (step.control==='import'||setup?.control==='import') && importHost ? importHost :
+        hosts.find(el=>el.dataset.guideHost===slot);
       setHost(destination ?? null);
-      const controls=Array.from(root.querySelectorAll<HTMLElement>('[data-help]'));
-      const node=controls.find(el=>el.dataset.help===step.control) ??
-        (panel==='Color' ? controls.find(el=>el.dataset.help==='grade-add') : undefined);
+      const control=delivery && !exportHost ? 'export' : importHost && destination===importHost ?
+        'import-select' : setup?.control ?? step.control;
+      const controls=Array.from(root.querySelectorAll<HTMLElement>('[data-help]'))
+        .filter(el=>!el.closest('dialog:not([open])'));
+      const node=controls.find(el=>el.dataset.help===control) ??
+        (panel==='Color' && !setup ? controls.find(el=>el.dataset.help==='grade-add') : undefined);
       if(node && node===shown)return;
       shown?.removeAttribute('data-help-active');
       shown=node;
@@ -86,44 +121,51 @@ export function GuideBar({target,start=0,reveal,back,done}:{
       setStatus(node.dataset.help==='grade-add' ? 'setup' : 'ready');
       cancelAnimationFrame(frame);
       frame=requestAnimationFrame(()=>{
-        if(node.isConnected)node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        if(node.isConnected && !['timeline','ruler'].includes(control))node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
       });
     }
     locate();
     const observer=new MutationObserver(locate);
-    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help']});
+    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help','open']});
     return ()=>{
       observer.disconnect();
       cancelAnimationFrame(frame);
       shown?.removeAttribute('data-help-active');
     };
-  },[panel,step.control]);
+  },[panel,step.control,index,target,delivery,setup?.control]);
   const instruction=status==='setup'
     ? 'In Effects, choose color.grade and click + Add to see the sliders. Adding it changes the selected clip.'
     : step.instruction;
-  const missing = ['level','remix','reference','clean'].includes(target.control)
+  const missing = step.control==='append' ? 'In Media, clear the search and choose All to see your recordings. Import a file if the bin is empty.'
+    : ['level','remix','reference','clean'].includes(target.control)
     ? 'Select an audio clip on the timeline to see these controls.'
     : ['color','stabilize','retime','scenes'].includes(target.control)
     ? 'Select a video clip on the timeline to see these controls.'
     : target.control==='effects' ? 'Select a clip on the timeline to see its effects.'
     : 'This control isn’t visible here. Check your selection or return to the answer.';
-  const showingDetail=detail && status==='ready' && !!step.detail;
-  const guide=<aside className={'ask-guide'+(host?' ask-side-guide':'')} aria-label="Guided help">
-    <strong>{status==='ready'?step.label:target.label}</strong>
-    {step.detail && status==='ready' &&
+  const preparation=delivery && !inExport ? 'Click Export at the top right to continue with this step.' :
+    inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    setup?.message;
+  const showingDetail=detail && status==='ready' && !preparation && !!step.detail;
+  const available=(i:number)=> i>=0 && i<count && (!inExport || target.steps?.[i]?.control.startsWith('delivery-'));
+  const compact=host && host.dataset.guideHost!=='timeline';
+  const guide=<aside className={'ask-guide'+(compact?' ask-side-guide':'')} aria-label="Guided help">
+    <strong>{preparation?'Get ready':status==='ready'?step.label:target.label}</strong>
+    {step.detail && status==='ready' && !preparation &&
       <button type="button" className="btn btn-sm ask-why" aria-pressed={showingDetail}
         onClick={()=>setDetail(!detail)}>{showingDetail?'Show step':'Why?'}</button>}
-    <span role="status">{status==='missing'?missing:showingDetail?step.detail:instruction}</span>
-    {count>1 && <div className="ask-guide-steps">
-      <button type="button" className="btn btn-sm" disabled={!index} onClick={()=>move(index-1)}>Previous</button>
+    <span role="status">{preparation ?? (status==='missing'?missing:showingDetail?step.detail:instruction)}</span>
+    {count>1 && !inImport && <div className="ask-guide-steps">
+      <button type="button" className="btn btn-sm" disabled={!available(index-1)} onClick={()=>move(index-1)}>Previous</button>
       <select aria-label="Jump to a step" value={index} onChange={e=>move(Number(e.target.value))}>
-        {target.steps?.map((s,i)=><option key={i} value={i}>{i===index?(i+1)+' of '+count:(i+1)+'. '+s.label}</option>)}
+        {target.steps?.map((s,i)=>available(i) && <option key={i} value={i}>{i===index?(i+1)+' of '+count:(i+1)+'. '+s.label}</option>)}
       </select>
-      <button type="button" className="btn btn-sm" disabled={index+1>=count || status!=='ready'}
+      <button type="button" className="btn btn-sm" disabled={!available(index+1) || status!=='ready' || !!preparation}
         onClick={()=>move(index+1)}>Next</button>
     </div>}
-    {status==='missing' && reveal && <button type="button" className="btn btn-sm" onClick={()=>reveal(panel)}>Show panel</button>}
-    <button type="button" className="btn btn-sm" onClick={()=>back(index)}>Back to answer</button>
+    {status==='missing' && !inSheet && reveal && <button type="button" className="btn btn-sm"
+      onClick={()=>reveal(setup?.control==='append'?'Media':panel)}>Show panel</button>}
+    {!inSheet && <button type="button" className="btn btn-sm" onClick={()=>back(index)}>Back to answer</button>}
     <button type="button" className="btn btn-sm" onClick={done}>Done</button>
   </aside>;
   return <><span hidden ref={anchor}/>{host ? createPortal(guide,host) : guide}</>;

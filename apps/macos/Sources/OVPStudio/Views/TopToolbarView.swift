@@ -2,6 +2,16 @@ import SwiftUI
 
 struct TopToolbarView: View {
     @Bindable var store: StudioStore
+    @Environment(\.helpSpot) private var helpSpot
+
+    // Leave the name of the highlighted button legible on small displays.
+    private func actionLabel(_ text: String, icon: String, control: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Label(text, systemImage: icon).fixedSize()
+            Label(text, systemImage: icon).labelStyle(.iconOnly)
+        }
+        .fixedSize(horizontal: helpSpot == control, vertical: true)
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -215,13 +225,13 @@ struct TopToolbarView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(store.history.isEmpty ? StudioTheme.textMuted : StudioTheme.textPrimary)
                 .disabled(store.history.isEmpty)
-                .help("Restore Previous Revision (⌘Z)")
-                .accessibilityLabel("Undo, restore previous revision")
+                .help("Undo your last edit (⌘Z)")
+                .accessibilityLabel("Undo your last edit").helpSpotlight("undo")
 
                 toolbarDivider
 
                 Button { store.importMediaPanel() } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
+                    actionLabel("Import", icon: "square.and.arrow.down", control: "import")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -232,7 +242,7 @@ struct TopToolbarView: View {
                 .help("Import Media Files (⇧⌘I)").helpSpotlight("import")
 
                 Button { store.showPairingSheet = true } label: {
-                    Label("Connect Agent", systemImage: "link")
+                    actionLabel("Connect Agent", icon: "link", control: "connect")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -243,7 +253,7 @@ struct TopToolbarView: View {
                 .help("Connect Claude, Cursor or Codex and manage project access (MCP)").helpSpotlight("connect")
 
                 Button { store.openExportSheet() } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    actionLabel("Export", icon: "square.and.arrow.up", control: "export")
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 10)
                         .frame(height: 24)

@@ -6,6 +6,7 @@ struct AskStudioView: View {
     let onGuide: ((GuidedHelp) -> Void)?
     @State private var session: AskStudioModel
     @FocusState private var writing: Bool
+    @State private var browsing = false
     @Environment(\.dismiss) private var dismiss
     private var context: HelpContext { HelpContext(store) }
 
@@ -22,6 +23,11 @@ struct AskStudioView: View {
             Divider()
             if session.setup, let info = session.info {
                 ScrollView { modelSetup(info).padding(.horizontal, 24).padding(.vertical, 16) }
+            } else if browsing, let info = session.info {
+                LessonBrowser(lessons: info.lessons, projectOpen: context.projectOpen) { lesson in
+                    browsing = false
+                    submit(lesson.question)
+                }
             } else {
                 if let saved = session.bookmark, let store, let onGuide {
                     let guide = GuidedHelp(target: saved.target, chat: session, startingAt: saved.index)
@@ -61,6 +67,7 @@ struct AskStudioView: View {
             if !session.setup { writing = true }
             await session.load()
         }
+        .onChange(of: browsing) { _, open in writing = !open }
         .onChange(of: session.setup) { if !session.setup { writing = true } }
         .onChange(of: session.busy) { if session.busy == nil && !session.setup { writing = true } }
         .onDisappear { session.close() }
@@ -71,6 +78,15 @@ struct AskStudioView: View {
             Text("Ask Studio").font(.system(size: 16, weight: .semibold))
             Spacer()
             if !session.setup {
+                Button {
+                    browsing.toggle()
+                } label: {
+                    Label(browsing ? "Back to chat" : "Guides", systemImage: browsing ? "arrow.left" : "list.bullet.rectangle")
+                }
+                .disabled(session.busy != nil || session.info?.lessons.isEmpty != false)
+                .help("Browse step-by-step guides")
+            }
+            if !session.setup && !browsing {
                 Button(session.modelLabel) { session.toggleSetup() }
                     .foregroundStyle(StudioTheme.studioCyan)
                     .disabled(session.busy != nil || session.info == nil)
@@ -141,8 +157,8 @@ struct AskStudioView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("OFFLINE HELP · READ ONLY").font(.caption.weight(.semibold)).tracking(0.8)
                 .foregroundStyle(StudioTheme.studioCyan)
-            Text("What are you working on?").font(.system(size: 24, weight: .semibold))
-            Text("Ask in your own words. Answers come from the Studio manual.")
+            Text("What would you like to make?").font(.system(size: 24, weight: .semibold))
+            Text("Describe what you want to do or browse Guides. Choose Show me in a project to follow along at each control.")
                 .foregroundStyle(StudioTheme.textSecondary).padding(.bottom, 10)
             ForEach(context.suggestions, id: \.self) { prompt in
                 Button { submit(prompt) } label: {
@@ -188,7 +204,9 @@ struct AskStudioView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if session.setup {
+            if browsing {
+                Button("Back to chat") { browsing = false }
+            } else if session.setup {
                 Button("Back to chat") { session.toggleSetup() }
             } else {
                 HStack(spacing: 12) {
@@ -307,7 +325,7 @@ private struct HelpReply: View {
                 if canGuide, !answer.destinations.isEmpty {
                     ForEach(answer.destinations) { target in
                         Button { guide(target) } label: {
-                            Label("Show me · " + target.label, systemImage: "scope")
+                            Label("Show me · " + target.label + (target.steps.count > 1 ? " · \(target.steps.count) steps" : ""), systemImage: "scope")
                         }
                     }
                 } else if current, answer.destinations.isEmpty, let panel = answer.panel {
@@ -351,5 +369,61 @@ private struct HelpReply: View {
                 }.padding(.vertical, 7)
             }
         }
+    }
+}
+
+
+private struct LessonBrowser: View {
+    let lessons: [HelpInfo.Lesson]
+    let projectOpen: Bool
+    let choose: (HelpInfo.Lesson) -> Void
+    @State private var filter = ""
+    @FocusState private var searching: Bool
+
+    private var results: [HelpInfo.Lesson] {
+        let words = filter.split(whereSeparator: \.isWhitespace)
+        return lessons.filter { item in
+            let text = [item.label, item.group, item.question].joined(separator: " ")
+            return words.allSatisfy { text.localizedCaseInsensitiveContains(String($0)) }
+        }
+    }
+
+    var body: some View {
+        let found = results
+        var groups: [String] { found.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } } }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Step-by-step guides").font(.title2.weight(.semibold))
+            Text(projectOpen ? "Choose a topic, then Show me to follow along. You make every edit."
+                 : "Choose a topic to read the instructions. Open a project to follow along in the editor.")
+                .foregroundStyle(StudioTheme.textSecondary)
+            TextField("Find a guide", text: $filter)
+                .textFieldStyle(.roundedBorder).focused($searching)
+                .onAppear { searching = true }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if found.isEmpty {
+                        Text("No matching guide. Try one word, or ask in your own words in chat.")
+                            .foregroundStyle(StudioTheme.textSecondary).padding(.vertical, 12)
+                    }
+                    ForEach(groups, id: \.self) { group in
+                        Text(group).font(.headline).foregroundStyle(StudioTheme.studioCyan)
+                            .padding(.top, 12).padding(.bottom, 4)
+                        ForEach(found.filter { $0.group == group }) { item in
+                            Button { choose(item) } label: {
+                                HStack {
+                                    Text(item.label).multilineTextAlignment(.leading)
+                                    Spacer()
+                                    Text("\(item.count) steps").font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }
+                                .padding(10)
+                                .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 7))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain).help(item.question)
+                        }
+                    }
+                }.padding(.trailing, 8)
+            }
+        }.padding(.horizontal, 24).padding(.vertical, 16)
     }
 }

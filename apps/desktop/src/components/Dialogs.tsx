@@ -246,6 +246,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
 
   return (
     <NativeModal open onClose={() => onClose(!!preflightError)} busy={!!busy} title="Checked Master & Interchange Export">
+      <div data-guide-host="export"/>
       <form onSubmit={e => { e.preventDefault(); void exportMaster(); }}>
         <div className="dialog-body">
           {preflight ? (
@@ -278,7 +279,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
               Delivery Preset
             </label>
             <select
-              id="export-preset"
+              id="export-preset" data-help="delivery-preset"
               className="select-input"
               value={preset}
               disabled={!!busy}
@@ -325,7 +326,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
                   type="button"
                   className="btn btn-sm"
                   disabled={!!busy}
-                  onClick={() => void chooseMaster().catch(reason => setError(mediaMessage(reason)))}
+                  data-help="delivery-file" onClick={() => void chooseMaster().catch(reason => setError(mediaMessage(reason)))}
                 >
                   Browse…
                 </button>
@@ -396,7 +397,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             {client.cancelExport && <button type="button" className="btn"
               onClick={() => void client.cancelExport!().catch(reason => setError(mediaMessage(reason)))}>Cancel export</button>}
           </>}
-          <button type="submit" className="btn btn-primary" disabled={!!busy || !preflight || !!incompatible}>
+          <button type="submit" data-help="delivery-render" className="btn btn-primary" disabled={!!busy || !preflight || !!incompatible}>
             {busy === 'master' ? 'Rendering master…' : client.isTauri && !confirmed ? 'Save master as…' : 'Render master'}
           </button>
         </div>
@@ -477,6 +478,7 @@ export function ImportDialog(props: {
 
   return (
     <NativeModal open={props.open} onClose={props.onClose} busy={busy} title="Import Media">
+      <div data-guide-host="import"/>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -493,7 +495,7 @@ export function ImportDialog(props: {
               <input id="import-path" type="text" className="text-input mono" style={{ flex: 1 }}
                 value={mediaPath} disabled={busy} onChange={(e) => selectPath(e.target.value)} required />
               {isTauriEnv() && (
-                <button type="button" className="btn btn-sm" disabled={busy}
+                <button type="button" className="btn btn-sm" data-help="import-select" disabled={busy}
                   onClick={async () => {
                     try {
                       const picked = await openFileDialog({ multiple: true, title: 'Add files to Media' });

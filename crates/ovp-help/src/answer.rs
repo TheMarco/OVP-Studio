@@ -24,6 +24,8 @@ pub struct Question {
 struct Context {
     editor: Editor,
     project_open: bool,
+    has_media: bool,
+    has_clips: bool,
     selection: Selection,
     locked: bool,
     on_original: bool,
@@ -82,7 +84,7 @@ pub(crate) fn respond(
     let Some(first) = hits.first() else {
         return Ok(Answer {
             mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
-            notice: Some("I couldn’t find that in the Studio manual. Try naming a tool or describing the edit you want.".into())
+            notice: Some("I couldn’t find that in the Studio manual. Try describing what you see or what you want to change, like “My voice is too quiet.”".into())
         });
     };
     let topic = first.topic;
@@ -140,9 +142,32 @@ pub(crate) fn respond(
             Err(e) => notice = Some(format!("{e} Showing the manual match.")),
         }
     }
-    let target = can_navigate
+    let mut target = can_navigate
         .then(|| crate::guide::target(&topic.id, native, &terms))
         .flatten();
+    // Begin at the next useful step and leave earlier steps reachable.
+    // Only presence flags cross the boundary, never media or filenames.
+    if let Some(lesson) = &mut target {
+        if topic.id == "quick-start" {
+            let start = if question.context.has_clips {
+                "ruler"
+            } else if question.context.has_media {
+                "append"
+            } else {
+                "import"
+            };
+            if let Some((index, step)) = lesson
+                .steps
+                .iter()
+                .enumerate()
+                .find(|(_, s)| s.control == start)
+            {
+                lesson.start = index;
+                lesson.panel = &step.panel;
+                lesson.instruction = &step.instruction;
+            }
+        }
+    }
     let (hint, panel) = if can_navigate {
         guidance(topic.id.as_str(), &question.context, target)
     } else {
@@ -393,6 +418,9 @@ fn guidance(
     target: Option<crate::Destination>,
 ) -> (Option<&'static str>, Option<&'static str>) {
     if !c.project_open {
+        if id == "quick-start" {
+            return (Some("On Recent Projects, choose New Project for your own footage or Open Demo to practice. Ask for your first video inside the project for a guided tour."), None);
+        }
         let hint = target
             .is_some()
             .then_some("Open a project and ask again to see this control in the editor.");

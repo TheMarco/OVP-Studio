@@ -236,7 +236,8 @@ export function Timeline({
   }
 
   return (
-    <section className="timeline-region" aria-label="Sequence Timeline">
+    <section className="timeline-region" aria-label="Sequence Timeline" data-help="timeline">
+      <div data-guide-host="timeline"/>
       <div className="timeline-toolbar">
         <div className="toolbar-group">
           <h2 className="panel-title" title={sequence.name}>Timeline • {cutLabel}</h2>
@@ -478,7 +479,7 @@ export function Timeline({
             <div style={{ width: `${canvasWidth}px`, position: 'relative', minHeight: '100%' }}>
               {/* Ruler */}
               <div
-                className="timeline-ruler"
+                className="timeline-ruler" data-help="ruler"
                 onMouseDown={(e) => {
                   handleRulerPointer(e.clientX, e.altKey);
                   const onMove = (ev: MouseEvent) => handleRulerPointer(ev.clientX, ev.altKey);

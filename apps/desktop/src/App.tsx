@@ -11,7 +11,7 @@ import { cutName, formatOperation, messageFor, sameRate } from './projectFormat'
 import { ProjectWorkspace, type EditorProps, type Panel } from './components/ProjectWorkspace';
 import { CutsPanel, HistoryPanel, type RecoveryAction } from './components/CutsPanel';
 import { ProjectSettings } from './components/ProjectSettings';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { choosePackageHistory } from './api';
 import { AboutDialog, studioIcon } from './components/AboutDialog';
 import { AgentDialogs } from './components/AgentDialogs';
@@ -121,6 +121,8 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   useEffect(() => { onCut(activeBranch); },[activeBranch,onCut]);
   useEffect(() => { if (settings) setPlaying(false); }, [settings]);
   const sequence = project ? project.sequences[project.mainSequenceId] : null;
+  const hasMedia = useMemo(()=>!!project?.assets && Object.keys(project.assets).length>0,[project?.assets]);
+  const hasClips = useMemo(()=>!!sequence?.clips && Object.keys(sequence.clips).length>0,[sequence?.clips]);
   const displayedRate = useRef(sequence?.fps);
   const totalFrames = sequence ? sequenceTotalFrames(sequence) : 360;
 
@@ -946,7 +948,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   const helpTab = useRef<((tab:'Media'|'Tools'|'Captions')=>void)|null>(null);
   function openHelpPanel(panel:HelpPanel) {
     switch(panel){
-      case 'Toolbar': break;
+      case 'Toolbar': case 'Timeline': break;
       case 'Color': case 'Inspector': setRightTab('inspector'); break;
       case 'History': setRightTab('history'); break;
       case 'Cuts': setRightTab('cuts'); break;
@@ -997,12 +999,12 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
                         </div>
                       ))}
                     </div>
-                    {client.isTauri && <button className="btn btn-sm" type="button" onClick={()=>openSource(aid)}>Source</button>}
+                    {client.isTauri && <button className="btn btn-sm" type="button" data-help="open-source" onClick={()=>openSource(aid)}>Source</button>}
                     <button
                       type="button"
                       className="btn btn-sm"
                       aria-label={`Append ${asset.name} (${aid}) to timeline`}
-                      onClick={() => void handlePlaceAsset(aid)}
+                      data-help="append" onClick={() => void handlePlaceAsset(aid)}
                     >
                       + Append to Timeline
                     </button>
@@ -1040,7 +1042,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
   return (
     <>
       <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel} context={{
-        projectOpen: !!project, onOriginal: activeBranch === 'main',
+        projectOpen: !!project, hasMedia, hasClips, onOriginal: activeBranch === 'main',
         selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',
         locked: !!selectedTrack?.locked,
         taskActive: live.participants.some(p=>!p.cancelled && !p.paused),
@@ -1088,7 +1090,7 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
             className="btn btn-sm"
             disabled={history.length === 0}
             onClick={() => void handleUndo()}
-            aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
+            data-help="undo" aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
           >
             ↶ Undo
           </button>

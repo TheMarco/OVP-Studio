@@ -95,3 +95,10 @@
 .ask-side-guide .ask-guide-steps {width:100%;justify-content:space-between;gap:4px}
 .ask-side-guide .btn {padding:4px 7px;min-height:23px;font-size:12px}
 .ask-side-guide button:last-child {margin-left:auto}
+.ask-guides input {width:100%;margin:10px 0}
+.ask-guides h4 {margin:6px 0;color:var(--accent-committed)}
+.ask-guides small {white-space:nowrap}
+[data-guide-host="timeline"] .ask-guide {flex-wrap:wrap;gap:5px 10px}
+[data-guide-host="timeline"] .ask-guide span {min-width:240px}
+dialog [data-guide-host] {max-height:26vh}
+dialog [data-guide-host] .ask-guide-steps {width:auto}

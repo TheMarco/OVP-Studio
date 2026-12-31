@@ -620,6 +620,63 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     let idx = &*INDEX;
     let mut query = words(question);
     let raw = literal(question);
+    // A beginner may not have the vocabulary for any editing tools yet.
+    // Match the whole question so that "I’m lost, how do I fix my audio?"
+    // and a follow-up like "what’s next?" keep their specific subject.
+    let plain = raw.join(" ");
+    let plain = plain.strip_prefix("please ").unwrap_or(&plain);
+    if matches!(
+        plain,
+        "i have no idea what to do"
+            | "i have no idea what to do now"
+            | "i do not know what to do"
+            | "i don t know what to do"
+            | "i don t know what to do now"
+            | "i have no idea where to start"
+            | "i don t know where to start"
+            | "i m lost"
+            | "i am lost"
+            | "i m clueless"
+            | "i am clueless"
+            | "i m new"
+            | "i am new"
+            | "where do i even start"
+            | "where do i start"
+            | "how do i start"
+            | "where do i begin"
+            | "what do i do first"
+            | "help me get started"
+            | "i ve never edited a video before"
+            | "i have never edited a video before"
+            | "show me around"
+            | "teach me"
+    ) || matches!(
+        plain,
+        "help me"
+            | "walk me through it"
+            | "what s next"
+            | "what next"
+            | "what do i do next"
+            | "what do i do now"
+            | "now what"
+    ) && previous.is_none()
+    {
+        query = words("make my first video");
+    } else if matches!(
+        plain,
+        "what is a track"
+            | "what s a track"
+            | "what are tracks"
+            | "what is a clip"
+            | "what s a clip"
+            | "what is the timeline"
+            | "what s the timeline"
+            | "what is a timeline"
+            | "what does playhead mean"
+            | "what is the play head"
+    ) {
+        query = words("understand timeline playhead");
+    }
     // Bare requests for help contain only conversational filler after
     // normalization. They describe the help panel itself.
     if query.is_empty() && raw.iter().any(|word| word == "help") {
