@@ -23,7 +23,6 @@ struct MotionPanel: View {
     @State private var stride = 3
     @State private var source = ""
     @State private var corners = "[[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]]"
-    @State private var showShaders = false
 
     private func run(_ request: [String:Any]) {
         busy = true
@@ -78,21 +77,25 @@ struct MotionPanel: View {
             VStack(alignment:.leading, spacing:12) {
                 if busy { ProgressView("Working…").controlSize(.small) }
                 if !message.isEmpty { Text(message).textSelection(.enabled).foregroundStyle(StudioTheme.studioCyan) }
-                Button { showShaders = true } label: {
+                Button { store.showShaderSheet = true } label: {
                     Label("Shader Studio…", systemImage: "wand.and.stars")
                 }
                 .help("Browse, preview and install shaders or review a package from an agent")
+                .helpSpotlight("shaders")
                 GroupBox("Music & review") { music }
                 GroupBox("New layer at playhead") { layers }
                 if let c = store.selectedClip, store.sequence?.tracks[c.trackId]?.kind != "audio" {
                     GroupBox(c.name) { stack(c) }
-                    GroupBox("Picture analysis") { vision(c) }
-                } else { Text("Select a title or video clip to add effects and tracking.").foregroundStyle(.secondary) }
+                    GroupBox("Picture analysis") { vision(c) }.helpSpotlight("vision-setup")
+                } else {
+                    GroupBox("Picture analysis") {
+                        Text("Select a title or video clip to add effects and tracking.").foregroundStyle(.secondary)
+                    }.helpSpotlight("vision-setup")
+                }
             }
             .controlSize(.small).font(.system(size:11)).padding(10)
             .disabled(busy)
         }
-        .sheet(isPresented: $showShaders) { ShaderStudioSheet(store: store) }
         .onAppear { if definitions.isEmpty { run(["action":"catalog"]) } }
     }
     private var music: some View {
@@ -107,7 +110,7 @@ struct MotionPanel: View {
             }.pickerStyle(.segmented).helpSpotlight("motion-snap")
             HStack {
                 Button("Check next 240 frames") { run(["action":"qc","start":store.currentFrame,"end":store.currentFrame+240]) }.helpSpotlight("motion-check")
-                Button("Import EDL…",action:loadCut)
+                Button("Import EDL…",action:loadCut).helpSpotlight("motion-edl")
             }
             ForEach(findings.indices,id:\.self) { i in
                 let issue = findings[i]
@@ -206,15 +209,15 @@ struct MotionPanel: View {
     }
     private func vision(_ c:ClipModel)->some View {
         VStack(alignment:.leading,spacing:8) {
-            Stepper("Sample every \(stride) frames",value:$stride,in:1...120)
+            Stepper("Sample every \(stride) frames",value:$stride,in:1...120).helpSpotlight("vision-sample")
             HStack {
                 Button("Subject mask") { selection("segment",["stride":stride]) }
                 Button("Depth") { selection("depth",["stride":stride]) }
                 Button(c.source.kind == "text" ? "Avoid faces" : "Follow face") {
                     selection(c.source.kind == "text" ? "avoid" : "reframe",["stride":stride])
                 }
-            }
-            DisclosureGroup("Screen replacement") {
+            }.helpSpotlight("vision-tools")
+            HelpDisclosure("Screen replacement", "vision-screen") {
                 VStack(alignment:.leading) {
                     Text("Select the replacement layer, then choose the footage containing the screen.")
                     Picker("Footage",selection:$source) {
@@ -242,7 +245,7 @@ struct MotionPanel: View {
                         }
                     }
                 }
-            }
+            }.helpSpotlight("vision-map")
         }.padding(5)
     }
 }

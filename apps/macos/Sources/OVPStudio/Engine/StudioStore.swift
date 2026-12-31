@@ -630,6 +630,7 @@ final class StudioStore {
     var shaderToReview: ShaderReview?
     var showSettingsSheet = false
     var showExportSheet: Bool = false
+    var showShaderSheet = false
     var showPairingSheet: Bool = false
     var showNewBranchSheet: Bool = false
     var rejectTargetProposalId: String?

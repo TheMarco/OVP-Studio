@@ -73,7 +73,7 @@ struct OVPStudioApp: App {
                                 workspace.close(store)
                                 return nil
                             }
-                            if store.showPairingSheet || store.showSettingsSheet || store.showExportSheet || store.showNewBranchSheet
+                            if store.showPairingSheet || store.showSettingsSheet || store.showExportSheet || store.showShaderSheet || store.showNewBranchSheet
                                 || store.showAddTitleSheet || store.showLossReportSheet || store.showSuiteSheet
                                 || store.rejectTargetProposalId != nil { return ev }
                             if mods == .command, let ch = ev.charactersIgnoringModifiers?.lowercased() {
@@ -391,6 +391,9 @@ struct StudioRootView: View {
         }
         .sheet(isPresented: $store.showSettingsSheet) {
             ProjectSettingsView(store: store)
+        }
+        .sheet(isPresented: $store.showShaderSheet) {
+            ShaderStudioSheet(store: store, guideBar: guide(at: .shader))
         }
         .sheet(isPresented: $store.showExportSheet) {
             ExportStudioSheetView(store: store, guideBar: guide(at: .export))

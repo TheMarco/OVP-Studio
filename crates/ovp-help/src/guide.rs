@@ -147,6 +147,22 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             {
                 "motion-graphic"
             }
+            "skill" if asks_about(&["review", "qc", "quality", "check", "finding"]) => {
+                "motion-check"
+            }
+            "tracking"
+                if asks_about(&[
+                    "screen",
+                    "phone",
+                    "monitor",
+                    "replacement",
+                    "replace",
+                    "corner",
+                ]) =>
+            {
+                "vision-screen"
+            }
+            "tracking" if asks_about(&["imported", "existing", "external"]) => "vision-map",
             "adjustments" if asks_about(&["blend", "blending", "compositing"]) => {
                 "motion:motion.blend:mode"
             }
@@ -228,10 +244,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "notes", "Tools", "Share review notes",
             "Export notes for a reviewer or import notes as timeline markers. Check the revision before importing.",
         ),
-        "beat-edit" | "angles" => (
-            "beats", "Tools", "Beat edit and camera angles",
-            "Choose the takes you want to use and check the timing before applying an edit.",
-        ),
         "add-subtitles" | "practice-captions" => (
             "captions", "Captions", "Import captions",
             "Choose Import to pick a timed subtitle file such as SRT or WebVTT.",
@@ -245,12 +257,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         "close-color" if editor == Editor::Mac => (
             "edit-mode", "Toolbar", "Back to Edit",
             "Click Edit at the top left to hide Color and keep your adjustments. The Close button on the panel does the same thing.",
-        ),
-        "masks" => (
-            "compare",
-            "Tools",
-            "Compare shots and draw a mask",
-            "Park on a reference frame and pin it, or grab the current frame to start a mask.",
         ),
         _ => return None,
     };

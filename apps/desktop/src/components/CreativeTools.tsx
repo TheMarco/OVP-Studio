@@ -111,16 +111,16 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       {clip&&<section data-help="animation-keys"><AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/></section>}
     </details>
     <details data-help="beats"><summary>Beat edit and camera angles</summary>
-      <div><select aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
+      <div><select data-help="assembly-track" aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
         <option value="">Choose picture track</option>
         {seq.trackOrder.filter(t=>seq.tracks[t].kind==='video'&&!seq.tracks[t].locked).map(t=><option key={t} value={t}>{seq.tracks[t].name}</option>)}
       </select></div>
       <p>Check shots in playback order. Beat edits prefer favorite ranges and leave sound alone.</p>
-      <div><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find shots"/></div>
+      <div><input data-help="assembly-shots" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find shots"/></div>
       {Object.entries(project.assets).filter(([,a])=>Object.values(a.streams).some(s=>s.kind!=='audio')&&a.name.toLowerCase().includes(search.toLowerCase())).map(([id,a])=>
         <div key={id}><label><input type="checkbox" checked={sources.includes(id)} onChange={e=>setSources(e.target.checked?[...sources,id]:sources.filter(s=>s!==id))}/> {a.name}</label></div>)}
-      <div>Cut every <input type="number" aria-label="Beat spacing" value={every} min={1} max={64} onChange={e=>setEvery(+e.target.value)}/> beats</div>
-      <button disabled={!track||!sources.length} onClick={()=>void run('beatCut',{videoTrack:track,assetIds:sources,every,...range})}>Build on an empty picture range</button>
+      <div>Cut every <input data-help="assembly-every" type="number" aria-label="Beat spacing" value={every} min={1} max={64} onChange={e=>setEvery(+e.target.value)}/> beats</div>
+      <button data-help="assembly-build" disabled={!track||!sources.length} onClick={()=>void run('beatCut',{videoTrack:track,assetIds:sources,every,...range})}>Build on an empty picture range</button>
       <AngleGrid playing={playing} play={play} pause={pause} branch={branch} project={project} frame={frame} out={out} track={track} ids={sources} run={run}/>
       <p>Or use a zero-offset shot from the playhead through Out.</p>
       <div>{sources.slice(0,4).map(id=><button key={id} disabled={!track||!hasOut} onClick={()=>void run('angleCut',{videoTrack:track,assetId:id,...range})}>Use {project.assets[id]?.name}</button>)}</div>

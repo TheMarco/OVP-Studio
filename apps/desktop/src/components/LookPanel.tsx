@@ -60,13 +60,13 @@ export function LookPanel({selected,start,frame,revision,run}:Props){
     draw(old=>old.map((p,j)=>j===i?[x,y] as Point:p));
   }
   return <details data-help="compare"><summary>Compare shots and draw a mask</summary>
-    <div><button onClick={()=>capture(frame,true)}>Pin reference</button>
+    <div><button data-help="compare-pin" onClick={()=>capture(frame,true)}>Pin reference</button>
       <button data-help="compare-current" onClick={()=>capture(frame)}>Grab current</button>
-      {start!==undefined&&<button onClick={()=>capture(start)}>Shot start</button>}</div>
+      {start!==undefined&&<button data-help="mask-start" onClick={()=>capture(start)}>Shot start</button>}</div>
     {ref&&<div>Reference f{ref.at} · r{ref.revision}
       <input type="range" aria-label="Reference wipe" value={wipe} onChange={e=>setWipe(+e.target.value)}/></div>}
     {shot&&<>
-      <div style={{display:'block',position:'relative',padding:0}} onPointerMove={move} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}>
+      <div data-help="mask-frame" style={{display:'block',position:'relative',padding:0}} onPointerMove={move} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}>
         <img ref={img} style={{width:'100%',display:'block',cursor:'crosshair'}} src={shot.src} alt={'Program frame '+shot.at} onClick={click}/>
         {ref&&<img src={ref.src} alt="" style={{pointerEvents:'none',position:'absolute',inset:0,width:'100%',height:'100%',clipPath:'inset(0 '+(100-wipe)+'% 0 0)'}}/>}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>
@@ -77,23 +77,23 @@ export function LookPanel({selected,start,frame,revision,run}:Props){
         </svg>
       </div>
       <p>{shot.revision!==revision?'The edit changed. Grab another frame.':sample?'Pick a screen color.':(points.length<3?'New path or click to add points (3–24). ':'Click to add, drag to adjust. ')+points.length+'/24 · '+shape+' · frame '+shot.at}</p>
-      <div><button onClick={()=>{draw([]);drag.current=null}}>New path</button><button onClick={()=>draw(full)}>Full frame</button><button onClick={()=>draw(points.slice(0,-1))}>Undo point</button>
+      <div><button data-help="mask-path" onClick={()=>{draw([]);drag.current=null}}>New path</button><button onClick={()=>draw(full)}>Full frame</button><button onClick={()=>draw(points.slice(0,-1))}>Undo point</button>
       <select aria-label="Mask shape" value={shape} onChange={e=>setShape(e.target.value as 'polygon'|'spline')}>
         <option value="polygon">Polygon</option><option value="spline">Spline</option>
       </select>
-      <select aria-label="Mask output" value={mode} onChange={e=>setMode(e.target.value)}>
+      <select data-help="mask-output" aria-label="Mask output" value={mode} onChange={e=>setMode(e.target.value)}>
         <option value="grade">Color</option><option value="cutout">Cutout</option><option value="matte">Show matte</option>
       </select><label><input type="checkbox" checked={invert} onChange={e=>setInvert(e.target.checked)}/>Invert</label></div>
-      <div>Feather<input type="range" min={0} max={0.5} step={0.005} value={feather} onChange={e=>setFeather(+e.target.value)}/></div>
+      <div data-help="mask-feather">Feather<input type="range" min={0} max={0.5} step={0.005} value={feather} onChange={e=>setFeather(+e.target.value)}/></div>
       <div>Hue {hue}°<input type="range" min={0} max={360} value={hue} onChange={e=>setHue(+e.target.value)}/></div>
       <div>Width ±{width}°<input type="range" min={0} max={180} value={width} onChange={e=>setWidth(+e.target.value)}/></div>
       {mode==='grade'&&<div>EV {exposure}<input type="range" min={-6} max={6} step={0.1} value={exposure} onChange={e=>setExposure(+e.target.value)}/></div>}
-      <button disabled={!ready} onClick={()=>void run('effect',{type:'motion.window',params:{...params,...coords}})}>Add mask</button>
+      <button data-help="mask-apply" disabled={!ready} onClick={()=>void run('effect',{type:'motion.window',params:{...params,...coords}})}>Add mask</button>
       <button disabled={!ready||shot.at!==start} onClick={()=>void run('track',{sourceClipId:selected,window:true,points,params})}>Track from shot start</button>
       <p>Tracking uses local Vision. Adjust points and tone curve in Motion.</p>
       <div><input type="color" aria-label="Key color" value={key} onChange={e=>pick(e.target.value)}/>
-      <button onClick={()=>{setWipe(0);sampleNext(true)}}>Pick color</button>
-      <button disabled={!selected||shot.revision!==revision} onClick={()=>void run('effect',{type:'motion.chroma',params:{color:key.toUpperCase()+'FF'}})}>Key out</button></div>
+      <button data-help="mask-pick" onClick={()=>{setWipe(0);sampleNext(true)}}>Pick color</button>
+      <button data-help="mask-key" disabled={!selected||shot.revision!==revision} onClick={()=>void run('effect',{type:'motion.chroma',params:{color:key.toUpperCase()+'FF'}})}>Key out</button></div>
     </>}
   </details>
 }

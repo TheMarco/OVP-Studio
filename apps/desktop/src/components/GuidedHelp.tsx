@@ -136,6 +136,7 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
         (target.control!=='hide-badge' || clip.effects[id].params.kind==='badge'));
       const id=ids.filter(id=>clip.effects[id].enabled!==false).at(-1) ?? ids.at(-1);
       if(!id){
+        if(kind==='motion.chroma')return {control:'timeline',message:'Select the shot with the green screen effect, or go back to Key out to add it.'};
         const names:Record<string,string>={'motion.blend':'Layer blend','motion.type':'Animated title','motion.finish':'Light and film','motion.graphic':'Motion graphics'};
         return {control:'motion-effects',message:'In Effect, choose '+(names[kind]??kind)+' and click Add effect. This puts the effect on the selected clip.'};
       }
@@ -143,7 +144,7 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
         return {control:'motion-toggle:'+id,message:'This effect is switched off. Click Enable to use it, or select a different clip.'};
       row='motion-row:'+id+':'+key;
     }
-    if(clip && (step.control.startsWith('fx:') || motion || panel==='Color')){
+    if(clip && (step.control.startsWith('fx:') || motion || ['compare-current','shaders'].includes(step.control) || panel==='Color')){
       if(!clip.enabled || !sequence.tracks[clip.trackId].enabled)
         return {control:'timeline',message:'Choose a visible clip on a visible picture track to see the result.'};
       if(frame<clip.start || frame>=clip.start+clip.length)
@@ -153,6 +154,11 @@ function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context
   }
   const message=need==='audio' && timeline && soundSetup(target,step,timeline);
   if(message)return {control:'timeline',message};
+}
+
+function opener(control?:string) {
+  if(control?.startsWith('delivery-'))return 'export';
+  if(control?.startsWith('shader-'))return 'shaders';
 }
 
 export function GuideBar({target,start=target.start??0,reveal,back,done,context,timeline}:{
@@ -173,12 +179,12 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     setDetail(false);
     setIndex(next);
   };
-  const delivery=step.control.startsWith('delivery-');
+  const sheet=opener(step.control);
   const setup=prepare(target,step,panel,context,timeline);
-  const inExport=host?.dataset.guideHost==='export';
+  const inside=!!sheet && host?.dataset.guideHost===sheet;
   const inImport=host?.dataset.guideHost==='import';
-  const inSheet=inExport||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'ready'>('missing');
+  const inSheet=inside||inImport;
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -190,20 +196,21 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       // The engine chooses only a named UI anchor. Never interpret a help
       // response as HTML, a CSS selector, an action or a simulated click.
       const hosts=Array.from(root.querySelectorAll<HTMLElement>('[data-guide-host]'));
-      const exportHost=hosts.find(el=>el.dataset.guideHost==='export' && el.closest('dialog[open]'));
-      const importHost=hosts.find(el=>el.dataset.guideHost==='import' && el.closest('dialog[open]'));
-      if(exportHost && step.control==='export' && target.steps?.[index+1]?.control.startsWith('delivery-')) {
+      const modal=(name:string)=>hosts.find(el=>el.dataset.guideHost===name && el.closest('dialog[open]'));
+      const sheetHost=sheet && modal(sheet);
+      const importHost=modal('import');
+      if(opener(target.steps?.[index+1]?.control)===step.control && modal(step.control)) {
         setDetail(false);
         setIndex(index+1);
         return;
       }
       const slot=['Color','Inspector','History','Motion','Cuts'].includes(panel)
         ? 'right' : ['Media','Source','Tools','Captions'].includes(panel) ? 'left' : panel==='Timeline' ? 'timeline' : null;
-      const destination=delivery && exportHost ? exportHost :
+      const destination=sheetHost ? sheetHost :
         (step.control==='import'||setup?.control==='import') && importHost ? importHost :
         hosts.find(el=>el.dataset.guideHost===slot);
       setHost(destination ?? null);
-      const control=delivery && !exportHost ? 'export' : importHost && destination===importHost ?
+      const control=sheet && !sheetHost ? sheet : importHost && destination===importHost ?
         'import-select' : setup?.control ?? step.control;
       const controls=Array.from(root.querySelectorAll<HTMLElement>('[data-help]'))
         .filter(el=>!el.closest('dialog:not([open])'));
@@ -213,6 +220,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       const receiving=control==='animation-destination' && !!find('animation-paste');
       const node=find(control) ?? (
         control.startsWith('animation-') ? find('animation-keys') :
+        control.startsWith('mask-') ? find('compare-current') :
+        control.startsWith('shader-') ? find('shader-find') ?? find('shader-browse') :
         panel==='Color' && !setup ? find('effects-many') ?? find('grade-add') :
         control.startsWith('fx:') || control==='effects' ? find('effects-many') ?? find('effects') :
         panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
@@ -229,6 +238,9 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       }
       node.setAttribute('data-help-active','');
       setStatus(node.dataset.help==='grade-add' ? 'setup'
+        : node.dataset.help==='shader-find' && control!=='shader-find' ? 'shader'
+        : node.dataset.help==='shader-browse' ? 'browse'
+        : node.dataset.help==='compare-current' && control.startsWith('mask-') ? 'capture'
         : node.dataset.help==='animation-keys' && control!=='animation-keys' &&
           !receiving ? 'animation'
         : node.dataset.help==='effects-many' ? 'multiple'
@@ -248,7 +260,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       cancelAnimationFrame(frame);
       shown?.removeAttribute('data-help-active');
     };
-  },[panel,step.control,index,target,delivery,setup?.control]);
+  },[panel,step.control,index,target,sheet,setup?.control]);
   const instruction=status==='setup'
     ? 'In Effects, choose color.grade and click + Add to see the sliders. Adding it changes the selected clip.'
     : step.instruction;
@@ -264,8 +276,12 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     ? 'Select a video clip on the timeline to see these controls.'
     : target.control==='effects' ? 'Select a clip on the timeline to see its effects.'
     : 'This control isn’t visible here. Check your selection or return to the answer.';
-  const preparation=delivery && !inExport ? 'Click Export at the top right to continue with this step.' :
+  const preparation=sheet==='shaders' && !inside ? 'Click Shader Studio in Motion to continue with this step.' :
+    status==='shader' ? 'Open a look from the list first. Clear the search and filters if the list is empty.' :
+    status==='browse' ? 'Click Browse to return to the shader gallery.' :
+    sheet==='export' && !inside ? 'Click Export at the top right to continue with this step.' :
     inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    status==='capture' ? 'Click Grab current to see these controls. For a moving subject use Shot start instead.' :
     status==='animation' ? (step.control==='animation-ease' ? 'Choose a property with two saved keys to see Easing.'
       : step.control==='animation-copy' ? 'Choose a property with saved keys to see the first and last key menus.'
       : 'Copy keys on the source clip first. Select a receiving clip with a numeric control. Add the matching effect if it’s missing.') :
@@ -275,7 +291,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     status==='tracks' ? 'Choose Tracks above the timeline to see the ruler and zoom control.' :
     setup?.message;
   const showingDetail=detail && status==='ready' && !preparation && !!step.detail;
-  const available=(i:number)=> i>=0 && i<count && (!inExport || target.steps?.[i]?.control.startsWith('delivery-'));
+  const available=(i:number)=> i>=0 && i<count && (!inside || opener(target.steps?.[i]?.control)===sheet);
   const compact=host && host.dataset.guideHost!=='timeline';
   const guide=<aside className={'ask-guide'+(compact?' ask-side-guide':'')} aria-label="Guided help">
     <strong>{preparation?'Get ready':status==='ready'?step.label:target.label}</strong>
@@ -296,7 +312,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     {status==='missing' && !inSheet && reveal && <button type="button" className="btn btn-sm"
       onClick={()=>reveal(setup?.control==='append'?'Media':panel)}>Show panel</button>}
     {!inSheet && <button type="button" className="btn btn-sm" onClick={()=>back(index)}>Back to answer</button>}
-    <button type="button" className="btn btn-sm" onClick={done}>Done</button>
+    <button type="button" className="btn btn-sm" onClick={done}>{inSheet?'End guide':'Done'}</button>
   </aside>;
   return <><span hidden ref={anchor}/>{host ? createPortal(guide,host) : guide}</>;
 }

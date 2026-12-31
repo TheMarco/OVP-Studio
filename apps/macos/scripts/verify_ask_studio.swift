@@ -73,7 +73,7 @@ struct VerifyAskStudio {
         precondition(AskStudioModel.reveal(firstVideo.panel, in: store) && firstVideo.isShowing(in: store))
         firstVideo.move(by: 5)
         precondition(firstVideo.step.control == "export" && !store.showExportSheet)
-        firstVideo.didOpenExport()
+        firstVideo.didOpenSheet("export")
         precondition(firstVideo.step.control == "delivery-preset" && firstVideo.preparation(in: store) != nil)
         store.showExportSheet = true
         precondition(firstVideo.dock(in: store) == .export && firstVideo.preparation(in: store) == nil)

@@ -72,7 +72,7 @@ export function AngleGrid({playing,play,pause,project,branch,frame,out,ids,track
     window.addEventListener('keydown',key);
     return()=>window.removeEventListener('keydown',key);
   });
-  return <details ref={panel} onToggle={e=>{toggle(e.currentTarget.open);if(!e.currentTarget.open&&active)stop()}}><summary>Compare cameras at the playhead</summary>
+  return <details data-help="camera-grid" ref={panel} onToggle={e=>{toggle(e.currentTarget.open);if(!e.currentTarget.open&&active)stop()}}><summary>Compare cameras at the playhead</summary>
     <p>Select up to four takes above. Enter each source offset in frames. Mark Out, then switch pictures through Out. Sound stays in place.</p>
     {!take.length?<button disabled={!track||playing||cameras.length<2||loaded!==frame||!images[cameras[0]]||(out!==null&&out<=frame)}
       onClick={()=>{record([choose(cameras[0])]);play()}}>Record switches from camera 1</button>:<>

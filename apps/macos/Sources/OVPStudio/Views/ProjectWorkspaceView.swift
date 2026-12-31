@@ -54,7 +54,10 @@ struct ProjectWorkspaceView: View {
                 .onAppear { guide = nil }
         }
         .onChange(of: workspace.active?.showExportSheet) { _, open in
-            if open == true { guide?.didOpenExport() }
+            if open == true { guide?.didOpenSheet("export") }
+        }
+        .onChange(of: workspace.active?.showShaderSheet) { _, open in
+            if open == true { guide?.didOpenSheet("shaders") }
         }
         .onChange(of: workspace.active?.workspaceMode) { _, mode in
             if (guide?.panel == "Color" && mode != .color)

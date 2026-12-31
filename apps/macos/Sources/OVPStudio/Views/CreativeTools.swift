@@ -57,7 +57,9 @@ struct CreativeTools: View {
     }
     DisclosureGroup("Beat edit and camera angles", isExpanded: $showAssembly) {
       if showAssembly { assembly }
-    }.helpDisclosure("beats", expanded: $showAssembly)
+    }.helpDisclosure("beats", expanded: $showAssembly, reveals: [
+      "assembly-track", "assembly-shots", "assembly-every", "assembly-build", "camera-grid"
+    ])
     HelpDisclosure("Share review notes", "notes") {
       VStack(alignment: .leading, spacing: 7) {
         Text("Review notes carry the timeline, revision and frame rate. Import adds markers.")
@@ -96,8 +98,8 @@ struct CreativeTools: View {
           ) { t in
             Text(seq.tracks[t]?.name ?? t).tag(t)
           }
-        }
-        TextField("Find shots", text: $search)
+        }.helpSpotlight("assembly-track")
+        TextField("Find shots", text: $search).helpSpotlight("assembly-shots")
         Text(
           "Check shots in playback order. Beat edits prefer favorite ranges and leave sound alone."
         ).foregroundStyle(.secondary)
@@ -116,12 +118,12 @@ struct CreativeTools: View {
                 }))
           }
         }
-        Stepper("Cut every \(spacing) beats", value: $spacing, in: 1...64)
+        Stepper("Cut every \(spacing) beats", value: $spacing, in: 1...64).helpSpotlight("assembly-every")
         Button("Build on an empty picture range") {
           var fields: [String: Any] = ["assetIds": sources, "videoTrack": target, "every": spacing]
           if let end = store.outFrame, end >= store.currentFrame { fields["end"] = end + 1 }
           store.editAction("beatCut", fields)
-        }.disabled(target.isEmpty || sources.isEmpty)
+        }.disabled(target.isEmpty || sources.isEmpty).helpSpotlight("assembly-build")
         AngleGrid(store: store, sources: Array(sources.prefix(4)), target: target)
         Text(
           "For cameras aligned at frame zero, mark Out and choose a take. Replaces only the picture from here through Out."

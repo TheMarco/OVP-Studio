@@ -139,7 +139,7 @@ struct LookPanel: View {
               ? "New path or tap to add points (3–24). \(points.count)/24 · \(shape)"
               : "Tap to add, drag to adjust. \(points.count)/24 · \(shape) · frame \(at ?? 0)")
       HStack {
-        Button("New path") { points.removeAll() }
+        Button("New path") { points.removeAll() }.helpSpotlight("mask-path")
         Button("Full frame") { points = Self.full }
         Button("Undo point") { if !points.isEmpty { points.removeLast() } }
         Toggle("Invert", isOn: $invert)
@@ -152,8 +152,8 @@ struct LookPanel: View {
         Text("Color").tag("grade")
         Text("Cutout").tag("cutout")
         Text("Show matte").tag("matte")
-      }
-      Slider(value: $feather, in: 0...0.5) { Text("Feather") }
+      }.helpSpotlight("mask-output")
+      Slider(value: $feather, in: 0...0.5) { Text("Feather") }.helpSpotlight("mask-feather")
       Slider(value: $hue, in: 0...360) { Text("Hue \(Int(hue))°") }
       Slider(value: $width, in: 0...180) { Text("Width ±\(Int(width))°") }
       if mode == "grade" {
@@ -179,7 +179,7 @@ struct LookPanel: View {
               "params": params,
             ])
         }.disabled(!ready || store.selectedClip?.start != at)
-      }
+      }.helpSpotlight("mask-apply")
       Text("Tracking uses local Vision. Adjust points and tone curve in Motion.").foregroundStyle(
         .secondary)
       HStack {
@@ -187,30 +187,37 @@ struct LookPanel: View {
         Button("Pick color") {
           wipe = 0
           sampling = true
-        }
+        }.helpSpotlight("mask-pick")
         Button("Key out") {
           guard let color = NSColor(key).usingColorSpace(.sRGB) else { return }
           let rgb = String(
             format: "#%02X%02X%02XFF", Int(color.redComponent * 255),
             Int(color.greenComponent * 255), Int(color.blueComponent * 255))
           store.editAction("effect", ["type": "motion.chroma", "params": ["color": rgb]])
-        }.disabled(captured != store.project?.revision || store.selectedClipId == nil)
+        }.disabled(captured != store.project?.revision || store.selectedClipId == nil).helpSpotlight("mask-key")
       }
     }
   }
 
+  @Environment(\.helpSpot) private var spot
   var body: some View {
-    HelpDisclosure("Compare shots and draw a mask", "compare", reveals: ["compare-current"]) {
+    HelpDisclosure("Compare shots and draw a mask", "compare", reveals: [
+      "compare-current", "compare-pin", "mask-start", "mask-output", "mask-apply",
+      "mask-path", "mask-frame", "mask-feather", "mask-pick", "mask-key"
+    ]) {
       VStack(alignment: .leading) {
         HStack {
-          Button("Pin reference") { capture(store.currentFrame, pin: true) }
+          Button("Pin reference") { capture(store.currentFrame, pin: true) }.helpSpotlight("compare-pin")
           Button("Grab current") { capture(store.currentFrame) }.helpSpotlight("compare-current")
-          if let c = store.selectedClip { Button("Shot start") { capture(c.start) } }
+          if let c = store.selectedClip { Button("Shot start") { capture(c.start) }.helpSpotlight("mask-start") }
         }
         if reference != nil { Slider(value: $wipe, in: 0...1) { Text("Reference wipe") } }
         if let current {
-          viewer(current)
+          viewer(current).helpSpotlight("mask-frame")
           controls
+        } else if let spot, spot.hasPrefix("mask-"), spot != "mask-start" {
+          Text("Click Grab current to see these controls. For a moving subject, use Shot start instead.")
+            .helpSpotlight(spot)
         }
       }
     }

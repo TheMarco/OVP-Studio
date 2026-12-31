@@ -111,9 +111,9 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
       <input aria-label="Beats per bar" type="number" min={1} max={16} value={meter} onChange={e=>setMeter(+e.target.value)}/>/ bar</div>
     <div>Snap<select data-help="motion-snap" value={snap} onChange={e=>setSnap(e.target.value)}>{['Beats','Bars','Off'].map(k=><option key={k}>{k}</option>)}</select>
       <button data-help="motion-check" onClick={()=>run('qc',{start:frame,end:frame+240})}>Check next 240 frames</button></div>
-    <div><button onClick={()=>setShaderOpen(true)}>Shader Studio</button></div>
+    <div><button data-help="shaders" onClick={()=>setShaderOpen(true)}>Shader Studio</button></div>
     {report.findings?.map((f,i)=><button key={i} onClick={()=>onSeek(f.start)}>f{f.start} · {f.detail}</button>)}
-    <details><summary>Import music video edit</summary>
+    <details data-help="motion-edl"><summary>Import music video edit</summary>
       <p>Import source clips and the soundtrack first. Choose edl.json and song.json together on an empty timeline.</p>
       <input type="file" multiple accept=".json" onChange={e=>void files(e.target.files)}/>
     </details>
@@ -130,7 +130,7 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
       <button onClick={()=>layer(kind,[{type:'motion.graphic',params:{kind}}])}>Add graphic</button></div>
     <div><button data-help="motion-background" onClick={()=>layer('Background',[{type:'motion.background'}])}>Background</button>
       <button data-help="motion-adjustment" onClick={()=>layer('Adjustment',[{type:'motion.adjustment'},{type:'motion.finish'}])}>Adjustment</button></div>
-    {!clip||seq.tracks[clip.trackId].kind==='audio'?<p>Select a picture layer for effects and tracking.</p>:<>
+    {!clip||seq.tracks[clip.trackId].kind==='audio'?<><h3 data-help="vision-setup">Picture analysis</h3><p>Select a picture layer for effects and tracking.</p></>:<>
       <h3>{clip.name}</h3>
       {text&&<div><input data-help="motion-edit" value={replacement} onChange={e=>setReplacement(e.target.value)}/>
         <button data-help="motion-karaoke" title="Use marked beats, or space the words evenly" onClick={()=>run('karaoke')}>Time words to beats</button>
@@ -156,17 +156,17 @@ export function MotionPanel({project,branch,frame,selected,onSelect,onSeek,commi
               link={s.type==='number'&&fx.type!=='motion.link'?channel=>run('link',{target:id,param:k,source:channel,low:Math.max(low,s.min??low),high:Math.min(high,s.max??high),band}):undefined}/>)}
         </details>
       })}
-      <h3>Picture analysis</h3>
-      <div>Sample every<input type="number" min={1} max={120} value={stride} onChange={e=>setStride(+e.target.value)}/>frames</div>
-      <div><button onClick={()=>run('segment',{stride})}>Subject mask</button>
+      <h3 data-help="vision-setup">Picture analysis</h3>
+      <div data-help="vision-sample">Sample every<input type="number" min={1} max={120} value={stride} onChange={e=>setStride(+e.target.value)}/>frames</div>
+      <div data-help="vision-tools"><button onClick={()=>run('segment',{stride})}>Subject mask</button>
         <button onClick={()=>run('depth',{stride})}>Depth</button>
         <button onClick={()=>run(clip.source.kind==='text'?'avoid':'reframe',{stride})}>{clip.source.kind==='text'?'Avoid faces':'Follow face'}</button></div>
-      <details><summary>Use an imported map</summary>
+      <details data-help="vision-map"><summary>Use an imported map</summary>
         {Object.entries(project.assets).map(([assetId,v])=>{const streamId=Object.keys(v.streams).find(k=>v.streams[k].kind!=='audio');
           return streamId&&<div key={assetId}>{v.name}<button onClick={()=>run('segment',{assetId,streamId})}>Matte</button>
           <button onClick={()=>run('depth',{assetId,streamId})}>Depth</button></div>})}
       </details>
-      <details><summary>Screen replacement</summary>
+      <details data-help="vision-screen"><summary>Screen replacement</summary>
         <p>Select the replacement layer, then choose the screen footage. Enter corners clockwise from the upper left, 0 to 1.</p>
         <div><select aria-label="Screen footage" value={source} onChange={e=>setSource(e.target.value)}>
           <option value="">Underlying layers</option>{Object.entries(seq.clips).map(([key,c])=><option key={key} value={key}>{c.name}</option>)}</select></div>

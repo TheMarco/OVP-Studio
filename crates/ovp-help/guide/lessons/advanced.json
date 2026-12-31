@@ -1,0 +1,512 @@
+{
+  "group": "Masks, cameras and effects",
+  "lessons": [
+    {
+      "id": "masks",
+      "label": "Draw a mask around an area",
+      "question": "How do I draw a mask?",
+      "panel": "Tools",
+      "control": "compare",
+      "steps": [
+        {
+          "label": "Choose a picture",
+          "instruction": "Click a picture clip. In Compare shots and draw a mask, click Shot start to capture its first frame. Use Grab current for a fixed outline on another frame.",
+          "detail": "A mask is an outline that limits where an effect works. For moving subjects, start on the first frame. For a before and after comparison you can also Pin reference, grab a second frame and move the wipe.",
+          "control": "mask-start",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Start an outline",
+          "instruction": "Under the small picture, click New path. Choose Polygon for straight sides or Spline for smooth curves.",
+          "detail": "New path clears the current outline. Full frame starts with a box. Undo point removes the most recent corner. These choices affect the outline you are drawing.",
+          "control": "mask-path",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Trace the subject",
+          "instruction": "Click at least three points around the subject in the small picture. Work in order around the edge. Drag any point to refine it.",
+          "detail": "The last point joins the first automatically. You can add up to 24 points. Avoid crossing the outline over itself. More points help a bend but can make moving masks harder to adjust.",
+          "control": "mask-frame",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Choose the result",
+          "instruction": "Pick Cutout to keep the inside, Color to correct that area, or Show matte to inspect a black-and-white result. Invert swaps inside and outside.",
+          "detail": "With Color, move EV a little to brighten or darken the selection. Choosing Show matte changes the output you add. Undo that test before adding a finished cutout.",
+          "control": "mask-output",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Soften the edge",
+          "instruction": "Use a little Feather to soften a hard outline. Leave Width at 180° to include all colors on a first try.",
+          "detail": "Hue is a color on a circle. Width narrows the colors that count toward the mask. If only part of your selection appears, check Width and Invert. The captured frame itself stays still.",
+          "control": "mask-feather",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Apply one mask",
+          "instruction": "For a fixed outline, click Add mask once. For movement, use Track from shot start instead. Play the clip and look at the main viewer.",
+          "detail": "Tracking needs local Vision and an outline captured at Shot start. A saved change can make a capture stale. Grab the frame again. Undo before trying another version so the masks do not stack.",
+          "control": "mask-apply",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "remove-background",
+      "label": "Remove a green screen",
+      "question": "How do I remove a green screen?",
+      "panel": "Tools",
+      "control": "compare-current",
+      "steps": [
+        {
+          "label": "Pick the top shot",
+          "instruction": "Click the foreground video on the upper picture layer. Click the time ruler where that shot and the background overlap. Choose Grab current.",
+          "detail": "A cutout lets a lower layer show through. Put the new background underneath first. The small picture in Tools is a snapshot of what the viewer sees. Change a shot and you may need to grab it again.",
+          "control": "compare-current",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Sample the screen",
+          "instruction": "Click Pick color. Click a patch of green or blue in the small picture in Tools. Choose a typical area away from the person or their shadow.",
+          "detail": "The color square should change. Try another patch if it sampled hair, skin or a reflection. Picking the color prepares the effect. The next step adds it.",
+          "control": "mask-pick",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Remove the color",
+          "instruction": "Check the color square. Click Key out once. Look in the main viewer for the new background where the screen was.",
+          "detail": "Keying makes the selected color see-through. If the subject wears that color, parts can disappear too. Undo and sample again, or use a drawn outline instead.",
+          "control": "mask-key",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Check the edges",
+          "instruction": "In Chroma key, change tolerance a little at a time. Check hair, hands and shadows. Use softness to soften the edge and spill to reduce green on the subject.",
+          "detail": "Higher tolerance removes more similar colors. If the subject starts disappearing, pull it back. Watch a moving section as well as a still frame. An uneven screen may need a mask.",
+          "control": "motion:motion.chroma:tolerance",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "tracking",
+      "label": "Track a subject or a screen",
+      "question": "How do I use picture analysis?",
+      "panel": "Motion",
+      "control": "vision-sample",
+      "steps": [
+        {
+          "label": "Choose what to measure",
+          "instruction": "Select a picture clip. In Picture analysis, start with Sample every 3 frames. Try 1 for fast action in a short clip.",
+          "detail": "Smaller steps check more pictures and take longer. New automatic analysis needs the separate local Vision setup described in the manual. Imported maps and saved results can play without that setup.",
+          "control": "vision-sample",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Separate a subject",
+          "instruction": "For a person cutout, choose Subject mask. For near and far areas, use Depth instead. Check outlines on several frames.",
+          "detail": "A matte is a picture of what to keep. A depth map estimates what is near the camera. Hair, glass and motion blur can fool both. If an estimate fails, undo it or try a shorter section.",
+          "control": "vision-tools",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Keep faces in view",
+          "instruction": "Optional. Select a video and use Follow face to reframe it. On a title, try Avoid faces instead to keep words off a person’s face.",
+          "detail": "These tools reposition the image or text. Neither hides someone’s identity. If the face leaves the shot, review the frames near that moment closely.",
+          "control": "vision-tools",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Use an existing map",
+          "instruction": "For more edge detail, import a full-size matte or depth recording. Select the receiving clip, find the imported map in Motion, then choose matte or depth.",
+          "detail": "A luma matte uses brightness to control visibility. Keep its framing and timing aligned with the picture. Leave the map in the Media Pool so Studio can find it again.",
+          "control": "vision-map",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Choose the new screen",
+          "instruction": "To replace a screen, put the replacement above the video of the screen. Select the replacement. In Screen replacement, choose the footage with the screen.",
+          "detail": "The footage is the source of the movement. The selected layer is what follows it. Check that both play together for the whole replacement.",
+          "control": "vision-screen",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Enter the four corners",
+          "instruction": "Enter the screen corners clockwise, starting at the upper left. A centered example is [[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]].",
+          "detail": "Each pair is [across, down]. The upper left of a picture is [0,0] and the lower right is [1,1]. Use the actual positions in the starting frame. Keep the square brackets and commas.",
+          "control": "vision-screen",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch for drift",
+          "instruction": "Choose Track or Track screen. Scrub slowly and check all four corners. If they slide off the screen, undo and check your starting positions.",
+          "detail": "Motion blur, reflections and a hand covering a corner can break tracking. Check any reported misses in context. Try a shorter replacement if the view changes abruptly.",
+          "control": "vision-screen",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "vision",
+      "label": "Set up local picture analysis",
+      "question": "Do I need to set up local Vision?",
+      "panel": "Motion",
+      "control": "vision-setup",
+      "steps": [
+        {
+          "label": "Decide what you need",
+          "instruction": "You can use a saved mask or imported map right away. To follow a moving object or find a subject automatically, set up Vision once on this computer.",
+          "detail": "Vision analyzes pictures on your own machine. It is a separate download from the optional language model for Ask Studio. Only the computer doing new analysis needs Vision.",
+          "control": "vision-setup",
+          "panel": "Motion"
+        },
+        {
+          "label": "Find the setup script",
+          "instruction": "Get the Studio V5 developer kit and unzip it. Open a terminal in its folder. The script needs Python 3.10 through 3.13.",
+          "detail": "Find the kit on the Studio website. On Mac, open Terminal. On Windows, open PowerShell. Type cd and a space, drag the unzipped folder into the window and press Enter.",
+          "control": "vision-setup",
+          "panel": "Motion"
+        },
+        {
+          "label": "Run the installer",
+          "instruction": "Mac or Linux — python3 scripts/setup_vision.py\nWindows with Python 3.12 — py -3.12 scripts/setup_vision.py",
+          "detail": "The script creates a separate environment under your home folder and downloads the analysis tools and models. For tracking alone, add a space and --tracking-only. That skips the models.",
+          "control": "vision-setup",
+          "panel": "Motion"
+        },
+        {
+          "label": "Try a short shot",
+          "instruction": "Select a short video on the timeline. In Picture analysis, try Subject mask after the full setup. Play it back and check the edges around hair and hands.",
+          "detail": "Analysis can miss fast movement or dark details. Saved results travel with your edit. If the install failed, keep the exact message and check Local vision setup in the manual.",
+          "control": "vision-tools",
+          "panel": "Motion",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "beat-edit",
+      "label": "Cut shots to a beat",
+      "question": "How do I cut every four beats?",
+      "panel": "Motion",
+      "control": "motion-mark",
+      "steps": [
+        {
+          "label": "Listen to the mix",
+          "instruction": "With your song on an audio track, click Analyze mix. Look for a tempo and a beat count. Play a few seconds and tap along.",
+          "detail": "The mix is everything you can hear together. Silence, speech and music that changes speed can confuse beat detection. A steady drum beat makes a good first test.",
+          "control": "motion-analyze",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Put beats on the ruler",
+          "instruction": "Set the number per bar. If you count ONE two three four as the music repeats, use 4. Click Mark beats.",
+          "detail": "Each little marker is a proposed beat. The start of each group is a bar. Listen at several points. Undo the marker change and try again if the strong beats are in the wrong places.",
+          "control": "motion-mark",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose the end",
+          "instruction": "Click the ruler at the last musical moment to include. Click Out near the playback controls. Then click the ruler at the first beat you want.",
+          "detail": "Out includes that picture. Moving the red line back chooses the starting frame. Set these in the timeline, away from the separate Source viewer.",
+          "control": "mark-out",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Protect your picture",
+          "instruction": "In Beat edit and camera angles, choose an unlocked picture track with empty space across the entire section. Add a track if needed.",
+          "detail": "Studio places picture cuts over the music and leaves the sound alone. Use a free range so existing shots stay where they are.",
+          "control": "assembly-track",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Choose the shot order",
+          "instruction": "Check shots in the order you want them to appear. If the list is long, use Find shots.",
+          "detail": "A favorite range lets you pick a good part of a long recording before building the cut. Make sure each chosen take has usable picture for the length of a shot.",
+          "control": "assembly-shots",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Choose how fast to cut",
+          "instruction": "Set Cut every to 4 for one shot per bar in a four-beat rhythm. Use 2 for faster changes.",
+          "detail": "Count along while listening. A beat is a pulse. A bar is a group of pulses. Try the slower version first so you have time to recognize each shot.",
+          "control": "assembly-every",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Build the sequence",
+          "instruction": "Check the red line, Out and the destination track. Click Build on an empty picture range. Listen while you play the result.",
+          "detail": "If the cuts feel rushed, undo and increase the spacing. If an action misses a beat, use a slip edit to change which part of the shot plays without moving the cut itself.",
+          "control": "assembly-build",
+          "panel": "Tools",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "angles",
+      "label": "Line up several cameras",
+      "question": "How do I line up multiple cameras?",
+      "panel": "Tools",
+      "control": "beats",
+      "steps": [
+        {
+          "label": "Choose a destination",
+          "instruction": "In Beat edit and camera angles, choose an unlocked picture track. Use a fresh track to protect the existing picture. Check the name before any switch.",
+          "detail": "Camera cuts can replace picture from the red line through Out. The sound stays in place. Practice on a copy of the cut or an unused picture track first.",
+          "control": "assembly-track",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Pick two to four takes",
+          "instruction": "Check two to four camera recordings. Choose the main view first. Use Find shots to narrow the list. The first four checked become cameras 1–4.",
+          "detail": "A take is one recording. The order you check them sets the numbers. Uncheck and check again to change the order before starting a pass.",
+          "control": "assembly-shots",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Find a common moment",
+          "instruction": "Open the camera comparison. Pause at a clap, flash or other instant all cameras captured. Compare the small pictures without pressing their numbered buttons.",
+          "detail": "Leave the take and track choices alone while comparing. Numbered buttons can make a real edit when Out is set. A blank image can mean the frame is outside that take.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Line up the pictures",
+          "instruction": "Enter an Offset in frames for each camera. If the clap is at timeline frame 100 but at frame 112 in camera 2, set camera 2 to 12.",
+          "detail": "Offset is the source frame minus the timeline frame. If a clap appears at source frame 90 instead, enter −10. Check another moment near the end in case the cameras drift.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Choose the interval",
+          "instruction": "Click the ruler at the last frame to replace. Click Out beside the playback controls. Click the ruler again at the start of the replacement.",
+          "detail": "The interval includes the Out frame. Return to the starting picture before switching. Check the track name one more time.",
+          "control": "mark-out",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Switch one shot",
+          "instruction": "Click the numbered camera inside the comparison to replace the picture through Out. Check the cut and listen to the unchanged sound.",
+          "detail": "The separate Use buttons underneath ignore offsets. Use numbered buttons to keep the alignment you entered. Undo immediately if you replaced the wrong picture.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "media"
+        }
+      ]
+    },
+    {
+      "id": "camera-pass",
+      "label": "Switch cameras during playback",
+      "question": "How do I record a live camera switching pass?",
+      "panel": "Tools",
+      "control": "beats",
+      "steps": [
+        {
+          "label": "Choose a destination",
+          "instruction": "In Beat edit and camera angles, choose an unlocked picture track. Use a fresh track to protect the existing picture. Check the name before any switch.",
+          "detail": "Camera cuts can replace picture from the red line through Out. The sound stays in place. Practice on a copy of the cut or an unused picture track first.",
+          "control": "assembly-track",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Pick two to four takes",
+          "instruction": "Check two to four camera recordings. Choose the main view first. Use Find shots to narrow the list. The first four checked become cameras 1–4.",
+          "detail": "A take is one recording. The order you check them sets the numbers. Uncheck and check again to change the order before starting a pass.",
+          "control": "assembly-shots",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Find a common moment",
+          "instruction": "Open the camera comparison. Pause at a clap, flash or other instant all cameras captured. Compare the small pictures without pressing their numbered buttons.",
+          "detail": "Leave the take and track choices alone while comparing. Numbered buttons can make a real edit when Out is set. A blank image can mean the frame is outside that take.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Line up the pictures",
+          "instruction": "Enter an Offset in frames for each camera. If the clap is at timeline frame 100 but at frame 112 in camera 2, set camera 2 to 12.",
+          "detail": "Offset is the source frame minus the timeline frame. If a clap appears at source frame 90 instead, enter −10. Check another moment near the end in case the cameras drift.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "media"
+        },
+        {
+          "label": "Start from camera 1",
+          "instruction": "Pause at the first usable picture of camera 1. Check the track and Out. Click Record switches from camera 1.",
+          "detail": "Start with the pictures lined up. Set Out later than the current frame for an automatic stop. Wait for the first camera preview to load. Recording switches remembers decisions, not new footage.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Cut while listening",
+          "instruction": "Press 1–4 or click the numbered cameras in time with the sound. Click Stop pass before seeking or changing the setup.",
+          "detail": "The red line sets the time of each switch. A preview can skip pictures on a busy computer. Changing takes, offsets, track or project can clear a pass, so leave those alone until you finish.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Review the choices",
+          "instruction": "Open Review switches. Check the camera at each cut. Change the choice there if a take ends too early.",
+          "detail": "Switching the chosen camera here keeps the cut time. Where a take runs out, the picture or gap that was already underneath may remain. Choose a longer take if necessary.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "timeline"
+        },
+        {
+          "label": "Keep or discard the pass",
+          "instruction": "Check the destination. Apply switches replaces picture on that track as one undoable edit. Choose Discard to leave the timeline alone.",
+          "detail": "Play through from just before the first switch. Listen for sync at the start and end. The sound did not change. If needed, undo the pass before recording a new version.",
+          "control": "camera-grid",
+          "panel": "Tools",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "skill",
+      "label": "Import a music video edit",
+      "question": "How do I load a music video skill edit?",
+      "panel": "Motion",
+      "control": "motion-edl",
+      "steps": [
+        {
+          "label": "Prepare an empty timeline",
+          "instruction": "Start in an empty project. Import the footage and soundtrack into Media without adding clips to the timeline. Keep edl.json and song.json together.",
+          "detail": "These files describe a music video edit and the song timing. This importer expects that pair of files. For an EDL from a different editor, check interchange instead.",
+          "control": "motion-edl",
+          "panel": "Motion"
+        },
+        {
+          "label": "Choose the cut",
+          "instruction": "Click Import EDL and pick edl.json. Studio also reads song.json next to it. Check for warnings before playing.",
+          "detail": "If a source cannot be found, check that it is in Media with the expected name. These instructions apply to the music video importer in Motion.",
+          "control": "motion-edl",
+          "panel": "Motion",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose both files",
+          "instruction": "In Import music video edit, choose edl.json and song.json together. Check for warnings before playing.",
+          "detail": "If a source cannot be found, check that it is in Media with the expected name. These instructions apply to the music video importer in Motion.",
+          "control": "motion-edl",
+          "panel": "Motion",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Review a short section",
+          "instruction": "Click the ruler near the beginning of your edit. Choose Check next 240 frames and click a finding to see the frame it refers to.",
+          "detail": "At 24 frames per second this covers about ten seconds. Some flags might be intentional. Check that you can read a title at normal speed and that flashes and cuts make sense in context.",
+          "control": "motion-check",
+          "panel": "Motion",
+          "need": "timeline"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Play the edit. Compare the timing, titles and artwork with your reference. Inspect any fast cuts or flashes individually.",
+          "detail": "Source times start at the first picture. An imported cue can mark an intended effect without reproducing it. Pay extra attention to drop, shock, countdown or letterbox cues.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "shaders",
+      "label": "Try a shader look",
+      "question": "How do I apply a shader?",
+      "panel": "Motion",
+      "control": "shaders",
+      "steps": [
+        {
+          "label": "Pick a picture",
+          "instruction": "Click a picture strip, then click the ruler above it. In Motion, open Shader Studio. You can inspect a look there before you apply it.",
+          "detail": "A shader is a small program that changes how a picture looks. Try a built-in effect on a short clip first. Only install packages from a source you trust.",
+          "control": "shaders",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Open a built-in look",
+          "instruction": "In Search, type Velvet Bloom. Choose the matching look. On Windows or Linux, click Open on its card.",
+          "detail": "This one softens bright areas. Clear Search to explore the other looks. An overlay can sit on its own layer. A transition such as Ink Wipe needs a second clip.",
+          "control": "shader-find",
+          "panel": "Motion"
+        },
+        {
+          "label": "Compare the picture",
+          "instruction": "Toggle Show original (before) to compare. Switch it off again. If you see a demo scene, check the selected clip and the New layer option.",
+          "detail": "The preview is smaller than the main picture. Hover can animate a look. Check the shot itself after applying, especially if the effect depends on movement.",
+          "control": "shader-preview",
+          "panel": "Motion",
+          "editor": "mac"
+        },
+        {
+          "label": "Compare the picture",
+          "instruction": "Click Original to see the picture without the new look. Use the preview button beside it to see the look again.",
+          "detail": "The preview is smaller than the main picture. If you see a demo image, check whether a clip is selected and whether the look is set to add a layer.",
+          "control": "shader-preview",
+          "panel": "Motion",
+          "editor": "portable"
+        },
+        {
+          "label": "Turn it down",
+          "instruction": "Choose a preset if the look has one. Try setting Mix near the middle. Compare with the original again.",
+          "detail": "Mix controls how strongly the look affects the result. Small changes often work better on faces. Try settings on several different shots before choosing a style for the whole video.",
+          "control": "shader-mix",
+          "panel": "Motion"
+        },
+        {
+          "label": "Check the destination",
+          "instruction": "Apply to clip changes the selected shot. Update changes an existing copy. For an overlay, check New layer, start and length before adding it.",
+          "detail": "For a transition, choose a second picture as well. Read the clip name carefully. To leave your edit alone, close Shader Studio without applying or updating anything.",
+          "control": "shader-apply",
+          "panel": "Motion"
+        },
+        {
+          "label": "Share a look if you want",
+          "instruction": "Export saves a shader package. To save your edited video instead, close Shader Studio and use Export in the main toolbar.",
+          "detail": "A shader package contains a look another editor can install. It is a different file from a playable movie. Review any third-party license before sharing the package.",
+          "control": "shader-share",
+          "panel": "Motion"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ const BOOKS: &[&str] = &[
     include_str!("../guide/lessons/picture.json"),
     include_str!("../guide/lessons/animation.json"),
     include_str!("../guide/lessons/motion.json"),
+    include_str!("../guide/lessons/advanced.json"),
 ];
 
 #[derive(Deserialize)]

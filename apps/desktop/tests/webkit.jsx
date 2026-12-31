@@ -390,6 +390,8 @@ async function askStudio() {
     }
     root.render(<FadeGuide/>);
     await focused('motion-effects');
+    if(!document.querySelector('.motion-panel [data-help="shaders"]') || !document.querySelector('[data-help="vision-setup"]'))
+      throw Error('Motion panel is missing the Shader Studio or Vision setup anchor');
     if(!document.querySelector('.ask-guide').textContent.includes('Layer blend'))throw Error('No blend setup hint');
     await click('Next test layer');
     await focused('motion-toggle:blend');
@@ -398,6 +400,46 @@ async function askStudio() {
     await focused('motion-row:blend:mix');
     if(!document.querySelector('[data-help-active] [aria-label="mix"]')||unexpected.length)
       throw Error('Motion guide did not reveal mix without making a change');
+
+    function AdvancedGuide({mask}){
+      const [open,setOpen]=useState(false), [loaded,load]=useState(false);
+      const steps=(mask ? ['mask-frame'] : ['shaders','shader-find','shader-mix']).map(control=>({
+        control,panel:mask?'Tools':'Motion',instruction:'Check '+control,label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/><div data-guide-host="left"/>
+        <button data-help="shaders" onClick={()=>setOpen(true)}>Shader gallery</button>
+        <button data-help="compare-current" onClick={()=>load(true)}>Grab the frame</button>
+        {mask && loaded && <div data-help="mask-frame">Outline the shot</div>}
+        {open && <NativeModal open title="Looks" onClose={()=>setOpen(false)}>
+          <div data-guide-host="shaders"/>
+          <button data-help="shader-find" onClick={()=>load(true)}>Pick a look</button>
+          {loaded && <div data-help="shader-mix">Mix</div>}
+          <button onClick={()=>setOpen(false)}>Close gallery</button>
+        </NativeModal>}
+      </div>;
+    }
+    root.render(<AdvancedGuide/>);
+    await focused('shaders');
+    if(document.querySelector('dialog[open]'))throw Error('Help opened the shader gallery without a click');
+    await click('Shader gallery');
+    await focused('shader-find');
+    if(!document.querySelector('dialog[open] .ask-guide')?.textContent.includes('End guide'))throw Error('Ambiguous shader close button');
+    if(!document.querySelector('dialog[open] .ask-guide'))throw Error('Shader help behind the modal');
+    await click('Next');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Open a look'),'Choose a shader first');
+    await click('Pick a look');
+    await focused('shader-mix');
+    await click('Close gallery');
+    await focused('shaders');
+    await click('Shader gallery');
+    await focused('shader-mix');
+    root.render(<AdvancedGuide key="mask" mask/>);
+    await focused('compare-current');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('Grab current'))throw Error('No frame setup');
+    await click('Grab the frame');
+    await focused('mask-frame');
 
     function PreviewGuide(){
       const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);

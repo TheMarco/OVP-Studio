@@ -34,3 +34,7 @@
 .shader-sheet pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto }
 .shader-code { width:100%; min-height:120px; resize:vertical }
 @media (max-width:720px) { .shader-main { grid-template-columns:1fr } }
+
+.shader-sheet[open]:has([data-guide-host="shaders"] .ask-guide) { display:flex; flex-direction:column; }
+.shader-sheet [data-guide-host="shaders"] { flex:none; }
+.shader-sheet .shader-body { min-height:0; }

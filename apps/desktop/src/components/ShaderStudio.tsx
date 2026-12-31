@@ -535,7 +535,7 @@ export function ShaderStudioModal(props: StudioProps) {
       <div className="shader-header">
         <h2>Shader Studio</h2>
         <div className="shader-tabs" role="tablist" aria-label="Shader sections">
-          <button aria-pressed={tab === 'browse'} onClick={() => setTab('browse')}>Browse</button>
+          <button data-help="shader-browse" aria-pressed={tab === 'browse'} onClick={() => setTab('browse')}>Browse</button>
           <button aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>Create</button>
           <button aria-pressed={tab === 'review'} onClick={() => setTab('review')}>
             Review{pending.length ? ` (${pending.length})` : ''}
@@ -543,6 +543,7 @@ export function ShaderStudioModal(props: StudioProps) {
         </div>
         <button onClick={onClose} aria-label="Close Shader Studio">Close</button>
       </div>
+      <div data-guide-host="shaders"/>
       <fieldset className="shader-body" disabled={busy}>
         {error
           ? <output className="shader-err" aria-live="polite">{error}</output>
@@ -550,7 +551,7 @@ export function ShaderStudioModal(props: StudioProps) {
 
         {tab === 'browse' && <>
           <div className="shader-row">
-            <input placeholder="Search shaders" value={query} onChange={(e) => setQuery(e.target.value)}
+            <input data-help="shader-find" placeholder="Search shaders" value={query} onChange={(e) => setQuery(e.target.value)}
               aria-label="Search shaders" />
             <select value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Category">
               <option value="all">All kinds</option>
@@ -603,7 +604,7 @@ export function ShaderStudioModal(props: StudioProps) {
               </div>
             )}
             <div className="shader-main">
-              <div className="shader-preview">
+              <div className="shader-preview" data-help="shader-preview">
                 {shownPng
                   ? <img src={`data:image/png;base64,${shownPng}`} alt={showOrig ? 'Original frame' : 'Shader preview'} />
                   : <div className="shader-thumb-empty">Rendering preview…</div>}
@@ -627,7 +628,7 @@ export function ShaderStudioModal(props: StudioProps) {
                     value={params[k] ?? c.default} localFrame={asNew ? 0 : clipLocal}
                     save={(v) => setParams((prev) => ({ ...prev, [k]: v }))} />
                 ))}
-                <div className="shader-param">
+                <div className="shader-param" data-help="shader-mix">
                   <label htmlFor="shader-mix">Mix</label>
                   <input id="shader-mix" type="range" min={0} max={1} step={0.01} value={mix}
                     onChange={(e) => setMix(Number(e.target.value))} />
@@ -659,7 +660,7 @@ export function ShaderStudioModal(props: StudioProps) {
                   </div>
                 )}
                 <div className="shader-row">
-                  <button disabled={busy || (!asNew && !clip) || (activeManifest.type === 'transition' && !auxId)} onClick={() => void applyUpdate()}>
+                  <button data-help="shader-apply" disabled={busy || (!asNew && !clip) || (activeManifest.type === 'transition' && !auxId)} onClick={() => void applyUpdate()}>
                     {isUpdate ? 'Update effect' : asNew ? 'Add layer' : 'Apply to clip'}
                   </button>
                   {existing && !asNew && <>
@@ -670,7 +671,7 @@ export function ShaderStudioModal(props: StudioProps) {
                       Remove
                     </button>
                   </>}
-                  <button onClick={() => void exportSelected()}>Export package…</button>
+                  <button data-help="shader-share" onClick={() => void exportSelected()}>Export package…</button>
                   <button onClick={loadSelectedIntoEditor}>Edit copy</button>
                 </div>
                 <div className="shader-row">

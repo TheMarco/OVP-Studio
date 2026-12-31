@@ -3,6 +3,12 @@ import SwiftUI
 struct HelpStep: Decodable, Equatable {
     let control, label, instruction: String
     var panel, detail, need: String?
+
+    var sheetOpener: String? {
+        if control.hasPrefix("delivery-") { return "export" }
+        if control.hasPrefix("shader-") { return "shaders" }
+        return nil
+    }
 }
 
 struct HelpDestination: Decodable, Equatable, Identifiable {
@@ -37,10 +43,11 @@ struct GuidedHelp {
         index += offset
     }
 
-    enum Dock { case toolbar, left, right, timeline, color, export }
+    enum Dock { case toolbar, left, right, timeline, color, export, shader }
 
     @MainActor func dock(in store: StudioStore) -> Dock {
-        if inExport && store.showExportSheet { return .export }
+        if step.sheetOpener == "export" && store.showExportSheet { return .export }
+        if step.sheetOpener == "shaders" && store.showShaderSheet { return .shader }
         switch panel {
         case "Timeline": return .timeline
         case "Color": return .color
@@ -111,11 +118,9 @@ struct GuidedHelp {
         return parameterRow(in: store) ?? step.control
     }
 
-    var inExport: Bool { step.control.hasPrefix("delivery-") }
-
-    mutating func didOpenExport() {
-        guard step.control == "export", target.steps.indices.contains(index + 1),
-              target.steps[index + 1].control.hasPrefix("delivery-") else { return }
+    mutating func didOpenSheet(_ opener: String) {
+        guard step.control == opener, target.steps.indices.contains(index + 1),
+              target.steps[index + 1].sheetOpener == opener else { return }
         move(by: 1)
     }
 
@@ -127,7 +132,10 @@ struct GuidedHelp {
     // Keep the instruction and its actual prerequisite together. A guide can
     // visit several different panels as selection and playback change.
     @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
-        if inExport && !store.showExportSheet {
+        if step.sheetOpener == "shaders" && !store.showShaderSheet {
+            return ("shaders", "Click Shader Studio in Motion to continue with this step.")
+        }
+        if step.sheetOpener == "export" && !store.showExportSheet {
             return ("export", "Click Export at the top right to continue with this step.")
         }
         if step.control == "template-file" && store.sequence?.clips.isEmpty != false {
@@ -224,6 +232,9 @@ struct GuidedHelp {
                     return ("timeline", "Click the picture you want to fade. An adjustment layer changes the layers below and has its own mix control.")
                 }
                 guard let id = matchingMotionID(clip, kind) else {
+                    if kind == "motion.chroma" {
+                        return ("timeline", "Select the shot with the green screen effect, or go back to Key out to add it.")
+                    }
                     let title = ["motion.blend": "Layer blend", "motion.type": "Animated title", "motion.finish": "Light and film", "motion.graphic": "Motion graphics"][kind] ?? kind
                     return ("motion-effects", "In Effect, choose " + title + " and click Add. This puts the effect on the selected clip.")
                 }
@@ -231,7 +242,7 @@ struct GuidedHelp {
                     return ("motion-toggle:" + id, "This effect is switched off. Click Enable to use it, or select a different clip.")
                 }
             }
-            if parameter != nil || motionParameter != nil || step.control == "monitor-mode" {
+            if parameter != nil || motionParameter != nil || ["monitor-mode", "compare-current", "shaders"].contains(step.control) {
                 if !clip.enabled || store.sequence?.tracks[clip.trackId]?.enabled != true {
                     return ("timeline", "Choose a visible clip on a visible picture track to see the result.")
                 }
@@ -323,7 +334,7 @@ struct GuidedHelp {
 
 struct HelpGuideBar: View {
     let guide: GuidedHelp
-    let preparation: String?
+    var preparation: String?
     let move: (Int) -> Void
     let back, done: () -> Void
 
@@ -332,15 +343,16 @@ struct HelpGuideBar: View {
     var showPanel: (() -> Void)?
     @State private var readingDetail = false
 
-    func card(inSheet: Bool = false) -> Self {
+    func card(inSheet: Bool = false, prerequisite: String? = nil) -> Self {
         var copy = self
+        if let prerequisite { copy.preparation = prerequisite }
         copy.compact = true
         copy.inSheet = inSheet
         return copy
     }
 
     private var available: [Int] {
-        guide.target.steps.indices.filter { !inSheet || guide.target.steps[$0].control.hasPrefix("delivery-") }
+        guide.target.steps.indices.filter { !inSheet || guide.target.steps[$0].sheetOpener == guide.step.sheetOpener }
     }
 
     private var expanded: Bool { readingDetail && preparation == nil && guide.step.detail != nil }
@@ -406,7 +418,7 @@ struct HelpGuideBar: View {
                 .accessibilityLabel("Back to answer")
                 .help("Ask a question. You can resume this step from the answer.")
             }
-            Button("Done", action: done)
+            Button(inSheet ? "End guide" : "Done", action: done)
                 .help("End the guide and clear the chat. The panel stays open.")
         }.fixedSize()
     }

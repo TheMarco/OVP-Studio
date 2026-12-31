@@ -801,3 +801,28 @@ fn guide_starts_on_the_control_for_editing_existing_titles() {
         }
     }
 }
+
+#[test]
+fn vision_setup_does_not_require_importing_footage() {
+    for editor in ["mac", "portable"] {
+        let a = ask(
+            "How do I install Vision?",
+            json!({"projectOpen":true, "editor":editor, "hasMedia":false, "hasClips":false}),
+        );
+        let steps = a["destinations"][0]["steps"].as_array().unwrap();
+        let install = steps
+            .iter()
+            .position(|s| {
+                s["instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("setup_vision.py")
+            })
+            .unwrap();
+        for step in &steps[..=install] {
+            assert_eq!(step["control"], "vision-setup");
+            assert!(step.get("need").is_none());
+        }
+        assert_eq!(steps[install + 1]["need"], "picture");
+    }
+}

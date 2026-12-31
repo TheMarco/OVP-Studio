@@ -168,6 +168,7 @@ struct AngleGrid: View {
         }
       }
     }
+    .helpDisclosure("camera-grid", expanded: $open)
     .task(id: String(open) + setup) { await load() }
     .onChange(of: setup) { _, _ in
       stop()
