@@ -27,6 +27,11 @@ struct ProjectWorkspaceView: View {
             }
         }
         .background(StudioTheme.bgVoid)
+        .sheet(isPresented: $workspace.showingHelp) {
+            AskStudioView(store: workspace.active)
+        }
+        .onChange(of: workspace.active?.selfID) { workspace.showingHelp = false }
+        .onChange(of: workspace.active?.activeBranch) { workspace.showingHelp = false }
     }
 }
 
@@ -65,6 +70,9 @@ private struct ProjectTabs: View {
                 Button { store.openProjectSettings() } label: {
                     Label("Project Settings", systemImage: "gearshape")
                 }
+                Button { workspace.showingHelp = true } label: {
+                    Label("Ask Studio", systemImage: "questionmark.circle")
+                }.help("Ask Studio (⇧⌘K)")
             }
         }
         .font(.system(size: 11, weight: .medium))
@@ -141,7 +149,8 @@ private struct RecentProjectsView: View {
                     action("New Project", "plus", primary: true) { workspace.newPanel() }
                     action("Open Project", "folder") { workspace.openPanel() }
                     action("Open Demo", "play.rectangle") { workspace.openDemo() }
-                }.padding(.horizontal, 43).padding(.top, 34)
+                    action("Ask Studio", "questionmark.circle") { workspace.showingHelp = true }
+                }.padding(.horizontal, 43).padding(.top, 18)
                 Spacer()
                 Button("About OVP Studio") { AboutStudioPanel.shared.present() }
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.68))

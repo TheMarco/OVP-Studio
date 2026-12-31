@@ -110,6 +110,7 @@ jobs:
           python3 scripts/verify_long_audio.py --seconds 61
           python3 scripts/verify_large_edit.py
           bash apps/macos/scripts/verify_ui_scale.sh --branch-import
+          bash apps/macos/scripts/verify_ui_scale.sh --ask-studio
           OVP_TEST_LIB="$PWD/target/release" bash apps/macos/scripts/verify_live_events.sh
           swiftc -O apps/macos/Sources/OVPStudio/Models/{StudioModels,TimelineIndex}.swift apps/macos/scripts/verify_timeline_scale.swift -o "$RUNNER_TEMP/ovp-scale"
           "$RUNNER_TEMP/ovp-scale"

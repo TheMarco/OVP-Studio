@@ -51,7 +51,7 @@ voiceover|record microphone|record narration|voice over|voiceover input|narrate|
 sync|external recorder|align microphone|sync audio|clapper|separate mic|sound separately|align audio|synchronization|field recorder
 dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume|loud quiet|uneven recording|room tone|level volume|inconsistent volume
 music-fit|shorten song|remix music|fit soundtrack|music length|music end|song duration
-ducking|audio ducking|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech|hear dialogue|speech over music|hear voice|dialogue obscured|talk over music
+ducking|audio ducking|duck music|duck audio|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech|hear dialogue|speech over music|hear voice|dialogue obscured|talk over music
 clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice|noise|hum|background noise
 mix|audio routing|submix|bus|master volume|mixer
 stems|music and effects|export music|export mix|export stems|full mix|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone|one track|individual tracks|single track

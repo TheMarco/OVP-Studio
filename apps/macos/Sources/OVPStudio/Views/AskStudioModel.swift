@@ -1,0 +1,269 @@
+import Foundation
+import Observation
+import COvpEngine
+
+struct HelpContext: Encodable, Equatable, Sendable {
+    var projectOpen = false
+    var onOriginal = false
+    var selection = "none"
+    var locked = false
+    var taskActive = false
+
+    @MainActor init(_ store: StudioStore? = nil) {
+        guard let store, store.project != nil else { return }
+        projectOpen = true
+        onOriginal = store.activeBranch == "main"
+        taskActive = store.participants.contains { !$0.cancelled && !$0.paused }
+        if let clip = store.selectedClip, let track = store.sequence?.tracks[clip.trackId] {
+            selection = track.kind == "audio" ? "audio" : "picture"
+            locked = track.locked
+        }
+    }
+
+    var suggestions: [String] {
+        if !projectOpen {
+            return ["How do I try North Atlantic?", "Where do I create a blank project?",
+                    "Can I import several videos together?"]
+        }
+        return [selection == "audio" ? "How do I duck background music?" : "How do I ripple trim a shot?",
+                taskActive ? "How do I undo only the agent’s mix?" : "Can my agent mix the sound while I trim a clip?",
+                "Which keyboard shortcut splits the clip?"]
+    }
+}
+
+struct HelpStatus: Decodable, Sendable {
+    struct Progress: Decodable, Sendable {
+        let stage: String
+        let bytes: Int
+    }
+    let installed: Bool
+    let incomplete: Bool
+    let unavailable: String?
+    var work: Progress?
+}
+
+struct HelpInfo: Decodable, Sendable {
+    struct Model: Decodable, Sendable {
+        let name, license, summary, licenseSha256, licensor: String
+        let bytes: Int
+    }
+    let model: Model
+    let licenseText: String
+    var status: HelpStatus
+}
+
+struct HelpAnswer: Decodable, Sendable {
+    struct Topic: Decodable, Sendable, Identifiable {
+        let id, title, chapter: String
+        let passages: [String]
+    }
+    struct Scope: Decodable, Sendable {
+        let label, instructions: String
+    }
+    let mode: String
+    let source: Topic?
+    let scopes: [Scope]
+    let excerpts: [String]
+    let passageIds: [Int]
+    let highlight: Int?
+    let related: [Topic]
+    let hint, notice, panel: String?
+}
+
+struct HelpTurn: Identifiable {
+    let id = UUID()
+    let text: String
+    let context: HelpContext
+    let answer: HelpAnswer
+}
+
+private struct HelpRequest: Encodable, Sendable {
+    struct Question: Encodable, Sendable {
+        let text: String
+        let previousTopic: String?
+        let previousPassages: [Int]
+        let useModel: Bool
+        let context: HelpContext
+    }
+
+    let action: String
+    var licenseSha256: String?
+    var question: Question?
+
+    private struct Envelope<T: Decodable>: Decodable {
+        struct Failure: Decodable { let message: String }
+        let ok: Bool
+        let data: T?
+        let error: Failure?
+    }
+
+    // The engine-independent help ABI takes no project or editor pointer.
+    private func execute<T: Decodable>(_ type: T.Type) throws -> T? {
+        let input = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+        guard let result = ovp_help_request_json(input) else {
+            throw StudioError(message: "The help service could not respond.")
+        }
+        defer { ovp_string_free(result) }
+        let message = try JSONDecoder().decode(Envelope<T>.self, from: Data(String(cString: result).utf8))
+        guard message.ok else { throw StudioError(message: message.error?.message ?? "Help is unavailable.") }
+        return message.data
+    }
+
+    func read<T: Decodable & Sendable>(_ type: T.Type) async throws -> T {
+        try await Task.detached(priority: .userInitiated) {
+            guard let data = try execute(type) else { throw StudioError(message: "Missing help response.") }
+            return data
+        }.value
+    }
+
+    func perform() async throws {
+        try await Task.detached(priority: .utility) { _ = try execute(Bool.self) }.value
+    }
+
+    static func cancel() { _ = try? HelpRequest(action: "cancel").execute(Bool.self) }
+}
+
+@MainActor @Observable
+final class AskStudioModel {
+    private(set) var info: HelpInfo?
+    private(set) var turns: [HelpTurn] = []
+    private(set) var busy: String?
+    private(set) var stopping = false
+    private(set) var pending = ""
+    var text = ""
+    var problem: String?
+    var setup = false
+    var accepted = false
+    var confirmRemoval = false
+    var manualOnly = false
+    private var generation = 0
+    private var closed = false
+
+    var useModel: Bool {
+        info?.status.installed == true && info?.status.unavailable == nil && !manualOnly
+    }
+
+    func load() async {
+        let ticket = generation
+        do {
+            let value = try await HelpRequest(action: "info").read(HelpInfo.self)
+            if !closed && ticket == generation { info = value }
+        } catch {
+            if !closed { problem = "Model settings are unavailable. You can still ask the manual." }
+        }
+    }
+
+    func toggleSetup() {
+        guard busy == nil else { return }
+        setup.toggle()
+        accepted = false
+        confirmRemoval = false
+        problem = nil
+    }
+
+    func clear() {
+        turns = []
+        text = ""
+        problem = nil
+    }
+
+    func close() {
+        closed = true
+        stop()
+        clear()
+        accepted = false
+    }
+
+    func stop() {
+        guard let busy, busy != "remove" else { return }
+        stopping = true
+        HelpRequest.cancel()
+    }
+
+    nonisolated static func cancelOnExit() { HelpRequest.cancel() }
+
+    func ask(_ input: String, context: HelpContext) async {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !closed, busy == nil else { return }
+        let previous = turns.last?.answer
+        let question = HelpRequest.Question(text: value, previousTopic: previous?.source?.id,
+            previousPassages: previous?.passageIds ?? [], useModel: useModel, context: context)
+        pending = value
+        await run(HelpRequest(action: "ask", question: question))
+    }
+
+    func install() async {
+        guard let info, accepted, !info.status.installed, info.status.unavailable == nil else { return }
+        await run(HelpRequest(action: "install", licenseSha256: info.model.licenseSha256))
+    }
+
+    func remove() async {
+        guard confirmRemoval else { return }
+        await run(HelpRequest(action: "remove"))
+    }
+
+    private func monitor(_ ticket: Int) async {
+        while ticket == generation && busy != nil && !Task.isCancelled {
+            if let status = try? await HelpRequest(action: "status").read(HelpStatus.self),
+               ticket == generation && busy != nil && !Task.isCancelled {
+                if stopping && status.work != nil { HelpRequest.cancel() }
+                if !closed { info?.status = status }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    private func run(_ request: HelpRequest) async {
+        guard !closed, busy == nil else { return }
+        generation += 1
+        let ticket = generation
+        busy = request.action
+        stopping = false
+        problem = nil
+        let progress = Task { await monitor(ticket) }
+        do {
+            if let question = request.question {
+                let answer = try await request.read(HelpAnswer.self)
+                if !closed && !stopping {
+                    if turns.count == 10 { turns.removeFirst() }
+                    turns.append(HelpTurn(text: question.text, context: question.context, answer: answer))
+                    text = ""
+                }
+            } else {
+                try await request.perform()
+                manualOnly = false
+            }
+        } catch {
+            if !closed && !stopping {
+                problem = (error as? StudioError)?.message ?? "Studio could not complete this request. Try the manual."
+            }
+        }
+        progress.cancel()
+        if !closed && (request.question == nil || info == nil) { await load() }
+        info?.status.work = nil
+        accepted = false
+        confirmRemoval = false
+        pending = ""
+        busy = nil
+    }
+
+    @discardableResult
+    static func reveal(_ panel: String, in store: StudioStore) -> Bool {
+        let left: SidebarTab
+        switch panel {
+        case "Media": left = .media
+        case "Tools": left = .tools
+        case "History": left = .history
+        case "Cuts": left = .cuts
+        case "Captions": left = .captions
+        case "Motion":
+            store.showRightSidebar = true
+            store.activeRightTab = .motion
+            return true
+        default: return false
+        }
+        store.showLeftSidebar = true
+        store.activeSidebarTab = left
+        return true
+    }
+}
