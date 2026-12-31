@@ -4,6 +4,15 @@ on:
   push:
     paths:
       - 'website/**'
+      - 'Cargo.toml'
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'licenses/README.md'
+      - 'licenses/releases/**'
+      - 'scripts/release_docs.py'
+      - 'scripts/check_versions.py'
+      - 'scripts/studio_help.py'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -17,6 +26,15 @@ on:
   pull_request:
     paths:
       - 'website/**'
+      - 'Cargo.toml'
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'licenses/README.md'
+      - 'licenses/releases/**'
+      - 'scripts/release_docs.py'
+      - 'scripts/check_versions.py'
+      - 'scripts/studio_help.py'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -27,6 +45,8 @@ on:
       - 'OVP-Developer-Kit-v5.zip'
       - 'OVP-Developer-Kit-v4/docs/normative.md'
       - '.github/workflows/website.yml'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -40,8 +60,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
           sparse-checkout: |
             website
+            licenses/releases
+            apps/macos/scripts
+            apps/desktop/src-tauri
             OVP-Developer-Kit-v5
             OVP-Shader-SDK
             OVP-Developer-Kit-v4/docs
@@ -56,23 +80,26 @@ jobs:
           RELEASE_LINUX: ${{ vars.OVP_LINUX_URL }}
           SITE_URL: ${{ vars.OVP_SITE_URL }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Release tag $GITHUB_REF_NAME disagrees with Studio $version"; exit 1; }
+          fi
           repo_name="${GITHUB_REPOSITORY#*/}"
           base="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
           if [[ "${repo_name,,}" != "${GITHUB_REPOSITORY_OWNER,,}.github.io" ]]; then
             base="$base/$repo_name"
           fi
-          python3 website/build.py --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG" --windows-url "$RELEASE_WINDOWS" --linux-url "$RELEASE_LINUX"
-          python3 website/check.py
+          python3 scripts/release_docs.py -- --repository "$GITHUB_REPOSITORY" --base "${SITE_URL:-$base}" --mac-url "$RELEASE_DMG" --windows-url "$RELEASE_WINDOWS" --linux-url "$RELEASE_LINUX"
           node --check website/app.js
           node --check website/manual-search.js
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
         with:
           path: website/dist
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    if: github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

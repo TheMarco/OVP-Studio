@@ -3,6 +3,7 @@ import argparse
 from base64 import b64encode
 import re
 from pathlib import Path
+from check_versions import workspace_version
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "OVP-Developer-Kit-v5/Studio-Help.html"
@@ -10,7 +11,8 @@ GUIDE = ROOT / "OVP-Developer-Kit-v5/Studio-Help.html"
 
 def manual():
     source = (ROOT / "website/templates/chapters.html").read_text(encoding="utf-8")
-    version = re.search(r'(?m)^version = "([\d.]+)"', (ROOT / "Cargo.toml").read_text())[1]
+    version = workspace_version()
+    source = source.replace("@studio_version@", version)
     source = source.replace("@linux_deb@", f"ovp-studio_{version}-1_amd64.deb")
     # Keep the bundled document self-contained. Only explicit download links go online.
     source = re.sub(r'<img [^>]+>', '', source)

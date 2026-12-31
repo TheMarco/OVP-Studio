@@ -1,8 +1,8 @@
 # OVP Studio website
 
-The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo, an exposure comparison and an interactive portrait crop. The 0.8.0 release notes link to the six new tools in the manual. Update these links and the manual together when preparing a release. Keep historical download notices tied to their release. Each installer card reads its own version from the linked release tag or filename. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
+The home page includes a workspace gallery, the Afterglow motion study, a two-shot trim demo, an exposure comparison and an interactive portrait crop. Follow the [release checklist](../RELEASING.md) for every version. Write the homepage highlights and FAQ alongside the manual’s What’s new section. Link each feature to its instructions. Navigation, upgrade and notice labels use the workspace version. Keep historical download notices tied to their release. Each installer card reads its own version from the linked release tag or filename. The technical reference renders the checked-in [format specification](../OVP-Developer-Kit-v5/OVP-Architecture-v5.md) and copies the versioned schemas and developer kit.
 
-The [manual chapters](templates/chapters.html) supply the website and the offline help included in each app. Give every section an ID and an h2, and each h3 a unique ID. The chapter list and [local search](manual-search.js) use those headings. Search works from a file without a server. The [practice SRT](../OVP-Developer-Kit-v5/examples/north-atlantic.srt) is embedded in offline help and ships separately in its ZIP. After editing them, run `python3 scripts/studio_help.py` and then `python3 scripts/package_sdk.py` from the root. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
+The [manual chapters](templates/chapters.html) supply the website and the offline help included in each app. Give every section an ID and an h2, and each h3 a unique ID. The chapter list and [local search](manual-search.js) use those headings. Search works from a file without a server. The [practice SRT](../OVP-Developer-Kit-v5/examples/north-atlantic.srt) is embedded in offline help and ships separately in its ZIP. After changing the chapters or SDK inputs, run `python3 scripts/release_docs.py --refresh` from the root. Commit the generated offline help and SDK ZIP. The [MCP guide](../OVP-Developer-Kit-v5/MCP-GUIDE.md) ships in the SDK, the app and the MCP resource. The site serves it at `assets/MCP-GUIDE.md` and `llms.txt`. The builder compares these sources and the editable Afterglow project with the SDK before publishing.
 
 [Open the published site](https://themarco.github.io/OVP-Studio/)
 
@@ -11,8 +11,7 @@ The [manual chapters](templates/chapters.html) supply the website and the offlin
 Run from the repository root with Python 3.11 or newer. No npm install, remote fonts or server runtime are required.
 
 ```sh
-python3 website/build.py
-python3 website/check.py
+python3 scripts/release_docs.py
 node --check website/app.js
 node --check website/manual-search.js
 python3 -m http.server 8080 --bind 127.0.0.1 --directory website/dist
@@ -23,7 +22,7 @@ Visit [the local site](http://127.0.0.1:8080/) or open `website/dist/index.html`
 For local installer testing, build the disk image first and use the command below. It copies the locally signed installer to the ignored preview folder. A normal rebuild removes that copy.
 
 ```sh
-python3 website/build.py --local-mac apps/macos/dist/v0.8.0/OVP-Studio-0.8.0-arm64.dmg
+python3 website/build.py --local-mac /path/to/OVP-Studio-VERSION-arm64.dmg
 ```
 
 ## GitHub Pages
@@ -32,7 +31,7 @@ Select **GitHub Actions** as the Pages source in the repository settings. The [w
 
 - Set the optional repository variables `OVP_MAC_URL`, `OVP_WINDOWS_URL` and `OVP_LINUX_URL` to the direct HTTPS links for the published release assets for each platform when they are ready: a signed, notarized Mac DMG (Apple silicon, macOS 14+), a Windows x64 portable ZIP (unsigned preview, WebView2 required) and an Ubuntu 24.04 x86_64 `.deb`. `build.py` accepts the same links as `--mac-url`, `--windows-url` and `--linux-url`, validates each as HTTPS and only shows a download button for a platform whose URL was supplied. Until then, the site offers the source and build instructions.
 - For a custom domain, set `OVP_SITE_URL` to its full base URL for social preview metadata.
-- After changing either variable, run the website workflow on the default branch.
+- After changing any installer URL, run the website workflow on the default branch. Use `python3 scripts/release_docs.py --published` to compare the completed rollout with the release checkout.
 - If the schema or spec changes, refresh the SDK ZIP using `python3 scripts/package_sdk.py` from the main workspace with Cargo’s dependency cache available. The website build checks the archive against the current spec and schemas.
 
 ## Artwork and examples

@@ -24,6 +24,10 @@ The [0.8.0 editor](README.md#new-editing-tools) adds clip usage across cuts, cus
 
 The [export regression check](scripts/verify_render_quality.py) measures audio offset and drift and compares decoded pictures with a lossless reference. The real-film trial below will also test editorial choices, revision safety and delivery on each platform.
 
+## Live collaboration in the development build
+
+An editor can trim a shot while a connected agent adjusts a different part of the timeline. Try [lowering the sound during a picture edit](README.md#edit-alongside-an-agent-in-the-development-build), then undo just the agent’s mix in History. If a change affects the agent’s inputs, the agent must check its plan again. The [collaboration tests](apps/mcp/COLLABORATION_TESTS.md) cover simultaneous edits, interruptions and recovery.
+
 ## Next milestone — finish a real film together
 
 We will pause broad feature expansion and follow a project from an empty timeline to a delivered movie. First, map each step to the tools an unfamiliar agent can discover from Studio's own instructions. Record which steps work, which need a deliberate human decision, and which require an avoidable workaround. Check both the Mac and desktop editors.

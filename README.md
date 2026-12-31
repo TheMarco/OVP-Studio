@@ -258,6 +258,8 @@ On Mac, open **OCIO Color, Local Analysis & Verified Plugins** and choose **Anal
 
 ## Verify a build
 
+For every patch, preview and release, follow the [release checklist](RELEASING.md). Update the README, website, help and developer guides before packaging. Run `python3 scripts/release_docs.py` to check them together.
+
 The following commands exercise the packaged Mac tools in temporary workspaces. The acceptance test uses Keychain, Metal and real codecs. By default it launches the standalone `ovp-mcp` executable. macOS may ask whether that executable can read the test pairing created by `ovp`. To exercise the CLI’s own paired stdio server instead, run `OVP_TEST_MCP_TRANSPORT=cli python3 scripts/verify_v01_acceptance.py`. The report identifies the server used. The evaluation harness runs the kit scorer and deterministic local MCP tasks. It does not contact a model provider.
 
 ```sh

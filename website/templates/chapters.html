@@ -1,6 +1,6 @@
 <section id="start">
 <h2>Start a project</h2>
-<p>This manual covers Studio <a href="#whats-new">0.8.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
+<p>This manual covers Studio <a href="#whats-new">@studio_version@</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
@@ -10,14 +10,14 @@
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./@linux_deb@</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
 <h3 id="whats-new">What’s new in 0.8.0?</h3>
-<p>In Studio 0.8.0 you can trace a shot across cuts, reuse animation and prepare demanding sections for playback. These tools are available in both editors and through MCP.</p>
+<p>In Studio @studio_version@ you can trace a shot across cuts, reuse animation and prepare demanding sections for playback. These tools are available in both editors and through MCP.</p>
 <ul>
 <li><a href="#clip-usage">Find where a take appears</a> and <a href="#background-preview">prepare a section for playback</a>.</li>
 <li><a href="#custom-easing">Shape a Bézier curve</a> and <a href="#copy-keys">reuse its keyframes</a> on another clip.</li>
 <li><a href="#media-transitions">Reveal the next shot through a mask</a> and <a href="#dynamic-loudness">even out speech</a>.</li>
 </ul>
 <p>Before sharing a cut with a mask transition, check that the other editor can read it. Include the mask media when you collect the project. Background previews stay on your machine.</p>
-<h3 id="upgrade">Upgrade to 0.8.0</h3>
+<h3 id="upgrade">Upgrade to @studio_version@</h3>
 <p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
@@ -471,7 +471,7 @@
 <section id="recovery">
 <h2>Recover when things go wrong</h2>
 <h3 id="missing-tools">I can’t find a tool</h3>
-<p>Check your version in About OVP Studio. The <a href="#whats-new">latest editing tools</a> require Studio 0.8.0 or later. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
+<p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in @studio_version@</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
 <h3 id="restore">A project looks different after reopening</h3>
@@ -500,5 +500,5 @@
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
-<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0">0.8.0 source and notice index</a> for build instructions and component records.</p>
+<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/@studio_version@">@studio_version@ source and notice index</a> for build instructions and component records.</p>
 </section>

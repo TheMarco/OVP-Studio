@@ -19,7 +19,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - run: python3 scripts/test_release_notices.py
+      - run: python3 scripts/test_release_docs.py
+      - name: Verify release documentation and website downloads
+        run: python3 scripts/release_docs.py
 
   rust-advisories:
     name: Rust dependency advisories
@@ -80,6 +86,9 @@ jobs:
         run: |
           chmod +x apps/macos/scripts/build_app.sh apps/macos/scripts/package_dmg.sh apps/macos/scripts/notarize_dmg.sh
           apps/macos/scripts/package_dmg.sh
+          for guide in Studio-Help.html MCP-GUIDE.md; do
+            cmp "OVP-Developer-Kit-v5/$guide" "apps/macos/dist/OVP Studio.app/Contents/Resources/$guide"
+          done
 
       - name: Run v0.1 acceptance, edit-equivalence & V4 eval harness
         run: |

@@ -4,6 +4,7 @@ import html
 import json
 import re
 import shutil
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -17,6 +18,8 @@ SPEC = "OVP-Architecture-v5.md"
 SCHEMA = KIT / "schemas"
 ESC = html.escape
 READ = lambda path: path.read_text(encoding="utf-8")
+STUDIO_VERSION = tomllib.loads(READ(ROOT / "Cargo.toml"))["workspace"]["package"]["version"]
+DEFAULT_DEB = f"ovp-studio_{STUDIO_VERSION}-1_amd64.deb"
 PAGES = {
     "home": ("OVP Studio — Open-source video editing for Mac, Windows and Ubuntu",
              "Cut video, mix dialogue, edit captions and review agent proposals. Explore portrait framing and an open JSON project format."),
@@ -25,7 +28,7 @@ PAGES = {
     "spec": ("Open Video Project — Format specification",
              "Technical reference for implementing OVP readers, writers, editing operations and validators."),
     "manual": ("OVP Studio — Editor manual",
-               "Learn to cut an interview, mix speech and deliver a movie. Explore Studio 0.8.0 tools including mask transitions, Bézier easing and background previews."),
+               "Learn to cut an interview, mix speech and deliver a movie. Explore Studio’s editing tools and see what changed in this release."),
 }
 
 
@@ -129,9 +132,12 @@ def build(args):
     for crate in sdk_crates:
         sdk_sources.extend(sorted((ROOT / crate / "src").rglob("*.rs")))
     with ZipFile(kit_archive) as sdk:
-        for source in [*reference, guide, manual, study, *SCHEMA.glob("*.json"), *sdk_sources]:
+        manifest = tomllib.loads(sdk.read("OVP-SDK-5/Cargo.toml").decode())
+        if manifest["workspace"]["package"]["version"] != STUDIO_VERSION:
+            raise ValueError("Refresh the SDK version with python3 scripts/package_sdk.py")
+        for source in [*reference, KIT / "README.md", guide, manual, study, *SCHEMA.glob("*.json"), *sdk_sources]:
             if source.read_bytes() != sdk.read("OVP-SDK-5/" + source.relative_to(ROOT).as_posix()):
-                raise ValueError("Update the kit archive with python3 scripts/package_sdk.py")
+                raise ValueError(f"Rebuild the SDK with python3 scripts/package_sdk.py after changing {source.relative_to(ROOT)}")
         study_prefix = "OVP-SDK-5/" + study.parent.relative_to(ROOT).as_posix() + "/"
         if study_prefix + "segments/index.json" not in sdk.namelist():
             raise ValueError("Refresh the Afterglow package with python3 scripts/package_sdk.py")
@@ -182,10 +188,12 @@ def build(args):
             raise ValueError("Expected a Mac disk image")
         shutil.copyfile(dmg, files / dmg.name)
         mac_url = "files/" + dmg.name
-    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or "ovp-studio_0.8.0-1_amd64.deb"
+    deb = unquote(urlsplit(linux_url).path.rsplit("/", 1)[-1]) or DEFAULT_DEB
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+[.]deb", deb):
         raise ValueError("Use a .deb filename for the Ubuntu installation instructions")
-    variables["chapters"] = variables["chapters"].replace("@linux_deb@", ESC(deb))
+    variables["studio_version"] = STUDIO_VERSION
+    variables["chapters"] = (variables["chapters"].replace("@linux_deb@", ESC(deb))
+                             .replace("@studio_version@", STUDIO_VERSION))
     chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', variables["chapters"])
     if not chapters or len(chapters) != variables["chapters"].count("<section"):
         raise ValueError("Check manual chapter titles")

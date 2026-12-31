@@ -9,6 +9,9 @@ from windows_sources import (BASE, CODECS, LICENSES, LOADER, LOADER_SHA256,
 
 
 def verify(root, platform):
+    for name in ("Studio-Help.html", "MCP-GUIDE.md"):
+        if file_hash(root / name) != file_hash(ROOT / "OVP-Developer-Kit-v5" / name):
+            raise ValueError(f"Stale packaged guide: {name}")
     for name in ("LICENSE", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md", "SPDX-INVENTORY.json"):
         if file_hash(root / name) != file_hash(ROOT / name):
             raise ValueError(f"Stale packaged file: {name}")

@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT = 'OVP-Developer-Kit-v5'
@@ -65,9 +65,14 @@ def build(output):
     files = sorted(p for p in output.rglob('*') if p.is_file() and p.name != '.segments.lock')
     (output/'SHA256SUMS').write_text(''.join(
         f'{sha256(p.read_bytes()).hexdigest()}  {p.relative_to(output).as_posix()}\n' for p in files))
-    with ZipFile(ROOT/(KIT+'.zip'), 'w', ZIP_DEFLATED) as archive:
+    # Identical content should stay clean in git when release checks run again.
+    bundle = output / (KIT + '.zip')
+    with ZipFile(bundle, 'w') as archive:
         for path in [*files, output/'SHA256SUMS']:
-            archive.write(path, 'OVP-SDK-5/'+path.relative_to(output).as_posix())
+            member = ZipInfo('OVP-SDK-5/'+path.relative_to(output).as_posix())
+            member.external_attr = (0o100755 if path.stat().st_mode & 0o111 else 0o100644) << 16
+            archive.writestr(member, path.read_bytes(), compress_type=ZIP_DEFLATED)
+    shutil.move(bundle, ROOT / bundle.name)
 
 
 if __name__ == '__main__':

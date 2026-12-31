@@ -9,9 +9,17 @@ import json
 import re
 import runpy
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def workspace_version():
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise SystemExit(f"Studio packaging expects X.Y.Z, got {version!r}. Mark previews as prereleases on GitHub.")
+    return version
 
 
 def main():
@@ -22,11 +30,7 @@ def main():
         if found != want:
             failures.append(f"{label} reports {found!r}, expected {want!r} ({where})")
 
-    want = re.search(r'(?m)^version = "([\d.]+)"', (ROOT / "Cargo.toml").read_text())
-    if not want:
-        print("Cargo.toml: no top-level version", file=sys.stderr)
-        return 1
-    want = want[1]
+    want = workspace_version()
     print(f"canonical: {want} (Cargo.toml)")
 
     package = json.loads((ROOT / "apps/desktop/package.json").read_text())
@@ -37,6 +41,10 @@ def main():
     mac = (ROOT / "apps/macos/scripts/build_app.sh").read_text()
     short_version = re.search(r"CFBundleShortVersionString</key>\s*<string>([^<]+)", mac)
     check("Mac bundle", short_version[1] if short_version else None, "apps/macos/scripts/build_app.sh")
+    for script in ("package_dmg.sh", "notarize_dmg.sh"):
+        path = "apps/macos/scripts/" + script
+        default = re.search(r'OVP_VERSION:-([^}]+)}', (ROOT / path).read_text(encoding="utf-8"))
+        check("Mac disk image", default[1] if default else None, path)
     lock = json.loads((ROOT / "apps/desktop/package-lock.json").read_text())
     check("desktop lock", lock["packages"][""]["version"], "apps/desktop/package-lock.json")
 
@@ -56,11 +64,11 @@ def main():
     else:
         check("windows zip name", win[1], "scripts/package_windows.sh")
 
-    build = (ROOT / "website/build.py").read_text()
-    fallback = re.search(r'ovp-studio_([\d.]+)-\d+_[A-Za-z0-9_.+-]+\.deb', build)
+    build = runpy.run_path(str(ROOT / "website/build.py"))
+    fallback = re.fullmatch(r'ovp-studio_([\d.]+)-\d+_[A-Za-z0-9_.+-]+\.deb', build["DEFAULT_DEB"])
     check("website .deb fallback", fallback[1] if fallback else None, "website/build.py")
     # Each card describes its own installer. Released builds can differ by platform.
-    version_label = runpy.run_path(str(ROOT / "website/build.py"))["package_version"]
+    version_label = build["package_version"]
     for filename in (deb, win):
         if filename:
             check("website package label", version_label(filename[0]).removeprefix(" · "), "website/build.py")
