@@ -4,6 +4,10 @@ Read this guide through `resources/read` at `ovp://studio/guide`. It is static a
 
 This guide covers Studio 0.9.0. On the desktop bridge, check for `collaboration_status`, `activity_update` and `edit_replan` before starting work alongside the editor. Check the installed `editor_compile` schema for `clipUsage`, `copyKeyframes`, `pasteKeyframes`, `previewRange` and `levelAudio`. For custom easing and transitions, look for `controlPoints` and `mask`. Check `available_actions` for the selected cut and clip before proposing an edit.
 
+## Help and editing requests
+
+In development builds after 0.9.0, Ask Studio answers typed questions from the local manual. Show me can reveal a control. Neither step authorizes a project edit, approves an import or grants MCP access. The optional local help model cannot run editing tools. A person who wants an agent to edit still pairs that agent and asks in its own client. In 0.9.0, use the searchable editor manual.
+
 ## First request
 
 1. On the desktop bridge (`ovp-mcp --stdio`), call `project_inspect` with `{}`. The bridge follows the active project tab. The Recent Projects screen has no editing target. Studio checks the existing grant or asks the user to connect. If Studio is unavailable, ask them to open the intended project and retry inspection. Never infer authorization from discovery. A headless grant instead needs its explicit project and branch IDs.

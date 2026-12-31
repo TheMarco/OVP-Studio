@@ -26,6 +26,7 @@
 <li><a href="#agent-recovery">Undo one agent edit, a task or its separate mix edits</a>. Preview what will change before confirming.</li>
 </ul>
 <p>Studio protects the clip you’re dragging. If you change a clip the agent was measuring, it may need to inspect your new edit and try again.</p>
+<p><strong>In development after 0.9.0.</strong> Type a question in <a href="#ask-studio">Ask Studio</a> and choose <a href="#show-me">Show me</a> for a guided step. Try the <a href="#white-balance">white balance walkthrough</a>. On Mac, switch <a href="#media-layout">Media Pool views</a> and <a href="#place-media">drag a take</a> onto empty timeline space. The Close button on the color panel is also new. These features use the existing V5 project format.</p>
 <h3 id="upgrade">Upgrade to @studio_version@</h3>
 <p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 or later before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
@@ -92,6 +93,7 @@
 <p>Downloading the model is optional. Studio searches the manual on your device either way. Liquid AI’s LFM3-1.7B can then pick the passage that best fits your wording. It can help with a longer question or a section with several steps. If the manual lacks a topic, downloading a model cannot fill that gap.</p>
 <p>The download uses about 1.10 GB of disk space. Running the model can take more time, memory and battery power. It can pick the wrong step. Check the source and keep using manual search whenever you prefer. <a href="#local-help">Set up LFM3</a> when you’re ready.</p>
 <h3 id="local-help">Set up the optional local model</h3>
+<p>On Windows and Ubuntu x86-64, the model needs a processor with SSE4.2, AVX, AVX2, FMA and F16C. Studio checks before downloading. If your processor is unsupported, keep using the built-in manual search.</p>
 <ol>
 <li>Open <strong>Ask Studio → Add local AI…</strong> or choose <strong>Explore LFM3</strong> on the invitation. Liquid AI’s LFM3-1.7B Q4_K_M download is about 1.10 GB. The model runs on Apple silicon or on x64 processors with SSE4.2, AVX, AVX2, FMA and F16C. Manual search remains available on other supported computers.</li>
 <li>Expand <strong>LFM Open License v1.0 · Full terms</strong> and <a href="#help-license">check eligibility</a>. If you agree and are eligible, tick the box and choose <strong>Download model</strong>. Studio fetches the file from Liquid AI on Hugging Face and verifies it before use.</li>
@@ -718,5 +720,6 @@
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
+<p>The development build uses llama.cpp and ggml for offline help. Liquid AI, Inc. provides the optional LFM3-1.7B download under the <a href="#help-license">LFM Open License v1.0</a>. The app includes runtime notices. The model is downloaded separately.</p>
 <p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/@studio_version@">@studio_version@ source and notice index</a> for build instructions and component records.</p>
 </section>
