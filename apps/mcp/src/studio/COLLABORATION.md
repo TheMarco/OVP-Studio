@@ -28,12 +28,13 @@ When you know the proposed clip positions, include `preview` and `previewRevisio
 
 ### Commit and recover
 
-Validate the transaction against the revision used to plan the edit. For `project_commit`, send `runId` alongside `transaction`. This prevents late writes after expiry, cancellation or release. If a reply is lost, retry the identical transaction with its original transaction ID. A commit without a run ID joins the current task if one is active. After expiry it may be ungrouped. Imports remain subject to folder and approval rules. They keep the requesting agent and any run ID active at request time, even if the task changes or expires before approval. Studio checks access, Pause and Cancel again before saving.
+Validate the transaction against the revision used to plan the edit. For `project_commit`, send `runId` alongside `transaction`. This prevents late writes after expiry, cancellation or release. If a reply is lost, check the identical transaction with `edit_replan` or retry it with its original transaction ID. Never create a new ID to recover a missing reply. A commit without a run ID joins the current task if one is active. After expiry it may be ungrouped. Imports remain subject to folder and approval rules. They keep the requesting agent and any run ID active at request time, even if the task changes or expires before approval. Studio checks access, Pause and Cancel again before saving.
 
 Pass the original `transaction` and active `runId` to `conflict_inspect` or `edit_replan`. Both are read-only. The decision, blockers, participants and `timeline.eventCursor` describe one snapshot. Only `edit_replan` returns a transaction, and only when `safe` is true. Follow `action` even for safe edits. Validation alone never grants write access.
 
 | Action | What to do |
 |---|---|
+| `alreadyCommitted` | Stop. Use the original `receipt` and `committedRevision`. The request has already completed, even if the current revision is newer or the editor has since undone the edit. Do not rebuild or resubmit it. |
 | `commit` | Validate and send the unchanged transaction and live run ID. The editor checks again at commit. |
 | `propose` | Send the transaction to `proposal_stage` for human review on Original. Use a separate proposal run ID. |
 | `wait` | Work elsewhere or follow the cut until the listed `blockers` clear. Each identifies a human gesture or an agent reservation. Recheck the original edit before submitting. |
@@ -44,7 +45,7 @@ Pass the original `transaction` and active `runId` to `conflict_inspect` or `edi
 
 A human drag immediately releases overlapping reservations and hides conflicting previews. An `agent.activity` event with action `reservationYielded` identifies the run. If the drag is cancelled, recheck the transaction and reserve again if needed.
 
-A saved change to a monitored input sets `targetsChanged` and releases the affected reservation. This includes clips moving into or out of a frame range. After rechecking the inputs, send `activity_update` or `edit_reserve` with the new `expectedRevision` and updated targets. Progress alone does not clear the warning. Even after acknowledgement, edits in that task planned before `minimumBaseRevision` are stale.
+A saved change to a monitored input sets `targetsChanged` and releases the affected reservation. This includes clips moving into or out of a frame range. Changing only a clip’s name preserves the reservation and the analysis. Normal conflict checks still protect edits to that clip. After rechecking the inputs, send `activity_update` or `edit_reserve` with the new `expectedRevision` and updated targets. Progress alone does not clear the warning. Even after acknowledgement, edits in that task planned before `minimumBaseRevision` are stale.
 
 ### Follow the cut
 

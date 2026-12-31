@@ -545,10 +545,10 @@ fn disjoint<'a>(
     disjoint_by(todo, projects, changes, entity)
 }
 
-fn disjoint_by<'a>(
+fn disjoint_by<'a, 'b>(
     mut todo: Vec<Entity<'a>>,
     projects: [&'a Project; 3],
-    changes: &BTreeSet<String>,
+    changes: impl IntoIterator<Item = &'b String>,
     classify: fn(&str) -> Option<Entity<'_>>,
 ) -> bool {
     // Read links both ways, across the old, proposed and current states.
@@ -630,7 +630,7 @@ fn disjoint_by<'a>(
             _ => {}
         }
     }
-    changes.iter().all(|path| {
+    changes.into_iter().all(|path| {
         let Some(change) = classify(path) else {
             return false;
         };
@@ -875,7 +875,21 @@ impl EditGuards {
         }
         let protected = self.protected_paths(old, head)?;
         let roots = protected.iter().filter_map(|p| entity(p)).collect();
-        Ok(!disjoint_by(roots, [old, head, old], paths, history_entity))
+        // Labels are not measured inputs. Filter only the exact name field
+        // here, leaving write conflicts and selective undo unchanged.
+        let inputs = paths.iter().filter(|path| {
+            !(path.ends_with("/name")
+                && matches!(
+                    path.split('/').collect::<Vec<_>>().as_slice(),
+                    ["", "sequences", _, "clips", _, "name"]
+                ))
+        });
+        Ok(!disjoint_by(
+            roots,
+            [old, head, old],
+            inputs,
+            history_entity,
+        ))
     }
 
     pub(super) fn check(&self, tx: &Transaction, old: &Project, draft: &Project) -> OvpResult<()> {

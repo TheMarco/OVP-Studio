@@ -8,8 +8,8 @@ const TOOLS:[(&str,&str,&str);8]=[
     ("activity_update","update","Announce a task before working. Send runId on heartbeats. Progress is 0–1. Targets replace the previous set. After targetsChanged, inspect again and send expectedRevision. Progress never renews a reservation. Use preview and previewRevision for proposed positions or [] to clear. Autonomous Original commits are grouped until release or expiry."),
     ("edit_reserve","reserve","Temporarily protect clip IDs or a half-open frame range from other agents. Human edits take priority. Reservations expire in 30 seconds by default, at most 120. Only edit_reserve renews protection. Use expectedRevision to avoid reserving stale targets."),
     ("edit_release","release","End your activity and release its reservation. Use reservationOnly:true to keep the task. Supply the returned runId."),
-    ("conflict_inspect","inspect","Check a proposed transaction without applying it. Pass runId to check the active task too. Read action, blockers and changes from one snapshot."),
-    ("edit_replan","replan","Check the original edit and optional runId. Follow action to commit, propose, wait or replan. Only safe edits return a transaction."),
+    ("conflict_inspect","inspect","Check a proposed transaction without applying it. Pass runId to check the active task too. Read action, blockers and changes from one snapshot. For alreadyCommitted, use the saved receipt and stop."),
+    ("edit_replan","replan","Check the original edit and optional runId. Follow action to commit, propose, wait or replan. For alreadyCommitted, use the saved receipt and stop. Only safe edits return a transaction."),
     ("run_revert_preview","preview","Preview reversing your own run on Original at expectedRevision. Only the human editor can apply it."),
 ];
 fn schema(command: &str) -> Value {
@@ -86,6 +86,7 @@ fn execute(session: &SessionHost, grant: &Grant, command: &str, args: &Value) ->
             result["transaction"] = args["transaction"].clone();
         }
         result["next"] = json!(match result["action"].as_str() {
+            Some("alreadyCommitted") => "Use the original receipt at committedRevision. Do not rebuild or submit this edit again. Later changes, including Undo, may have changed the cut.",
             Some("commit") => "Validate and submit the unchanged transaction, including its baseRevision. Send the active runId with project_commit. Commit checks again.",
             Some("propose") => "Use proposal_stage for human review on Original. Choose a separate proposal runId, not a live activity ID.",
             Some("wait") => "Work elsewhere or follow timeline.eventCursor. Check this transaction again when the listed blockers clear.",

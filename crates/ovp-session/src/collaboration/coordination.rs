@@ -11,7 +11,6 @@ impl SessionHost {
     ) -> OvpResult<Value> {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Compile)?;
         self.authorize_branch(grant, &tx.branch_id)?;
-        self.verify_media(tx)?;
         let request = Request {
             command: "changes".into(),
             project_id: Some(tx.project_id.clone()),
@@ -19,7 +18,13 @@ impl SessionHost {
             run_id: run.map(str::to_owned),
             ..Default::default()
         };
-        self.collaborate(grant, &tx.branch_id, request, Some(tx))
+        let plan = self.collaborate(grant, &tx.branch_id, request, Some(tx))?;
+        // A saved receipt stays valid even if its media moved after the save.
+        // Keep media I/O outside the session locks.
+        if plan["safe"] == true {
+            self.verify_media(tx)?;
+        }
+        Ok(plan)
     }
 }
 
@@ -46,6 +51,14 @@ impl Cut {
             result["reason"] = json!(reason);
             Ok(result)
         };
+        // Recovery takes precedence over advice about new work. A reply
+        // can be lost just before a pause, task expiry or later revision.
+        if let Some(receipt) = store.saved_edit(&grant.actor, tx)? {
+            result["action"] = json!("alreadyCommitted");
+            result["committedRevision"] = json!(receipt.revision);
+            result["receipt"] = json!(receipt);
+            return Ok(result);
+        }
         if closed {
             return stop(result, "closed", "This cut is closed.");
         }

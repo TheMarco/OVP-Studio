@@ -123,6 +123,16 @@ fn private_cut_uses_its_own_ancestry_and_original_idempotency_key() {
     assert_eq!(committed.previous_revision, 2);
     drop(w);
     let w = WorkspaceStore::open(&db, None).unwrap();
+    assert_eq!(
+        w.saved_edit("agent", &edit).unwrap(),
+        Some(committed.clone())
+    );
+    assert_eq!(w.saved_edit("other", &edit).unwrap(), None);
+    let original = Transaction {
+        branch_id: "main".into(),
+        ..edit.clone()
+    };
+    assert_eq!(w.saved_edit("agent", &original).unwrap(), None);
     assert_eq!(w.branch_commit("draft", &edit, "agent").unwrap(), committed);
     edit.base_revision = 2;
     assert_eq!(

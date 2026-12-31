@@ -1224,6 +1224,17 @@ impl WorkspaceStore {
         Ok(())
     }
 
+    /// Match a planning request against the same durable key and canonical
+    /// payload as commit. A reused ID with different contents is an error.
+    pub fn saved_edit(&self, actor: &str, tx: &Transaction) -> OvpResult<Option<Receipt>> {
+        self.lookup_existing_request(
+            actor,
+            &tx.branch_id,
+            &tx.transaction_id,
+            &canonical_serialize(tx)?,
+        )
+    }
+
     fn lookup_existing_request(
         &self,
         actor: &str,

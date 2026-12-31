@@ -184,6 +184,11 @@ func verify() throws {
                (ready["transaction"] as? JSON)?["baseRevision"] as? Int == 2,
                "A cancelled gesture invalidated an independent draft")
     let savedDraft = try next.rpc("tools/call", ["name":"project_commit","arguments":request])
+    let completed = try plan()
+    try expect(completed["action"] as? String == "alreadyCommitted" &&
+               completed["committedRevision"] as? Int == 3 && completed["transaction"] == nil &&
+               (completed["receipt"] as? JSON)?["transactionId"] as? String == "trim_draft",
+               "Replanning a saved draft should recover the original receipt")
     let original = try unpack(ovp_snapshot_json(engine, "main")) as? JSON
     try expect((savedDraft["structuredContent"] as? JSON)?["revision"] as? Int == 3 &&
                original?["revision"] as? Int == 2, "Agent draft did not save independently")

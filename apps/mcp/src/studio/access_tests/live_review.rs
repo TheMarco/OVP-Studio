@@ -838,6 +838,107 @@ fn watching_a_draft_keeps_the_owner_live_without_reopening_original() {
 }
 
 #[test]
+fn coordination_recovers_the_saved_trim_after_a_lost_reply() {
+    let (s, _) = two();
+    let task = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main"}),
+    );
+    let mut trim = tx(
+        "trim_once",
+        2,
+        json!({"op":"clip.trim","sequenceId":"main",
+        "clipId":"shot","edge":"tail","mode":"place","delta":-2}),
+    );
+    trim["runId"] = task["runId"].clone();
+    let saved = s.call("project_commit", trim.clone());
+    assert_eq!(saved["revision"], 3, "{saved}");
+    let check = |tool: &str, head: i64| {
+        let result = s.call(tool, trim.clone());
+        assert_eq!(result["action"], "alreadyCommitted", "{result}");
+        assert_eq!(result["safe"], false);
+        assert_eq!(result["committedRevision"], 3);
+        assert_eq!(result["receipt"], saved);
+        assert_eq!(result["timeline"]["revision"], head);
+        assert!(result.get("transaction").is_none());
+        assert!(result["next"].as_str().unwrap().contains("Do not rebuild"));
+    };
+    check("edit_replan", 3);
+    // A result from an earlier task is still final after other edits land.
+    s.call(
+        "edit_release",
+        json!({"projectId":"film","branchId":"main","runId":task["runId"]}),
+    );
+    human(&s, tx("later", 3, fx("ending")));
+    for tool in ["edit_replan", "conflict_inspect"] {
+        check(tool, 4);
+        let mut changed = trim.clone();
+        changed["transaction"]["operations"][0]["delta"] = json!(-1);
+        assert_eq!(s.call(tool, changed)["code"], "ID_REUSE");
+    }
+    assert_eq!(s.call("project_commit", trim), saved);
+    let session = &s.host.session;
+    let p = session
+        .preview_head(&session.local_reviewer(), "main")
+        .unwrap();
+    assert_eq!(p.revision, 4);
+    assert_eq!(p.sequences["main"].clips["shot"].length, 6);
+}
+
+#[test]
+fn coordination_ignores_clip_labels_but_not_edits_to_the_footage() {
+    let (s, _) = two();
+    let status = |cursor: &Value| {
+        s.call(
+            "collaboration_status",
+            json!({
+                "projectId":"film","branchId":"main","sinceEvent":cursor
+            }),
+        )
+    };
+    for (base, target) in [
+        (2, json!({"clipIds":["shot"]})),
+        (3, json!({"startFrame":0,"endFrame":8})),
+    ] {
+        let mut args = target;
+        args["projectId"] = json!("film");
+        args["branchId"] = json!("main");
+        let task = s.call("edit_reserve", args);
+        assert_eq!(task["participants"][0]["reserved"], true);
+        human(
+            &s,
+            tx(
+                &format!("rename_{base}"),
+                base,
+                json!({"op":"clip.rename",
+            "sequenceId":"main","clipId":"shot","name":format!("Opening {base}")}),
+            ),
+        );
+        let after = status(&task["eventCursor"]);
+        let activity = &after["participants"][0];
+        assert_eq!(activity["targetsChanged"], false, "{after}");
+        assert_eq!(activity["reserved"], true);
+        assert!(activity.get("minimumBaseRevision").is_none());
+        assert_eq!(after["events"].as_array().unwrap().len(), 2);
+        assert_eq!(after["events"][1]["event"], "timeline.changed");
+    }
+    let mut mixed = tx(
+        "rename_and_move",
+        4,
+        json!({"op":"clip.rename",
+        "sequenceId":"main","clipId":"shot","name":"New name"}),
+    );
+    mixed["transaction"]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(mv("shot", 10));
+    human(&s, mixed);
+    let after = ctl(&s, json!({"command":"status"}));
+    assert_eq!(after["participants"][0]["targetsChanged"], true);
+    assert_eq!(after["participants"][0]["reserved"], false);
+}
+
+#[test]
 fn coordination_waits_for_live_work_and_replans_only_stale_inputs() {
     let (s, _) = two();
     let scope = json!({"projectId":"film","branchId":"main"});
