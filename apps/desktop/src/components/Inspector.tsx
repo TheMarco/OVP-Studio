@@ -48,7 +48,14 @@ export function Inspector({
 
   const track = sequence.tracks[clip.trackId];
   const isAudio = track?.kind === 'audio';
-  const grade = clip.effectOrder.find(id => clip.effects[id]?.type === 'color.grade');
+  // Numeric inputs in this editor replace a curve. Keep the guide on
+  // ordinary controls, away from automation and multi-clip edits.
+  const multiple = selection.includes(clipId) && selection.length > 1;
+  const grade = clip.effectOrder.find(id => {
+    const effect = clip.effects[id];
+    return effect?.type === 'color.grade' && effect.enabled !== false &&
+      !Object.values(effect.params).some(x=>x !== null && typeof x === 'object');
+  });
   // The portable inspector can adjust an existing LUT. Creating one also
   // requires a .cube path, which the generic numeric form cannot supply.
   const eligibleEffects = Object.entries(registry).filter(([kind, spec]) =>
@@ -126,7 +133,7 @@ export function Inspector({
           <button
             type="button"
             className={`btn btn-sm ${clip.enabled ? 'btn-primary' : ''}`}
-            onClick={() => onToggleEnable(clipId, !clip.enabled)}
+            data-help="clip-enable" onClick={() => onToggleEnable(clipId, !clip.enabled)}
           >
             {clip.enabled ? 'Enabled' : 'Disabled'}
           </button>
@@ -139,12 +146,12 @@ export function Inspector({
       </div>
 
       <div className="card">
-        <div data-help="effects" className="card-title-row">
+        <div data-help={multiple ? "effects-many" : "effects"} className="card-title-row">
           <span className="panel-title">Effects (schemas/inspector.json)</span>
           <span className="pill">{clip.effectOrder.length} active</span>
         </div>
 
-        <div data-help={!isAudio && !grade ? 'grade-add' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+        <div data-help={!multiple && !isAudio && !grade ? 'grade-add' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
           <label htmlFor="add-effect-select" className="sr-only">
             Choose effect to add
           </label>
@@ -204,14 +211,16 @@ export function Inspector({
                     });
                     const mixed = new Set(values).size > 1;
                     const rawVal = fx.params[paramKey];
+                    const plain = !multiple && fx.enabled !== false && fxId !== 'ovp_level' && !fxId.startsWith('duck_') &&
+                      (rawVal === undefined || typeof rawVal === 'number');
                     const numeric = typeof rawVal === 'number' ? rawVal : ctrl.default;
                     const inputId = `fx-${fxId}-${paramKey}`;
                     const sliderMin = Math.max(ctrl.min, paramKey === 'stops' ? -4 : paramKey === 'scale' ? 0.1 : paramKey === 'rotation' ? -180 : ctrl.min);
                     const sliderMax = Math.min(ctrl.max, paramKey === 'stops' ? 4 : paramKey === 'scale' ? 3 : paramKey === 'rotation' ? 180 : ctrl.max);
                     return (
                       <div key={paramKey} className="control-row"
-                        data-help={grade === fxId && ['temp','tint','saturation','contrast','liftR','gammaR','gainR'].includes(paramKey)
-                          ? 'grade-' + paramKey.replace(/R$/,'') : undefined}>
+                        data-help={!plain ? undefined : grade === fxId && ['temp','tint','saturation','contrast','liftR','gammaR','gainR'].includes(paramKey)
+                          ? 'grade-' + paramKey.replace(/R$/,'') : 'fx:' + fx.type + ':' + paramKey}>
                         <div className="control-head">
                           <label htmlFor={inputId} style={{ color: 'var(--text-secondary)' }}>
                             {paramKey}{mixed ? ' · Mixed' : ''}{values.length > 1 ? ' × ' + values.length : ''}

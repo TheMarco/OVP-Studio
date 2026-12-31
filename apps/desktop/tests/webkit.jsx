@@ -296,6 +296,55 @@ async function askStudio() {
     if(!document.querySelector('.ask-guide')?.textContent.includes('Look at gamma'))throw Error('Explanation carried over');
     if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
 
+    const gain={control:'fx:audio.gain:db',label:'Clip volume',panel:'Inspector',instruction:'Find db'};
+    function GainGuide(){
+      const [added,add]=useState(false);
+      const [multiple,multi]=useState(true);
+      const fx={type:'audio.gain',enabled:true,params:{db:0}};
+      const effects={ovp_level:fx, duck_voice:fx, curve:{...fx,params:{db:{keys:[{at:0,value:2}]}}},
+        ...(added ? {manual:fx} : {})};
+      const clip={name:'Music', trackId:'a', source:{kind:'asset'}, enabled:true,start:0,length:96000,
+        sourceIn:{n:0,d:1},speed:{n:1,d:1},effects,effectOrder:Object.keys(effects)};
+      const sequence={tracks:{a:{kind:'audio',name:'Music'}},clips:{song:clip,other:clip}};
+      return <div className="projects-workspace">
+        <GuideBar target={gain} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
+        <button onClick={()=>multi(false)}>Choose one</button>
+        <Inspector sequence={sequence} clip={clip} selection={multiple?['song','other']:['song']} clipId="song"
+          registry={{'audio.gain':inspectorRegistry['audio.gain']}}
+          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={()=>unexpected.push('parameter change')}
+          onRemoveEffect={()=>unexpected.push('effect removal')}/>
+      </div>
+    }
+    root.render(<GainGuide/>);
+    await focused('effects-many');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('just one clip'),'Guard multi-clip effect');
+    await click('Choose one');
+    await focused('effects');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('choose audio.gain'),'Offer a separate gain');
+    await click('+ Add');
+    await focused('fx:audio.gain:db');
+    if(!document.querySelector('[data-help-active] #fx-manual-db')||adds!==2||unexpected.length)
+      throw Error('Guide pointed at an existing curve or took action');
+
+    function ReferenceGuide(){
+      const [at,move]=useState(100);
+      const sequence={tracks:{a1:{kind:'audio'},a2:{kind:'audio'}},
+        clips:{music:{trackId:'a1',start:0,length:100},voice:{trackId:'a2',start:at,length:100}}};
+      const first={control:'reference',panel:'Tools',need:'audio',instruction:'Choose speech'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...first,steps:[first,{control:'duck-apply'}]}} back={()=>{}} done={()=>{}}
+          context={{selection:'audio'}} timeline={{sequence,selected:'music'}}/>
+        <button data-help="timeline" onClick={()=>move(80)}>Overlap</button>
+        <select data-help="reference"><option>Voice</option></select>
+      </div>;
+    }
+    root.render(<ReferenceGuide/>);
+    await focused('timeline');
+    if(!document.querySelector('.ask-guide').textContent.includes('same time'))throw Error('No overlap check');
+    await click('Overlap');
+    await focused('reference');
+
     function Starter(){
       const [open,setOpen]=useState(true);
       const [exporting,show]=useState(false);

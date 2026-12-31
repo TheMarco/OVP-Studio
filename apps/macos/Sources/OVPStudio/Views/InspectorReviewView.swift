@@ -120,6 +120,7 @@ struct InspectorReviewView: View {
                             }
                             .buttonStyle(.bordered)
                             .tint(clip.enabled ? StudioTheme.studioCyan : .gray)
+                            .helpSpotlight("clip-enable")
                             .controlSize(.small)
 
                             Button(showEntityJson ? "Hide JSON" : "Entity JSON") {
@@ -265,7 +266,7 @@ struct InspectorReviewView: View {
                         rawParam: effect.params[paramKey],
                         ctrl: ctrl,
                         localFrame: localF
-                    )
+                    ).helpSpotlight("parameter:\(effectId):\(paramKey)")
                 }
             }
         }

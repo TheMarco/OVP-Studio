@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { Sequence } from '../types';
 import { createPortal } from 'react-dom';
 import { AskStudio, type AskResume, type HelpContext, type HelpPanel } from './AskStudio';
 
@@ -17,7 +18,10 @@ export interface HelpDestination extends HelpStep {
 }
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number }
+// Only GuideBar reads this local snapshot. It is never sent to chat or the model.
+interface GuideTimeline { sequence:Sequence; selected:string|null }
 interface HostProps {
+  timeline?:GuideTimeline;
   open:boolean;
   onOpen:()=>void;
   onClose:()=>void;
@@ -27,7 +31,7 @@ interface HostProps {
 
 // Mounted inside a single project and cut. While its controls are visible
 // keep the answer in memory only until Done, dismissal, or unmount.
-export function HelpHost({open,onOpen,onClose,onReveal,context}:HostProps) {
+export function HelpHost({open,onOpen,onClose,onReveal,context,timeline}:HostProps) {
   const [tour,setTour] = useState<Tour>();
   if(open) return <AskStudio context={context} resume={tour?.chat} bookmark={tour} onReveal={onReveal}
     onClose={()=>{setTour(undefined);onClose()}}
@@ -37,11 +41,34 @@ export function HelpHost({open,onOpen,onClose,onReveal,context}:HostProps) {
       onClose();
     }}/>;
   if(!tour)return null;
-  return <GuideBar target={tour.target} start={tour.index} context={context} reveal={onReveal}
+  return <GuideBar target={tour.target} start={tour.index} context={context} timeline={timeline} reveal={onReveal}
     back={index=>{setTour({...tour,index});onOpen()}} done={()=>setTour(undefined)}/>;
 }
 
-function prepare(step:HelpStep, panel:HelpPanel, context?:HelpContext) {
+function soundSetup(target:HelpDestination, step:HelpStep, {sequence,selected}:GuideTimeline) {
+  const clip=selected && sequence.clips[selected];
+  if(!clip)return;
+  if((step.control.startsWith('level') || step.control.startsWith('remix')) &&
+    (clip.source.kind!=='asset' || clip.length>600*48000))
+    return 'Choose a recorded sound clip up to ten minutes long. For a long recording, work on a shorter section.';
+  if(step.control.startsWith('remix') && step.control!=='remix-apply'){
+    if(!clip.enabled || !sequence.tracks[clip.trackId].enabled)
+      return 'Choose music you can hear. Check Enabled on the clip and Mute in Mixer and delivery.';
+    if(clip.linkGroup || clip.speed.n!==clip.speed.d || clip.effectOrder.length || clip.fades ||
+      Object.values(sequence.transitions).some(t=>t.left===selected || t.right===selected))
+      return 'Add the original song by itself on a free audio track. Fit it before linking, changing speed or adding effects and fades.';
+  }
+  if(target.control==='reference'){
+    const ducking=target.steps?.some(s=>s.control==='duck-apply');
+    const compatible=Object.entries(sequence.clips).some(([id,c])=>id!==selected &&
+      sequence.tracks[c.trackId].kind==='audio' && (!ducking || (clip.start<c.start+c.length && c.start<clip.start+clip.length)));
+    if(!compatible)return ducking
+      ? 'Put speech and music on separate audio tracks so they play at the same time. Then select the music strip.'
+      : 'Put both recordings on the timeline, one on each audio track. Select the one you want to move.';
+  }
+}
+
+function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context?:HelpContext, timeline?:GuideTimeline) {
   if(!context)return;
   const need=step.need ?? (panel==='Color'?'picture':undefined);
   if(!need)return;
@@ -56,9 +83,12 @@ function prepare(step:HelpStep, panel:HelpPanel, context?:HelpContext) {
     return {control:'timeline',message:'Click a picture strip on a video track like V1. Click its middle, away from the edges.'};
   if(context.selection==='none')return {control:'timeline',message:'Click a clip on the timeline to select it.'};
   if(context.locked)return {control:'timeline',message:'That track is locked. Choose a clip on an unlocked track to edit it.'};
+  const message=need==='audio' && timeline && soundSetup(target,step,timeline);
+  if(message)return {control:'timeline',message};
 }
 
-export function GuideBar({target,start=target.start??0,reveal,back,done,context}:{
+export function GuideBar({target,start=target.start??0,reveal,back,done,context,timeline}:{
+  timeline?:GuideTimeline;
   target:HelpDestination;start?:number;context?:HelpContext;reveal?:(panel:HelpPanel)=>void;back:(index:number)=>void;done:()=>void;
 }) {
   const anchor=useRef<HTMLSpanElement>(null);
@@ -76,15 +106,16 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
     setIndex(next);
   };
   const delivery=step.control.startsWith('delivery-');
-  const setup=prepare(step,panel,context);
+  const setup=prepare(target,step,panel,context,timeline);
   const inExport=host?.dataset.guideHost==='export';
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inExport||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'source'|'tracks'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
     let shown:HTMLElement|undefined;
+    let shownKey:string|undefined;
     let frame=0;
     function locate(){
       if(!root)return;
@@ -112,10 +143,13 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
       // If the view is one click away, explain how to get there without
       // opening any file or discarding the current Source marks.
       const node=find(control) ?? (
-        panel==='Color' && !setup ? find('grade-add') :
+        panel==='Color' && !setup ? find('effects-many') ?? find('grade-add') :
+        control.startsWith('fx:') || control==='effects' ? find('effects-many') ?? find('effects') :
         panel==='Source' && !setup ? (control==='open-source' ? find('source') : find('open-source')) :
         ['ruler','zoom'].includes(control) ? find('tracks-view') : undefined);
-      if(node && node===shown)return;
+      // Inspector can change a row’s role without replacing its element.
+      if(node && node===shown && node.dataset.help===shownKey)return;
+      shownKey=node?.dataset.help;
       shown?.removeAttribute('data-help-active');
       shown=node;
       if(!node){setStatus(control==='relink'?'ready':'missing');return}
@@ -124,6 +158,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
       }
       node.setAttribute('data-help-active','');
       setStatus(node.dataset.help==='grade-add' ? 'setup'
+        : node.dataset.help==='effects-many' ? 'multiple'
+        : node.dataset.help==='effects' && control.startsWith('fx:') ? 'effect'
         : node.dataset.help==='open-source' && control!=='open-source' ? 'source'
         : node.dataset.help==='tracks-view' && control!=='tracks-view' ? 'tracks' : 'ready');
       cancelAnimationFrame(frame);
@@ -157,6 +193,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context}
     : 'This control isn’t visible here. Check your selection or return to the answer.';
   const preparation=delivery && !inExport ? 'Click Export at the top right to continue with this step.' :
     inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    status==='multiple' ? 'Click just one clip on the timeline so you only change that clip.' :
+    status==='effect' ? 'In Effects, choose '+step.control.split(':')[1]+' and click + Add. Leave automatic curves in place. Adding an effect changes this clip.' :
     status==='source' ? 'Click Source beside a recording to open its own viewer.' :
     status==='tracks' ? 'Choose Tracks above the timeline to see the ruler and zoom control.' :
     setup?.message;

@@ -49,7 +49,7 @@ export function BusMixer({revision,seq,run,save}:Props) {
       </div>}
     </section>
   }
-  return <details><summary>Buses and outputs</summary>
+  return <details data-help="buses"><summary>Buses and outputs</summary>
     <p>Route a track to a bus, then route the bus to master or another bus. Meter reads the next second.</p>
     <div><input value={name} placeholder="Bus name" onChange={e=>setName(e.target.value)}/>
       <button disabled={!name.trim()||name.trim()==='master'||buses.includes(name.trim())} onClick={()=>void run('routeAudio',{busId:name.trim()},()=>setName(''))}>Add bus</button></div>

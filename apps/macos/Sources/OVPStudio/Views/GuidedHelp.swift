@@ -65,11 +65,35 @@ struct GuidedHelp {
         }
     }
 
+    // Pick a specific Inspector row. Never send an editor to the generated
+    // curves for leveling or ducking. Only lessons about keys use keyed rows.
+    private var parameter: (type: String, name: String, keys: Bool)? {
+        let fields = step.control.split(separator: ":")
+        guard fields.count == 3, fields[0] == "fx" || fields[0] == "key" else { return nil }
+        return (String(fields[1]), String(fields[2]), fields[0] == "key")
+    }
+
+    @MainActor private func parameterRow(in store: StudioStore) -> String? {
+        guard let parameter, let clip = store.selectedClip else { return nil }
+        for id in clip.effectOrder.reversed() where id != "ovp_level" && !id.hasPrefix("duck_") {
+            guard let fx = clip.effects[id], fx.enabled, fx.type == parameter.type else { continue }
+            if !parameter.keys && !extractKeyframes(from: fx.params[parameter.name]).isEmpty { continue }
+            return "parameter:\(id):\(parameter.name)"
+        }
+        return nil
+    }
+
     @MainActor func spotlight(in store: StudioStore) -> String {
         if inExport && !store.showExportSheet { return "export" }
         if panel == "Source" && store.project?.assets.isEmpty == false {
             guard let asset = store.sourceViewer.asset, store.project?.assets[asset] != nil else { return "open-source" }
             if step.control == "open-source" || preparation(in: store) != nil { return "source" }
+        }
+        if parameter != nil, let clip = store.selectedClip,
+           let track = store.sequence?.tracks[clip.trackId], !track.locked,
+           (step.need == "audio" && track.kind == "audio" || step.need == "picture" && track.kind == "video") {
+            if !store.otherSelectedClips.isEmpty { return "timeline" }
+            return parameterRow(in: store) ?? "effects"
         }
         guard preparation(in: store) != nil else { return step.control }
         let hasClips = store.sequence?.clips.isEmpty == false
@@ -113,6 +137,43 @@ struct GuidedHelp {
                 }
                 guard let track else { return "Click a clip on the timeline to select it." }
                 if track.locked { return "That track is locked. Choose a clip on an unlocked track to edit it." }
+            }
+        }
+        if let parameter {
+            if !store.otherSelectedClips.isEmpty {
+                return "Click just one clip on the timeline so you only change that clip."
+            }
+            if parameterRow(in: store) == nil {
+                return "In Inspector, click + Add FX and choose \(parameter.type). Leave any automatic curves in place. Adding an effect changes this clip."
+            }
+        }
+        if step.need == "audio", let sequence = store.sequence, let id = store.selectedClipId,
+           let clip = sequence.clips[id] {
+            if step.control.hasPrefix("level") || step.control.hasPrefix("remix") {
+                if clip.source.kind != "asset" || clip.length > 600 * 48_000 {
+                    return "Choose a recorded sound clip up to ten minutes long. For a long recording, work on a shorter section."
+                }
+            }
+            if step.control.hasPrefix("remix") && step.control != "remix-apply" {
+                if !clip.enabled || sequence.tracks[clip.trackId]?.enabled != true {
+                    return "Choose music you can hear. Check Enabled on the clip and the audio track’s On switch."
+                }
+                if clip.linkGroup != nil || clip.speed.n != clip.speed.d || !clip.effects.isEmpty || clip.fades != nil
+                    || sequence.transitions.values.contains(where: { $0.left == id || $0.right == id }) {
+                    return "Add the original song by itself on a free audio track. Fit it before linking, changing speed or adding effects and fades."
+                }
+            }
+            if target.control == "reference" {
+                let ducking = target.steps.contains { $0.control == "duck-apply" }
+                let compatible = sequence.clips.contains { other, candidate in
+                    guard other != id, sequence.tracks[candidate.trackId]?.kind == "audio" else { return false }
+                    return !ducking || (clip.start < candidate.start + candidate.length && candidate.start < clip.start + clip.length)
+                }
+                if !compatible {
+                    return ducking
+                        ? "Put speech and music on separate audio tracks so they play at the same time. Then select the music strip."
+                        : "Put both recordings on the timeline, one on each audio track. Select the one you want to move."
+                }
             }
         }
         if panel == "Source" && step.control != "open-source" {

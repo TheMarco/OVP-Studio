@@ -612,3 +612,27 @@ fn source_guides_distinguish_the_timeline_and_media_pool() {
         assert_eq!(last[2]["control"], "source-favorite");
     }
 }
+
+#[test]
+fn competing_sounds_offer_real_controls_without_guessing_which_to_lower() {
+    for line in include_str!("questions.tsv").lines() {
+        let Some(question) = line.strip_prefix("audio-balance\t") else {
+            continue;
+        };
+        for editor in ["mac", "portable"] {
+            let a = ask(question, json!({"editor":editor,"projectOpen":true}));
+            assert_eq!(a["source"]["id"], "audio-balance", "{question}");
+            let choices = a["destinations"].as_array().unwrap();
+            assert_eq!(choices.len(), 3);
+            for (i, key) in ["effects", "mixer", "reference"].iter().enumerate() {
+                assert_eq!(choices[i]["control"], *key);
+                assert!(choices[i]["steps"].as_array().unwrap().len() > 1);
+            }
+            assert!(a["excerpts"].to_string().contains("separate sound strips"));
+            assert_eq!(
+                ask(question, json!({"editor":editor}))["destinations"],
+                json!([])
+            );
+        }
+    }
+}

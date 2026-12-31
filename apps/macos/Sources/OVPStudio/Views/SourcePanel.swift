@@ -549,7 +549,7 @@ struct EditorialPanel: View {
         Divider()
         HelpDisclosure("Batch proxies", "proxies") { ProxyBatchPanel(store: store) }
         CreativeTools(store: store)
-        HelpDisclosure("Mixer and delivery", "mixer", reveals: ["still"]) {
+        HelpDisclosure("Mixer and delivery", "mixer", reveals: ["still", "buses"]) {
           if let seq = store.sequence {
             ForEach(seq.trackOrder, id: \.self) { tid in
               if let t = seq.tracks[tid], let mix = t.mix {
@@ -594,11 +594,11 @@ struct EditorialPanel: View {
       Button("Clean") { store.sourceViewer.auditionVoice(store, id: id, clean: true) }
       Button("Stop") { store.sourceViewer.stop() }
     }.helpSpotlight("clean")
-    Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }
+    Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }.helpSpotlight("clean-save")
     Text("Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.")
       .foregroundStyle(.secondary)
     if let clip = store.sequence?.clips[id], clip.source.assetId != nil {
-      HelpDisclosure("Dynamic loudness", "level") {
+      HelpDisclosure("Dynamic loudness", "level", reveals: ["level-check", "level-apply"]) {
         Text("Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.")
           .foregroundStyle(.secondary)
         Text("Target \(Int(targetLufs)) LUFS")
@@ -613,17 +613,17 @@ struct EditorialPanel: View {
                 message = String(format: "Gain %.1f to %.1f dB", lo, hi)
               }
             }
-          }
+          }.helpSpotlight("level-check")
           Button(hasLevel ? "Update leveling" : "Apply leveling") {
             store.editAction("levelAudio", ["targetLufs": targetLufs, "maxGainDb": maxGainDb, "apply": true])
-          }
+          }.helpSpotlight("level-apply")
         }
         if hasLevel {
           Button("Remove leveling") { store.editAction("levelAudio", ["remove": true, "apply": true]) }
         }
       }
     }
-    HelpDisclosure("Fit music to length", "remix") {
+    HelpDisclosure("Fit music to length", "remix", reveals: ["remix-check", "remix-apply"]) {
       Text("Keep the intro and ending. Join similar beats with editable crossfades.")
         .foregroundStyle(.secondary)
       HStack {
@@ -639,11 +639,11 @@ struct EditorialPanel: View {
             message = "\(frames) frames · \(joins) joins"
             if joins > 0 { remixCheck = key }
           }
-        }.disabled(remixLength <= 0)
+        }.disabled(remixLength <= 0).helpSpotlight("remix-check")
         Button("Apply fit") {
           remixCheck = ""
           store.editAction("remixMusic", ["length": remixLength, "apply": true])
-        }.disabled(remixCheck != key)
+        }.disabled(remixCheck != key).helpSpotlight("remix-apply")
       }
     }
     Picker("Voice / reference", selection: $reference) {
@@ -659,7 +659,7 @@ struct EditorialPanel: View {
     Picker("Sync by", selection: $syncMethod) {
       Text("Waveform").tag("waveform")
       Text("Timecode").tag("timecode")
-    }.pickerStyle(.segmented)
+    }.pickerStyle(.segmented).helpSpotlight("sync-method")
     HStack {
       Button("Check sync") {
         store.editAction("syncAudio", ["referenceId": reference, "method": syncMethod]) { r in
@@ -678,8 +678,8 @@ struct EditorialPanel: View {
         store.editAction(
           "syncAudio", ["referenceId": reference, "method": syncMethod, "apply": true])
       }
-    }.disabled(reference.isEmpty)
-    DisclosureGroup("Align by hand") {
+    }.disabled(reference.isEmpty).helpSpotlight("sync-check")
+    HelpDisclosure("Align by hand", "sync-hand") {
       Text("Enter the clap time from the start of each audio clip.")
       HStack {
         Text("Reference ms")
@@ -716,12 +716,12 @@ struct EditorialPanel: View {
     }.disabled(reference.isEmpty)
       .onChange(of: "\(reference)/\(attack)/\(release)/\(duck)/\(store.project?.revision ?? -1)") {
         _, _ in envelope = []
-      }
+      }.helpSpotlight("duck-preview")
     if envelope.count > 1 { CurvePreview(keys: envelope) }
-    Slider(value: $duck, in: 1...24, step: 1).accessibilityLabel("Music reduction in dB")
+    Slider(value: $duck, in: 1...24, step: 1).accessibilityLabel("Music reduction in dB").helpSpotlight("duck-amount")
     Button("Duck music by \(Int(duck)) dB") {
       store.editAction("duckMusic", ducking)
-    }.disabled(reference.isEmpty)
+    }.disabled(reference.isEmpty).helpSpotlight("duck-apply")
   }
   @ViewBuilder private var picture: some View {
     Divider()

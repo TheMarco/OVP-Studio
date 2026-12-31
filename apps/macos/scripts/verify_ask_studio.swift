@@ -152,6 +152,41 @@ struct VerifyAskStudio {
         }
         let source = GuidedHelp(target: ranges, chat: resumed, startingAt: start)
         precondition(source.preparation(in: store)?.contains("Import") == true && source.spotlight(in: store) == "import")
+        // Simulate an automated mix in the view model, without changing the project on disk.
+        guard var demo = store.project, var sequence = store.sequence,
+              var audio = store.selectedClip, let audioTrack = sequence.tracks.first(where: { $0.value.kind == "audio" })?.key else {
+            throw StudioError(message: "Missing guide fixture")
+        }
+        audio.trackId = audioTrack
+        audio.length = 48_000
+        let gain = EffectModel(type: "audio.gain", version: "1.0.0", enabled: true, params: ["db": .int(0)])
+        var curve = gain
+        curve.params["db"] = .object(["keys": .array([.object(["at": .int(0), "value": .int(-4)])])])
+        audio.effects = ["ovp_level": gain, "duck_voice": gain, "curve": curve]
+        audio.effectOrder = ["ovp_level", "duck_voice", "curve"]
+        sequence.clips = ["music": audio]
+        demo.sequences[demo.mainSequenceId] = sequence
+        store.project = demo
+        store.selectedClipId = "music"
+        await resumed.ask("How do I adjust clip volume?", context: HelpContext(store))
+        guard let volume = resumed.turns.last?.answer.destinations.first,
+              let at = volume.steps.firstIndex(where: { $0.control == "fx:audio.gain:db" }) else {
+            throw StudioError(message: "Missing gain guide")
+        }
+        let gainGuide = GuidedHelp(target: volume, chat: resumed, startingAt: at)
+        precondition(gainGuide.spotlight(in: store) == "effects" && gainGuide.preparation(in: store) != nil)
+        await resumed.ask("How do I duck background music?", context: HelpContext(store))
+        guard let dip = resumed.turns.last?.answer.destinations.first else { throw StudioError(message: "Missing music guide") }
+        let duck = GuidedHelp(target: dip, chat: resumed)
+        precondition(duck.spotlight(in: store) == "timeline" && duck.preparation(in: store) != nil)
+        audio.effects["plain"] = gain
+        audio.effectOrder.append("plain")
+        sequence.clips["music"] = audio
+        sequence.clips["speech"] = audio
+        demo.sequences[demo.mainSequenceId] = sequence
+        store.project = demo
+        precondition(gainGuide.spotlight(in: store) == "parameter:plain:db")
+        precondition(duck.spotlight(in: store) == "reference" && duck.preparation(in: store) == nil)
         chat.text = "Private text"
         chat.close()
         await chat.ask("How do I split a clip?", context: context)

@@ -142,26 +142,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "connect", "Toolbar", "Connect Agent",
             "Open Connect Agent to review connections and access. Pair only an agent you trust.",
         ),
-        "dynamic-loudness" => (
-            "level", "Tools", "Dynamic loudness",
-            "Select the audio clip you want to level. Set the target loudness and maximum gain.",
-        ),
-        "music-fit" => (
-            "remix", "Tools", "Fit music to length",
-            "Select an unlinked music clip at normal speed. Set the duration and choose Check fit.",
-        ),
-        "clean" => (
-            "clean", "Tools", "Voice cleanup",
-            "Select an audio clip and park inside it. Compare Original and Clean before saving a WAV.",
-        ),
-        "ducking" => (
-            "reference", "Tools", "Ducking",
-            "Select the music clip on the timeline. Choose the overlapping voice clip as the reference.",
-        ),
-        "sync" => (
-            "reference", "Tools", "Audio sync",
-            "Select the audio clip you want to move. Choose the recording that should stay in place as the reference.",
-        ),
         "stabilize" if asks_about(&["optical", "flow", "interpolation", "blend", "retimed"]) => (
             "retime", "Tools", "Retimed frames",
             "Select a video clip with a speed change. Choose Sample, Blend or Optical flow to control frame interpolation.",
@@ -218,21 +198,11 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "effects", "Inspector", "Video effects",
             "Select the picture clip. Use the existing effect if present, or add it from this section.",
         ),
-        "volume" => (
-            "effects", "Inspector", "Clip volume",
-            "Select an audio clip. Use audio.gain in the Inspector to adjust the level.",
-        ),
         "still-frame" => (
             "still",
             "Tools",
             "Still PNG",
             "Pause on the frame you want. Choose Still PNG… to pick a filename.",
-        ),
-        "voiceover" | "missing-take" => (
-            "voiceover",
-            "Tools",
-            "Voiceover",
-            "Move the playhead to your start frame. Recording starts only when you press Record.",
         ),
         "close-color" if editor == Editor::Mac => (
             "edit-mode", "Toolbar", "Back to Edit",

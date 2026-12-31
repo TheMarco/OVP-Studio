@@ -159,10 +159,34 @@ pub(crate) fn respond(
             lesson.begin_at(start);
         }
     }
-    let (hint, panel) = if can_navigate {
-        guidance(topic.id.as_str(), &question.context, target)
-    } else {
+    let mut destinations = Vec::new();
+    let (hint, panel) = if !can_navigate {
         (None, None)
+    } else if topic.id == "audio-balance" {
+        if question.context.project_open {
+            for (id, label) in [
+                ("volume", "One sound clip"),
+                ("mix", "A whole track"),
+                ("ducking", "Dip music during speech"),
+            ] {
+                if let Some(mut tour) = crate::lessons::find(id, native) {
+                    tour.label = label;
+                    destinations.push(tour);
+                }
+            }
+            (
+                Some("On one sound strip, both sounds change together. On separate strips, choose what to change."),
+                None,
+            )
+        } else {
+            (
+                Some("Open your project to follow any of these three guides."),
+                None,
+            )
+        }
+    } else {
+        destinations.extend(target.filter(|_| question.context.project_open));
+        guidance(topic.id.as_str(), &question.context, target)
     };
     let excerpts = if !topic.editors.is_empty() {
         visible
@@ -185,10 +209,7 @@ pub(crate) fn respond(
         .flatten();
     Ok(Answer {
         mode,
-        destinations: target
-            .filter(|_| question.context.project_open)
-            .into_iter()
-            .collect(),
+        destinations,
         scopes,
         passage_ids,
         source: Some(topic),
@@ -389,6 +410,7 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
             || matches!(
                 topic.id.as_str(),
                 "dynamic-loudness"
+                    | "audio-balance"
                     | "install"
                     | "voiceover"
                     | "media-transitions"

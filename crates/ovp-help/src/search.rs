@@ -155,6 +155,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
             ["edit" | "editing", "access" | "permission" | "permissions" | "connection" | "pairing", ..] => {
                 (remaining[1], 2)
             }
+            ["not" | "isn't" | "wasn't" | "aren't", "loud", "enough", ..] => ("quiet", 3),
             ["roll", "back", ..] => ("rollback", 2),
             ["play", "back", ..] => ("playback", 2),
             ["tell" | "ask", "you", ..] => ("instruct", 2),
@@ -523,6 +524,39 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         || (contains(&["ai"])
             && (has(raw, &["help", "chat", "ask", "local"]) || asks_to(&["download", "install"])));
     if !model {
+        // Offer a choice of scopes for two competing sources. A single
+        // recording with alternating loud and quiet passages needs leveling.
+        let competing =
+            contains(&["music"]) && contains(&["voice", "speech", "dialogue", "narrate"]);
+        let uneven = contains(&["loud"]) && contains(&["quiet", "soft", "whisper"]);
+        let comparison = has(raw, &["than", "compared", "relative", "versus", "vs"])
+            && contains(&[
+                "loud", "louder", "quiet", "soft", "lower", "volume", "level",
+            ]);
+        if (competing && (uneven || comparison || contains(&["balance"])))
+            || (contains(&["balance"]) && contains(&["two"]) && contains(&["sound"]))
+        {
+            return Some("audio-balance");
+        }
+        if uneven
+            && has(
+                raw,
+                &[
+                    "then",
+                    "sometimes",
+                    "alternates",
+                    "parts",
+                    "sections",
+                    "lines",
+                    "changes",
+                    "goes",
+                    "between",
+                    "moment",
+                ],
+            )
+        {
+            return Some("dynamic-loudness");
+        }
         return None;
     }
     let setup = asks_to(&[
@@ -864,6 +898,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
                     (local_model && !named_agent)
                         || (!agent_recovery && (service || has(&query, &["playback"])))
                 }
+                "audio-balance" => preferred != Some("audio-balance"),
                 "help-privacy" => !about_help,
                 _ => false,
             }

@@ -396,15 +396,15 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
                   void sound.current.play().catch(e=>setMessage(messageFor(e)));
                 })
               }}>{label}</button>)}<button onClick={stop}>Stop</button></div>
-              <button onClick={()=>void printOutput('clean',selected??'')}>Save cleaned voice WAV…</button>
+              <button data-help="clean-save" onClick={()=>void printOutput('clean',selected??'')}>Save cleaned voice WAV…</button>
               <p>Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.</p>
               {clip.source.kind==='asset'&&<details data-help="level"><summary>Dynamic loudness</summary>
                 <p>Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.</p>
                 <label>Target {targetLufs} LUFS<input type="range" min={-36} max={-10} value={targetLufs} onChange={e=>setTargetLufs(+e.target.value)}/></label>
                 <label>Max gain {maxGainDb} dB<input type="range" min={1} max={18} value={maxGainDb} onChange={e=>setMaxGainDb(+e.target.value)}/></label>
-                <div><button disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb},r=>
+                <div><button data-help="level-check" disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb},r=>
                   setMessage('Gain '+Number(r.minDb).toFixed(1)+' to '+Number(r.maxDb).toFixed(1)+' dB'))}>Check gain</button>
-                  <button disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb,apply:true})}>{clip.effects.ovp_level?'Update leveling':'Apply leveling'}</button>
+                  <button data-help="level-apply" disabled={busy} onClick={()=>void run('levelAudio',{targetLufs,maxGainDb,apply:true})}>{clip.effects.ovp_level?'Update leveling':'Apply leveling'}</button>
                   {clip.effects.ovp_level&&<button disabled={busy} onClick={()=>void run('levelAudio',{remove:true,apply:true})}>Remove leveling</button>}
                 </div>
               </details>}
@@ -412,29 +412,29 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
                 <p>Keep the intro and ending. Join similar beats with editable crossfades.</p>
                 <label>Target frames<input type="number" min="1" step="1" value={remixLength}
                   onChange={e=>setRemixLength(Number(e.target.value))}/></label>
-                <div><button disabled={busy || !Number.isSafeInteger(remixLength) || remixLength<=0}
+                <div><button data-help="remix-check" disabled={busy || !Number.isSafeInteger(remixLength) || remixLength<=0}
                   onClick={()=>void run('remixMusic',{length:remixLength},r=>{
                     setMessage(String(r.actualFrames)+' frames · '+String(r.joins)+' joins');
                     setCheckedFit(Number(r.joins)>0?fitKey:'');
                   })}>Check fit</button>
-                  <button disabled={busy || checkedFit!==fitKey}
+                  <button data-help="remix-apply" disabled={busy || checkedFit!==fitKey}
                     onClick={()=>void run('remixMusic',{length:remixLength,apply:true})}>Apply fit</button>
                 </div>
               </details>
               <h3>Voice or reference track</h3>
               <div><select data-help="reference" aria-label="Reference" value={reference} onChange={e=>setReference(e.target.value)}><option value="">Choose another clip</option>
                 {Object.entries(seq.clips).filter(([id,c])=>id!==selected&&seq.tracks[c.trackId].kind==='audio').map(([id,c])=><option value={id} key={id}>{c.name} · {id}</option>)}</select></div>
-              <label>Sync by <select value={syncMethod} onChange={e=>{setSyncMethod(e.target.value);setMessage('')}}>
+              <label>Sync by <select data-help="sync-method" value={syncMethod} onChange={e=>{setSyncMethod(e.target.value);setMessage('')}}>
                 <option value="waveform">Waveform</option><option value="timecode">Timecode</option>
               </select></label>
-              <div><button disabled={!reference||busy} onClick={()=>void run('syncAudio',{referenceId:reference,method:syncMethod},r=>{
+              <div data-help="sync-check"><button disabled={!reference||busy} onClick={()=>void run('syncAudio',{referenceId:reference,method:syncMethod},r=>{
                 const details=['Shift '+(Number(r.shiftSamples)/48).toFixed(1)+' ms'];
                 if(typeof r.confidence==='number')details.push(Math.round(r.confidence*100)+'% match');
                 if(typeof r.endResidualSamples==='number')details.push('end '+(r.endResidualSamples/48).toFixed(1)+' ms');
                 setMessage(details.join(' · '));
               })}>Check sync</button>
               <button disabled={!reference||busy} onClick={()=>void run('syncAudio',{referenceId:reference,method:syncMethod,apply:true})}>Align</button></div>
-              <details><summary>Align by hand</summary>
+              <details data-help="sync-hand"><summary>Align by hand</summary>
                 <p>Enter the clap time from the start of each audio clip.</p>
                 <div>Reference ms<input aria-label="Reference clap ms" type="number" min={0} value={refClap} onChange={e=>setRefClap(+e.target.value)}/></div>
                 <div>Take ms<input aria-label="Take clap ms" type="number" min={0} value={takeClap} onChange={e=>setTakeClap(+e.target.value)}/></div>
@@ -442,10 +442,10 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
               </details>
               <div>Attack ms<input type="number" min={1} max={5000} value={attack} onChange={e=>setAttack(+e.target.value)}/>
                 Release ms<input type="number" min={1} max={10000} value={release} onChange={e=>setRelease(+e.target.value)}/></div>
-              <button disabled={!reference} onClick={()=>void run('duckMusic',{...ducking,apply:false},r=>setEnvelope(r.curve as {at:number;value:number}[]))}>Preview gain curve</button>
+              <button data-help="duck-preview" disabled={!reference} onClick={()=>void run('duckMusic',{...ducking,apply:false},r=>setEnvelope(r.curve as {at:number;value:number}[]))}>Preview gain curve</button>
               {envelope.length>1&&<Curve keys={envelope}/>}
-              <div><input type="range" aria-label="Reduction in dB" min={1} max={24} value={reduction} onChange={e=>setReduction(+e.target.value)}/>
-                <button disabled={!reference} onClick={()=>void run('duckMusic',ducking)}>Duck by {reduction} dB</button></div>
+              <div><input data-help="duck-amount" type="range" aria-label="Reduction in dB" min={1} max={24} value={reduction} onChange={e=>setReduction(+e.target.value)}/>
+                <button data-help="duck-apply" disabled={!reference} onClick={()=>void run('duckMusic',ducking)}>Duck by {reduction} dB</button></div>
             </>:clip.source.kind==='asset'&&<>
               <div data-help="retime">Retimed frames
                 <button onClick={()=>void run('interpolation',{mode:'sample'})}>Sample</button>
