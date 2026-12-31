@@ -74,4 +74,7 @@
 .ask-guide strong {color:var(--accent-committed)}
 .ask-guide span {flex:1}
 .ask-guide button {flex-shrink:0}
+.ask-guide-steps {display:flex;gap:8px;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ask-guide strong {flex-shrink:0}
+.control-row[data-help-active] {outline-offset:3px}
 [data-help-active] {outline:2px solid var(--accent-committed) !important;outline-offset:-1px;border-radius:5px;scroll-margin:10px}

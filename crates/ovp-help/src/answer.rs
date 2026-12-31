@@ -425,6 +425,7 @@ fn guidance(
             | "speed"
             | "crop"
             | "color"
+            | "white-balance"
             | "exposure"
             | "color-match"
     );

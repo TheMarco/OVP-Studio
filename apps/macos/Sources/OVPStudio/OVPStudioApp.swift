@@ -361,15 +361,15 @@ struct StudioRootView: View {
                             .frame(minWidth: 290, idealWidth: 340, maxWidth: 430)
                     }
                 }
-                .frame(minHeight: 300, idealHeight: 460)
+                .frame(minHeight: store.workspaceMode == .color ? 210 : 300, idealHeight: 460)
 
                 MultitrackTimelineView(store: store)
-                    .frame(minHeight: 200, idealHeight: store.workspaceMode == .color ? 220 : 320)
+                    .frame(minHeight: store.workspaceMode == .color ? 140 : 200, idealHeight: store.workspaceMode == .color ? 220 : 320)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if store.workspaceMode == .color {
-                ColorGradingDockView(store: store).helpSpotlight("color")
+                ColorGradingDockView(store: store)
             }
 
             BottomTransportView(store: store)

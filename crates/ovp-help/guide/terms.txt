@@ -87,7 +87,9 @@ restore|recover project|reopen project|lost changes|missing edits|latest cut|los
 credits|FilmCraft|craft libs|attribution
 workflow-credits|OpenCut|Kdenlive|OpenShot|MLT
 component-credits|open source licenses|acknowledgements|copyright|third party notices
-color|grade|grading|color grading|color correction|color correct|grade footage|color tab|color wheels|white balance|temperature|tint|shadows|midtones|highlights|saturation|contrast|color cast|black and white|warm up footage|correct a shot|desaturate|monochrome|colour grade|adjust color|warmer|cooler|warm video|skin tones|cool down shot
+color|grade|grading|color grading|color correction|color correct|grade footage|color tab|color wheels|shadows|midtones|highlights|saturation|contrast|color cast|black and white|warm up footage|correct a shot|desaturate|monochrome|colour grade|adjust color|skin tones
+white-balance|white balance|temperature|temp|temp slider|tint|tint slider|white looks blue|white looks green|white looks pink|yellow tint|blue tint|green cast|too yellow|too blue|warmer|cooler|warm video|cool down shot|whitebalance|white and gray
+close-color|close color|close grading|hide color|hide grade panel|color panel bottom|hide grading panel|get rid color grade panel|close color panel|exit color|back to edit|close the color wheels|hide color wheels|more timeline space
 color-lut|lut|luts|cube|apply lut|lut mix|look up table
 color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|video scopes
 color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference

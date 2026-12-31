@@ -54,10 +54,27 @@ struct VerifyAskStudio {
             throw StudioError(message: "Missing color guidance")
         }
         chat.text = "Next question"
-        let saved = GuidedHelp(target: target, chat: chat)
+        var saved = GuidedHelp(target: target, chat: chat)
         precondition(AskStudioModel.reveal(target.panel, in: store))
         precondition(store.workspaceMode == .color && store.activeRightTab == .inspector && store.showRightSidebar)
         precondition(store.project?.revision == revision && store.selectedClipId == "opening")
+        precondition(saved.step.control == "grade-temp" && saved.target.steps.count == 4)
+        saved.move(by: -1)
+        precondition(saved.index == 0)
+        saved.move(by: 1)
+        precondition(saved.step.control == "grade-tint")
+        saved.move(by: 1)
+        precondition(saved.step.control == "grade-saturation")
+        saved.move(by: 1)
+        saved.move(by: 1)
+        precondition(saved.step.control == "grade-contrast" && store.project?.revision == revision)
+        let originalFrame = store.currentFrame
+        guard let shot = store.selectedClip else { throw StudioError(message: "Missing test clip") }
+        store.currentFrame = shot.start + shot.length
+        precondition(saved.preparation(in: store) != nil)
+        store.currentFrame = shot.start
+        precondition(saved.preparation(in: store) == nil)
+        store.currentFrame = originalFrame
         let resumed = AskStudioModel(resuming: saved)
         precondition(resumed.turns.last?.text == grading && resumed.text == "Next question")
         store.sourceViewer.asset = store.project?.assets.keys.first

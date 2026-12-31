@@ -1,6 +1,7 @@
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useRef, useState } from 'react';
-import { HelpHost } from '../src/components/GuidedHelp';
+import { Inspector } from '../src/components/Inspector';
+import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
 import { AskStudio } from '../src/components/AskStudio';
 import { Timeline } from '../src/components/Timeline';
 import { HistoryPanel } from '../src/components/CutsPanel';
@@ -237,6 +238,42 @@ async function askStudio() {
     if(!still.closest('details')?.open || still.dataset.help!=='still') throw Error('Still PNG not revealed');
     await click('Done');
     if(document.querySelector('.ask-guide,[data-help-active],.ask-studio')||unexpected.length)throw Error('Guide leaked state or took action '+unexpected);
+    // A guide can explain adding an effect, but only the user can add it.
+    // Once available, the same guide should follow the individual sliders.
+    const controls=['temp','tint','saturation','contrast'];
+    const target={control:'color',label:'Color grading',steps:controls.map(name=>({
+      control:'grade-'+name,label:name,instruction:'Look at '+name
+    }))};
+    const registry={'color.grade':{target:'video',version:1,controls:Object.fromEntries(controls.map(key=>[
+      key,{default:0,min:-1,max:1,step:0.01,unit:''}
+    ]))}};
+    let adds=0;
+    function GradeGuide(){
+      const [added,add]=useState(false);
+      const clip={name:'Take', trackId:'v1', source:{kind:'generator'},enabled:true,start:0,length:48,
+        sourceIn:{n:0,d:1},speed:{n:1,d:1},effects:added?{grade:{type:'color.grade',params:{}}}:{},effectOrder:added?['grade']:[]};
+      const sequence={tracks:{v1:{kind:'video',name:'Picture'}},clips:{take:clip}};
+      return <div className="projects-workspace">
+        <GuideBar target={target} back={()=>{}} done={()=>{}}/>
+        <Inspector sequence={sequence} clip={clip} selection={['take']} clipId="take" registry={registry}
+          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={()=>unexpected.push('parameter change')}
+          onRemoveEffect={()=>unexpected.push('effect removal')}/>
+      </div>
+    }
+    root.render(<GradeGuide/>);
+    const focused=id=>until(()=>document.querySelector('[data-help-active]')?.dataset.help===id,id);
+    await focused('grade-add');
+    if(adds || !document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Skipped required grade setup');
+    await click('+ Add');
+    await focused('grade-temp');
+    for(const next of ['tint','saturation','contrast']){
+      await click('Next');
+      await focused('grade-'+next);
+      if(document.querySelectorAll('[data-help-active]').length!==1)throw Error('Stale highlight');
+    }
+    await click('Previous');
+    await focused('grade-saturation');
+    if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
 
   } finally {
     root.render(null);

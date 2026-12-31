@@ -10,8 +10,9 @@ struct ProjectWorkspaceView: View {
                 ProjectTabs(workspace: workspace)
             }
             if let guide, !workspace.showingHelp {
-                HelpGuideBar(target: guide.target, back: { workspace.showingHelp = true },
-                             done: { self.guide = nil })
+                HelpGuideBar(guide: guide, preparation: guide.preparation(in: workspace.active),
+                             move: { self.guide?.move(by: $0) },
+                             back: { workspace.showingHelp = true }, done: { self.guide = nil })
             }
             if let message = workspace.message {
                 HStack {
@@ -32,10 +33,16 @@ struct ProjectWorkspaceView: View {
             }
         }
         .background(StudioTheme.bgVoid)
-        .environment(\.helpSpot, workspace.showingHelp ? nil : guide?.target.control)
+        .environment(\.helpSpot, workspace.showingHelp ? nil : guide?.step.control)
         .sheet(isPresented: $workspace.showingHelp) {
             AskStudioView(store: workspace.active, resuming: guide) { next in guide = next }
                 .onAppear { guide = nil }
+        }
+        .onChange(of: workspace.active?.workspaceMode) { _, mode in
+            if (guide?.target.panel == "Color" && mode != .color)
+                || (guide?.target.control == "edit-mode" && mode == .edit) {
+                guide = nil
+            }
         }
         .onChange(of: workspace.active?.selfID) { guide = nil; workspace.showingHelp = false }
         .onChange(of: workspace.active?.activeBranch) { guide = nil; workspace.showingHelp = false }

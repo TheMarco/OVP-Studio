@@ -1,7 +1,12 @@
 import SwiftUI
 
+struct HelpStep: Decodable, Equatable {
+    let control, label, instruction: String
+}
+
 struct HelpDestination: Decodable, Equatable, Identifiable {
     let control, panel, label, instruction: String
+    let steps: [HelpStep]
     var id: String { control }
 }
 
@@ -14,6 +19,38 @@ struct GuidedHelp {
     let manualOnly: Bool
     let inviteDismissed: Bool
 
+    private(set) var index = 0
+
+    var step: HelpStep {
+        guard target.steps.indices.contains(index) else {
+            return HelpStep(control: target.control, label: target.label, instruction: target.instruction)
+        }
+        return target.steps[index]
+    }
+
+    mutating func move(by offset: Int) {
+        guard target.steps.indices.contains(index + offset) else { return }
+        index += offset
+    }
+
+    // The Color workspace can still be showing a selected shot outside
+    // the playhead range. Don't suggest moving a slider the viewer can't show.
+    @MainActor func preparation(in store: StudioStore?) -> String? {
+        guard target.panel == "Color", target.control != "grade-scopes", let store else { return nil }
+        guard let shot = store.activeVideoClipAtPlayhead,
+              let track = store.sequence?.tracks[shot.clip.trackId] else {
+            return "Click a video clip, then click the time ruler above it so the red line crosses the clip."
+        }
+        guard track.enabled && shot.clip.enabled else {
+            return "The picture is hidden. Choose a visible video clip to see your adjustments."
+        }
+        guard !track.locked else { return "This track is locked. Select a video clip on an unlocked track." }
+        guard store.currentFrame >= shot.clip.start, store.currentFrame - shot.clip.start < shot.clip.length else {
+            return "Click the time ruler above your selected clip so the red line crosses it and you can see your changes."
+        }
+        return nil
+    }
+
     @MainActor init(target: HelpDestination, chat: AskStudioModel) {
         self.target = target
         turns = chat.turns
@@ -24,18 +61,34 @@ struct GuidedHelp {
 }
 
 struct HelpGuideBar: View {
-    let target: HelpDestination
+    let guide: GuidedHelp
+    let preparation: String?
+    let move: (Int) -> Void
     let back, done: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            Label(target.label, systemImage: "scope").fontWeight(.semibold)
-                .foregroundStyle(StudioTheme.studioCyan)
-            Text(target.instruction).foregroundStyle(StudioTheme.textPrimary)
+        let multiple = guide.target.steps.count > 1
+        HStack(spacing: 12) {
+            Label(preparation == nil ? guide.step.label : "Choose a shot", systemImage: "scope")
+                .fontWeight(.semibold).foregroundStyle(StudioTheme.studioCyan)
+                .fixedSize()
+            Text(preparation ?? guide.step.instruction)
+                .foregroundStyle(StudioTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Button("Back to answer", action: back)
-            Button("Done", action: done)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if multiple {
+                HStack(spacing: 8) {
+                    Button("Previous") { move(-1) }.disabled(guide.index == 0)
+                    Text("\(guide.index + 1) of \(guide.target.steps.count)")
+                        .monospacedDigit().foregroundStyle(StudioTheme.textSecondary)
+                    Button("Next") { move(1) }
+                        .disabled(guide.index + 1 >= guide.target.steps.count || preparation != nil)
+                }.fixedSize()
+                Divider().frame(height: 18)
+            }
+            Button("Back to answer", action: back).fixedSize()
+            Button("Done", action: done).fixedSize()
+                .help("End the guide and clear the chat. The panel stays open.")
         }
         .padding(.horizontal, 16).padding(.vertical, 7)
         .background(StudioTheme.bgHeader)
@@ -69,7 +122,7 @@ private struct HelpSpotlight: ViewModifier {
                 if active {
                     RoundedRectangle(cornerRadius: 6)
                         .strokeBorder(StudioTheme.studioCyan, lineWidth: 2)
-                        .padding(scroll == nil ? 0 : -3)
+                        .padding(scroll != nil || name.hasPrefix("grade-") ? -3 : 0)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }

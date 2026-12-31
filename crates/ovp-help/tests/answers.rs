@@ -379,3 +379,71 @@ fn show_me_targets_follow_the_question_and_require_an_open_project() {
         assert_eq!(answer["destinations"], json!([]), "{question}");
     }
 }
+
+#[test]
+fn beginner_color_guide_names_controls_in_order_and_closes_without_resetting() {
+    for editor in ["mac", "portable"] {
+        let c = json!({"projectOpen":true,"editor":editor,"selection":"picture"});
+        let grade = ask("how do I do color grading?", c.clone());
+        let steps = grade["destinations"][0]["steps"].as_array().unwrap();
+        let targets: Vec<_> = steps
+            .iter()
+            .map(|s| s["control"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            targets,
+            [
+                "grade-temp",
+                "grade-tint",
+                "grade-saturation",
+                "grade-contrast"
+            ]
+        );
+        assert!(steps[0]["instruction"]
+            .as_str()
+            .unwrap()
+            .contains("Too blue? Move Temp a little right"));
+        assert!(steps[1]["instruction"]
+            .as_str()
+            .unwrap()
+            .contains("green, move Tint right"));
+        let balance = ask(
+            r#"as a video beginner I don't know what to do now. "start with white balance"? What / where ?"#,
+            c.clone(),
+        );
+        assert_eq!(balance["destinations"][0]["steps"], json!(&steps[..2]));
+        for wording in [
+            "How do I remove a yellow tint?",
+            "Why does my video have a blue tint?",
+        ] {
+            assert_eq!(
+                ask(wording, c.clone())["destinations"][0]["steps"],
+                json!(&steps[..2]),
+                "{wording}"
+            );
+        }
+        let bw = ask("How do I make my shot black and white?", c.clone());
+        assert_eq!(bw["destinations"][0]["steps"], json!(&steps[2..3]));
+        if editor == "mac" {
+            let lift = ask(
+                "How do I use the color wheels to lift black shadows?",
+                c.clone(),
+            );
+            assert_eq!(lift["destinations"][0]["control"], "grade-wheels");
+        }
+        let tint = ask("what does tint do?", c.clone());
+        assert_eq!(tint["destinations"][0]["steps"], json!(&steps[1..2]));
+        let close = ask(
+            "Also how do I even get rid of that color grade panel at the bottom?",
+            c.clone(),
+        );
+        if editor == "mac" {
+            assert_eq!(close["destinations"][0]["control"], "edit-mode");
+            assert_eq!(close["panel"], "Toolbar");
+        } else {
+            assert_eq!(close["destinations"], json!([]));
+        }
+        let outside = ask("What is white balance?", json!({"editor":editor}));
+        assert_eq!(outside["destinations"], json!([]));
+    }
+}

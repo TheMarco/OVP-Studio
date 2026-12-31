@@ -95,6 +95,7 @@ struct ColorGradingDockView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+                .helpSpotlight("grade-wheels")
                 .padding(10)
                 .frame(minWidth: 420, maxWidth: 500)
 
@@ -102,7 +103,7 @@ struct ColorGradingDockView: View {
 
                 // 2. Primaries Sliders + .cube 3D LUT Loader
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("PRIMARIES & .CUBE 3D LUT")
+                    Text("WHITE BALANCE")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(StudioTheme.textMuted)
                         .tracking(0.6)
@@ -111,21 +112,35 @@ struct ColorGradingDockView: View {
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.temp = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left for cooler whites or right for warmer whites.")
+                    .helpSpotlight("grade-temp")
 
                     gradeSlider(label: "Tint", value: g.tint, range: -1.0...1.0, tint: Color.purple) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.tint = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left to reduce pink or right to reduce green.")
+                    .helpSpotlight("grade-tint")
+
+                    Text("COLOR & CONTRAST")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(StudioTheme.textMuted)
+                        .tracking(0.6)
+                        .padding(.top, 3)
 
                     gradeSlider(label: "Saturation", value: g.saturation, range: 0.0...2.5, tint: StudioTheme.studioCyan) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.saturation = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left to soften colors or right to strengthen them. The default is 1.00.")
+                    .helpSpotlight("grade-saturation")
 
                     gradeSlider(label: "Contrast", value: g.contrast, range: 0.2...2.5, tint: StudioTheme.studioBlue) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.contrast = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left for a softer picture or right for more separation between light and dark.")
+                    .helpSpotlight("grade-contrast")
 
                     Divider().overlay(StudioTheme.borderSubtle)
 
@@ -140,6 +155,7 @@ struct ColorGradingDockView: View {
                         .buttonStyle(.bordered)
                         .tint(lutInfo.path.isEmpty ? nil : StudioTheme.studioCyan)
                         .controlSize(.small)
+                        .helpSpotlight("grade-lut")
 
                         if let fxId = lutInfo.effectId {
                             Button {
@@ -187,7 +203,7 @@ struct ColorGradingDockView: View {
                     Image(systemName: "circle.lefthalf.filled")
                         .font(.system(size: 22))
                         .foregroundStyle(StudioTheme.textMuted)
-                    Text("Position playhead over a video clip to grade in linear Rec.709.")
+                    Text("Click a video clip, then click the time ruler above it to see the picture.")
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.textSecondary)
                 }
@@ -199,6 +215,7 @@ struct ColorGradingDockView: View {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Text("GPU VIDEO SCOPES")
+                        .lineLimit(1)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(StudioTheme.studioCyan)
                         .tracking(0.6)
@@ -212,6 +229,16 @@ struct ColorGradingDockView: View {
                     .pickerStyle(.segmented)
                     .controlSize(.mini)
                     .frame(width: 204)
+                    .helpSpotlight("grade-scopes")
+
+                    Button {
+                        store.workspaceMode = .edit
+                    } label: {
+                        Label("Close", systemImage: "xmark")
+                    }
+                    .controlSize(.small).fixedSize()
+                    .help("Close Color and return to Edit. Your adjustments are kept.")
+                    .accessibilityLabel("Close Color and return to Edit")
                 }
 
                 MetalScopeCanvasView(scopes: store.videoScopes, mode: store.activeScopeMode)
@@ -250,6 +277,7 @@ struct ColorGradingDockView: View {
                 }
             )
             .controlSize(.small)
+            .accessibilityLabel(label)
             .tint(tint)
             Text(String(format: "%+.2f", value))
                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))

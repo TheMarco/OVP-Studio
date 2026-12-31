@@ -142,7 +142,7 @@ export function Inspector({
           <span className="pill">{clip.effectOrder.length} active</span>
         </div>
 
-        <div data-help={!isAudio && !grade ? 'color' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+        <div data-help={!isAudio && !grade ? 'grade-add' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
           <label htmlFor="add-effect-select" className="sr-only">
             Choose effect to add
           </label>
@@ -207,7 +207,9 @@ export function Inspector({
                     const sliderMin = Math.max(ctrl.min, paramKey === 'stops' ? -4 : paramKey === 'scale' ? 0.1 : paramKey === 'rotation' ? -180 : ctrl.min);
                     const sliderMax = Math.min(ctrl.max, paramKey === 'stops' ? 4 : paramKey === 'scale' ? 3 : paramKey === 'rotation' ? 180 : ctrl.max);
                     return (
-                      <div key={paramKey} className="control-row">
+                      <div key={paramKey} className="control-row"
+                        data-help={grade === fxId && ['temp','tint','saturation','contrast'].includes(paramKey)
+                          ? 'grade-' + paramKey : undefined}>
                         <div className="control-head">
                           <label htmlFor={inputId} style={{ color: 'var(--text-secondary)' }}>
                             {paramKey}{mixed ? ' · Mixed' : ''}{values.length > 1 ? ' × ' + values.length : ''}

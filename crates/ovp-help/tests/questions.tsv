@@ -154,7 +154,7 @@ timeline-zoom	How do I zoom back out?
 timeline-zoom	How do I zoom the timeline back out?
 timeline-zoom	Zooming back out
 color	How do I colour correct my footage?
-color	How do I change the white balance?
+white-balance	How do I change the white balance?
 color	Where are the color wheels?
 exposure	How do I make the shot brighter?
 color-match	How do I match the colors between two shots?
@@ -201,7 +201,7 @@ remove-model	How do I turn off AI in the help chat?
 linked-sound	How do I delete my audio without deleting my video?
 media-layout	Can I get a thumbnail view of my footage?
 watermark	How do I put a watermark on a picture?
-color	Can I make this footage warmer?
+white-balance	Can I make this footage warmer?
 still-frame	Can I export just one frame?
 model-trouble	The model download keeps failing.
 model-trouble	How do I resume the model download?
@@ -239,3 +239,12 @@ import-files	How do I import files?
 stabilize	How do I stabilize a clip?
 local-help	How do I get the deleted AI model back?
 local-help	How do I get the AI model I deleted back?
+white-balance	as a video beginner I don't know what to do now. "start with white balance"? What / where ?
+white-balance	What is white balance?
+white-balance	Where is the Temp slider?
+white-balance	Why do my whites look green?
+close-color	Also how do I even get rid of that color grade panel at the bottom?
+close-color	How do I get back to Edit?
+close-color	How do I hide the color wheels without losing changes?
+color	Where is saturation?
+color	I am new to this, how do I grade a clip?

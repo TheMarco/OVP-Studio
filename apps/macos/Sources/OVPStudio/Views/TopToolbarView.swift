@@ -41,6 +41,7 @@ struct TopToolbarView: View {
                         .background(active ? StudioTheme.studioCyan : Color.clear, in: RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
+                    .helpSpotlight(mode == .edit ? "edit-mode" : "mode-" + mode.rawValue)
                 }
             }
             .padding(3)

@@ -77,6 +77,7 @@
 <p><strong>LFM3 · Local selection</strong> means the optional model picked a passage from the matching section. The text still comes from the manual, so the answer can be identical with or without LFM3. When you ask about undoing agent work, you choose which changes to keep before you see instructions. Asking a question never applies an edit.</p>
 <h3 id="show-me">Find a control in the editor</h3>
 <p>Open a project, ask about a task such as color grading or recording a voiceover, then choose <strong>Show me</strong> in the answer. Studio opens the panel and outlines the control. If it needs a clip, select one of the requested kind. You decide whether to change a value or start recording.</p>
+<p>For a first color grade, choose <strong>Show me · Color grading</strong>. Follow the outline from Temp to Tint, Saturation and Contrast. Choose <strong>Next</strong> to skip a slider or <strong>Previous</strong> to revisit it. These buttons only move the outline. You can finish without changing anything.</p>
 <p>Choose <strong>Back to answer</strong> to return to your question, including any follow-up you had started typing. <strong>Done</strong> ends the guide and clears the conversation. Switching projects or cuts also clears it. Some answers only have a source or a panel link.</p>
 <h3 id="ai-options">Where Studio uses AI</h3>
 <p>You can edit and export without AI. <a href="#ask-studio">Ask Studio</a> searches the manual locally. Add the optional LFM3 model if you want help picking a relevant passage. It cannot edit your project.</p>
@@ -265,15 +266,28 @@
 </section>
 <section id="color">
 <h2>Color grading</h2>
-<p data-editor="mac">On Mac, select one video clip, move the playhead over it and choose <strong>Color</strong> in the top bar. Check the clip ID above the wheels. A selected video clip takes priority over the one under the playhead.</p>
-<p data-editor="portable">On Windows or Ubuntu, select one video clip, move the playhead over it and open <strong>Inspector → Effects</strong>. If the clip has no <code>color.grade</code> effect, choose it in the list and click <strong>+ Add</strong>.</p>
+<p data-editor="mac">On Mac, click the picture clip on the timeline. Click the time ruler above it so the red line crosses the clip. Choose <strong>Color</strong> at the top. The controls open below the timeline. Check the clip ID above the wheels if clips overlap.</p>
+<p data-editor="portable">On Windows or Ubuntu, select a video clip and click the time ruler above it. Open <strong>Inspector → Effects</strong>. If <code>color.grade</code> is missing, choose it and click <strong>+ Add</strong>.</p>
 <ol>
-<li>Start with white balance. Find something that should look neutral. Adjust <strong>Temp</strong> (temperature) to make the shot warmer or cooler and <strong>Tint</strong> for green or magenta.</li>
-<li>Adjust <strong>Lift</strong> for shadows, <strong>Gamma</strong> for midtones and <strong>Gain</strong> for highlights.</li>
-<li>Finish with <strong>Contrast</strong> and <strong>Saturation</strong>. Play through the shot and check skin tones.</li>
+<li>Look at something you know is white or gray. Does it look natural? Leave <strong>Temp</strong> and <strong>Tint</strong> alone. Otherwise, <a href="#white-balance">correct the color of the whites</a> first.</li>
+<li>For an easy first change, watch a colorful object and move <strong>Saturation</strong> a little left. Its color fades. Move right for stronger color. The original strength is 1.00.</li>
+<li>Move <strong>Contrast</strong> right to make lights and darks stand out more. Move left for a softer picture. Watch for details disappearing in faces or shadows.</li>
 </ol>
-<p data-editor="mac">On Mac, drag a wheel’s center to add color or use the slider below it for brightness. Release to save each change. <strong>Reset Grade</strong> returns the controls to neutral. A separate LUT stays in place.</p>
-<p data-editor="portable">In Inspector, use the sliders for small adjustments or type exact values. Set saturation to zero for black and white.</p>
+<p data-editor="mac">For more control, use Lift for shadows, Gamma for midtones and Gain for highlights. Drag a wheel’s center to add color or use its slider for brightness. Releasing saves your change. Command-Z undoes the last edit. <strong>Reset Grade</strong> clears the grade settings and keeps a separate LUT.</p>
+<p data-editor="portable">For more control, use the lift, gamma and gain settings for shadows, midtones and highlights. Use the sliders for small adjustments or type exact values.</p>
+<h3 id="white-balance">What is white balance and where is it?</h3>
+<p>White balance corrects an unwanted color across the picture. Look at white paper, a gray wall or another object you know should be neutral. If it already looks right, skip this step. A sunset can stay warm.</p>
+<p data-editor="mac">On Mac, select your video clip, put the red line over it and click <strong>Color</strong> at the top. Look at the bottom center between the wheels and the graphs. Under <strong>White Balance</strong>, the first two sliders are <strong>Temp</strong> and <strong>Tint</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the picture clip and open <strong>Inspector → Effects → color.grade</strong>. Choose <code>color.grade</code> and click <strong>+ Add</strong> if needed. Look for <strong>temp</strong> and <strong>tint</strong>.</p>
+<ol>
+<li><strong>Temp</strong> changes warmth. If white looks too blue, move Temp a little right. If it looks too yellow or orange, move it left.</li>
+<li><strong>Tint</strong> corrects green or pink. If white looks green, move Tint a little right. If it looks pink, move it left. Stop when the object looks natural.</li>
+</ol>
+<p>Both sliders start at 0.00 on a new grade. If your clip is already graded, note the current values before experimenting.</p>
+<h3 id="close-color">Hide the grading panel and keep your changes</h3>
+<p data-editor="mac">Click <strong>Edit</strong> at the top left beside <strong>Color</strong>, or click <strong>Close</strong> at the top right of the color panel. This hides the panel and keeps your adjustments. Click <strong>Color</strong> to reopen it.</p>
+<p data-editor="mac"><strong>Done</strong> ends a guided step. <strong>Reset Grade</strong> changes the picture. To get more timeline space, choose <strong>Edit</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, the grading controls are in <strong>Inspector</strong>. Switch to another tab to hide the controls. Leave the <code>color.grade</code> effect in place to keep the look.</p>
 <h3 id="exposure">Brighten or darken a shot</h3>
 <p data-editor="mac">On Mac, select a video clip and look for <code>color.exposure</code> in <strong>Inspector</strong>. To add it, right-click the clip and choose <strong>Add Linear Exposure Grade</strong>.</p>
 <p data-editor="portable">On Windows or Ubuntu, select a video clip and open <strong>Inspector → Effects</strong>. If <code>color.exposure</code> is missing, choose it in the list and click <strong>+ Add</strong>.</p>

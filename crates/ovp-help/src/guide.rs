@@ -9,10 +9,81 @@ pub struct Destination {
     pub panel: &'static str,
     pub label: &'static str,
     pub instruction: &'static str,
+    pub steps: &'static [Step],
 }
+
+#[derive(Serialize, Debug, Clone, Copy)]
+pub struct Step {
+    pub control: &'static str,
+    pub label: &'static str,
+    pub instruction: &'static str,
+}
+
+// Only the highlight moves. No step carries a value to apply or a command.
+static GRADE: [Step; 4] = [
+    Step {
+        control: "grade-temp",
+        label: "White balance · Temp",
+        instruction: "Find something white or gray in the picture. Too blue? Move Temp a little right. Too yellow? Move it left. Looks natural? Skip this step.",
+    },
+    Step {
+        control: "grade-tint",
+        label: "White balance · Tint",
+        instruction: "Watch a white or gray object. If it looks green, move Tint right. If it looks pink, move it left. Stop when it looks natural.",
+    },
+    Step {
+        control: "grade-saturation",
+        label: "Saturation",
+        instruction: "Watch a colorful object. Move Saturation left to fade the color or right to strengthen it. 0.00 gives black and white. 1.00 is unchanged.",
+    },
+    Step {
+        control: "grade-contrast",
+        label: "Contrast",
+        instruction: "Move Contrast right to make light and dark areas stand out more. Move left for a softer look. Check that you can still see shadow detail.",
+    },
+];
 
 pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<Destination> {
     let asks_about = |names: &[&str]| terms.iter().any(|t| names.contains(&t.as_str()));
+    // “Yellow tint” describes the picture, not the Tint control.
+    let asks_for_temp = asks_about(&[
+        "temp",
+        "temperature",
+        "blue",
+        "yellow",
+        "orange",
+        "warm",
+        "warmer",
+        "warmth",
+        "cool",
+        "cooler",
+    ]);
+    let saturation = asks_about(&["saturation", "desaturate", "monochrome"])
+        || (asks_about(&["black"]) && asks_about(&["white"]));
+    let steps: &[Step] = match topic {
+        "white-balance" if asks_about(&["tint", "green", "pink", "magenta"]) && !asks_for_temp => {
+            &GRADE[1..2]
+        }
+        "white-balance" => &GRADE[..2],
+        "color" if saturation && !asks_about(&["contrast"]) => &GRADE[2..3],
+        "color" if asks_about(&["contrast"]) && !saturation => &GRADE[3..],
+        "color"
+            if editor == Editor::Mac
+                && asks_about(&[
+                    "wheel",
+                    "lift",
+                    "gamma",
+                    "gain",
+                    "shadow",
+                    "midtone",
+                    "highlight",
+                ]) =>
+        {
+            &[]
+        }
+        "color" => &GRADE,
+        _ => &[],
+    };
     let (control, panel, label, instruction) = match topic {
         "media-layout" | "place-media" if editor == Editor::Mac => (
             "media", "Media", "Media Pool",
@@ -134,20 +205,25 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
             "Voiceover",
             "Move the playhead to your start frame. Recording starts only when you press Record.",
         ),
-        "color" => (
-            "color",
-            "Color",
-            "Color grading",
-            "Select a video clip and move the playhead over it. Start with white balance.",
+        "close-color" if editor == Editor::Mac => (
+            "edit-mode", "Toolbar", "Back to Edit",
+            "Click Edit at the top left to hide Color and keep your adjustments. The Close button on the panel does the same thing.",
+        ),
+        "color" if steps.is_empty() => (
+            "grade-wheels", "Color", "Color wheels",
+            "On the left, use Lift for the darkest areas, Gamma for the middle tones and Gain for the brightest areas. The sliders below change brightness.",
+        ),
+        "color" | "white-balance" => (
+            "color", "Color", if topic == "white-balance" { "White balance" } else { "Color grading" }, steps[0].instruction,
         ),
         "color-lut" if editor == Editor::Mac => (
-            "color",
+            "grade-lut",
             "Color",
             "3D LUT",
             "Select a video clip. Choose Load .cube LUT… or click the current LUT filename.",
         ),
         "color-scopes" if editor == Editor::Mac => (
-            "color",
+            "grade-scopes",
             "Color",
             "Video scopes",
             "Choose Luma, RGB Parade or Vectorscope on the right of the Color panel.",
@@ -171,5 +247,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         panel,
         label,
         instruction,
+        steps,
     })
 }
