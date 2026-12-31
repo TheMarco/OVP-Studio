@@ -51,6 +51,26 @@ fn answers_cite_the_right_section_and_include_the_control() {
 fn recovery_never_assumes_scope_even_with_an_installed_model() {
     for q in [
         "Undo just Claude’s mix",
+        "Can you help me undo the AI's edit?",
+        "How do I undo the edits the AI model made?",
+        "How do I restore the edit Claude made before I revoked access?",
+        "How do I restore the captions the AI model removed?",
+        "How do I restore what the AI model deleted?",
+        "How do I get what the AI model deleted back?",
+        "The AI model deleted everything. How do I restore it?",
+        "The AI model has deleted everything. How do I restore it?",
+        "The AI model accidentally deleted my clip. How do I restore it?",
+        "How do I bring back the shot Claude deleted?",
+        "How do I bring the shot Claude deleted back?",
+        "How do I get the shot Claude deleted back?",
+        "How do I recover a clip the agent deleted?",
+        "How do I take back Claude's last edit?",
+        "Undo Cluade's last edit.",
+        "Can I get back the clip that Claude removed?",
+        "How do I undo the last edit Claude made?",
+        "Undo the last change the agent made",
+        "Undo my assistant’s last edit",
+        "How can I roll back Codex’s edit?",
         "Undo the agent's mix but keep everything else",
         "Undo the agent's entire audio mix",
         "Undo the agent's sound changes, including fades.",
@@ -275,4 +295,34 @@ fn a_platform_followup_preserves_the_exact_action_in_a_multi_tool_section() {
     let malicious = json!({"action":"ask","question":{"text":"What about Mac?","previousTopic":"agent-recovery","previousPassages":[1,2,3,4]}});
     let reply = request(&malicious.to_string()).unwrap();
     assert!(!reply["excerpts"].to_string().contains("Revert mix"));
+}
+
+#[test]
+fn editor_specific_instructions_follow_the_question_and_only_open_local_controls() {
+    for (editor, local, other, follow) in [
+        ("mac", "above the wheels", "+ Add", "And on Windows?"),
+        (
+            "portable",
+            "+ Add",
+            "above the wheels",
+            "What about on Mac?",
+        ),
+    ] {
+        let context = json!({"projectOpen":true, "selection":"picture", "editor":editor});
+        let a = ask("how do I do color grading?", context.clone());
+        assert_eq!(a["destinations"][0]["control"], "color");
+        let shown = a["excerpts"].to_string();
+        assert!(shown.contains(local) && !shown.contains(other), "{shown}");
+        assert!(a["source"]["passages"].to_string().contains(other));
+        let b = request(
+            &json!({"action":"ask","question":{"text":follow,"context":context,
+            "previousTopic":"color","previousPassages":a["passageIds"]}})
+            .to_string(),
+        )
+        .unwrap();
+        let next = b["excerpts"].to_string();
+        assert!(next.contains(other) && !next.contains(local), "{next}");
+        assert_eq!(b["destinations"], json!([]));
+        assert!(b["panel"].is_null());
+    }
 }

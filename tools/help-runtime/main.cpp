@@ -28,7 +28,7 @@ bool append(std::vector<llama_token> &tokens, const llama_vocab *vocab,
     return true;
 }
 
-int complete(const std::string &path, const std::string &system, const std::string &question) {
+int complete(const std::string &path, const std::string &system, const std::string &question, char last) {
     auto params = llama_model_default_params();
 #ifdef __APPLE__
     params.n_gpu_layers = 99;
@@ -64,7 +64,8 @@ int complete(const std::string &path, const std::string &system, const std::stri
     if (!batch || !sampler) return 5;
     // A label, never model-authored instructions. The editor validates the
     // label against this question's passages before rendering manual text.
-    auto *grammar = llama_sampler_init_grammar(vocab, "root ::= [A-X]\n", "root");
+    const std::string rule = last == 'A' ? "root ::= [A]\n" : std::string("root ::= [A-") + last + "]\n";
+    auto *grammar = llama_sampler_init_grammar(vocab, rule.c_str(), "root");
     if (!grammar) return 5;
     llama_sampler_chain_add(sampler.get(), grammar);
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
@@ -85,7 +86,7 @@ int complete(const std::string &path, const std::string &system, const std::stri
         if (pos < tokens.size()) continue;
         const auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) {
-            if (answer.size() != 1 || answer[0] < 'A' || answer[0] > 'X') return 7;
+            if (answer.size() != 1 || answer[0] < 'A' || answer[0] > last) return 7;
             std::cout << answer;
             return std::cout.good() ? 0 : 7;
         }
@@ -100,7 +101,12 @@ int complete(const std::string &path, const std::string &system, const std::stri
 }
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    // Only the last valid letter is passed on the command line. Keep the
+    // prompt, manual text and model path on the private pipe.
+    if (argc > 2) return 2;
+    const std::string bound = argc == 2 ? argv[1] : "W";
+    if (bound.size() != 1 || bound[0] < 'A' || bound[0] > 'W') return 2;
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -116,7 +122,7 @@ int main() {
     if (b == input.npos || b == a + 1 || b + 1 == input.size() ||
         input.find('\0', b + 1) != input.npos) return 2;
     llama_backend_init();
-    int result = complete(input.substr(0, a), input.substr(a + 1, b - a - 1), input.substr(b + 1));
+    int result = complete(input.substr(0, a), input.substr(a + 1, b - a - 1), input.substr(b + 1), bound[0]);
     llama_backend_free();
     return result;
 }

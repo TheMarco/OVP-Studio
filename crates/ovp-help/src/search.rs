@@ -10,6 +10,25 @@ pub struct Topic {
     pub title: String,
     pub chapter: String,
     pub passages: Vec<String>,
+    #[serde(default, skip_serializing)]
+    pub(crate) editors: Vec<Option<Editor>>,
+}
+
+#[derive(Clone, Copy, Deserialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Editor {
+    Mac,
+    Portable,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Mac
+        } else {
+            Self::Portable
+        }
+    }
 }
 
 struct Entry {
@@ -129,6 +148,13 @@ pub(crate) fn words(text: &str) -> Vec<String> {
     while !remaining.is_empty() {
         let (word, skip) = match remaining {
             ["get", "rid", "of", ..] => ("remove", 3),
+            ["ai", "agent" | "agents", ..] => ("agent", 2),
+            ["edit" | "editing", "access" | "permission" | "permissions" | "connection" | "pairing", ..] => {
+                (remaining[1], 2)
+            }
+            ["roll", "back", ..] => ("rollback", 2),
+            ["play", "back", ..] => ("playback", 2),
+            ["tell" | "ask", "you", ..] => ("instruct", 2),
             ["take" | "taking", "out", ..] => ("remove", 2),
             ["real", "time", ..] => ("realtime", 2),
             ["back", "out", ..]
@@ -175,7 +201,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 | "also" | "still" | "so" | "too" | "able" | "be" | "any" | "up" | "than"
                 | "via" | "someone" | "few" | "each" | "together" | "several" | "go" | "has"
                 | "here" | "something" => return None,
-                "ai" | "assistant" | "agents" | "bot" => "agent",
+                "assistant" | "agents" | "bot" => "agent",
                 "timeline" | "timelines" => "timeline",
                 "narrating" | "narration" => "narrate",
                 "entire" => "whole",
@@ -203,6 +229,14 @@ pub(crate) fn words(text: &str) -> Vec<String> {
                 "paste" | "pasting" => "paste",
                 "keyframes" => "keyframe",
                 "added" | "adding" => "add",
+                "deleted" | "deleting" => "remove",
+                "automatically" => "automatic",
+                "downloading" => "download",
+                "dependencies" => "dependency",
+                "failing" | "fails" | "failure" => "failed",
+                "hanging" | "hangs" | "hung" => "hang",
+                "installing" | "installation" => "install",
+                "conversation" | "conversations" => "chat",
                 "finding" | "locate" => "find",
                 "syncing" | "synchronize" | "synchronise" => "sync",
                 "vertical" | "portrait" => "portrait",
@@ -264,6 +298,306 @@ pub struct Hit {
     score: f32,
 }
 
+fn has(terms: &[String], options: &[&str]) -> bool {
+    terms.iter().any(|term| options.contains(&term.as_str()))
+}
+
+fn before_without(terms: &[String]) -> (&[String], &[String]) {
+    match terms.iter().position(|w| w == "without") {
+        Some(at) if at > 0 => (&terms[..at], &terms[at + 1..]),
+        _ => (terms, &[]),
+    }
+}
+
+// Use the original words here. In a keyword index "remove AI from chat"
+// has exactly the same words as "remove AI chat".
+fn has_chat_object(raw: &[String]) -> bool {
+    let Some(verb) = raw.iter().position(|w| {
+        matches!(
+            w.as_str(),
+            "remove" | "clear" | "erase" | "delete" | "forget"
+        )
+    }) else {
+        return false;
+    };
+    // Keep modifiers on a noun, and stop at the next clause. "from the
+    // chat" and "but keep chat history" describe a different object.
+    let object = raw[verb + 1..].iter().take_while(|w| {
+        !matches!(
+            w.as_str(),
+            "but"
+                | "without"
+                | "and"
+                | "from"
+                | "in"
+                | "for"
+                | "inside"
+                | "on"
+                | "within"
+                | "instead"
+                | "keep"
+        )
+    });
+    let mut object = object.peekable();
+    while let Some(word) = object.next() {
+        match word.as_str() {
+            // Possessives split at the apostrophe in literal().
+            "model" | "llm" if object.peek().is_some_and(|s| *s == "s") => continue,
+            "history" | "chat" | "chats" | "messages" | "conversation" | "conversations" => {
+                return true
+            }
+            "model" | "llm" | "download" | "installation" | "partial" => return false,
+            _ => (),
+        }
+    }
+    false
+}
+
+// An editing agent can delete work. The local model can itself be
+// deleted, but it never edits the timeline. Keep the word order here:
+// "restore what the AI model deleted" and "restore the AI model I
+// deleted" are identical after removing stop words.
+fn refers_to_model(action: &[String], raw: &[String]) -> bool {
+    const OBJECTS: &[&str] = &[
+        "model",
+        "llm",
+        "lfm3",
+        "download",
+        "install",
+        "reinstall",
+        "chat",
+    ];
+    if !has(action, OBJECTS) {
+        return false;
+    }
+    if raw.windows(2).enumerate().any(|(i, pair)| {
+        // "has just deleted" names the model as actor. A pronoun or passive
+        // verb ("I deleted", "was deleted") makes the model the object.
+        let actor = matches!(pair[0].as_str(), "model" | "llm" | "ai")
+            && raw[i + 1..]
+                .iter()
+                .map(String::as_str)
+                .find(|w| !matches!(*w, "has" | "had" | "just" | "already") && !w.ends_with("ly"))
+                .is_some_and(|w| {
+                    matches!(
+                        w,
+                        "deleted" | "removed" | "changed" | "trimmed" | "edited" | "did" | "made"
+                    )
+                });
+        actor
+            || matches!(
+                pair[0].as_str(),
+                "restore" | "recover" | "reinstate" | "undo" | "revert" | "back" | "get" | "bring"
+            ) && matches!(
+                pair[1].as_str(),
+                "what" | "whatever" | "everything" | "something" | "anything"
+            )
+    }) {
+        return false;
+    }
+    let verb = action.iter().position(|s| {
+        matches!(
+            s.as_str(),
+            "recover" | "restore" | "reinstate" | "undo" | "revert" | "rollback"
+        )
+    });
+    let Some(verb) = verb else { return true };
+    // "I removed the model. How do I restore it?" has no trailing noun.
+    if verb + 1 == action.len() {
+        return true;
+    }
+    let adjectives = [
+        "ai",
+        "local",
+        "offline",
+        "optional",
+        "small",
+        "language",
+        "device",
+        "ask",
+        "back",
+        "last",
+        "failed",
+        "deleted",
+        "remove",
+        "removed",
+        "previous",
+        "interrupted",
+        "stuck",
+        "stopped",
+        "missing",
+        "lost",
+        "uninstalled",
+        "accidentally",
+    ];
+    action[verb + 1..]
+        .iter()
+        .find(|s| !adjectives.contains(&s.as_str()))
+        .is_some_and(|s| OBJECTS.contains(&s.as_str()))
+}
+
+fn wants_model_back(raw: &[String]) -> bool {
+    // "get the model back" and "get my disk space back" have opposite
+    // meanings. Ignore articles, but require an explicit object or "it".
+    raw.iter().enumerate().any(|(i, word)| {
+        if !matches!(word.as_str(), "get" | "bring" | "have") {
+            return false;
+        }
+        let mut tail = raw[i + 1..].iter().map(String::as_str).filter(|w| {
+            !matches!(
+                *w,
+                "the"
+                    | "my"
+                    | "local"
+                    | "ai"
+                    | "help"
+                    | "optional"
+                    | "i"
+                    | "deleted"
+                    | "removed"
+                    | "uninstalled"
+                    | "accidentally"
+                    | "just"
+                    | "previously"
+                    | "old"
+            )
+        });
+        let object = |word| matches!(word, Some("it" | "model" | "llm" | "lfm3"));
+        let first = tail.next();
+        let second = tail.next();
+        (first == Some("back") && object(second)) || (object(first) && second == Some("back"))
+    })
+}
+
+/// Disambiguate workflows whose words overlap. An editing agent and
+/// optional help inference have separate permissions and setup.
+fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
+    let contains = |options: &[&str]| has(terms, options);
+    if contains(&["agent", "codex", "claude", "cursor"]) {
+        if contains(&[
+            "pause",
+            "stop",
+            "enable",
+            "connect",
+            "connection",
+            "reconnect",
+            "access",
+            "disconnect",
+            "pair",
+            "permission",
+            "trusted",
+            "supervised",
+            "autonomous",
+        ]) {
+            return Some("review");
+        }
+        if contains(&["agent"])
+            && (has(raw, &["required", "need"])
+                || (contains(&["edit"]) && has(raw, &["without", "have"])))
+            && !contains(&[
+                "keep", "remove", "change", "touching", "access", "protect", "original", "draft",
+            ])
+        {
+            return Some("ai-options");
+        }
+        return None;
+    }
+    if contains(&["vision", "dependency", "tracking", "depth"]) {
+        return None;
+    }
+    // Resolve the main action, not an action the user wants to avoid:
+    // "stop downloading without losing my project" is a cancellation.
+    let (action, avoid) = before_without(terms);
+    let asks_to = |words: &[&str]| has(action, words);
+    // Clearing chat history and clearing a partial download have different
+    // controls. Resolve the object of "clear" before interpreting "AI".
+    if (asks_to(&["chat"]) || (asks_to(&["history", "message"]) && has(raw, &["help", "ask"])))
+        && has_chat_object(raw)
+    {
+        return Some("help-privacy");
+    }
+    let model = contains(&["model", "llm", "lfm3"])
+        || (contains(&["ai"])
+            && (has(raw, &["help", "chat", "ask", "local"]) || asks_to(&["download", "install"])));
+    if !model {
+        return None;
+    }
+    let setup = asks_to(&[
+        "download",
+        "install",
+        "reinstall",
+        "enable",
+        "activate",
+        "setup",
+    ]);
+    if setup && asks_to(&["stop"]) && (has(raw, &["why"]) || asks_to(&["keep"])) {
+        return Some("model-trouble");
+    }
+    if asks_to(&["cancel", "uninstall", "disable", "off", "stop"])
+        || (asks_to(&["clear"]) && asks_to(&["download", "model", "llm", "lfm3"]))
+        || (setup && asks_to(&["undo", "revert", "rollback"]))
+    {
+        return Some("remove-model");
+    }
+    if setup
+        && asks_to(&[
+            "fail",
+            "failed",
+            "retry",
+            "resume",
+            "hang",
+            "stopped",
+            "error",
+            "stuck",
+            "won't",
+            "can't",
+            "cannot",
+            "doesn't",
+            "didn't",
+            "isn't",
+            "not",
+            "unable",
+            "interrupted",
+            "blocked",
+        ])
+    {
+        return Some("model-trouble");
+    }
+    if asks_to(&["restore", "recover", "reinstall"]) || wants_model_back(raw) {
+        return Some("local-help");
+    }
+    if asks_to(&["remove"]) {
+        return Some("remove-model");
+    }
+    if has(
+        avoid,
+        &["download", "install", "setup", "model", "llm", "lfm3"],
+    ) {
+        return Some(if asks_to(&["manual"]) {
+            "help-answers"
+        } else {
+            "why-model"
+        });
+    }
+    if setup {
+        if has(raw, &["why", "should", "need", "worth"]) {
+            return Some("why-model");
+        }
+        if !contains(&[
+            "free",
+            "license",
+            "cost",
+            "storage",
+            "size",
+            "space",
+            "commercial",
+        ]) {
+            return Some("local-help");
+        }
+    }
+    None
+}
+
 /// Return an empty list when there is insufficient support. The previous
 /// anchor can supply context for an elliptical follow-up, never new evidence.
 pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
@@ -285,18 +619,11 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     }
     let idx = &*INDEX;
     let mut query = words(question);
-    query.truncate(40);
-    // In recovery questions a client name identifies the author of the
-    // change. Searching for the client itself would favour setup instructions.
-    if query
-        .iter()
-        .any(|w| matches!(w.as_str(), "undo" | "revert" | "rollback"))
-    {
-        for term in &mut query {
-            if matches!(term.as_str(), "codex" | "claude" | "cursor") {
-                *term = "agent".into();
-            }
-        }
+    let raw = literal(question);
+    // Bare requests for help contain only conversational filler after
+    // normalization. They describe the help panel itself.
+    if query.is_empty() && raw.iter().any(|word| word == "help") {
+        query = words("ask a question");
     }
     for w in &mut query {
         if !idx.idf.contains_key(w) && w.len() >= 5 {
@@ -306,6 +633,77 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
             }
         }
     }
+    // Never route a request to undo an agent's work to personal Undo.
+    // Check the author before truncating long questions. "AI" can also
+    // refer to the local model outside of edit recovery.
+    let (action, _) = before_without(&query);
+    let undo = has(action, &["undo", "revert", "rollback"]);
+    // The first object distinguishes "restore access to edit a clip" from
+    // "restore the clip I edited before losing access".
+    let first = |names: &[&str]| {
+        action
+            .iter()
+            .position(|s| names.contains(&s.as_str()))
+            .unwrap_or(action.len())
+    };
+    let edit = first(&[
+        "edit",
+        "change",
+        "work",
+        "task",
+        "run",
+        "clip",
+        "shot",
+        "mix",
+        "trim",
+        "cut",
+        "revision",
+        "checkpoint",
+        "grade",
+        "track",
+        "picture",
+        "sound",
+        "video",
+        "audio",
+        "deletion",
+        "project",
+        "title",
+        "caption",
+        "music",
+        "effect",
+        "marker",
+        "transition",
+    ]);
+    let access = first(&["connection", "access", "permission", "pairing", "reconnect"]);
+    let service = access < action.len();
+    let back = raw.iter().enumerate().any(|(i, w)| {
+        w == "back"
+            && i > 0
+            && raw[i - 1] != "play"
+            && !raw.get(i + 1).is_some_and(|next| next == "to")
+            && has(&raw[..i], &["take", "bring", "get", "want"])
+    });
+    let recovery = undo
+        || (edit <= access && (back || has(action, &["recover", "restore", "reinstate"])))
+        || (has(&query, &["reverse"]) && has(&query, &["change", "edit", "work", "task"]));
+    let local_model = edit == action.len()
+        && (!undo || has(action, &["download", "install", "reinstall"]))
+        && refers_to_model(action, &raw);
+    let named_agent = has(&query, &["codex", "claude", "cursor", "agent"]);
+    let agent_author = named_agent || (!local_model && has(&query, &["ai"]));
+    let agent_recovery = recovery && agent_author;
+    if agent_recovery {
+        // Give the safety topic a stable match even with a paraphrased
+        // recovery verb or an author at the end of a long question.
+        query.retain(|word| {
+            !matches!(
+                word.as_str(),
+                "agent" | "undo" | "claude" | "codex" | "cursor" | "ai"
+            )
+        });
+        query.splice(0..0, ["undo".into(), "agent".into()]);
+    }
+    query.truncate(40);
     let keep_previous = previous.is_some() && is_follow_up(question, &query);
     let navigation = query.iter().all(|w| {
         matches!(
@@ -338,6 +736,11 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     {
         return vec![];
     }
+    let preferred = if agent_recovery {
+        Some("agent-recovery")
+    } else {
+        workflow(&query, &raw)
+    };
     let mut seen = HashSet::new();
     let weights: Vec<_> = query
         .iter()
@@ -345,10 +748,68 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         .map(|w| (w, idx.idf.get(w).copied().unwrap_or(2.3)))
         .collect();
     let max: f32 = weights.iter().map(|(_, idf)| idf).sum();
-    let raw = literal(question);
     let mut hits = vec![];
+    // A whole-clip deletion is unsafe advice for a request about just
+    // the sound, a gap or an effect, even if "remove" and "clip" match.
+    let sound_clip = raw.windows(2).any(|pair| {
+        matches!(pair[0].as_str(), "audio" | "music" | "sound" | "voice")
+            && matches!(pair[1].as_str(), "clip" | "clips")
+    });
+    // "Remove a gap without deleting the clip" and "delete a clip
+    // without leaving a gap" have the same words but opposite targets.
+    let (object, _) = before_without(&query);
+    let gap_is_target = has(object, &["gap", "space"])
+        || (has(&query, &["gap", "space"]) && !has(object, &["clip", "shot"]));
+    let partial_removal = has(
+        &query,
+        &[
+            "background",
+            "caption",
+            "effect",
+            "noise",
+            "silence",
+            "transition",
+            "fade",
+            "mask",
+        ],
+    ) || (!sound_clip && has(&query, &["audio", "sound", "voice", "music"]))
+        || gap_is_target;
+    let about_help = has(
+        &raw,
+        &[
+            "help",
+            "question",
+            "questions",
+            "conversation",
+            "conversations",
+            "chat",
+            "chats",
+            "ask",
+            "asked",
+            "data",
+            "privacy",
+            "footage",
+            "lfm3",
+            "model",
+        ],
+    );
     for e in &idx.entries {
         let same = keep_previous && previous == Some(&e.topic.id);
+        if !(same && navigation)
+            && match e.topic.id.as_str() {
+                "remove-clip" => partial_removal,
+                "undo" => agent_author,
+                "ai-options" => agent_recovery,
+                "agent-recovery" => {
+                    (local_model && !named_agent)
+                        || (!agent_recovery && (service || has(&query, &["playback"])))
+                }
+                "help-privacy" => !about_help,
+                _ => false,
+            }
+        {
+            continue;
+        }
         let norm = 0.35 + 0.65 * e.length as f32 / idx.mean;
         let mut score = 0.;
         let mut coverage = 0.;
@@ -384,6 +845,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
             || e.phrases.iter().any(|name| phrase(&raw, name));
         if !(same && navigation)
             && weights.len() == 1
+            && matched < 2
             && !exact_name
             && !e.heading.contains(weights[0].0)
         {
@@ -421,10 +883,12 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         {
             continue;
         }
+        // An exact multi-word name can repeat one common word, as in
+        // "picture in picture". Its distinct-word IDF alone is misleading.
         if !(same && navigation)
+            && matched < 2
             && (coverage < 1.3
                 || (coverage < max * 0.46
-                    && matched < 2
                     && concept < 2
                     && !(exact_name && coverage >= max * 0.25)))
         {
@@ -458,6 +922,13 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         });
     }
     hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    // Break ambiguity only among valid matches, before pruning related
+    // sections. A weak or missing match never becomes a fabricated answer.
+    if let Some(id) = preferred {
+        if let Some(i) = hits.iter().position(|h| h.topic.id == id) {
+            hits[..=i].rotate_right(1);
+        }
+    }
     if let Some(first) = hits.first() {
         let cutoff = (first.score * 0.5).max(2.0);
         hits.retain(|h| h.score >= cutoff);

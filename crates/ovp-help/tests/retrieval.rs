@@ -50,7 +50,8 @@ fn follow_ups_and_typos_still_link_to_manual_topics() {
         ("What's next?", Some("ducking"), "ducking"),
         ("How do I export a WAV stem?", Some("voiceover"), "stems"),
         ("How can I do a ripplle trim?", None, "trim-tools"),
-        ("How do I use keyfrmaes?", None, "copy-keys"),
+        ("How do I use keyfrmaes?", None, "keyframe"),
+        ("How can I copy and paste keyfrmaes?", None, "copy-keys"),
     ] {
         let hits = search(q, last);
         assert_eq!(hits.first().map(|h| h.topic.id.as_str()), Some(id), "{q}");

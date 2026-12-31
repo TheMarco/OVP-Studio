@@ -1,61 +1,62 @@
 # Plain-language terms that connect a question to a real manual anchor.
 # Each group after the anchor is an alternative way to name that topic.
 start|beginner|start editing|first steps|learn Studio
-install|system requirements|install app|download editor|portable zip|supported computers|minimum Mac|WebView2
+studio-cost|cost of studio|studio free|free software|free app|pay for studio|without paying|app subscription|is this program free
+install|system requirements|install app|download editor|portable zip|supported computers|minimum Mac|WebView2|computer requirements|which computer|hardware requirements|computer need|kind of computer|computer hardware
 whats-new|release notes|latest changes|what changed|new features
 upgrade|migrate|old projects|updating Studio|backwards compatible|new build
 first-pass|sample walkthrough|North Atlantic|practice edit
 finder|open with|double click a file|file association
 playback|blank monitor|black screen|no picture|playback problem|sound output|choppy playback|dropped frames|laptop performance
 demo|keep demo changes|save example project
-new-project|empty project|blank timeline|start from scratch
+new-project|empty project|blank timeline|start from scratch|new project|create project
 tabs|multiple films|two projects|project tabs
 settings|resolution|resize canvas|fps|4K|frame rate|project settings
 cuts|versions|original cut|draft|alternate cut|another version
 alternate|duplicate timeline|new alternate|merge draft|different ending|separate version|compare cuts
-import-files|import video|bulk import|add footage|media batch|multiple files|import videos
+import-files|import video|bulk import|add footage|media batch|multiple files|import videos|import media|import footage|bring in files|import clips|import files
 favorites|organize|tagging|bins|favorite ranges|favourite
 clip-usage|source references|reference footage|used anywhere|appearances|where used|uses of clip|using this take|which cuts|occurrences
 proxies|proxy|proxy clips|lower resolution copies|choppy|stutter|slow playback|lightweight media|dropping frames|low performance|playback lag|camera originals|huge files|large footage|computer struggles|sluggish editing
 relink|moved media|lost footage|offline files|missing media|reconnect files|moved drive|offline|media disconnected|renamed folder|lost sources
 creator|source viewer|mark in out|source range
 source-modes|three point edit|replace shot|insert overwrite|picture only
-source-dialogue|transcript search|find dialogue|spoken line|search caption text|find words|quote|matching words|search transcript
+source-dialogue|transcript search|find dialogue|spoken line|search caption text|find words|quote|matching words|search transcript|find quote take|find spoken quote
 visual-search|look alike|similar footage|match by color|looks like
 timeline-zoom|timeline scale|zoom|zooming|zoom slider
 editing|timeline selection|select clips|move clip
-trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap|trim gap|remove gap|ripple edit|cut point|replace frames|slide cut|move boundary|same duration|shift cut|different frames
+trim-tools|trim edges|slip slide|ripple roll|adjust cut|close gap|trim gap|remove gap|ripple edit|cut point|replace frames|slide cut|move boundary|same duration|shift cut|different frames|remove space|space before clip|remove space clip|empty space before clip|close space before|remove a gap without deleting clip
 copy-edit|copy effects|paste attributes|transfer grade|duplicate clips
 groups|nested clips|compound clip|group copy
-keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split|cut clip|cut at playhead|current position|split footage|split shot|scissors
-reverse-freeze|freeze frame|reverse video|play backwards
+keys|key makes cut|hotkeys|keyboard shortcut|remap key|snapping|split clip|blade|magnetic|shortcuts|key split|cut clip|cut at playhead|current position|split footage|split shot|scissors|split in half|cut clip in half|cut video in two|list shortcuts|keyboard shortcuts|turn off snapping|disable snapping
+reverse-freeze|freeze frame|reverse video|play backwards|video backwards|backward playback|reverse clip
 appearance|dark mode|light mode|dark theme|light theme
 cameras|camera tools|beats and camera angles
 beat-edit|beat cut|cut on beat|automatic montage|cut every beat
-angles|multicam|sync cameras|camera alignment|different angles|camera angles|multi camera
+angles|multicam|sync cameras|camera alignment|different angles|camera angles|multi camera|two cameras
 camera-pass|live switching|multicam pass|switch cameras
 scenes|scene detection|split flattened film|detect cuts
-background-preview|realtime|render preview|preview storage|cache full|pre render|render range|busy section|heavy effects|real time playback|slow effects
-stabilize|shaky footage|handheld video|camera shake|slow motion|optical flow|stabilization|speed ramp|wobble|jitter|handheld|shake
-transitions|crossfade|dissolve|transition duration
-media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal
-templates|title template|reuse title|animate property
+background-preview|realtime|render preview|preview storage|cache full|pre render|render range|busy section|heavy effects|real time playback|slow effects|smooth playback|smoother playback|make preview playback smoother|preview frames|preview limit|preview capacity|keep preview
+stabilize|shaky footage|handheld video|camera shake|slow motion|optical flow|stabilization|speed ramp|wobble|jitter|handheld|shake|stabilize|stabilise|stabilizing|stabilisation
+transitions|crossfade|dissolve|transition duration|add transition|transition|cross fade|crossfade video|crossfade two video clips|blend shots|fade one shot into another|fade clips together|blend two shots
+media-transitions|mask transition|custom wipe|PNG wipe|video mask transition|transparent wipe|wipe|shape|aspect ratio of mask|reveal|png transition|transition from image
+templates|title template|reuse title|animate property|add title|title|text on video|add text|put text|title card|lower third|animate text|end credits|subheading
 custom-easing|speed curve|Bezier handles|ease in ease out|interpolation|animation curve|ease|ease motion|smooth start and stop
 copy-keys|copy animation|paste keyframes|reuse motion|keyframe clipboard|reuse animation|transfer motion|reuse keyframe|clip animation|same motion|motion curve|transfer to another shot|same animation|paste curve|copy curve
 masks|track moving mask|draw mask|polygon|spline|before after|compare frames
 captions|subtitle panel|closed captions|CC|import captions|read subtitles
-practice-captions|practice SRT|subtitle file|sample captions
+practice-captions|practice SRT|subtitle file|sample captions|load SRT|import SRT|SRT file|load caption file
 cue-edit|subtitle format|import subtitles|TTML|SCC|MCC|subtitle timing|caption language|edit cues|subtitle style|correct caption|caption file compatibility|language metadata
-passage|word video|remove sentence|text based editing|cut dialogue|delete passage|transcript removal|remove word|remove dialogue|edit transcript|remove video
+passage|word video|remove sentence|text based editing|cut dialogue|delete passage|transcript removal|remove word|remove dialogue|edit transcript|remove video using transcript|cut sentence transcript|cut spoken sentence|delete sentence
 voiceover|record microphone|record narration|voice over|voiceover input|narrate|record commentary
 sync|external recorder|align microphone|sync audio|clapper|separate mic|sound separately|align audio|synchronization|field recorder
-dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume|loud quiet|uneven recording|room tone|level volume|inconsistent volume
+dynamic-loudness|loudness leveling|uneven dialogue|quiet speech|even volume|LUFS target|quiet interview|whisper|shouting|consistent levels|different speakers|match volume|loud quiet|uneven recording|room tone|level volume|inconsistent volume|normalize audio|normalise audio|normalize speech|level voice|balance dialogue|voice loud quiet|loud then quiet|recording loud quiet
 music-fit|shorten song|remix music|fit soundtrack|music length|music end|song duration
-ducking|audio ducking|duck music|duck audio|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech|hear dialogue|speech over music|hear voice|dialogue obscured|talk over music
+ducking|audio ducking|duck music|duck audio|background music|lower music|dip music|music under speech|quieter during dialogue|score dialogue|music drowns dialogue|overpowering music|drowning|music speech|hear dialogue|speech over music|hear voice|dialogue obscured|talk over music|duck background music
 clean|speaker noise|hiss|noise reduction|clean audio|noisy recording|clean voice|noise|hum|background noise
-mix|audio routing|submix|bus|master volume|mixer
+mix|audio routing|submix|bus|master volume|mixer|mixer controls|mix tracks|output bus
 stems|music and effects|export music|export mix|export stems|full mix|WAV|WAV stems|separate audio tracks|export audio channels|audio only|sound engineer|sound alone|one track|individual tracks|single track
-portrait|9 16|vertical video|phone format|social reel|portrait framing
+portrait|9 16|vertical video|phone format|social reel|portrait framing|reels|portrait reframe|reframe Instagram|instagram|reframe social video
 motion|music video|motion panel|motion graphics
 afterglow|Afterglow|afterglow sample
 layers|motion layer|add graphics|motion stack
@@ -66,28 +67,68 @@ beats|audio reactive|link to audio|pulse glow|beat markers
 tracking|track mask|moving object|depth map|screen replacement|track motion
 vision|vision model|vision setup|local analysis|model dependencies
 skill|load skill|visual check
-review|connect agent|pair agent|Codex|Claude|Cursor|MCP|permission|trusted|supervised|autonomous|grant access|revoke|disconnect|pause agent|cancel task|dashed outline|dotted outline|reservation|targets changed|trust|permissions|agent access|watch draft|view draft|working draft|stop agent|pause|cancel|kick agent|stop access|block agent|protect original|keep agent from touching|unpair|reconnect agent
-agent-same-cut|surf|work together|simultaneous editing|live collaboration|mix while trimming|voice commands|talk to Studio|promo demo|spoken commands
-agent-recovery|undo agent|revert mix|roll back task|restore checkpoint|compare task|agent history|undo AI|undo|undo task|undo agent work|reverse changes|roll back|undo everything|remove mix|undo mix|remove agent work|agent audio work|undo audio|revert audio|discard changes|compare run|see work during run|task changes
+review|connect agent|pair agent|Codex|Claude|Cursor|MCP|permission|trusted|supervised|autonomous|grant access|revoke|disconnect|pause agent|cancel task|dashed outline|dotted outline|reservation|targets changed|trust|permissions|agent access|watch draft|view draft|working draft|stop agent|pause|cancel|kick agent|stop access|block agent|protect original|keep agent from touching|unpair|reconnect agent|agent edit video|edit with AI|use AI|connect Claude|pair Codex|pair Claude|AI tools|AI editor|what can an agent do|enable agent|let agent edit|agent edit|set up agent|allow agent edit|restore connection|agent connection|reconnect Claude|restore access|agent playback
+agent-same-cut|surf|work together|simultaneous editing|live collaboration|mix while trimming|voice commands|talk to Studio|promo demo|spoken commands|speak to Studio
+agent-recovery|undo trim keep|undo trim remove|undo agent|revert mix|roll back task|restore checkpoint|compare task|agent history|undo AI|undo task|undo agent work|reverse changes|roll back|undo everything|remove mix|undo mix|remove agent work|agent audio work|undo audio|revert audio|discard changes|compare run|see work during run|task changes|reverse agent edit|undo agent edit|undo last agent change|undo last agent edit
 agent-first-cut|proposal preview|agent review walkthrough
 agent-prompt|sample request|example prompt
 markers|timeline note|add marker|chapter marker
 review-files|share notes|exchange feedback|review notes
-range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline|between marks|export part|in out marks|movie part|selected portion|export selection
+range-export|range export|export movie|marked range|render whole film|whole timeline|render portion|export timeline|between marks|export part|in out marks|movie part|selected portion|export selection|export video|render movie|save video|render video|export film|master export|share movie|make video file|save movie|save movie file|save as a video|export my film
 presets|delivery format|export codec|ProRes|H264|quality preset
-queue|batch export|export queue|queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export|failed export|restart failed|retry export|retry job|queue stuck
+queue|queue|batch export|export queue|restart exports|multiple exports|resume jobs|restart job|failed render|export won't start|resume export|failed export|restart failed|retry export|retry job|queue stuck
 interchange|Premiere Pro|import project|OTIO|FCPXML|AAF|EDL|timeline exchange|prproj|Resolve|DaVinci Resolve|Final Cut|FCP|Premiere
 handoff|send frame|send clip|external editor
 collect|project archive|package media|share project|portable copy|include history|private cuts|send project|move to another computer|hand off project|take project to laptop|share film|transfer film
 missing-tools|greyed out|disabled control|hidden tool|missing button|can't find tool|tool missing|missing tool|control unavailable
 missing-take|lost recording|missing voiceover|recover narration|crash recording|recording crashed|lost take
 restore-revision|restore revision|undo history|older version|roll back cut
-restore|recover project|reopen project|lost changes
+restore|recover project|reopen project|lost changes|missing edits|latest cut|lost my cut|missing draft
 credits|FilmCraft|craft libs|attribution
 workflow-credits|OpenCut|Kdenlive|OpenShot|MLT
 component-credits|open source licenses|acknowledgements|copyright|third party notices
-color|color|grade|grading|color grading|color correction|color correct|grade footage|color tab|color wheels|white balance|temperature|tint|shadows|midtones|highlights|saturation|contrast|color cast|black and white|warm up footage
+color|grade|grading|color grading|color correction|color correct|grade footage|color tab|color wheels|white balance|temperature|tint|shadows|midtones|highlights|saturation|contrast|color cast|black and white|warm up footage|correct a shot|desaturate|monochrome|colour grade|adjust color|warmer|cooler|warm video|skin tones|cool down shot
 color-lut|lut|luts|cube|apply lut|lut mix|look up table
 color-scopes|scope|scopes|waveform monitor|rgb parade|vectorscope|luma waveform|video scopes
 color-match|color match|match colors|match the color between two shots|match shots|reference wipe|pin reference
 exposure|exposure|brightness|brighter|darker|brighten|darken|too dark|too bright|overexposed|underexposed
+quick-start|beginner tutorial|getting started|get started|started|editor basics|first edit|basics|begin editing|what does this editor do|editor features|overview|introduction|how to edit a video|learn the basics|what can this editor do|what is this app|what can I do here
+save-project|save|save project|autosave|auto save|save changes|open project|open saved cut|open existing project|recent projects
+media-layout|grid|list view|details view|media pool|media bin|compact view|file list|asset grid|small thumbnails|smaller thumbnails|see more files|browse assets|too much scrolling|large cards|compact grid|show more assets|shrink cards|smaller cards|compact cards
+place-media|add video without overwriting|append take|timeline footage|footage timeline|place take|add clips to timeline|drag videos|drop clips|add video to timeline|append|drag and drop|media pool timeline|drag asset|drop video|place file|place clip|drag to timeline|add asset to timeline|timeline start|drag from Media|drag media|drag video timeline|drag clip media|put imported video edit|place imported footage
+add-music|add music|add song|music track|import audio|add sound|add audio file|sound effects
+manage-effects|add effects|remove effect|remove video effect|delete effect|take off an effect|remove fx|add fx|apply an effect|effects list
+move-clip|clip beginning timeline|move clip|move track|shift clip|reposition clip|drag clip|another track|move shot|move clips between tracks|drag clip left|move clip beginning|move clip start|move clip zero|first frame timeline
+remove-clip|delete a clip|remove clip|remove shot|delete clip timeline|delete music clip|delete audio clip|remove clip without gap|delete clip without leaving gap
+undo|undo|redo|recover deleted clip|bring back deleted shot|back shot deleted|undo delete|undo my last change|undo my change|undo last edit|go back a step|take back edit|mistake
+tracks|audio track|video track|new track|add track|add audio track|add video track
+linked-sound|unlink|unlink sound|split audio video|split audio from video|separate picture sound|detach audio|remove sound from clip|remove audio video|video only|separate sound|linked selection|remove audio|remove sound|remove sound shot|remove audio clip|remove sound clip|lose audio keep video|delete audio only|strip sound
+shorten|shorten clip|trim clip|trim video|cut shorter|shorter clip|trim end|trim start
+speed|speed|slow motion|speed up|time warp|change speed|retime video|playback speed|slow down clip|speed ramp|timewarp|slowmo|fast motion
+transform|transform|zoom into video|zoom on picture|zoom in on clip|scale video|fit frame|rotate|rotation|tilted video|flip sideways|rotate clip|zoom shot|position video|change size|resize clip|enlarge|bigger picture|image bigger|enlarge picture|enlarge image|shrink picture
+crop|crop|crop video|crop image|remove edges|cut off sides
+watermark|watermark|add logo|put logo|overlay logo|logo corner|brand logo
+overlay-video|picture in picture|pip|layer video|overlay video|video overlay|stack videos|top of each other|b roll|broll|cutaway|inset|split screen|stack shots
+keyframe|keyframe|add keyframe|create keyframe|set key|animate control|set a keyframe|animate position
+fade-picture|fade in|fade out|video fade|fade black|fade from black|fade to black|fade picture|opacity
+remove-background|remove background|replace background|green screen|greenscreen|chroma key|key out|isolate subject|cut out person|transparent background|make background transparent|key out background
+hide-face|face blur|hide face|blur person|pixelate face|obscure face
+add-subtitles|add subtitles|add captions|put subtitles on video|display subtitles|burn captions|make subtitles|subtitles on screen
+transcribe|transcribe|transcription|speech recognition|speech to text|automatic captions|speech transcript|transcribe speech|auto captions|auto subtitles|subtitles automatically|generate captions|automatic transcription|words on screen|captions from speech
+volume|volume|gain|louder|turn up volume|increase volume|make voice louder|audio gain|adjust volume|quiet voiceover|lower the sound|too quiet
+mute|mute|mute clip|mute track|mute audio|unmute|silence clip|disable clip
+fade-audio|fade music|fade sound|audio fade|fade audio|fade out song|audio fade out|fade dialogue
+mov|mov|quicktime|export mov|quicktime file|quicktime movie
+mp4|mp4|mpeg4|export mp4|export to mp4|save as mp4
+still-frame|export single frame|export frame|save frame|still frame|save screenshot|export still|grab still|snapshot|save picture
+ask-studio|ask a question|ask questions|help chat|use ask studio|chat with help|open help|F1
+help-answers|studio manual|manual search|source citation|local selection|answer wrong|how answers work|old manual|use manual|read the manual|manual only
+show-me|show me button|show me feature|open controls|guided help|back to answer|where is the button|navigate menus
+ai-options|app use AI|AI features|uses AI|AI options|AI required|need an AI|use AI in studio|without AI|without an agent|do I need an agent|stop using AI|AI optional|set up agent to edit|agent required|edit alone|edit without an agent|edit without an agent
+talk-to-studio|voice dictation|edit with voice|voice command|voice control|edit by voice|talk to app|dictate edits|type instructions|type instructions for AI|where do I type|tell AI what to do|AI chat|tell you to edit|ask you to edit|chat edit|edit in chat|instruct edit|instruct agent
+help-privacy|help privacy|private question|data sent|send footage|save chat|clear chat|chat history|questions server|send questions|chat data|where questions go|server privacy|clear AI chat|remove chat|erase conversation
+why-model|model purpose|benefits model|point of local model|what model mean|why download model|need model|need to download llm|need AI model|local model|what is lfm3|LLM|is model worth it|model benefits|optional AI|ram usage|download model benefits|why download the model|what does the model do|what is a local model|should I download LFM3|need download model|download AI|install ai|AI storage|storage model|model space|AI disk space|download size|llm size|AI in help|model optional|install LFM3|download LFM3|install model|why install LLM|AI thing|AI help model|without model|without LFM3|without downloading model|without download|optional download
+local-help|download the model|install model|add local AI|enable LFM3|download LFM3|setup LLM|install local model|how to download model|setup local AI|enable AI help|enable LFM3 model|activate model|activate LFM3|install LFM3|download LLM|download local model|ai in ask studio|restore model|reinstall model|recover LFM3|restore LFM3|reinstall LFM3|enable local AI|model back|get model back|bring model back
+help-license|model free|local model free|model license|commercial use|paid work|can I use LFM3 commercially|license LFM3|model cost|commercial license
+model-trouble|download failed|failed download|verification failed|stuck download|download interrupted|model error|download error|failed install|cannot install|model won't download|can't install LFM3|model not downloading|cannot download|install failed|install error|download not working|LLM download|LLM failed|download LLM|AI download failure|AI download work|resume download|retry download|download stopped|download hang|failed model download|retry model|resume model|download stop|model download stop|download keeps stopping|failed reinstall|reinstall model|retry failed model download|can't reinstall
+remove-model|remove LFM3|delete model|remove local model|cancel download|clear partial download|disable LLM|LFM3 off|uninstall model|turn off LFM3|disable help model|turn off AI help|disable AI in chat|disable local AI|stop model download|stop download|cancel model download|stop LFM3 download|stop model|stop LFM3|remove ai from chat|undo download|undo install|undo model download

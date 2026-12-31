@@ -37,3 +37,35 @@ review	Reinstall	I moved the app and my Codex connection broke
 color	Lift for shadows	how do I do color grading?
 color	color.grade	How do I grade a clip on Windows?
 color-lut	LUT Mix	How do I apply a .cube file?
+place-media	both outlines	How do I drag a video from the Media Pool to the timeline on Mac?
+place-media	Append to Timeline	How do I add footage to the timeline on Windows?
+media-layout	List	How can I see more files in the Mac Media Pool?
+move-clip	00:00:00:00	How do I move the clip to the beginning of the timeline on my Mac?
+undo	Command-Z	How do I undo?
+transitions	Dissolve	How do I crossfade two video clips?
+overlay-video	core.transform	How do I do picture in picture?
+keyframe	diamond	How can I add a keyframe?
+volume	audio.gain	My voiceover is too quiet
+speed	core.timewarp	How can I change the speed of a video?
+transform	scale	How do I zoom into a shot?
+crop	core.crop	How do I crop a video?
+background-preview	Render preview	How do I make preview playback smoother?
+why-model	optional	Why would I install LFM3?
+why-model	manual	What is a local model?
+local-help	Explore LFM3	How do I download the model?
+help-license	commercial	Is the local model free?
+remove-model	Clear partial download	How can I cancel the model download?
+talk-to-studio	no built-in voice commands	Can I edit with my voice?
+ai-options	Connect Agent	Does this app use AI?
+review	Connect Agent	How do I enable an agent?
+review	Pause	How do I stop the agent?
+model-trouble	Clear partial download	Why won't the model download?
+model-trouble	Clear partial download	Why can't I install LFM3?
+background-preview	1,800 frames	How many preview frames can Studio keep?
+linked-sound	Disabled	How do I remove all sound from a shot?
+trim-tools	Close gap before	How do I remove the space before my first clip?
+transcribe	timed	How do I get subtitles automatically?
+help-privacy	on your device	Do questions go to a server?
+mov	.mov	How do I output a QuickTime file?
+still-frame	Still PNG	How can I export a single frame?
+manage-effects	Inspector	How can I remove an effect from a video clip?

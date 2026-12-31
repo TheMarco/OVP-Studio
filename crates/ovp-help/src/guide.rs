@@ -1,5 +1,6 @@
 //! Navigation targets are compiled into Studio. Neither the question nor the
 //! model can generate commands, URLs, view selectors or editing operations.
+use crate::search::Editor;
 use serde::Serialize;
 
 #[derive(Serialize, Debug, Clone, Copy)]
@@ -10,7 +11,7 @@ pub struct Destination {
     pub instruction: &'static str,
 }
 
-pub(crate) fn links(topic: &str, open: bool) -> Vec<Destination> {
+pub(crate) fn links(topic: &str, open: bool, editor: Editor) -> Vec<Destination> {
     if !open {
         return vec![];
     }
@@ -27,13 +28,13 @@ pub(crate) fn links(topic: &str, open: bool) -> Vec<Destination> {
             "Color grading",
             "Select a video clip and move the playhead over it. Start with white balance.",
         ),
-        "color-lut" if cfg!(target_os = "macos") => (
+        "color-lut" if editor == Editor::Mac => (
             "color",
             "Color",
             "3D LUT",
             "Select a video clip. Choose Load .cube LUT… or click the current LUT filename.",
         ),
-        "color-scopes" if cfg!(target_os = "macos") => (
+        "color-scopes" if editor == Editor::Mac => (
             "color",
             "Color",
             "Video scopes",

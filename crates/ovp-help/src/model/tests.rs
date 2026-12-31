@@ -43,10 +43,16 @@ fn verifies_length_and_content_and_refuses_damaged_install_before_launch() {
             Ok(())
         })
         .unwrap();
-    assert_eq!(local.complete("system", "question").unwrap_err(), INVALID);
+    assert_eq!(
+        local.complete("system", "question", 2).unwrap_err(),
+        INVALID
+    );
     fs::write(dir.join("model.json"), MANIFEST).unwrap();
     fs::write(dir.join(TERMS_FILE), LICENSE).unwrap();
-    assert_eq!(local.complete("system", "question").unwrap_err(), INVALID);
+    assert_eq!(
+        local.complete("system", "question", 2).unwrap_err(),
+        INVALID
+    );
     local.remove().unwrap();
     assert!(!dir.exists());
 }
@@ -121,7 +127,7 @@ fn approved_download_answer_and_remove() {
     assert!(!local.status().incomplete);
     assert!(local.status().installed);
     let reply = local.complete("Answer the multiple-choice question using just the letter of the best answer.",
-        "How do I keep my trim but undo the agent’s sound?\nA. Preview Revert mix in History.\nB. Export a movie.\nAnswer:").unwrap();
+        "How do I keep my trim but undo the agent’s sound?\nA. Preview Revert mix in History.\nB. Export a movie.\nAnswer:", 2).unwrap();
     assert_eq!(reply, "A");
     local.remove().unwrap();
     assert!(!local.status().installed);

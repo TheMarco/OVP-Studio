@@ -178,7 +178,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume}: {
         const previous=turns.at(-1)?.answer;
         const previousTopic=previous?.source?.id;
         const previousPassages=previous?.passageIds;
-        const answer=await request<Answer>({action,question:{text:question,previousTopic,previousPassages,useModel:local,context}});
+        const answer=await request<Answer>({action,question:{text:question,previousTopic,previousPassages,useModel:local,context:{...context,editor:'portable'}}});
         if(!stopping.current) {
           const id=nextTurn.current++;
           setTurns(history=>[...history.slice(-9),{id,text:question,answer,context:contextKey}]);

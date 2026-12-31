@@ -2,7 +2,7 @@
 //! manual section. Only the application's own text ever reaches a reader.
 use crate::{
     model,
-    search::{search, words, Topic},
+    search::{search, words, Editor, Topic},
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +22,7 @@ pub struct Question {
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 struct Context {
+    editor: Editor,
     project_open: bool,
     selection: Selection,
     locked: bool,
@@ -85,7 +86,32 @@ pub(crate) fn respond(
         });
     };
     let topic = first.topic;
-    let mut focus = first.focus;
+    // A platform question can ask about an editor other than the one
+    // running here. Show its instructions but never navigate the wrong UI.
+    let native = question.context.editor;
+    let terms = words(text);
+    let mac = terms.iter().any(|w| w == "mac");
+    let portable = terms.iter().any(|w| w == "windows" || w == "linux");
+    let requested = match (mac, portable) {
+        (true, false) => Some(Editor::Mac),
+        (false, true) => Some(Editor::Portable),
+        (true, true) => None,
+        _ => Some(native),
+    };
+    let can_navigate = requested == Some(native);
+    let visible: Vec<_> = (0..topic.passages.len())
+        .filter(
+            |&i| match (topic.editors.get(i).copied().flatten(), requested) {
+                (Some(editor), Some(target)) => editor == target,
+                _ => true,
+            },
+        )
+        .collect();
+    let mut focus = if visible.contains(&first.focus) {
+        first.focus
+    } else {
+        visible[0]
+    };
     let mut notice = None;
     let mut mode = "guide";
     // This choice is never made by a search score, language parser or model.
@@ -99,12 +125,13 @@ pub(crate) fn respond(
     // prior passage numbers. No transcript is stored or sent to inference.
     let prior = &question.previous_passages;
     let replay = first.continuation
+        && topic.editors.is_empty()
         && !recovery
         && !prior.is_empty()
         && prior.windows(2).all(|pair| pair[0] < pair[1])
         && prior.iter().all(|i| *i < topic.passages.len());
     if let Some(runtime) = runtime.filter(|_| !recovery && !first.continuation) {
-        match runtime.and_then(|r| select(r, topic, text)) {
+        match runtime.and_then(|r| select(r, topic, text, &visible)) {
             Ok(choice) => {
                 focus = choice;
                 mode = "local";
@@ -113,8 +140,17 @@ pub(crate) fn respond(
             Err(e) => notice = Some(format!("{e} Showing the manual match.")),
         }
     }
-    let (hint, panel) = guidance(topic.id.as_str(), &question.context);
-    let excerpts = if replay {
+    let (hint, panel) = if can_navigate {
+        guidance(topic.id.as_str(), &question.context)
+    } else {
+        (None, None)
+    };
+    let excerpts = if !topic.editors.is_empty() {
+        visible
+            .iter()
+            .map(|&i| topic.passages[i].as_str())
+            .collect()
+    } else if replay {
         prior.iter().map(|i| topic.passages[*i].as_str()).collect()
     } else {
         passages(topic, text, focus)
@@ -130,7 +166,11 @@ pub(crate) fn respond(
         .flatten();
     Ok(Answer {
         mode,
-        destinations: crate::guide::links(&topic.id, question.context.project_open),
+        destinations: crate::guide::links(
+            &topic.id,
+            can_navigate && question.context.project_open,
+            native,
+        ),
         scopes,
         passage_ids,
         source: Some(topic),
@@ -143,7 +183,12 @@ pub(crate) fn respond(
     })
 }
 
-fn select(runtime: &model::Runtime, topic: &Topic, text: &str) -> Result<usize, String> {
+fn select(
+    runtime: &model::Runtime,
+    topic: &Topic,
+    text: &str,
+    visible: &[usize],
+) -> Result<usize, String> {
     let status = runtime.status();
     if let Some(reason) = status.unavailable {
         return Err(reason.into());
@@ -151,21 +196,23 @@ fn select(runtime: &model::Runtime, topic: &Topic, text: &str) -> Result<usize, 
     if !status.installed {
         return Err("The optional help model is not installed.".into());
     }
-    if topic.passages.len() > 23 {
+    if visible.len() > 23 {
         return Err("This section is too long for local selection.".into());
     }
     const INSTRUCTION: &str =
         "Answer the multiple-choice question using just the letter of the best answer.";
     let mut prompt = format!("Which of these excerpts from the OVP Studio manual would best help answer this question: {text}\n\n");
-    for (index, passage) in topic.passages.iter().enumerate() {
+    for (index, &i) in visible.iter().enumerate() {
+        let passage = &topic.passages[i];
         prompt.push((b'A' + index as u8) as char);
         prompt.push_str(". ");
         prompt.push_str(passage);
         prompt.push('\n');
     }
     prompt.push_str("\nAnswer:");
-    let label = runtime.complete(INSTRUCTION, &prompt)?;
-    choice(&label, topic.passages.len())
+    let label = runtime.complete(INSTRUCTION, &prompt, visible.len())?;
+    choice(&label, visible.len())
+        .map(|i| visible[i])
         .ok_or_else(|| "The model could not select a passage.".into())
 }
 
@@ -230,6 +277,9 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
         "review"
             if has(&[
                 "connect",
+                "connection",
+                "reconnect",
+                "enable",
                 "install",
                 "pair",
                 "trusted",
@@ -267,7 +317,7 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
             if has(&["ripple"]) || (has(&["trim"]) && has(&["gap"])) {
                 markers.push("ripple trim");
             }
-            if has(&["gap"]) && (has(&["close"]) || !has(&["ripple", "trim"])) {
+            if has(&["gap", "space"]) && (has(&["close"]) || !has(&["ripple", "trim"])) {
                 markers.push("Close gap before");
             }
             if markers.is_empty() {
@@ -282,8 +332,17 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
                 with(&markers)
             }
         }
-        "background-preview" if has(&["clear", "remove", "storage", "space", "full"]) => {
+        "background-preview"
+            if has(&[
+                "clear", "remove", "storage", "space", "full", "limit", "capacity", "many", "keep",
+            ]) =>
+        {
             with(&["Clear previews", "Clear all project previews"])
+        }
+        "background-preview"
+            if !has(&["stale", "resolution", "pause", "cancel", "size", "range"]) =>
+        {
+            with(&["Render preview", all[focus]])
         }
         "interchange" if has(&["premiere", "prproj"]) => with(&["Import Premiere Pro"]),
         "stems"
@@ -305,6 +364,7 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
             || matches!(
                 topic.id.as_str(),
                 "dynamic-loudness"
+                    | "install"
                     | "voiceover"
                     | "media-transitions"
                     | "queue"
@@ -327,14 +387,15 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
 
 fn guidance(id: &str, c: &Context) -> (Option<&'static str>, Option<&'static str>) {
     if !c.project_open {
-        let hint = (!crate::guide::links(id, true).is_empty())
+        let hint = (!crate::guide::links(id, true, c.editor).is_empty())
             .then_some("Open a project and ask again to see this control in the editor.");
         return (hint, None);
     }
     let panel = match id {
         "agent-recovery" | "restore-revision" => "History",
         "review" | "agent-same-cut" | "alternate" | "cuts" | "agent-first-cut" => "Cuts",
-        "relink" | "clip-usage" | "proxies" | "import-files" | "favorites" => "Media",
+        "relink" | "clip-usage" | "proxies" | "import-files" | "favorites" | "place-media"
+        | "media-layout" | "add-music" => "Media",
         "practice-captions" | "cue-edit" | "captions" | "passage" => "Captions",
         "motion" | "afterglow" | "layers" => "Motion",
         "color" => "Color",

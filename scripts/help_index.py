@@ -22,6 +22,9 @@ class Guide(HTMLParser):
         elif self.section and tag in ("h2", "h3", "p", "li"):
             if self.block:
                 raise ValueError(f"Check nested {tag} in {self.section}")
+            self.editor = dict(attrs).get("data-editor")
+            if self.editor is not None and (tag != "p" or self.editor not in ("mac", "portable")):
+                raise ValueError(f"Invalid editor-specific paragraph in {self.section}")
             self.block = tag
             self.words.clear()
             if tag in ("h2", "h3"):
@@ -51,6 +54,10 @@ class Guide(HTMLParser):
                 if tag == "li" and self.order:
                     text = f"{self.order}. {text}"
                     self.order += 1
+                # Keep source numbers stable across editions for follow-ups
+                # and citations. Numbered steps are shared by both editors.
+                if self.editor or "editors" in topic:
+                    topic.setdefault("editors", [None] * len(topic["passages"])).append(self.editor)
                 topic["passages"].append(text)
             self.block = None
 
@@ -61,6 +68,9 @@ def index(manual):
     guide.close()
     if guide.block or guide.section or not guide.seen:
         raise ValueError("Incomplete Studio help chapters")
+    for topic in guide.topics:
+        if "editors" in topic and not {"mac", "portable"} <= set(topic["editors"]):
+            raise ValueError(f"Supply both editor instructions for {topic['id']}")
     # An empty chapter heading contributes its breadcrumb to each child.
     entries = [json.dumps(t, ensure_ascii=False) for t in guide.topics if t["passages"]]
     return "[\n" + ",\n".join(entries) + "\n]\n"

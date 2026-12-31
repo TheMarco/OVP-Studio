@@ -3,6 +3,7 @@ import Observation
 import COvpEngine
 
 struct HelpContext: Encodable, Equatable, Sendable {
+    let editor = "mac"
     var projectOpen = false
     var onOriginal = false
     var selection = "none"

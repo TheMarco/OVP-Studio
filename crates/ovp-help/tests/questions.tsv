@@ -160,3 +160,82 @@ exposure	How do I make the shot brighter?
 color-match	How do I match the colors between two shots?
 color-lut	Can I use a LUT?
 color-scopes	Where can I find the vectorscope?
+quick-start	What can this editor do?
+quick-start	I'd like to learn the basics.
+save-project	Where do I open a project?
+place-media	How do I drag an asset from my Media Pool to the timeline?
+place-media	Can I drop a take into free space?
+media-layout	Is there a compact grid view for all those media cards?
+media-layout	How can I see more files in Media?
+move-clip	How do I get a clip to the beginning of my timeline?
+move-clip	I can drag a clip right but not left
+remove-clip	How do I delete a clip?
+undo	How do I undo?
+undo	How do I undo my last change?
+tracks	How do I add a video track?
+speed	How do I slow a video down?
+transform	Can I zoom in on the picture?
+crop	How do I crop a video?
+overlay-video	How can I make a picture in picture?
+overlay-video	Can I insert B-roll?
+keyframe	How do I add a keyframe?
+transitions	How can I crossfade two video clips?
+transcribe	How do I transcribe speech?
+volume	How do I turn up the volume?
+fade-audio	How do I fade out music?
+ask-studio	Where can I get help?
+why-model	What does local model mean?
+why-model	Why do I need to download the model?
+local-help	How do I download the model?
+ai-options	Does this app use AI?
+help-license	Can I use LFM3 for a paid job?
+remove-model	How do I remove LFM3?
+talk-to-studio	Can I edit with my voice?
+review	How do I stop an AI agent?
+ai-options	Can I edit without an agent?
+local-help	How do I install LFM3?
+help-answers	How do I use the built-in manual without the LLM?
+model-trouble	Why isn't the LLM downloading?
+model-trouble	Why is the model download stuck?
+remove-model	How do I turn off AI in the help chat?
+linked-sound	How do I delete my audio without deleting my video?
+media-layout	Can I get a thumbnail view of my footage?
+watermark	How do I put a watermark on a picture?
+color	Can I make this footage warmer?
+still-frame	Can I export just one frame?
+model-trouble	The model download keeps failing.
+model-trouble	How do I resume the model download?
+vision	How do I install the model dependencies?
+remove-clip	How do I delete a music clip?
+remove-clip	How do I delete a clip without leaving a gap?
+trim-tools	How do I remove a gap without deleting the clip?
+local-help	How do I restore the AI model I removed?
+remove-model	How do I stop the model download?
+model-trouble	Why does the model download stop?
+why-model	Can I use Ask Studio without downloading the model?
+model-trouble	How do I recover from a failed model download?
+model-trouble	Why can't I reinstall the model?
+remove-model	How do I stop the model download without losing my project?
+review	How do I restore Claude's connection?
+review	How do I get my agent connection back?
+help-privacy	How do I clear the AI chat?
+local-help	How do I restore the AI model without losing my edits?
+remove-model	How do I undo the AI model download?
+review	How do I restore Claude's access to edit my video?
+remove-model	How do I remove the AI model but keep my chat history?
+remove-model	How do I remove AI from the help chat?
+review	How do I restore Claude's edit access?
+review	How do I get my agent's edit access back?
+local-help	I deleted the AI model. How do I restore it?
+local-help	How do I restore the deleted AI model?
+model-trouble	How do I recover from an interrupted AI model download?
+help-privacy	How do I clear the history of my AI chat?
+help-privacy	How do I clear my AI help chats?
+local-help	I deleted the AI model. How do I get it back?
+local-help	How do I get back the AI model I deleted?
+remove-model	Can I remove the model and get my disk space back?
+help-privacy	How do I clear the AI model's chat history?
+import-files	How do I import files?
+stabilize	How do I stabilize a clip?
+local-help	How do I get the deleted AI model back?
+local-help	How do I get the AI model I deleted back?

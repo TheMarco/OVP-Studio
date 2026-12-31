@@ -272,7 +272,16 @@ impl Runtime {
         })
     }
 
-    pub(crate) fn complete(&self, system: &str, question: &str) -> Result<String, String> {
+    pub(crate) fn complete(
+        &self,
+        system: &str,
+        question: &str,
+        choices: usize,
+    ) -> Result<String, String> {
+        if !(1..=23).contains(&choices) {
+            return Err(MODEL_ERROR.into());
+        }
+        let last = char::from(b'A' + choices as u8 - 1);
         if let Some(reason) = self.unavailable() {
             return Err(reason.into());
         }
@@ -293,7 +302,7 @@ impl Runtime {
                 return Err(MODEL_ERROR.into());
             }
             job.report("answer", 0)?;
-            infer(job, &self.helper, prompt)
+            infer(job, &self.helper, prompt, last)
         })
     }
 }
@@ -447,8 +456,9 @@ fn download(job: &Job, path: &Path, spec: &Manifest) -> Result<(), String> {
     })
 }
 
-fn infer(job: &Job, helper: &Path, prompt: String) -> Result<String, String> {
+fn infer(job: &Job, helper: &Path, prompt: String, last: char) -> Result<String, String> {
     let mut child = command(helper)
+        .arg(last.to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .current_dir(helper.parent().ok_or(UNAVAILABLE)?)
