@@ -24,7 +24,7 @@ struct StudioUIBench {
             if CommandLine.arguments.contains("--collaboration") {
                 try verifyCollaboration(slip: false)
                 try verifyCollaboration(slip: true)
-                print("Mac move, slip, release and independent agent edit passed")
+                print("Mac move, slip, release, playback and independent agent edits passed")
                 return
             }
             if CommandLine.arguments.contains("--branch-import") {
@@ -118,6 +118,43 @@ struct StudioUIBench {
               store.sequence?.clips["opening"]?.start == (slip ? 0 : 6), store.currentFrame == 30,
               store.selectedClipId == "opening", store.project?.revision == 2 else {
             throw StudioError(message: store.errorMessage ?? "Gesture or agent edit lost")
+        }
+        if !slip { try verifyLivePlayback(store, engine, project) }
+    }
+
+    // Run the real transport on the video-only sample. An edit arriving in
+    // the middle of playback must surface on pause without a manual refresh.
+    @MainActor
+    static func verifyLivePlayback(_ store: StudioStore, _ engine: OpaquePointer, _ project: ProjectModel) throws {
+        func wait(_ condition: () -> Bool, _ message: String) throws {
+            let deadline = Date().addingTimeInterval(6)
+            while !condition() && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            guard condition() else { throw StudioError(message: store.errorMessage ?? message) }
+        }
+        store.focusProject(from: nil, connectAgents: false)
+        let tx: [String: Any] = [
+            "apiVersion": project.schemaVersion, "projectId": project.projectId, "branchId": "main",
+            "baseRevision": 2, "transactionId": "live_trim", "description": "Trim the end during playback",
+            "operations": [["op": "clip.trim", "sequenceId": "main", "clipId": "opening",
+                            "edge": "tail", "mode": "place", "to": 142]]
+        ]
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: tx), as: UTF8.self)
+        _ = try check(ovp_proposal_stage_json(engine, "assistant", "play", "trim", raw), ProposalModel.self)
+        let review = try check(ovp_proposal_review_json(engine, "play"), ReviewResultModel.self)
+        store.togglePlayPause()
+        try wait({ store.playing && store.currentFrame >= 32 }, "The transport did not start")
+        _ = try check(ovp_proposal_decide_json(engine, "play", review.expectedRevision, review.reviewDigest,
+                                               "accept", "Reviewed"), ProposalModel.self)
+        let atCommit = store.currentFrame
+        try wait({ store.playing && store.currentFrame >= atCommit + 3 }, "Playback stalled after an edit")
+        store.stopTransport()
+        let paused = store.currentFrame
+        try wait({ store.project?.revision == 3 }, "The saved edit never reached the paused timeline")
+        guard store.currentFrame == paused, store.selectedClipId == "opening",
+              let clip = store.sequence?.clips["opening"], clip.start == 6, clip.length == 136 else {
+            throw StudioError(message: "The incoming trim lost the move, selection or playhead")
         }
     }
 

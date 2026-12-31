@@ -73,17 +73,6 @@ fn configure(s: &TcpStream, seconds: u64) -> io::Result<()> {
     s.set_write_timeout(Some(Duration::from_secs(5)))
 }
 
-#[derive(Default)]
-enum AutomaticAccess {
-    #[default]
-    Enabled,
-    // Older Original-access callers do not supply the viewed cut. New
-    // editors narrow this further to the single draft on screen.
-    OriginalPaused {
-        viewed: Option<String>,
-    },
-}
-
 pub struct DesktopHost {
     pub playback: ovp_plan::preview::PreviewCache,
     port: u16,
@@ -92,31 +81,18 @@ pub struct DesktopHost {
     pub(crate) session: Arc<SessionHost>,
     clients: Mutex<BTreeMap<String, Arc<McpServer>>>,
     active: AtomicUsize,
-    automatic: Mutex<AutomaticAccess>,
 }
 impl DesktopHost {
     pub fn set_automatic_access(&self, enabled: bool) {
         self.set_original_access(enabled, None);
     }
 
-    /// Only the local editor sets this gate. It never confers branch ownership.
     pub fn set_original_access(&self, enabled: bool, viewed: Option<&str>) {
-        *self.automatic.lock().unwrap() = if enabled {
-            AutomaticAccess::Enabled
-        } else {
-            AutomaticAccess::OriginalPaused {
-                viewed: viewed.map(str::to_owned),
-            }
-        };
+        self.session.set_original_access(enabled, viewed);
     }
 
     pub(crate) fn permits_cut(&self, branch: &str) -> bool {
-        match &*self.automatic.lock().unwrap() {
-            AutomaticAccess::Enabled => true,
-            AutomaticAccess::OriginalPaused { viewed } => {
-                branch != "main" && viewed.as_deref().is_none_or(|cut| cut == branch)
-            }
-        }
+        self.session.permits_desktop_cut(branch)
     }
 
     pub fn start(dir: &Path, db: &Path, session: &Arc<SessionHost>) -> OvpResult<Arc<Self>> {
@@ -132,7 +108,6 @@ impl DesktopHost {
             session: session.clone(),
             clients: Mutex::new(BTreeMap::new()),
             active: AtomicUsize::new(0),
-            automatic: Mutex::default(),
         });
         let mut tmp =
             tempfile::NamedTempFile::new_in(db.parent().ok_or_else(|| failure(denied()))?)

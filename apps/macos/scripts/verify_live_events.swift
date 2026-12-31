@@ -57,14 +57,14 @@ final class Relay {
     }
 
     @discardableResult
-    func rpc(_ method: String, _ params: JSON) throws -> JSON {
+    func rpc(_ method: String, _ params: JSON, allowError: Bool = false) throws -> JSON {
         serial += 1
         let request: JSON = ["jsonrpc":"2.0", "id":serial, "method":method, "params":params]
         var line = try JSONSerialization.data(withJSONObject: request)
         line.append(10)
         try input.fileHandleForWriting.write(contentsOf: line)
         guard let reply = try message(), reply["id"] as? Int == serial,
-              let result = reply["result"] as? JSON, result["isError"] as? Bool != true
+              let result = reply["result"] as? JSON, allowError || result["isError"] as? Bool != true
         else { throw Failure("Expected a successful response to " + method) }
         return result
     }
@@ -209,5 +209,11 @@ func verify() throws {
     print("Live subscription, suspension, gesture, relay restart with Undo, watched draft coordination, preview and disconnect passed")
 }
 
-do { try verify() }
+do {
+    if CommandLine.arguments.contains("--agent-trial") {
+        try verifyAgentTrial()
+    } else {
+        try verify()
+    }
+}
 catch { fputs("Live event check failed: \(error)\n", stderr); exit(1) }

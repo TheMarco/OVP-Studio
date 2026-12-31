@@ -653,3 +653,4 @@ fn collaboration_two_agents_and_a_human_share_one_editor() {
     session.unpair_id(&peer_id).unwrap();
 }
 mod live_review;
+mod simulation;

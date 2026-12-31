@@ -1548,3 +1548,236 @@ fn recovery_infers_audio_reads_when_the_source_predates_the_moved_clip() {
         );
     }
 }
+
+#[test]
+fn disconnect_on_another_connection_blocks_an_already_prepared_write() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("shared");
+    let mut worker = WorkspaceStore::open(&db, Some(&project())).unwrap();
+    let editor = WorkspaceStore::open(&db, None).unwrap();
+    worker.set_pairing("paired", true).unwrap();
+    let start = Utc::now();
+    let result = worker.paired_write(
+        "paired".into(),
+        start + chrono::Duration::minutes(1),
+        |store| {
+            store.require_pairing("paired")?;
+            assert!(editor.revoke_pairing("paired")?);
+            store.branch_create("late", "main", "agent", None)
+        },
+    );
+    assert_eq!(result.unwrap_err().code, ErrorCode::PermissionDenied);
+    assert!(editor
+        .branches()
+        .unwrap()
+        .iter()
+        .all(|b| b.branch_id != "late"));
+    editor.set_pairing("new", true).unwrap();
+    let expired = worker.paired_write("new".into(), start, |store| {
+        store.branch_create("expired", "main", "agent", None)
+    });
+    assert_eq!(expired.unwrap_err().code, ErrorCode::PermissionDenied);
+    worker
+        .paired_write(
+            "new".into(),
+            start + chrono::Duration::minutes(1),
+            |store| store.branch_create("active", "main", "agent", None),
+        )
+        .unwrap();
+    for branch in ["main", "active"] {
+        // Both Original and a pre-existing draft must reject a prepared save
+        // if the editor disconnects the agent after the first permission check.
+        let mut edit = tx("queued", 0, vec![drag("ending", 120)]);
+        edit.branch_id = branch.into();
+        let before = worker.snapshot(None, branch).unwrap();
+        editor.set_pairing("late_save", true).unwrap();
+        let denied = worker.paired_write(
+            "late_save".into(),
+            start + chrono::Duration::minutes(1),
+            |store| {
+                store.require_pairing("late_save")?;
+                assert!(editor.revoke_pairing("late_save")?);
+                store.commit_with_guards(&edit, "agent", Some("late_save"), &EditGuards::default())
+            },
+        );
+        assert_eq!(denied.unwrap_err().code, ErrorCode::PermissionDenied);
+        assert_eq!(editor.snapshot(None, branch).unwrap(), before);
+    }
+    // Neither a failed nor a successful request may bind the next writer.
+    editor.revoke_pairing("new").unwrap();
+    worker
+        .direct_commit(&tx("drag", 0, vec![drag("opening", 6)]), "human")
+        .unwrap();
+}
+
+#[test]
+fn collaboration_crash_during_a_rebased_batch_or_selective_recovery() {
+    // The agent planned two changes at r0. A human saved a drag at r1
+    // before the reply. Replaying a lost reply must never write r3.
+    let save = |store: &mut WorkspaceStore| {
+        let request = tx(
+            "balance",
+            0,
+            vec![
+                Operation::TrackMix {
+                    sequence_id: "main".into(),
+                    track_id: "take".into(),
+                    gain_db: -3.,
+                    pan: 0.,
+                },
+                drag("ending", 120),
+            ],
+        );
+        let guards = EditGuards {
+            run_id: Some("live_task".into()),
+            checkpoint_revision: Some(0),
+            ..Default::default()
+        };
+        store
+            .paired_write(
+                "agent_id".into(),
+                Utc::now() + chrono::Duration::minutes(1),
+                |s| s.commit_with_guards(&request, "agent", Some("agent_id"), &guards),
+            )
+            .unwrap()
+    };
+    let recover = |store: &WorkspaceStore, token: &str| {
+        store.review_recovery("main", 2, "run", Some(2), Some(token), "human")
+    };
+    if let Some(path) = std::env::var_os("OVP_COLLAB_TEST_DIR") {
+        let dir = std::path::PathBuf::from(path);
+        let mut w = WorkspaceStore::open(dir.join("journal"), None).unwrap();
+        let token = std::env::var("OVP_COLLAB_TEST_TOKEN").unwrap();
+        if token.is_empty() {
+            save(&mut w);
+        } else {
+            recover(&w, &token).unwrap();
+        }
+        w.materialize_portable_snapshot(dir.join("project.json"))
+            .unwrap();
+        panic!("Crash point was not reached");
+    }
+
+    for recovery in [false, true] {
+        for point in [
+            "before_commit",
+            "after_commit",
+            "before_flush",
+            "after_flush",
+            "after_rename",
+        ] {
+            let tmp = TempDir::new().unwrap();
+            let db = tmp.path().join("journal");
+            let portable = tmp.path().join("project.json");
+            let mut w = WorkspaceStore::open(&db, Some(&audio_project())).unwrap();
+            w.register_pairing(
+                "agent_id",
+                &json!({"actor":"agent","desktopClient":"client",
+                "access":{"mode":"autonomous"},"revoked":false,"expiresAt":"2099-01-01T00:00:00Z"}),
+                None,
+            )
+            .unwrap();
+            w.direct_commit(&tx("drag", 0, vec![drag("opening", 6)]), "human")
+                .unwrap();
+            let human = w.snapshot(None, "main").unwrap();
+            let expected = |revision| {
+                let mut p = human.clone();
+                p.revision = revision;
+                if revision == 2 {
+                    let seq = p.sequences.get_mut("main").unwrap();
+                    seq.clips.get_mut("ending").unwrap().start = 120;
+                    seq.tracks
+                        .get_mut("take")
+                        .unwrap()
+                        .mix
+                        .as_mut()
+                        .unwrap()
+                        .gain_db = -3.;
+                }
+                p
+            };
+            let token = if recovery {
+                save(&mut w);
+                w.review_recovery("main", 2, "run", Some(2), None, "human")
+                    .unwrap()["confirmation"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            } else {
+                String::new()
+            };
+            let previous = if recovery { 2 } else { 1 };
+            w.materialize_portable_snapshot(&portable).unwrap();
+            drop(w);
+            let status=std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact","rebase::tests::collaboration_crash_during_a_rebased_batch_or_selective_recovery"])
+                .env("OVP_COLLAB_TEST_DIR",tmp.path()).env("OVP_COLLAB_TEST_TOKEN",&token)
+                .env("OVP_STORE_TEST_CRASH",point).status().unwrap();
+            assert_eq!(status.code(), Some(75), "{point} recovery={recovery}");
+            let mut w = WorkspaceStore::open(&db, None).unwrap();
+            let durable = previous + i64::from(point != "before_commit");
+            assert_eq!(
+                w.snapshot(None, "main").unwrap(),
+                expected(durable),
+                "{point}"
+            );
+            let saved =
+                || parse_dto::<Project>(&std::fs::read_to_string(&portable).unwrap()).unwrap();
+            assert_eq!(
+                saved(),
+                expected(if point == "after_rename" {
+                    durable
+                } else {
+                    previous
+                }),
+                "{point}"
+            );
+            if recovery {
+                if durable == 2 {
+                    recover(&w, &token).unwrap();
+                }
+                assert_eq!(
+                    recover(&w, &token).unwrap_err().code,
+                    ErrorCode::StaleReview
+                );
+            } else {
+                let receipt = save(&mut w);
+                assert_eq!(save(&mut w), receipt);
+                assert_eq!(receipt.rebased_from, Some(0));
+                assert_eq!(receipt.run_id.as_deref(), Some("live_task"));
+                let checkpoint = w
+                    .review_recovery("main", 2, "checkpoint", Some(2), None, "human")
+                    .unwrap();
+                assert_eq!(checkpoint["title"], "Restore r0");
+            }
+            let mut final_project = expected(previous + 1);
+            assert_eq!(w.snapshot(None, "main").unwrap(), final_project);
+            if point == "after_rename" {
+                // Reopen and edit immediately. Rewriting the file first would
+                // hide a journal stamp lost between rename and SQLite COMMIT.
+                w.ensure_portable_current(&portable).unwrap();
+                w.direct_commit(
+                    &tx(
+                        "next",
+                        final_project.revision,
+                        vec![rename("ending", "Final shot")],
+                    ),
+                    "human",
+                )
+                .unwrap();
+                final_project.revision += 1;
+                final_project
+                    .sequences
+                    .get_mut("main")
+                    .unwrap()
+                    .clips
+                    .get_mut("ending")
+                    .unwrap()
+                    .name = "Final shot".into();
+                w.ensure_portable_current(&portable).unwrap();
+            }
+            w.materialize_portable_snapshot(&portable).unwrap();
+            assert_eq!(saved(), final_project);
+        }
+    }
+}

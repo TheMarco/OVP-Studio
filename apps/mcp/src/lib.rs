@@ -808,17 +808,7 @@ impl McpServer {
             }
             "schema_get" => {
                 let target = Self::req_str(args, "name")?;
-                let br = grant
-                    .allowed_branches
-                    .iter()
-                    .find(|s| s.as_str() != "*")
-                    .map(String::as_str)
-                    .unwrap_or("main");
-                let version = self
-                    .session
-                    .preview_head(&grant, br)?
-                    .schema_version
-                    .clone();
+                let version = self.session.schema_version(&grant)?;
                 let schema_val = schema_for(target, &version)?;
                 let dig = digest_json(&schema_val)?;
                 Ok(json!({

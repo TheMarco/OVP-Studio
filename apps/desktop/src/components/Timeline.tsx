@@ -82,21 +82,38 @@ export function Timeline({
   },[tabView,pxPerFrame,viewMode,scrollLeft]);
 
   // The commit closure retains the selection, snapshot and revision at pointer-down.
-  const [drag, setDrag] = useState<{ id: string; delta: number; group?: string; commit: TimelineProps['onMoveClip'] } | null>(null);
-  const pointer = useRef<ClipDrag | null>(null);
+  // A quick release can arrive before React paints the last pointer move.
+  type Drag = { id: string; delta: number; group?: string; commit: TimelineProps['onMoveClip'];
+    handle: ClipDrag; element: HTMLDivElement };
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const pointer = useRef<Drag | null>(null);
+  function updateDrag(next: Drag) {
+    pointer.current = next;
+    setDrag(next);
+  }
   function cancelDrag() {
-    void pointer.current?.finish();
+    void pointer.current?.handle.finish();
     pointer.current = null;
     setDrag(null);
   }
-  useEffect(() => () => { void pointer.current?.finish(); pointer.current = null; }, []);
+  useLayoutEffect(() => () => { void pointer.current?.handle.finish(); pointer.current = null; }, []);
   useEffect(() => {
     if (!drag) return;
     const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelDrag(); };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
   }, [drag?.id]);
-  useEffect(() => { cancelDrag(); }, [sequence, viewMode]);
+  // The editor can receive a fresh snapshot between a press and the first
+  // three pixels of movement. Keep the captured clip across unrelated saves.
+  useLayoutEffect(() => { cancelDrag(); }, [cutLabel, tabView, viewMode]);
+  // Scrolling or zooming can remove the captured element without changing
+  // the sequence. A detached clip won't receive the final pointer event.
+  useLayoutEffect(() => {
+    const active = pointer.current;
+    if (!active) return;
+    const clip = sequence.clips[active.id];
+    if (!active.element.isConnected || !clip || sequence.tracks[clip.trackId]?.locked) cancelDrag();
+  });
 
   const canvasWidth = Math.max(960, Math.ceil((totalFrames + 48) * pxPerFrame));
 
@@ -550,7 +567,7 @@ export function Timeline({
                           onPointerDown={(e) => {
                             if (tr.locked || e.button !== 0 || pointer.current) return;
                             e.currentTarget.setPointerCapture(e.pointerId);
-                            pointer.current = new ClipDrag(e.pointerId, e.clientX, () => {
+                            const handle = new ClipDrag(e.pointerId, e.clientX, () => {
                               const ids = new Set(selection.includes(id) ? selection : [id]);
                               if (clip.linkGroup) {
                                 for (const [key, member] of Object.entries(sequence.clips)) {
@@ -559,12 +576,13 @@ export function Timeline({
                               }
                               return onGesture([...ids]);
                             });
-                            setDrag({ id, group: clip.linkGroup, delta: 0, commit: onMoveClip });
+                            updateDrag({ id, group: clip.linkGroup, delta: 0, commit: onMoveClip, handle, element: e.currentTarget });
                           }}
                           onPointerMove={(e) => {
-                            if (drag?.id !== id || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                            if (pointer.current?.pointerId !== e.pointerId) return;
-                            const offset = pointer.current.move(e.clientX);
+                            const active = pointer.current;
+                            if (active?.id !== id || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                            if (active.handle.pointerId !== e.pointerId) return;
+                            const offset = active.handle.move(e.clientX);
                             let delta = Math.round(offset / pxPerFrame);
                             if (delta && snapEnabled && !e.altKey) {
                               let distance = Infinity, correction = 0;
@@ -581,23 +599,23 @@ export function Timeline({
                               test(frame);
                               for (const m of beats) test(m.frame);
                               for (const other of sortedClips) {
-                                if (other.id === id || (drag.group && drag.group === other.clip.linkGroup)) continue;
+                                if (other.id === id || (active.group && active.group === other.clip.linkGroup)) continue;
                                 test(other.bounds.startFrame);
                                 test(other.bounds.endFrame);
                               }
                               delta += correction;
                             }
-                            setDrag({ ...drag, delta: Math.max(-bounds.startFrame, delta) });
+                            updateDrag({ ...active, delta: Math.max(-bounds.startFrame, delta) });
                           }}
-                          onPointerCancel={e => { if (pointer.current?.pointerId === e.pointerId) cancelDrag(); }}
-                          onLostPointerCapture={e => { if (pointer.current?.pointerId === e.pointerId) cancelDrag(); }}
+                          onPointerCancel={e => { if (pointer.current?.handle.pointerId === e.pointerId) cancelDrag(); }}
+                          onLostPointerCapture={e => { if (pointer.current?.handle.pointerId === e.pointerId) cancelDrag(); }}
                           onPointerUp={e => {
                             const active = pointer.current;
-                            if (active?.pointerId !== e.pointerId) return;
+                            if (active?.handle.pointerId !== e.pointerId) return;
                             pointer.current = null;
                             setDrag(null);
-                            void active.finish(drag?.id === id && drag.delta
-                              ? txId => drag.commit(id, drag.delta, txId)
+                            void active.handle.finish(active.id === id && active.delta
+                              ? txId => active.commit(id, active.delta, txId)
                               : undefined);
                           }}
                           onClick={(e) => onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey)}

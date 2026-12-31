@@ -1,5 +1,8 @@
 // Run by scripts/verify_webkit.py with the packaged media policy.
 import { useState } from 'react';
+import { Timeline } from '../src/components/Timeline';
+import { HistoryPanel } from '../src/components/CutsPanel';
+import { CollaborationBar } from '../src/components/CollaborationBar';
 import { BezierEditor } from '../src/components/BezierEditor';
 import { AngleGrid } from '../src/components/AngleGrid';
 import { createRoot } from 'react-dom/client';
@@ -31,6 +34,122 @@ function type(field, value) {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set;
   setter.call(field, value);
   field.dispatchEvent(new Event('input', {bubbles:true}));
+}
+
+async function collaborationTimeline() {
+  const shot = {name:'Opening', trackId:'v1', source:{kind:'generator'}, enabled:true,
+    start:0, length:48, sourceIn:{n:0,d:1}, speed:{n:1,d:1}, effects:{}, effectOrder:[]};
+  const sequence = {name:'Main', fps:{n:24,d:1}, width:1920, height:1080, markers:{}, transitions:{},
+    trackOrder:['v1'], tracks:{v1:{name:'Picture', kind:'video', enabled:true, locked:false}},
+    clips:{shot, ending:{...shot,name:'Ending',start:60}}};
+  const tabView = {timeline:{mode:'canvas', zoom:4, left:0}};
+  const events = [];
+  const render = (revision, cut = 'Original') => root.render(<Timeline cutLabel={cut} tabView={tabView}
+    sequence={revision === 4 ? sequence : {...sequence, clips:{shot:{...shot},ending:{...shot,start:70}}}}
+    frame={5} totalFrames={1200} selection={['shot']} selectedClipId="shot" waveforms={{}} editMode="place"
+    inFrame={null} outFrame={null} participants={[]} snapEnabled={false} showDraftOverlay={false}
+    onSelectClip={() => {}} onGesture={ids => {
+      events.push('start ' + ids.join());
+      return {id:'drag', ready:Promise.resolve(), end:() => events.push('end')};
+    }} onMoveClip={async (id,delta,tx) => events.push([revision,id,delta,tx].join(' '))}/>);
+  render(4);
+  let clip = await until(() => document.querySelector('.clip-block'), 'Opening on the timeline');
+  // Synthetic pointer events have no platform capture. Keep the component's
+  // real event handlers, threshold, scheduling and cleanup.
+  let captured = null;
+  function installCapture() {
+    clip.setPointerCapture = id => { captured = id; };
+    clip.hasPointerCapture = id => captured === id;
+  }
+  installCapture();
+  const pointer = (type, x) => clip.dispatchEvent(new PointerEvent(type, {
+    bubbles:true, button:0, buttons:type === 'pointerup' ? 0 : 1,
+    pointerId:42, pointerType:'mouse', clientX:x,
+  }));
+  for (let i=0; i<130; i++) {
+    pointer('pointerdown', 40);
+    pointer('pointerup', 40);
+  }
+  await wait(30);
+  if (events.length) throw Error('A plain click announced a drag');
+  pointer('pointerdown', 40);
+  await wait(30);
+  pointer('pointermove', 42);
+  await wait(30);
+  if (events.length) throw Error('Two pixels announced a drag');
+  // A background save can refresh the sequence before the drag is announced.
+  render(5);
+  await wait(40);
+  pointer('pointermove', 64);
+  await wait(40);
+  pointer('pointerup', 64);
+  await wait(40);
+  const before = events.join('|');
+  events.length = 0;
+  pointer('pointerdown', 40);
+  await wait(30);
+  pointer('pointermove', 72);
+  pointer('pointerup', 72);
+  await wait(40);
+  if (before !== 'start shot|4 shot 6 drag|end' || events.join('|') !== 'start shot|5 shot 8 drag|end') {
+    throw Error('Drag across refresh [' + before + '], rapid drop [' + events.join('|') + ']');
+  }
+  for (const cancel of ['escape', 'lost capture', 'cut change']) {
+    events.length = 0;
+    pointer('pointerdown', 40);
+    await wait(30);
+    pointer('pointermove', 60);
+    await wait(30);
+    if (cancel === 'escape') window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+    else if (cancel === 'lost capture') pointer('lostpointercapture', 60);
+    else render(6, 'Alternate');
+    await wait(40);
+    pointer('pointerup', 60);
+    await wait(40);
+    if (events.join('|') !== 'start shot|end') throw Error('Drag survived ' + cancel + ': ' + events.join('|'));
+  }
+  events.length = 0;
+  pointer('pointerdown', 40);
+  await wait(30);
+  pointer('pointermove', 60);
+  await until(() => events.length, 'Drag before scrolling');
+  const scroller = document.querySelector('.timeline-scroll');
+  scroller.style.cssText = 'width: 600px; overflow: auto';
+  scroller.scrollLeft = 1200;
+  scroller.dispatchEvent(new Event('scroll'));
+  await until(() => !clip.isConnected, 'Clip removed by scrolling');
+  if (events.join('|') !== 'start shot|end') throw Error('Drag survived scrolling out of view');
+  scroller.scrollLeft = 0;
+  scroller.dispatchEvent(new Event('scroll'));
+  clip = await until(() => document.querySelector('.clip-block'), 'Opening after scrolling back');
+  installCapture();
+  events.length = 0;
+  pointer('pointerdown', 40);
+  await wait(30);
+  pointer('pointermove', 64);
+  pointer('pointerup', 64);
+  await wait(40);
+  if (events.join('|') !== 'start shot|6 shot 6 drag|end') throw Error('Drag blocked after scrolling back');
+}
+
+async function collaborationPanels() {
+  const selected = [];
+  const item = {actor:'agent',runId:'run',paths:[],transactionId:'sync',branchId:'rough'};
+  root.render(<HistoryPanel native activeBranch="rough" history={[
+    {...item,revision:9,previousRevision:7}, {...item,branchId:'main',revision:7,previousRevision:5},
+  ]} onRecover={(action,revision) => selected.push([action,revision])}/>);
+  await click('Compare task');
+  await click('Revert mix');
+  await click('Restore checkpoint');
+  await click('Restore r7');
+  if (JSON.stringify(selected) !== JSON.stringify([['compare',9],['audio',9],['checkpoint',9],['restore',7]]) ||
+      document.querySelectorAll('.diff-item')[1].querySelector('button')) throw Error('Wrong recovery target');
+  let command;
+  const agent = {actor:'agent',runId:'run',label:'Operator',task:'Balance',colorIndex:2,clipIds:['shot'],preview:[]};
+  root.render(<CollaborationBar participants={[agent]} showPreviews onTogglePreviews={() => {}}
+    onControl={(target,action) => {command = target.runId + ' ' + action;}}/>);
+  await click('Pause');
+  if (command !== 'run pause') throw Error('Wrong pause target');
 }
 
 async function bezierDecimal() {
@@ -455,7 +574,7 @@ async function proxies(cancel) {
 
 window.addEventListener('error', e => { document.title = 'FAILED ' + e.message; });
 (async () => {
-  const tests = [bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
+  const tests = [collaborationTimeline, collaborationPanels, bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
   const failures = [];
   for(const test of tests) {
     try { await test(); } catch(error) { failures.push(String(error)); }

@@ -113,6 +113,45 @@ impl Drop for PortableWriter {
 }
 
 #[test]
+fn headless_retry_repairs_an_interrupted_save_without_announcing_another_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("project.json");
+    let db = dir.path().join("journal.sqlite");
+    let project: Project = ovp_format::parse_dto(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
+    let trim: Transaction = ovp_format::parse_dto(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/trim.json"
+    ))
+    .unwrap();
+    // The journal is durable, but the process exits before replacing project.json.
+    let journal = WorkspaceStore::open(&db, Some(&project)).unwrap();
+    journal.materialize_portable_snapshot(&file).unwrap();
+    let saved = journal.direct_commit(&trim, "human").unwrap();
+    assert!(journal.portable_write_pending(&file).unwrap());
+    drop(journal);
+
+    let host = SessionHost::open(&db, None, Some(file.clone())).unwrap();
+    let human = host.local_reviewer();
+    host.subscribe(Arc::new(|_| panic!("retry broadcast a second edit")));
+    let disk =
+        || ovp_format::parse_dto::<Project>(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(disk(), project);
+    assert_eq!(host.commit_tx(&human, &trim).unwrap(), saved);
+    assert_eq!(disk().revision, saved.revision);
+    assert_eq!(disk(), host.snapshot(&human, None, "main").unwrap());
+
+    // A replay must never turn the repair into an overwrite of an external edit.
+    std::fs::write(&file, b"external change").unwrap();
+    assert_eq!(
+        host.commit_tx(&human, &trim).unwrap_err().code,
+        ErrorCode::RevisionConflict
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"external change");
+}
+
+#[test]
 fn desktop_reopens_deferred_commits_without_overwriting_external_edits() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("project.json");
@@ -152,21 +191,35 @@ fn desktop_reopens_deferred_commits_without_overwriting_external_edits() {
     drop(reopen());
     assert_eq!(std::fs::read(&file).unwrap(), b"external edit");
     std::fs::write(&file, &older).unwrap();
-    let host = reopen();
-    std::fs::write(&file, b"transient conflict").unwrap();
+    let failed_save = || {
+        let current = std::fs::read(&file).unwrap();
+        let host = reopen();
+        std::fs::write(&file, b"transient conflict").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while host.writer.as_ref().unwrap().pending().1.is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(host.writer.as_ref().unwrap().pending().1.is_some());
+        std::fs::write(&file, current).unwrap();
+        host
+    };
+    let disk =
+        || ovp_format::parse_dto::<Project>(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    drop(failed_save());
+    assert_eq!(disk().revision, 2);
+
+    // A retry of r1 should publish the pending r3 without waiting for close.
+    journal.direct_commit(&edit(2), "human").unwrap();
+    let host = failed_save();
+    host.subscribe(Arc::new(|_| panic!("retry broadcast a second edit")));
+    let receipt = host.commit_tx(&host.local_reviewer(), &edit(0)).unwrap();
+    assert_eq!(receipt.revision, 1);
     let deadline = Instant::now() + Duration::from_secs(4);
-    while host.writer.as_ref().unwrap().pending().1.is_none() && Instant::now() < deadline {
+    while host.writer.as_ref().unwrap().pending().0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(host.writer.as_ref().unwrap().pending().1.is_some());
-    std::fs::write(&file, older).unwrap();
-    drop(host);
-    assert_eq!(
-        ovp_format::parse_dto::<Project>(&std::fs::read_to_string(&file).unwrap())
-            .unwrap()
-            .revision,
-        2
-    );
+    assert_eq!(disk(), journal.snapshot(None, "main").unwrap());
+    assert_eq!(disk().revision, 3);
 }
 
 #[test]

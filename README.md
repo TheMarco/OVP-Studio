@@ -188,7 +188,7 @@ In **History** on either cut, choose **Undo last agent edit** or pick a revision
 
 **Compare task** shows the timeline changes between the task checkpoint and its last save, including other edits in that interval. **Restore checkpoint** rolls back everyone's work on that cut since the checkpoint. Review the warning before confirming.
 
-Both editors and connected agents follow the same stream of events for each cut. Agents can subscribe or poll, then recover missed gestures, conflicts and saved edits after reconnecting. After an editor restart, saved revisions remain available and Studio tells clients to refresh their live state. [Read the live MCP workflow](apps/mcp/src/studio/COLLABORATION.md).
+Both editors and connected agents follow the same stream of events for each cut. Agents can subscribe or poll, then recover missed gestures, conflicts and saved edits after reconnecting. After an editor restart, saved revisions remain available and Studio tells clients to refresh their live state. [Read the live MCP workflow](apps/mcp/src/studio/COLLABORATION.md) or [run the collaboration tests](apps/mcp/COLLABORATION_TESTS.md).
 
 ### How the desktop connection works
 

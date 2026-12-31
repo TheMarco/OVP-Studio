@@ -1318,6 +1318,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       {/* Bottom Timeline */}
       {sequence ? (
         <Timeline
+          key={activeBranch}
           participants={live.participants}
           previewRevision={showPreviews ? project?.revision : undefined}
           onGesture={ids => {

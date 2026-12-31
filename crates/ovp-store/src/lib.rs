@@ -291,6 +291,7 @@ pub struct WorkspaceStore {
     initial_shared: std::cell::OnceCell<Arc<Project>>,
     head_cache: RefCell<Option<CachedHead>>,
     pending_head: RefCell<Option<(Project, String)>>,
+    write_pairing: Option<(String, chrono::DateTime<Utc>)>,
 }
 
 impl WorkspaceStore {
@@ -435,6 +436,7 @@ impl WorkspaceStore {
             initial_shared: Default::default(),
             head_cache: RefCell::new(None),
             pending_head: RefCell::new(None),
+            write_pairing: None,
         })
     }
 
@@ -575,6 +577,45 @@ impl WorkspaceStore {
         })
     }
 
+    // The session checks a grant before preparing a write. Another open
+    // instance of this project can still disconnect the agent while this
+    // connection waits for SQLite. Bind the check to each actual transaction.
+    pub fn paired_write<T>(
+        &mut self,
+        id: String,
+        expires: chrono::DateTime<Utc>,
+        save: impl FnOnce(&Self) -> OvpResult<T>,
+    ) -> OvpResult<T> {
+        struct Reset<'a>(&'a mut WorkspaceStore);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.write_pairing = None;
+            }
+        }
+        self.write_pairing = Some((id, expires));
+        let guard = Reset(self);
+        save(guard.0)
+    }
+
+    pub fn require_pairing(&self, id: &str) -> OvpResult<()> {
+        let active: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pairing_ids WHERE id=?1)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if active {
+            Ok(())
+        } else {
+            Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "The editor disconnected this agent.",
+            ))
+        }
+    }
+
     pub fn pairings(&self) -> OvpResult<Vec<String>> {
         let mut stmt = self
             .conn
@@ -597,6 +638,10 @@ impl WorkspaceStore {
         &self.initial.project_id
     }
 
+    pub fn schema_version(&self) -> &str {
+        &self.initial.schema_version
+    }
+
     fn data_version(&self) -> OvpResult<i64> {
         self.conn
             .query_row("PRAGMA data_version", [], |r| r.get(0))
@@ -610,6 +655,15 @@ impl WorkspaceStore {
             rusqlite::TransactionBehavior::Immediate,
         )
         .map_err(db_err)?;
+        if let Some((id, expires)) = &self.write_pairing {
+            if *expires <= Utc::now() {
+                return Err(OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "Agent access expired.",
+                ));
+            }
+            self.require_pairing(id)?;
+        }
         // Read this cookie while the immediate transaction excludes other writers.
         let version = self.data_version()?;
         let changes = self.conn.total_changes();
@@ -2192,19 +2246,38 @@ impl WorkspaceStore {
             .ok_or_else(|| OvpError::new(ErrorCode::NotFound, format!("proposal {pid} not found")))
     }
 
+    fn decode_proposal_status(state: &str) -> OvpResult<ProposalStatus> {
+        match state {
+            "pending" => Ok(ProposalStatus::Pending),
+            "accepted" => Ok(ProposalStatus::Accepted),
+            "rejected" => Ok(ProposalStatus::Rejected),
+            other => Err(OvpError::new(
+                ErrorCode::IoFailure,
+                format!("unknown proposal state {other}"),
+            )),
+        }
+    }
+
+    /// Check for a transition without loading a potentially large transaction.
+    pub fn proposal_status(&self, pid: &str, branch: &str) -> OvpResult<Option<ProposalStatus>> {
+        let state: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT state FROM proposals WHERE project_id=?1 AND branch_id=?2 AND id=?3",
+                params![self.initial.project_id, branch, pid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        state
+            .as_deref()
+            .map(Self::decode_proposal_status)
+            .transpose()
+    }
+
     fn row_to_proposal(&self, row: &ProposalRow, branch: &str) -> OvpResult<Proposal> {
         let tx: Transaction = parse_dto(&row.request)?;
-        let status = match row.state.as_str() {
-            "pending" => ProposalStatus::Pending,
-            "accepted" => ProposalStatus::Accepted,
-            "rejected" => ProposalStatus::Rejected,
-            other => {
-                return Err(OvpError::new(
-                    ErrorCode::IoFailure,
-                    format!("unknown proposal state {other}"),
-                ))
-            }
-        };
+        let status = Self::decode_proposal_status(&row.state)?;
         let receipt = match &row.receipt {
             Some(r) => Some(parse_dto(r)?),
             None => None,
@@ -2840,28 +2913,28 @@ impl WorkspaceStore {
                 let _ = dir.sync_all();
             }
         }
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO meta VALUES('last_materialized_digest',?1)",
-                [digest.as_str()],
-            )
-            .map_err(db_err)?;
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO meta VALUES('last_materialized_bytes',?1)",
-                [sha256_hex(pretty.as_bytes())],
-            )
-            .map_err(db_err)?;
-        self.conn
-            .execute("DELETE FROM meta WHERE key='pending_external'", [])
-            .map_err(db_err)?;
+        self.record_materialization(&digest, &sha256_hex(pretty.as_bytes()))?;
         Ok(digest)
     }
 
-    fn guard_disk(&self, path: &Path, snap: &Project) -> OvpResult<()> {
+    // Both hashes and the external-edit decision belong to one writer transaction.
+    fn record_materialization(&self, digest: &str, bytes: &str) -> OvpResult<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta VALUES('last_materialized_digest',?1),('last_materialized_bytes',?2)",
+            params![digest, bytes],
+        ).map_err(db_err)?;
+        self.conn
+            .execute("DELETE FROM meta WHERE key='pending_external'", [])
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// Return the project and byte digests only for a file matching the
+    /// current head but missing its publication record after a crash.
+    fn guard_disk(&self, path: &Path, snap: &Project) -> OvpResult<Option<(String, String)>> {
         let raw = match ovp_format::read_document(path, ovp_format::PROJECT_LIMIT) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(io_err(e)),
         };
         // Hash every read, including the second check just before replacement.
@@ -2871,7 +2944,7 @@ impl WorkspaceStore {
             "SELECT EXISTS(SELECT 1 FROM meta WHERE key='last_materialized_bytes' AND value=?1)",
             [&id], |r| r.get(0)).map_err(db_err)?;
         if unchanged || self.acknowledged(&id)? {
-            return Ok(());
+            return Ok(None);
         }
         let parsed = std::str::from_utf8(&raw)
             .ok()
@@ -2879,8 +2952,11 @@ impl WorkspaceStore {
         if let Some(value) = parsed {
             let digest = digest_json(&value)?;
             let prior = self.last_digest()?;
-            if digest == prior || digest == digest_serialize(snap)? {
-                return Ok(());
+            if digest == prior {
+                return Ok(None);
+            }
+            if digest == digest_serialize(snap)? {
+                return Ok(Some((digest, id)));
             }
         }
         self.conn
@@ -2920,7 +2996,18 @@ impl WorkspaceStore {
 
     pub fn ensure_portable_current(&self, path: &Path) -> OvpResult<()> {
         let snap = self.shared_head("main")?;
-        self.guard_disk(path, &snap)
+        if self.guard_disk(path, &snap)?.is_none() {
+            return Ok(());
+        }
+        // A rename survived but SQLite rolled back its marker. Recheck both
+        // under the writer lock before advancing the journal past this head.
+        self.with_writer(|store| {
+            let head = store.shared_head("main")?;
+            if let Some((digest, bytes)) = store.guard_disk(path, &head)? {
+                store.record_materialization(&digest, &bytes)?;
+            }
+            Ok(())
+        })
     }
 
     pub fn check_external_divergence(

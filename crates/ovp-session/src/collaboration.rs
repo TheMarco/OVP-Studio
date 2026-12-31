@@ -477,14 +477,7 @@ impl SessionHost {
             )?));
         }
         let store = self.store.lock().unwrap();
-        let state = Self::branch_status_locked(&store, grant, branch)?;
-        if grant.desktop_client.is_some()
-            && !store
-                .pairings()?
-                .contains(&ovp_format::sha256_hex(grant.token.as_bytes()))
-        {
-            return Err(denied());
-        }
+        let state = self.branch_status_locked(&store, grant, branch)?;
         let p = store.shared_head(branch)?;
         let rev = p.revision;
         if command == "changes" {

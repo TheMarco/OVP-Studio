@@ -486,6 +486,47 @@ fn renamed_project_keeps_lineage_but_a_copy_does_not() {
 
 #[cfg(all(test, target_os = "macos"))]
 #[test]
+fn cached_pairing_expiry_does_not_block_the_next_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = serde_json::from_str(include_str!(
+        "../../../OVP-Developer-Kit-v4/fixture/project.json"
+    ))
+    .unwrap();
+    let host = SessionHost::open(&dir.path().join("journal.sqlite"), Some(&project), None).unwrap();
+    let binding = sha256_hex(b"expired launcher");
+    let mut expired = Grant::agent_default("expired", host.project_id(), -1);
+    expired.desktop_client = Some(binding.clone());
+    let id = expired.pairing_id().unwrap();
+    host.store
+        .lock()
+        .unwrap()
+        .register_pairing(&id, &SessionHost::pairing_info(&expired, false), None)
+        .unwrap();
+    host.desktop_grants
+        .lock()
+        .unwrap()
+        .insert(id.clone(), expired);
+    // A subscribed relay calls paired_client without polling the access list.
+    let (done, result) = std::sync::mpsc::channel();
+    let check = std::thread::spawn(move || {
+        let error = host.paired_client(&id, Some(&binding)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::PermissionDenied);
+        assert!(host.pairing_list().unwrap().is_empty());
+        assert_eq!(
+            host.pairing_reads
+                .load(std::sync::atomic::Ordering::Relaxed),
+            0
+        );
+        done.send(()).unwrap();
+    });
+    result
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("Expired pairing blocked the editor bridge");
+    check.join().unwrap();
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
 fn desktop_pairings_only_read_the_matching_keychain_entry_once_on_reopen() {
     use std::sync::atomic::Ordering;
     let dir = tempfile::tempdir().unwrap();
@@ -767,11 +808,16 @@ impl SessionHost {
             // Serialize first use after reopen. Never hold the journal lock
             // across a Keychain call. Cache hits still require an active ID
             // above, a live scope below, and the original launcher binding.
-            let mut cache = self.desktop_grants.lock().unwrap();
-            cache.retain(|_, g| !g.revoked && g.expires_at > Utc::now());
-            if let Some(grant) = cache.get(id) {
-                grant.clone()
+            let cached = {
+                let mut cache = self.desktop_grants.lock().unwrap();
+                cache.retain(|_, g| !g.revoked && g.expires_at > Utc::now());
+                cache.get(id).cloned()
+            };
+            if let Some(grant) = cached {
+                grant
             } else {
+                // Listing can expire a pairing and evict its cached grant.
+                // It must run without the cache lock.
                 // An expired or unrelated pairing must not trigger a prompt,
                 // even if the bridge still remembers its last public ID.
                 if !self.pairing_list()?.iter().any(|p| {
@@ -782,11 +828,17 @@ impl SessionHost {
                         "No active pairing for this client",
                     ));
                 }
-                let grant = self.read_pairing(id)?;
-                if grant.desktop_client.as_deref() == Some(client) {
-                    cache.insert(id.to_owned(), grant.clone());
+                // Another request may already have initialized this entry.
+                let mut cache = self.desktop_grants.lock().unwrap();
+                if let Some(grant) = cache.get(id) {
+                    grant.clone()
+                } else {
+                    let grant = self.read_pairing(id)?;
+                    if grant.desktop_client.as_deref() == Some(client) {
+                        cache.insert(id.to_owned(), grant.clone());
+                    }
+                    grant
                 }
-                grant
             }
         } else {
             self.read_pairing(id)?
@@ -919,8 +971,9 @@ impl SessionHost {
 
     pub fn authorize_branch(&self, grant: &Grant, branch: &str) -> OvpResult<()> {
         if branch == "main" || grant.actor == "human" {
-            return grant.check(
-                self.store.lock().unwrap().project_id(),
+            return self.check_live(
+                &self.store.lock().unwrap(),
+                grant,
                 Some(branch),
                 Capability::Read,
             );
@@ -930,15 +983,16 @@ impl SessionHost {
 
     /// A closed cut remains readable to its owner, but is no longer a commit target.
     pub fn branch_status(&self, grant: &Grant, branch: &str) -> OvpResult<String> {
-        Self::branch_status_locked(&self.store.lock().unwrap(), grant, branch)
+        self.branch_status_locked(&self.store.lock().unwrap(), grant, branch)
     }
 
     pub(super) fn branch_status_locked(
+        &self,
         store: &WorkspaceStore,
         grant: &Grant,
         branch: &str,
     ) -> OvpResult<String> {
-        grant.check(store.project_id(), Some(branch), Capability::Read)?;
+        self.check_live(store, grant, Some(branch), Capability::Read)?;
         if branch == "main" {
             return Ok("active".into());
         }

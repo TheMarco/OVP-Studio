@@ -13,8 +13,8 @@ pub use local::{create_project_directory, journal_path, load_editor_project, ope
 use chrono::{DateTime, Duration, Utc};
 use ovp_domain::{clip_end, compile_intent, CompiledIntent};
 use ovp_format::{
-    Clip, EditorialIntent, ErrorCode, OvpError, OvpResult, Project, Proposal, Receipt,
-    ReviewResult, Track, TrackKind, Transaction,
+    Clip, EditorialIntent, ErrorCode, OvpError, OvpResult, Project, Proposal, ProposalStatus,
+    Receipt, ReviewResult, Track, TrackKind, Transaction,
 };
 use ovp_store::{
     BranchCompare, BranchMergeMode, BranchMergeStaged, ClaimRecord, DiffEntry, NoteRecord,
@@ -138,6 +138,25 @@ impl Grant {
             expires_at: Utc::now() + Duration::minutes(ttl_minutes),
             revoked: false,
         }
+    }
+
+    fn write<T>(
+        &self,
+        store: &mut WorkspaceStore,
+        save: impl FnOnce(&WorkspaceStore) -> OvpResult<T>,
+    ) -> OvpResult<T> {
+        match self.pairing_id() {
+            Some(id) => store.paired_write(id, self.expires_at, save),
+            None => save(store),
+        }
+    }
+
+    // Pairing tokens created by store_grant carry an encoded scope after the dot.
+    // In-process grants use an opaque ID and have no persistent pairing.
+    fn pairing_id(&self) -> Option<String> {
+        (self.desktop_client.is_some()
+            || (self.token.starts_with("ovp_") && self.token.contains('.')))
+        .then(|| ovp_format::sha256_hex(self.token.as_bytes()))
     }
 
     pub fn check(
@@ -301,7 +320,19 @@ enum EditOrigin<'a> {
     ApprovedImport(&'a ImportActivity),
 }
 
+#[derive(Default)]
+enum AutomaticAccess {
+    #[default]
+    Enabled,
+    // Older Original-access callers do not supply the viewed cut. New
+    // editors narrow this further to the single draft on screen.
+    OriginalPaused {
+        viewed: Option<String>,
+    },
+}
+
 pub struct SessionHost {
+    automatic: Mutex<AutomaticAccess>,
     collaboration: Mutex<collaboration::Collaboration>,
     comparison: Mutex<Option<PreviewComparison>>,
     binding: String,
@@ -337,6 +368,7 @@ impl SessionHost {
         let grants = BTreeMap::new();
         Ok(Self {
             comparison: Mutex::new(None),
+            automatic: Mutex::default(),
             collaboration: Mutex::default(),
             binding,
             store: Arc::new(Mutex::new(store)),
@@ -364,6 +396,29 @@ impl SessionHost {
             }
         }
         Ok(())
+    }
+
+    /// Only the local editor sets this gate. It never confers branch ownership.
+    pub fn set_original_access(&self, enabled: bool, viewed: Option<&str>) {
+        // A completed switch has priority over every still-queued write.
+        // Never hold this lock while waiting for an agent, media or the UI.
+        let _store = self.store.lock().unwrap();
+        *self.automatic.lock().unwrap() = if enabled {
+            AutomaticAccess::Enabled
+        } else {
+            AutomaticAccess::OriginalPaused {
+                viewed: viewed.map(str::to_owned),
+            }
+        };
+    }
+
+    pub fn permits_desktop_cut(&self, branch: &str) -> bool {
+        match &*self.automatic.lock().unwrap() {
+            AutomaticAccess::Enabled => true,
+            AutomaticAccess::OriginalPaused { viewed } => {
+                branch != "main" && viewed.as_deref().is_none_or(|cut| cut == branch)
+            }
+        }
     }
 
     pub fn editor_owned(&self) -> OvpResult<bool> {
@@ -411,11 +466,19 @@ impl SessionHost {
     }
 
     pub fn revoke_token(&self, token: &str) -> bool {
-        if let Some(g) = self.grants.lock().unwrap().get_mut(token) {
-            g.revoked = true;
-            return true;
-        }
-        false
+        // Serialize revocation with requests already waiting for the writer.
+        let _store = self.store.lock().unwrap();
+        let mut grants = self.grants.lock().unwrap();
+        let Some(grant) = grants.get_mut(token) else {
+            return false;
+        };
+        grant.revoked = true;
+        drop(grants);
+        self.collaboration
+            .lock()
+            .unwrap()
+            .revoke(&ovp_format::sha256_hex(token.as_bytes()));
+        true
     }
 
     pub fn resolve_grant(&self, token: &str) -> OvpResult<Grant> {
@@ -432,13 +495,46 @@ impl SessionHost {
             })
     }
 
+    fn check_live(
+        &self,
+        store: &WorkspaceStore,
+        grant: &Grant,
+        branch: Option<&str>,
+        cap: Capability,
+    ) -> OvpResult<()> {
+        grant.check(store.project_id(), branch, cap)?;
+        if grant.desktop_client.is_some() && branch.is_some_and(|id| !self.permits_desktop_cut(id))
+        {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Agent access to this cut is paused. Check the cut and request again.",
+            ));
+        }
+        if let Some(id) = grant.pairing_id() {
+            store.require_pairing(&id)?;
+        } else if grant.actor != "human"
+            && self
+                .grants
+                .lock()
+                .unwrap()
+                .get(&grant.token)
+                .is_some_and(|live| live != grant)
+        {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Agent access changed.",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn list_grants(&self) -> Vec<Grant> {
         self.grants.lock().unwrap().values().cloned().collect()
     }
 
     pub fn inspect(&self, grant: &Grant, branch_id: &str) -> OvpResult<InspectResponse> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         let snap = store.snapshot(None, branch_id)?;
         let branches = store
             .branches()?
@@ -510,9 +606,16 @@ impl SessionHost {
         Ok(result)
     }
 
+    /// The edit schema is fixed for the project and independent of the viewed cut.
+    pub fn schema_version(&self, grant: &Grant) -> OvpResult<String> {
+        let store = self.store.lock().unwrap();
+        self.check_live(&store, grant, None, Capability::Read)?;
+        Ok(store.schema_version().to_owned())
+    }
+
     pub fn preview_head(&self, grant: &Grant, branch: &str) -> OvpResult<Arc<Project>> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch), Capability::Read)?;
         let project = store.shared_head(branch)?;
         if !ovp_domain::validate::missing_features(&project).is_empty() {
             return Err(OvpError::new(
@@ -533,6 +636,7 @@ impl SessionHost {
         base: &Arc<Project>,
     ) -> OvpResult<Arc<Project>> {
         grant.check(&base.project_id, Some(branch), Capability::Read)?;
+        self.authorize_branch(grant, branch)?;
         let mut cache = self.comparison.lock().unwrap();
         if let Some(hit) = cache.as_ref() {
             if hit.branch == branch && hit.proposal == pid && hit.base.ptr_eq(&Arc::downgrade(base))
@@ -557,7 +661,7 @@ impl SessionHost {
 
     pub fn snapshot(&self, grant: &Grant, rev: Option<i64>, branch_id: &str) -> OvpResult<Project> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.snapshot(rev, branch_id)
     }
 
@@ -620,7 +724,7 @@ impl SessionHost {
             ));
         }
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         let snap = store.snapshot(Some(revision), branch_id)?;
         let seq = snap.sequences.get(sequence_id).ok_or_else(|| {
             OvpError::new(
@@ -712,7 +816,7 @@ impl SessionHost {
         intent: &EditorialIntent,
     ) -> OvpResult<CompiledIntent> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Compile)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Compile)?;
         let snap = store.snapshot(Some(base_revision), branch_id)?;
         compile_intent(&snap, transaction_id, intent, branch_id)
     }
@@ -760,6 +864,7 @@ impl SessionHost {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Compile)?;
         self.verify_media(tx)?;
         let store = self.store.lock().unwrap();
+        self.check_live(&store, grant, Some(&tx.branch_id), Capability::Compile)?;
         let guards = self
             .collaboration
             .lock()
@@ -843,7 +948,8 @@ impl SessionHost {
             None
         };
         let rc = {
-            let store = self.store.lock().unwrap();
+            let mut store = self.store.lock().unwrap();
+            self.check_live(&store, grant, Some(&tx.branch_id), cap)?;
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
@@ -855,13 +961,24 @@ impl SessionHost {
                     err,
                 )
             };
+            let previous = match source {
+                EditOrigin::NewCut(_) => None,
+                _ => Some(store.shared_head(&tx.branch_id)?.revision),
+            };
             let rc = if let EditOrigin::NewCut(from) = source {
-                store.branch_create_with_commit(from, tx, &grant.actor)?
+                // Preparing a derived cut can outlive access to its source.
+                self.check_live(&store, grant, Some(from), Capability::BranchWrite)?;
+                self.collaboration
+                    .lock()
+                    .unwrap()
+                    .check_running(from, grant)?;
+                grant.write(&mut store, |s| {
+                    s.branch_create_with_commit(from, tx, &grant.actor)
+                })?
             } else if grant.actor != "human" {
                 // Gesture registration takes this same store lock first. No gap
                 // between sampling the live protections and the journal write.
-                let previous = store.shared_head(&tx.branch_id)?.revision;
-                let receipt = if let EditOrigin::ApprovedImport(activity) = source {
+                if let EditOrigin::ApprovedImport(activity) = source {
                     let id = pairing.as_deref().ok_or_else(|| {
                         OvpError::new(ErrorCode::PermissionDenied, "Import requires a pairing.")
                     })?;
@@ -870,8 +987,10 @@ impl SessionHost {
                         grant,
                         activity,
                     )?;
-                    store
-                        .commit_approved_import(tx, &grant.actor, id, &guards)
+                    grant
+                        .write(&mut store, |s| {
+                            s.commit_approved_import(tx, &grant.actor, id, &guards)
+                        })
                         .inspect_err(conflict)?
                 } else {
                     let mut guards = self
@@ -880,19 +999,12 @@ impl SessionHost {
                         .unwrap()
                         .guards(&tx.branch_id, grant);
                     guards.expected_run = expected_run.map(str::to_owned);
-                    store
-                        .commit_with_guards(tx, &grant.actor, pairing.as_deref(), &guards)
+                    grant
+                        .write(&mut store, |s| {
+                            s.commit_with_guards(tx, &grant.actor, pairing.as_deref(), &guards)
+                        })
                         .inspect_err(conflict)?
-                };
-                if receipt.status == ovp_format::ReceiptStatus::Committed
-                    && receipt.revision > previous
-                {
-                    self.collaboration
-                        .lock()
-                        .unwrap()
-                        .renew_commit(&tx.branch_id, &receipt);
                 }
-                receipt
             } else if tx.branch_id == "main" {
                 store
                     .direct_commit(tx, &grant.actor)
@@ -902,10 +1014,22 @@ impl SessionHost {
                     .branch_commit(&tx.branch_id, tx, &grant.actor)
                     .inspect_err(conflict)?
             };
-            self.collaboration
-                .lock()
-                .unwrap()
-                .recorded(&store, &tx.branch_id, &rc, Some(tx));
+            if rc.status != ovp_format::ReceiptStatus::Committed {
+                return Ok(rc);
+            }
+            if previous.is_some_and(|rev| rc.revision <= rev) {
+                if tx.branch_id == "main" {
+                    self.retry_portable_save(&store);
+                }
+                return Ok(rc);
+            }
+            {
+                let mut live = self.collaboration.lock().unwrap();
+                if grant.actor != "human" {
+                    live.renew_commit(&tx.branch_id, &rc);
+                }
+                live.recorded(&store, &tx.branch_id, &rc, Some(tx));
+            }
             if tx.branch_id == "main" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -939,7 +1063,7 @@ impl SessionHost {
 
     pub fn choose_storage(&self, grant: &Grant, archive: bool) -> OvpResult<Option<String>> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::CommitMain)?;
+        self.check_live(&store, grant, Some("main"), Capability::CommitMain)?;
         if archive {
             if let Some(path) = store.journal_path() {
                 drop(store);
@@ -1023,12 +1147,20 @@ impl SessionHost {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Stage)?;
         self.verify_media(tx)?;
         let prop = {
-            let store = self.store.lock().unwrap();
+            let mut store = self.store.lock().unwrap();
+            self.check_live(&store, grant, Some(&tx.branch_id), Capability::Stage)?;
             self.collaboration
                 .lock()
                 .unwrap()
                 .check_running(&tx.branch_id, grant)?;
-            store.stage_proposal(pid, &grant.actor, run_id, tx)?
+            let prior = store.proposal_status(pid, &tx.branch_id)?;
+            let prop = grant.write(&mut store, |s| {
+                s.stage_proposal(pid, &grant.actor, run_id, tx)
+            })?;
+            if prior.is_some() || prop.status != ProposalStatus::Pending {
+                return Ok(prop);
+            }
+            prop
         };
         self.emit(SessionEvent::ProposalUpdated {
             proposal_id: prop.proposal_id.clone(),
@@ -1039,7 +1171,7 @@ impl SessionHost {
 
     pub fn get_proposal(&self, grant: &Grant, branch_id: &str, pid: &str) -> OvpResult<Proposal> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.get_proposal(pid, branch_id)
     }
 
@@ -1050,19 +1182,19 @@ impl SessionHost {
         pid: &str,
     ) -> OvpResult<Transaction> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.get_proposal_transaction(pid, branch_id)
     }
 
     pub fn list_proposals(&self, grant: &Grant, branch_id: &str) -> OvpResult<Vec<Proposal>> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.list_proposals(branch_id)
     }
 
     pub fn review_proposal(&self, grant: &Grant, pid: &str) -> OvpResult<ReviewResult> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::Read)?;
+        self.check_live(&store, grant, Some("main"), Capability::Read)?;
         store.review_proposal(pid)
     }
 
@@ -1125,13 +1257,14 @@ impl SessionHost {
     ) -> OvpResult<Proposal> {
         let prop = {
             let store = self.store.lock().unwrap();
-            grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
+            self.check_live(&store, grant, Some("main"), Capability::ReviewDecide)?;
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
             if decision == "accept" {
                 self.verify_media(&store.get_proposal_transaction(pid, "main")?)?;
             }
+            let prior = store.proposal_status(pid, "main")?;
             let prop = store
                 .decide_proposal(
                     pid,
@@ -1147,6 +1280,12 @@ impl SessionHost {
                         .unwrap()
                         .conflict("main", &grant.actor, None, err)
                 })?;
+            if prior == Some(prop.status) {
+                if prop.receipt.is_some() {
+                    self.retry_portable_save(&store);
+                }
+                return Ok(prop);
+            }
             if let Some(rc) = &prop.receipt {
                 self.collaboration
                     .lock()
@@ -1211,10 +1350,11 @@ impl SessionHost {
     ) -> OvpResult<Receipt> {
         let rc = {
             let store = self.store.lock().unwrap();
-            grant.check(store.project_id(), Some("main"), Capability::Revert)?;
+            self.check_live(&store, grant, Some("main"), Capability::Revert)?;
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
+            let previous = store.shared_head("main")?.revision;
             let rc = store
                 .revert_selected(target, expected_rev, &grant.actor, apply, tx_id)
                 .inspect_err(|err| {
@@ -1228,6 +1368,10 @@ impl SessionHost {
                     }
                 })?;
             if apply {
+                if rc.revision <= previous {
+                    self.retry_portable_save(&store);
+                    return Ok(rc);
+                }
                 self.collaboration
                     .lock()
                     .unwrap()
@@ -1256,13 +1400,21 @@ impl SessionHost {
         from_branch: &str,
         run_id: Option<&str>,
     ) -> OvpResult<ovp_format::BranchInfo> {
-        let store = self.store.lock().unwrap();
-        grant.check(
-            store.project_id(),
-            Some(from_branch),
-            Capability::BranchWrite,
-        )?;
-        store.branch_create(branch_id, from_branch, &grant.actor, run_id)
+        let mut store = self.store.lock().unwrap();
+        self.check_live(&store, grant, Some(from_branch), Capability::BranchWrite)?;
+        if grant.desktop_client.is_some() && !self.permits_desktop_cut(branch_id) {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Creating cuts is paused.",
+            ));
+        }
+        self.collaboration
+            .lock()
+            .unwrap()
+            .check_running(from_branch, grant)?;
+        grant.write(&mut store, |s| {
+            s.branch_create(branch_id, from_branch, &grant.actor, run_id)
+        })
     }
 
     pub fn branch_compare(
@@ -1272,7 +1424,8 @@ impl SessionHost {
         target_branch: &str,
     ) -> OvpResult<BranchCompare> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(target_branch), Capability::Read)?;
         store.branch_compare(branch_id, target_branch)
     }
 
@@ -1286,8 +1439,9 @@ impl SessionHost {
         run_id: &str,
     ) -> OvpResult<BranchMergeStaged> {
         let staged = {
-            let store = self.store.lock().unwrap();
-            grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+            let mut store = self.store.lock().unwrap();
+            self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
+            self.check_live(&store, grant, Some(target_branch), Capability::Read)?;
             // Requires either Stage (agent) or CommitMain (human)
             if !grant.capabilities.contains(&Capability::Stage)
                 && !grant.capabilities.contains(&Capability::CommitMain)
@@ -1297,14 +1451,26 @@ impl SessionHost {
                     "missing stage or commit_main capability for branch merge",
                 ));
             }
-            store.branch_stage_merge(
-                branch_id,
-                target_branch,
-                mode,
-                proposal_id,
-                &grant.actor,
-                run_id,
-            )?
+            {
+                let mut live = self.collaboration.lock().unwrap();
+                live.check_running(branch_id, grant)?;
+                live.check_running(target_branch, grant)?;
+            }
+            let prior = store.proposal_status(proposal_id, target_branch)?;
+            let staged = grant.write(&mut store, |s| {
+                s.branch_stage_merge(
+                    branch_id,
+                    target_branch,
+                    mode,
+                    proposal_id,
+                    &grant.actor,
+                    run_id,
+                )
+            })?;
+            if prior.is_some() || staged.proposal.status != ProposalStatus::Pending {
+                return Ok(staged);
+            }
+            staged
         };
         self.emit(SessionEvent::ProposalUpdated {
             proposal_id: staged.proposal.proposal_id.clone(),
@@ -1320,7 +1486,7 @@ impl SessionHost {
         status: &str,
     ) -> OvpResult<ovp_format::BranchInfo> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::CommitMain)?;
+        self.check_live(&store, grant, Some("main"), Capability::CommitMain)?;
         store.branch_set_status(branch_id, status)
     }
 
@@ -1332,7 +1498,7 @@ impl SessionHost {
         limit: usize,
     ) -> OvpResult<Vec<Receipt>> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.history_list(branch_id, before_rev, limit)
     }
 
@@ -1344,7 +1510,7 @@ impl SessionHost {
         to_rev: i64,
     ) -> OvpResult<Vec<DiffEntry>> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some(branch_id), Capability::Read)?;
+        self.check_live(&store, grant, Some(branch_id), Capability::Read)?;
         store.project_diff(branch_id, from_rev, to_rev)
     }
 
@@ -1355,9 +1521,11 @@ impl SessionHost {
         text: &str,
         expected_rev: i64,
     ) -> OvpResult<NoteRecord> {
-        let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::NoteWrite)?;
-        store.put_note(note_id, text, expected_rev, &grant.actor, None)
+        let mut store = self.store.lock().unwrap();
+        self.check_live(&store, grant, Some("main"), Capability::NoteWrite)?;
+        grant.write(&mut store, |s| {
+            s.put_note(note_id, text, expected_rev, &grant.actor, None)
+        })
     }
 
     pub fn claim_range(
@@ -1369,16 +1537,35 @@ impl SessionHost {
         end_frame: i64,
         ttl_seconds: i64,
     ) -> OvpResult<ClaimRecord> {
-        let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::ClaimWrite)?;
-        store.claim_range(
-            sequence_id,
-            revision,
-            start_frame,
-            end_frame,
-            ttl_seconds,
-            &grant.actor,
-        )
+        let mut store = self.store.lock().unwrap();
+        self.check_live(&store, grant, Some("main"), Capability::ClaimWrite)?;
+        grant.write(&mut store, |s| {
+            s.claim_range(
+                sequence_id,
+                revision,
+                start_frame,
+                end_frame,
+                ttl_seconds,
+                &grant.actor,
+            )
+        })
+    }
+
+    // A replay can finish an interrupted save. Publish the current head
+    // without broadcasting another edit or resetting a healthy queue.
+    fn retry_portable_save(&self, store: &WorkspaceStore) {
+        let Some(path) = self.project_file() else {
+            return;
+        };
+        let retry = match &self.writer {
+            Some(writer) => writer.pending().1.is_some(),
+            // If the probe fails, the writer checks the file again under
+            // its lock and reports persistent errors.
+            None => store.portable_write_pending(path).unwrap_or(true),
+        };
+        if retry {
+            self.save_committed(store, path);
+        }
     }
 
     fn save_committed(&self, store: &WorkspaceStore, path: &Path) {
@@ -1395,7 +1582,7 @@ impl SessionHost {
 
     pub fn external_review(&self, grant: &Grant) -> OvpResult<serde_json::Value> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
+        self.check_live(&store, grant, Some("main"), Capability::ReviewDecide)?;
         store.external_review(
             self.project_file()
                 .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "no project file"))?,
@@ -1410,7 +1597,7 @@ impl SessionHost {
         action: &str,
     ) -> OvpResult<serde_json::Value> {
         let store = self.store.lock().unwrap();
-        grant.check(store.project_id(), Some("main"), Capability::ReviewDecide)?;
+        self.check_live(&store, grant, Some("main"), Capability::ReviewDecide)?;
         store.resolve_external(
             self.project_file()
                 .ok_or_else(|| OvpError::new(ErrorCode::NotFound, "no project file"))?,
@@ -1441,6 +1628,94 @@ mod tests {
 
     fn kit_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OVP-Developer-Kit-v4")
+    }
+
+    #[test]
+    fn proposal_and_run_retries_emit_only_actual_changes() {
+        let tmp = TempDir::new().unwrap();
+        let project: Project = parse_dto(include_str!(
+            "../../../OVP-Developer-Kit-v4/fixture/project.json"
+        ))
+        .unwrap();
+        let mut trim: Transaction = parse_dto(include_str!(
+            "../../../OVP-Developer-Kit-v4/fixture/trim.json"
+        ))
+        .unwrap();
+        let host = SessionHost::open(tmp.path().join("journal"), Some(&project), None).unwrap();
+        let human = host.local_reviewer();
+        let agent = Grant::agent_default("assistant", "film", 30);
+        let updates = Arc::new(Mutex::new(Vec::new()));
+        let seen = updates.clone();
+        host.subscribe(Arc::new(move |event| {
+            seen.lock().unwrap().push(match event {
+                SessionEvent::ProjectChanged { revision, .. } => format!("r{revision}"),
+                SessionEvent::ProposalUpdated {
+                    proposal_id,
+                    status,
+                } => format!("{proposal_id} {status}"),
+            });
+        }));
+        let stage = |id, tx: &Transaction| host.stage_proposal(&agent, id, "run", tx).unwrap();
+        let review = |id: &str, choice: &str| {
+            let view = host.review_proposal(&human, id).unwrap();
+            let decide = || {
+                host.decide_proposal(
+                    &human,
+                    id,
+                    view.expected_revision,
+                    &view.review_digest,
+                    choice,
+                    "Checked",
+                )
+                .unwrap()
+            };
+            let first = decide();
+            assert_eq!(decide(), first);
+            first
+        };
+        assert_eq!(stage("cut", &trim), stage("cut", &trim));
+        let accepted = review("cut", "accept");
+        // Retrying an earlier stage must not move the UI back to pending.
+        assert_eq!(stage("cut", &trim), accepted);
+        let undo = || {
+            host.revert_run(&human, "main", "run", 1, true, Some("undo"))
+                .unwrap()
+        };
+        assert_eq!(undo(), undo());
+        trim.transaction_id = "alternative".into();
+        trim.base_revision = 2;
+        stage("alternative", &trim);
+        review("alternative", "reject");
+
+        host.branch_create(&agent, "draft", "main", None).unwrap();
+        trim.branch_id = "draft".into();
+        host.commit_tx(&agent, &trim).unwrap();
+        let merge = || {
+            host.branch_stage_merge(
+                &agent,
+                "draft",
+                "main",
+                BranchMergeMode::Squash,
+                "merge",
+                "alternate_task",
+            )
+            .unwrap()
+        };
+        assert_eq!(merge().proposal, merge().proposal);
+        assert_eq!(host.preview_head(&human, "main").unwrap().revision, 2);
+        assert_eq!(
+            updates.lock().unwrap().as_slice(),
+            [
+                "cut pending",
+                "r1",
+                "cut accepted",
+                "r2",
+                "alternative pending",
+                "alternative rejected",
+                "r3",
+                "merge pending",
+            ]
+        );
     }
 
     #[test]
@@ -1505,6 +1780,17 @@ mod tests {
         // Revoking token immediately blocks agent reads
         assert!(host.revoke_token(&agent_tok));
         let revoked_grant = host.resolve_grant(&agent_tok).unwrap();
+        // A request can still own the clone it resolved before revocation.
+        assert_eq!(
+            host.branch_create(&agent, "stale", "main", None)
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            host.preview_head(&agent, "main").unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
         assert_eq!(
             host.inspect(&revoked_grant, "main").unwrap_err().code,
             ErrorCode::PermissionDenied

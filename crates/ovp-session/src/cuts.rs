@@ -127,8 +127,8 @@ impl SessionHost {
     ) -> OvpResult<serde_json::Value> {
         use ovp_format::{ClipSource, TransitionKind};
         use serde_json::json;
-        self.authorize_branch(grant, branch)?;
         let store = self.store.lock().unwrap();
+        self.branch_status_locked(&store, grant, branch)?;
         let current = store.shared_head(branch)?;
         let source = current
             .assets
@@ -231,7 +231,7 @@ impl SessionHost {
     ) -> OvpResult<serde_json::Value> {
         let store = self.store.lock().unwrap();
         for id in [branch, target] {
-            grant.check(store.project_id(), Some(id), Capability::Read)?;
+            self.branch_status_locked(&store, grant, id)?;
         }
         let comparison = store.branch_compare(branch, target)?;
         let original = store.shared_head(target)?;
