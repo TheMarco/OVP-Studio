@@ -1,0 +1,748 @@
+//! Volatile presence belongs to the open editor. Revision cursors, in contrast,
+//! follow the durable parent chain and survive reconnects and editor restarts.
+mod events;
+use super::*;
+use ovp_store::EditGuards;
+use serde_json::{json, Value};
+use std::time::{Duration as Lease, Instant};
+
+#[derive(Default)]
+pub(super) struct Collaboration(BTreeMap<String, Cut>);
+#[derive(Default)]
+struct Cut {
+    events: events::Events,
+    agents: BTreeMap<String, Activity>,
+    gestures: BTreeMap<String, Gesture>,
+    // Keep cancellation separate from a task's lease so Resume cannot
+    // resurrect a cancelled batch waiting for a local approval.
+    import_cancellations: BTreeMap<String, u64>,
+}
+/// A local import retains its original attribution through task changes.
+/// Access and the editor's controls are checked independently at save time.
+#[derive(Clone)]
+pub struct ImportActivity {
+    actor: String,
+    branch: String,
+    cancellations: u64,
+    run_id: Option<String>,
+}
+struct Gesture {
+    transaction_id: Option<String>,
+    saved: bool,
+    ids: BTreeSet<String>,
+    expires: Instant,
+}
+const TASK_IDLE_SECS: u64 = 300;
+const MAX_TASK_SECS: u64 = 1800;
+struct Activity {
+    renewal: Lease,
+    reserved_until: Instant,
+    pairing: String,
+    valid_until: DateTime<Utc>,
+    expires: Instant,
+    run: String,
+    checkpoint: i64,
+    task: String,
+    progress: Option<f64>,
+    ids: BTreeSet<String>,
+    range: Option<(i64, i64)>,
+    reserved: bool,
+    paused: bool,
+    cancelled: bool,
+}
+
+fn invalid(msg: &str) -> OvpError {
+    OvpError::new(ErrorCode::InvalidInput, msg)
+}
+fn denied() -> OvpError {
+    OvpError::new(
+        ErrorCode::PermissionDenied,
+        "This action isn't available to this participant.",
+    )
+}
+fn paused() -> OvpError {
+    OvpError::new(
+        ErrorCode::PermissionDenied,
+        "The editor paused this agent on this cut.",
+    )
+}
+
+impl Cut {
+    fn expire(&mut self, now: Instant) {
+        let utc = Utc::now();
+        self.gestures.retain(|id, g| {
+            if g.expires <= now && !g.saved {
+                self.events.gesture("edit.cancelled", id, &g.ids);
+            }
+            g.expires > now
+        });
+        // An agent cannot wait out a human pause or reacquire it via a heartbeat.
+        self.agents.retain(|actor, a| {
+            if a.valid_until <= utc || (!a.paused && a.expires <= now) {
+                self.events.push(
+                    "agent.activity",
+                    actor,
+                    json!({"action":"expired","runId":a.run}),
+                );
+                return false;
+            }
+            if a.reserved && a.reserved_until <= now {
+                a.reserved = false;
+                self.events.activity(actor, a, "reservationExpired");
+            }
+            true
+        });
+    }
+    fn guards(&self, actor: &str) -> EditGuards {
+        let mut guards = EditGuards::default();
+        if actor == "human" {
+            return guards;
+        }
+        for g in self.gestures.values() {
+            guards.clips.extend(g.ids.iter().cloned());
+        }
+        for (key, a) in &self.agents {
+            if key == actor {
+                guards.paused = a.paused;
+                guards.run_id = Some(a.run.clone());
+            } else if a.reserved {
+                guards.clips.extend(a.ids.iter().cloned());
+                guards.ranges.extend(a.range);
+            }
+        }
+        guards
+    }
+}
+impl Collaboration {
+    // A successful edit is proof of activity. Keep the undo group alive
+    // without silently extending the agent's exclusive reservation.
+    pub(super) fn renew_commit(&mut self, branch: &str, rc: &Receipt) {
+        if let Some(a) = self
+            .0
+            .get_mut(branch)
+            .and_then(|c| c.agents.get_mut(&rc.actor))
+        {
+            if !a.paused && Some(&a.run) == rc.run_id.as_ref() {
+                a.expires = Instant::now() + a.renewal;
+            }
+        }
+    }
+
+    pub(super) fn revoke(&mut self, pairing: &str) {
+        for cut in self.0.values_mut() {
+            cut.agents.retain(|actor, a| {
+                if a.pairing != pairing {
+                    return true;
+                }
+                cut.events.push(
+                    "agent.activity",
+                    actor,
+                    json!({"action":"revoked","runId":a.run}),
+                );
+                false
+            });
+        }
+    }
+    pub(super) fn guards(&mut self, branch: &str, grant: &Grant) -> EditGuards {
+        let Some(cut) = self.0.get_mut(branch) else {
+            return EditGuards::default();
+        };
+        cut.expire(Instant::now());
+        cut.guards(&grant.actor)
+    }
+    fn cancellations(&self, branch: &str, actor: &str) -> u64 {
+        self.0
+            .get(branch)
+            .and_then(|cut| cut.import_cancellations.get(actor))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub(super) fn import_guards(
+        &mut self,
+        branch: &str,
+        grant: &Grant,
+        activity: &ImportActivity,
+    ) -> OvpResult<EditGuards> {
+        if activity.branch != branch || activity.actor != grant.actor {
+            return Err(denied());
+        }
+        if self.cancellations(branch, &grant.actor) != activity.cancellations {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "The editor cancelled this import.",
+            ));
+        }
+        let mut guards = self.guards(branch, grant);
+        if guards.paused {
+            return Err(paused());
+        }
+        guards.run_id.clone_from(&activity.run_id);
+        Ok(guards)
+    }
+    pub(super) fn check_running(&mut self, branch: &str, grant: &Grant) -> OvpResult<()> {
+        if self.guards(branch, grant).paused {
+            Err(paused())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Request {
+    #[serde(rename = "action")]
+    _action: Option<String>,
+    command: String,
+    actor: Option<String>,
+    project_id: Option<String>,
+    gesture_id: Option<String>,
+    transaction_id: Option<String>,
+    clip_ids: Option<Vec<String>>,
+    start_frame: Option<i64>,
+    end_frame: Option<i64>,
+    ttl_seconds: Option<u64>,
+    task: Option<String>,
+    progress: Option<f64>,
+    since_revision: Option<i64>,
+    since_event: Option<String>,
+    run_id: Option<String>,
+    expected_revision: Option<i64>,
+    selection: Option<String>,
+    revision: Option<i64>,
+    apply: Option<bool>,
+}
+
+impl SessionHost {
+    pub fn import_activity(&self, grant: &Grant, branch: &str) -> OvpResult<ImportActivity> {
+        self.authorize_branch(grant, branch)?;
+        let mut live = self.collaboration.lock().unwrap();
+        let guards = live.guards(branch, grant);
+        if guards.paused {
+            return Err(paused());
+        }
+        Ok(ImportActivity {
+            actor: grant.actor.clone(),
+            branch: branch.into(),
+            cancellations: live.cancellations(branch, &grant.actor),
+            run_id: guards.run_id,
+        })
+    }
+
+    pub fn check_import(&self, grant: &Grant, activity: &ImportActivity) -> OvpResult<()> {
+        self.authorize_branch(grant, &activity.branch)?;
+        self.collaboration
+            .lock()
+            .unwrap()
+            .import_guards(&activity.branch, grant, activity)?;
+        Ok(())
+    }
+
+    pub fn activity_paused(&self, grant: &Grant, branch: &str) -> bool {
+        self.collaboration
+            .lock()
+            .unwrap()
+            .guards(branch, grant)
+            .paused
+    }
+
+    /// All callers, including the native clients, use the same store -> presence
+    /// lock order as commit_edit. No I/O to the client while either is held.
+    pub fn collaboration_request(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        args: &Value,
+    ) -> OvpResult<Value> {
+        let r: Request =
+            serde_json::from_value(args.clone()).map_err(|e| invalid(&e.to_string()))?;
+        let state = self.branch_status(grant, branch)?;
+        if r.project_id
+            .as_ref()
+            .is_some_and(|id| id != &grant.project_id)
+        {
+            return Err(OvpError::new(
+                ErrorCode::Scope,
+                "Different project. Inspect again.",
+            ));
+        }
+        let human = grant.actor == "human";
+        let command = r.command.as_str();
+        if command == "revert" && human && branch == "main" {
+            let selection = match r.selection.as_deref() {
+                Some("audio") => ovp_store::RunSelection::AudioMix,
+                Some("revision") => ovp_store::RunSelection::Revision(
+                    r.revision.ok_or_else(|| invalid("Supply revision."))?,
+                ),
+                _ => return Err(invalid("Choose audio or one revision.")),
+            };
+            let run = r.run_id.ok_or_else(|| invalid("Supply runId."))?;
+            let expected = r
+                .expected_revision
+                .ok_or_else(|| invalid("Supply expectedRevision."))?;
+            return Ok(json!(self.revert_selected(
+                grant,
+                (&run, selection),
+                expected,
+                r.apply.unwrap_or(false),
+                None
+            )?));
+        }
+        let store = self.store.lock().unwrap();
+        if grant.desktop_client.is_some()
+            && !store
+                .pairings()?
+                .contains(&ovp_format::sha256_hex(grant.token.as_bytes()))
+        {
+            return Err(denied());
+        }
+        let p = store.shared_head(branch)?;
+        let rev = p.revision;
+        if command == "changes" {
+            let since = r
+                .since_revision
+                .filter(|n| *n >= 0)
+                .ok_or_else(|| invalid("Supply sinceRevision from your last inspection."))?;
+            let mut changes = Vec::new();
+            let mut cursor = since;
+            if since != rev {
+                // history_list returns the last 100 ancestors in chronological order.
+                // Global revision numbers need not be contiguous across cuts.
+                for rc in store.history_list(branch, None, 100)? {
+                    if rc.previous_revision == cursor {
+                        cursor = rc.revision;
+                        let count = rc.path_count.unwrap_or(rc.paths.len());
+                        changes.push(json!({"actor":rc.actor,"previousRevision":rc.previous_revision,
+                            "revision":rc.revision,"paths":rc.paths.iter().take(64).collect::<Vec<_>>(),
+                            "pathsTruncated":count>rc.paths.len().min(64),"runId":rc.run_id}));
+                    }
+                }
+            }
+            if cursor != rev {
+                changes.clear();
+            }
+            let mut live = self.collaboration.lock().unwrap();
+            let cut = live.0.entry(branch.into()).or_default();
+            cut.observe(&store, branch, rev)?;
+            cut.expire(Instant::now());
+            let mut response = json!({"projectId":p.project_id,"branchId":branch,"revision":rev,
+                "changes":changes,"resyncRequired":cursor!=rev,"branchStatus":state});
+            cut.events.attach(&mut response, r.since_event.as_deref());
+            if response["eventsResyncRequired"] == true {
+                response["resyncRequired"] = json!(true);
+            }
+            return Ok(response);
+        }
+        if command == "preview" && !human && branch == "main" {
+            let run = r.run_id.ok_or_else(|| invalid("Supply runId."))?;
+            let revision = r
+                .expected_revision
+                .ok_or_else(|| invalid("Supply expectedRevision."))?;
+            return Ok(json!(store.revert_run(
+                &run,
+                revision,
+                &grant.actor,
+                false,
+                None
+            )?));
+        }
+        let now = Instant::now();
+        let mut live = self.collaboration.lock().unwrap();
+        let cut = live.0.entry(branch.into()).or_default();
+        cut.observe(&store, branch, rev)?;
+        cut.expire(now);
+        let sequence = p
+            .sequences
+            .get(&p.main_sequence_id)
+            .ok_or_else(|| invalid("Missing active sequence."))?;
+        let clips = |items: Vec<String>| -> OvpResult<BTreeSet<String>> {
+            if items.len() > 256 || items.iter().any(|id| !sequence.clips.contains_key(id)) {
+                return Err(invalid(
+                    "Supply up to 256 existing clip IDs on the current sequence.",
+                ));
+            }
+            Ok(items.into_iter().collect())
+        };
+        let gesture = || {
+            r.gesture_id
+                .as_ref()
+                .filter(|id| !id.is_empty() && id.len() <= 100)
+                .ok_or_else(|| invalid("Missing gestureId."))
+        };
+        match command {
+            "status" => {
+                if human && r.gesture_id.is_some() {
+                    if let Some(g) = cut.gestures.get_mut(gesture()?) {
+                        g.expires = now + Lease::from_secs(10);
+                    }
+                }
+            }
+            "begin" if human && state == "active" => {
+                let ids = clips(r.clip_ids.unwrap_or_default())?;
+                if ids.is_empty() {
+                    return Err(invalid("Select a clip first."));
+                }
+                let id = gesture()?;
+                if let Some(tx) = &r.transaction_id {
+                    if !ovp_format::is_valid_id(tx)
+                        || cut
+                            .gestures
+                            .iter()
+                            .any(|(other, g)| other != id && g.transaction_id.as_ref() == Some(tx))
+                    {
+                        return Err(invalid("Use a unique transactionId for this gesture."));
+                    }
+                }
+                if let Some(g) = cut.gestures.get(id) {
+                    if g.transaction_id != r.transaction_id {
+                        return Err(invalid("A gesture cannot change transactions."));
+                    }
+                }
+                if cut.gestures.get(id).is_none_or(|g| g.ids != ids) {
+                    cut.events.gesture("edit.started", id, &ids);
+                }
+                let saved = cut
+                    .gestures
+                    .get(id)
+                    .is_some_and(|g| g.saved && g.ids == ids);
+                cut.gestures.insert(
+                    id.clone(),
+                    Gesture {
+                        transaction_id: r.transaction_id,
+                        saved,
+                        ids,
+                        expires: now + Lease::from_secs(10),
+                    },
+                );
+            }
+            "end" if human => {
+                let id = gesture()?;
+                if let Some(g) = cut.gestures.remove(id) {
+                    if !g.saved {
+                        cut.events.gesture("edit.cancelled", id, &g.ids);
+                    }
+                }
+            }
+            "pause" | "resume" | "cancel" if human => {
+                let actor = r.actor.as_ref().ok_or_else(|| invalid("Supply actor."))?;
+                let a = cut
+                    .agents
+                    .get_mut(actor)
+                    .ok_or_else(|| invalid("Activity ended."))?;
+                if r.run_id.as_deref() != Some(a.run.as_str()) {
+                    return Err(OvpError::new(
+                        ErrorCode::RevisionConflict,
+                        "The agent started a different task. Check its current status.",
+                    ));
+                }
+                if command == "resume" && a.cancelled {
+                    cut.events.push(
+                        "agent.activity",
+                        actor,
+                        json!({"action":"resume","runId":a.run}),
+                    );
+                    cut.agents.remove(actor);
+                } else {
+                    a.paused = command != "resume";
+                    a.reserved = false;
+                    a.expires = now + a.renewal;
+                    if command == "cancel" {
+                        *cut.import_cancellations.entry(actor.clone()).or_default() += 1;
+                        if !a.cancelled {
+                            cut.events
+                                .push("edit.cancelled", actor, json!({"runId":a.run}));
+                        }
+                        a.cancelled = true;
+                        a.task = "Cancelled · edits paused".into();
+                        a.ids.clear();
+                        a.progress = None;
+                        a.range = None;
+                    }
+                    cut.events.activity(actor, a, command);
+                }
+            }
+            "update" | "reserve" | "release" if !human && state == "active" => {
+                grant.check(&p.project_id, Some(branch), Capability::Compile)?;
+                let actor = &grant.actor;
+                let old = cut.agents.get(actor);
+                let pairing = ovp_format::sha256_hex(grant.token.as_bytes());
+                if old.is_some_and(|a| a.pairing != pairing) {
+                    return Err(denied());
+                }
+                if r.run_id
+                    .as_ref()
+                    .is_some_and(|run| old.is_none_or(|a| a.run != *run))
+                {
+                    return Err(OvpError::new(
+                        ErrorCode::RevisionConflict,
+                        "Activity expired or changed. Inspect again.",
+                    ));
+                }
+                if old.is_some_and(|a| a.paused) {
+                    return Err(paused());
+                }
+                if command == "release" {
+                    if let Some(a) = cut.agents.remove(actor) {
+                        cut.events.push(
+                            "agent.activity",
+                            actor,
+                            json!({"action":"release","runId":a.run}),
+                        );
+                    }
+                } else {
+                    let ttl = r.ttl_seconds.unwrap_or(TASK_IDLE_SECS);
+                    if !(1..=MAX_TASK_SECS).contains(&ttl)
+                        || r.progress.is_some_and(|x| !(0.0..=1.0).contains(&x))
+                    {
+                        return Err(invalid("Use 1–1800 seconds and progress from 0 to 1."));
+                    }
+                    let task = r
+                        .task
+                        .or_else(|| old.map(|a| a.task.clone()))
+                        .unwrap_or_else(|| "Editing".into());
+                    if task.trim().is_empty()
+                        || task.chars().count() > 160
+                        || task.chars().any(char::is_control)
+                    {
+                        return Err(invalid("Use a single line of up to 160 characters."));
+                    }
+                    let targets =
+                        r.clip_ids.is_some() || r.start_frame.is_some() || r.end_frame.is_some();
+                    let ids = if targets {
+                        clips(r.clip_ids.unwrap_or_default())?
+                    } else {
+                        old.map(|a| a.ids.clone()).unwrap_or_default()
+                    };
+                    let range = match (r.start_frame, r.end_frame) {
+                        (Some(a), Some(b)) if a >= 0 && b > a && b <= ovp_time::MAX_SAFE_INT => {
+                            // The same bounds must also be representable on audio lanes.
+                            frame_sample(b, Rational::from_wire_positive(sequence.fps)?)?;
+                            Some((a, b))
+                        }
+                        (None, None) if !targets => old.and_then(|a| a.range),
+                        (None, None) => None,
+                        _ => return Err(invalid("Supply a non-empty half-open frame range.")),
+                    };
+                    let reserved = command == "reserve" || old.is_some_and(|a| a.reserved);
+                    if reserved {
+                        if ids.is_empty() && range.is_none() {
+                            return Err(invalid("Reserve clips or a frame range."));
+                        }
+                        let guards = cut.guards(actor);
+                        let hits = |id: &str, (start, end): (i64, i64)| -> OvpResult<bool> {
+                            let Some(c) = sequence.clips.get(id) else {
+                                return Ok(false);
+                            };
+                            let fps = Rational::from_wire_positive(sequence.fps)?;
+                            let (lo, hi) = if sequence.tracks[&c.track_id].kind == TrackKind::Audio
+                            {
+                                (frame_sample(start, fps)?, frame_sample(end, fps)?)
+                            } else {
+                                (start, end)
+                            };
+                            Ok(c.start < hi && c.start.saturating_add(c.length) > lo)
+                        };
+                        let mut conflict = || {
+                            cut.events.push(
+                                "conflict.detected",
+                                actor,
+                                json!({"code":"REVISION_CONFLICT","action":"reserve"}),
+                            );
+                            OvpError::new(
+                                ErrorCode::RevisionConflict,
+                                "Another participant is working here. Check collaboration_status.",
+                            )
+                            .with_current_revision(rev)
+                        };
+                        if !guards.clips.is_disjoint(&ids) {
+                            return Err(conflict());
+                        }
+                        if let Some((lo, hi)) = range {
+                            if guards.ranges.iter().any(|&(a, b)| a < hi && lo < b) {
+                                return Err(conflict());
+                            }
+                            for id in &guards.clips {
+                                if hits(id, (lo, hi))? {
+                                    return Err(conflict());
+                                }
+                            }
+                        }
+                        for bounds in guards.ranges {
+                            for id in &ids {
+                                if hits(id, bounds)? {
+                                    return Err(conflict());
+                                }
+                            }
+                        }
+                    }
+                    let run = old
+                        .map(|a| a.run.clone())
+                        .unwrap_or_else(|| format!("live_{}", uuid::Uuid::new_v4().simple()));
+                    let checkpoint = old.map_or(rev, |a| a.checkpoint);
+                    let progress = r.progress.or_else(|| old.and_then(|a| a.progress));
+                    let changed = old.is_none_or(|a| {
+                        a.task != task
+                            || a.ids != ids
+                            || a.range != range
+                            || a.reserved != reserved
+                            || a.progress != progress
+                    });
+                    if old.is_none() {
+                        cut.events.push("edit.started", actor, json!({"runId":run}));
+                    }
+                    cut.agents.insert(
+                        actor.clone(),
+                        Activity {
+                            pairing,
+                            valid_until: grant.expires_at,
+                            expires: now + Lease::from_secs(ttl),
+                            renewal: Lease::from_secs(ttl.max(TASK_IDLE_SECS)),
+                            reserved_until: now
+                                + Lease::from_secs(r.ttl_seconds.unwrap_or(30).min(120)),
+                            run,
+                            checkpoint,
+                            task,
+                            progress,
+                            ids,
+                            range,
+                            reserved,
+                            paused: false,
+                            cancelled: false,
+                        },
+                    );
+                    if changed {
+                        cut.events.activity(actor, &cut.agents[actor], command);
+                    }
+                }
+            }
+            _ => return Err(denied()),
+        }
+        let human_clips: BTreeSet<_> = cut.gestures.values().flat_map(|g| &g.ids).collect();
+        let participants: Vec<_> = cut.agents.iter().map(|(actor,a)| {
+            let label = actor.strip_prefix("agent_").and_then(|name|name.rsplit_once('_'))
+                .map(|(name, suffix)|format!("{} · {}",name.replace('_', " "),suffix.chars().take(4).collect::<String>()))
+                .unwrap_or_else(||actor.clone());
+            let mut value = json!({"actor":actor,"label":label,"task":a.task,"clipIds":a.ids,"paused":a.paused,"cancelled":a.cancelled,
+                "reserved":a.reserved,"checkpointRevision":a.checkpoint,"runId":a.run,
+                "expiresInMs":a.expires.saturating_duration_since(now).as_millis(),
+                "reservationExpiresInMs":if a.reserved {a.reserved_until.saturating_duration_since(now).as_millis()} else {0}});
+            if let Some(progress) = a.progress {
+                value["progress"] = json!(progress);
+            }
+            if let Some((lo,hi)) = a.range {
+                value["startFrame"] = json!(lo);
+                value["endFrame"] = json!(hi);
+            }
+            value
+        }).collect();
+        let mut response = json!({"branchId":branch,"branchStatus":state,"projectId":p.project_id,"revision":rev,
+            "actor":grant.actor,"runId":cut.agents.get(&grant.actor).map(|a|&a.run),
+            "humanClipIds":human_clips,"participants":participants});
+        cut.events.attach(&mut response, r.since_event.as_deref());
+        Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_preserves_journal_changes_but_expires_the_live_cursor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("timeline");
+        let p: Project = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let host = SessionHost::open(&db, Some(&p), None).unwrap();
+        let h = host.local_reviewer();
+        let baseline = host
+            .collaboration_request(&h, "main", &json!({"command":"status"}))
+            .unwrap();
+        let tx: Transaction = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/trim.json"
+        ))
+        .unwrap();
+        host.commit_tx(&h, &tx).unwrap();
+        drop(host);
+        let reopened = SessionHost::open(&db, None, None).unwrap();
+        let after=reopened.collaboration_request(&reopened.local_reviewer(),"main",&json!({
+            "command":"changes","sinceRevision":baseline["revision"],"sinceEvent":baseline["eventCursor"]
+        })).unwrap();
+        assert_eq!(after["resyncRequired"], true);
+        assert_eq!(after["eventsResyncRequired"], true);
+        assert_eq!(after["events"], json!([]));
+        assert_eq!(after["changes"][0]["revision"], 1);
+        assert_ne!(after["eventCursor"], baseline["eventCursor"]);
+    }
+
+    #[test]
+    fn leases_expire_per_cut_and_control_clicks_only_affect_the_displayed_task() {
+        let temp = tempfile::tempdir().unwrap();
+        let p: Project = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let host = SessionHost::open(temp.path().join("timeline"), Some(&p), None).unwrap();
+        let user = host.local_reviewer();
+        let agent = Grant::agent_default("agent", "film", 5);
+        let other = Grant::agent_default("other", "film", 5);
+        host.branch_create(&agent, "mine", "main", None).unwrap();
+        let call =
+            |who: &Grant, branch: &str, args: Value| host.collaboration_request(who, branch, &args);
+        let claim = json!({"command":"reserve","clipIds":["opening"],"ttlSeconds":5});
+        let task = call(&agent, "main", claim.clone()).unwrap();
+        assert!(call(&other, "mine", json!({"command":"status"})).is_err());
+        assert!(
+            call(&agent, "mine", json!({"command":"status"})).unwrap()["participants"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(call(&other, "main", claim.clone()).is_err());
+        call(
+            &user,
+            "main",
+            json!({"command":"begin","gestureId":"drag","clipIds":["opening"]}),
+        )
+        .unwrap();
+        let advance = || {
+            host.collaboration
+                .lock()
+                .unwrap()
+                .0
+                .get_mut("main")
+                .unwrap()
+                .expire(Instant::now() + Lease::from_secs(60))
+        };
+        let pending = host.import_activity(&agent, "main").unwrap();
+        advance();
+        host.check_import(&agent, &pending).unwrap();
+        let fresh = call(&agent, "main", claim.clone()).unwrap();
+        host.check_import(&agent, &pending).unwrap();
+        assert_ne!(fresh["runId"], task["runId"]);
+        let pause = |t: &Value| {
+            call(
+                &user,
+                "main",
+                json!({"command":"pause","actor":"agent","runId":t["runId"]}),
+            )
+        };
+        assert!(pause(&task).is_err());
+        assert!(!host.activity_paused(&agent, "main"));
+        pause(&fresh).unwrap();
+        assert_eq!(
+            host.check_import(&agent, &pending).unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
+        advance();
+        assert!(host.activity_paused(&agent, "main"));
+        assert!(!host.activity_paused(&agent, "mine"));
+        // A pause releases the claim immediately. Neither old edits nor
+        // stale heartbeats can reacquire it while the editor is paused.
+        call(&other, "main", claim.clone()).unwrap();
+        assert!(call(&agent, "main", claim).is_err());
+    }
+}

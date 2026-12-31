@@ -149,3 +149,7 @@
   .studio-shell .workspace-upper { grid-template-columns: 238px minmax(390px, 1fr) 344px; }
   .active-cut { max-width: 112px; }
 }
+
+.studio-shell.with-presence {
+  grid-template-rows: 48px auto minmax(270px, 1fr) minmax(208px, 37vh) 28px;
+}

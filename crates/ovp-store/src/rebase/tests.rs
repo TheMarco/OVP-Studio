@@ -218,6 +218,42 @@ fn measured_audio_edits_depend_on_the_reference_even_after_review() {
             ErrorCode::RevisionConflict
         );
         assert_eq!(w.shared_head("cut").unwrap().revision, 2);
+        w.branch_commit("cut", &cut("picture", 2, vec![grade("ending")]), "agent")
+            .unwrap();
+        let mut fresh = edit;
+        fresh.transaction_id = "remeasured".into();
+        fresh.base_revision = 3;
+        w.branch_commit("cut", &fresh, "agent").unwrap();
+        let voice = w.snapshot(Some(2), "cut").unwrap();
+        let before = w.snapshot(Some(1), "cut").unwrap();
+        let head = w.shared_head("cut").unwrap();
+        let plan = w.history_target("cut", false).unwrap();
+        let blocked = invert_step(&w, &plan.later_agents, &voice, &before, &head).unwrap_err();
+        assert_eq!(blocked.code, ErrorCode::RevertConflict);
+        assert!(blocked.message.contains("remeasured"));
+        // Alternate cuts have no run reversal. Remove the measured edit
+        // before its input. Once the adjustment is gone its measurements
+        // must not cause Undo to take out the independent grade as well.
+        let mut expected = w.snapshot(Some(3), "cut").unwrap();
+        for rev in [4, 5] {
+            let rc = w.step_branch_history("cut", false, rev, "human").unwrap();
+            expected.revision = rc.revision;
+            if rev == 5 {
+                expected
+                    .sequences
+                    .get_mut("main")
+                    .unwrap()
+                    .clips
+                    .get_mut("voice")
+                    .unwrap()
+                    .start = 0;
+            }
+            let current = w.snapshot(None, "cut").unwrap();
+            assert!(current.sequences["main"].clips["ending"]
+                .effects
+                .contains_key("grade"));
+            assert_eq!(current, expected);
+        }
     }
 }
 
@@ -413,4 +449,250 @@ fn long_grade_checks_all_targets_beyond_the_receipt_path_limit() {
         w.validate_edit(&edit, "agent").unwrap_err().code,
         ErrorCode::RevisionConflict
     );
+}
+
+#[test]
+fn foreground_drag_crosses_only_independent_agent_writes() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("journal");
+    let ui = WorkspaceStore::open(&db, Some(&project())).unwrap();
+    let agent = WorkspaceStore::open(&db, None).unwrap();
+    let publish = |id: &str, rev, op| {
+        let request = tx(id, rev, vec![op]);
+        agent.stage_proposal(id, "assistant", id, &request).unwrap();
+        let r = ui.review_proposal(id).unwrap();
+        ui.decide_proposal(
+            id,
+            r.expected_revision,
+            &r.review_digest,
+            "accept",
+            "Checked",
+            "human",
+        )
+        .unwrap();
+    };
+    let gesture = tx("drag", 0, vec![drag("opening", 12)]);
+    publish("grade", 0, grade("ending"));
+    assert_eq!(
+        ui.validate_edit(&gesture, "human").unwrap().rebased_from,
+        Some(0)
+    );
+    let receipt = ui.direct_commit(&gesture, "human").unwrap();
+    assert_eq!(receipt.rebased_from, Some(0));
+    assert_eq!(ui.direct_commit(&gesture, "human").unwrap().revision, 2);
+    let pending = tx("second", 2, vec![drag("opening", 16)]);
+    publish("move", 2, drag("opening", 20));
+    assert_eq!(
+        ui.direct_commit(&pending, "human").unwrap_err().code,
+        ErrorCode::RevisionConflict
+    );
+    let after = ui.snapshot(None, "main").unwrap();
+    assert_eq!(after.sequences["main"].clips["opening"].start, 20);
+    assert!(after.sequences["main"].clips["ending"]
+        .effects
+        .contains_key("grade"));
+    assert_eq!(
+        ui.direct_commit(&tx("old", 1, vec![rename("ending", "End")]), "human")
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+}
+
+#[test]
+fn guards_protect_both_sides_of_a_range_but_never_block_a_replay() {
+    let dir = TempDir::new().unwrap();
+    let store = WorkspaceStore::open(dir.path().join("guard.sqlite"), Some(&project())).unwrap();
+    let protected = EditGuards {
+        ranges: vec![(24, 48)],
+        ..Default::default()
+    };
+    let clip = EditGuards {
+        clips: BTreeSet::from(["opening".to_string()]),
+        ..Default::default()
+    };
+    let grade_end = tx("light", 0, vec![grade("ending")]);
+    let grade_start = tx("dark", 0, vec![grade("opening")]);
+    store
+        .validate_with_guards(&grade_end, "agent", &clip)
+        .unwrap();
+    store
+        .validate_with_guards(&grade_start, "agent", &protected)
+        .unwrap();
+    assert_eq!(
+        store
+            .validate_with_guards(&grade_start, "agent", &clip)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+    let mut request = tx("move", 0, vec![drag("opening", 1)]);
+    assert_eq!(
+        store
+            .validate_with_guards(&request, "agent", &protected)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+    store.branch_create("draft", "main", "agent", None).unwrap();
+    request.branch_id = "draft".into();
+    assert!(store
+        .commit_with_guards(&request, "agent", None, &protected)
+        .is_err());
+    let first = store
+        .commit_with_guards(&request, "agent", None, &EditGuards::default())
+        .unwrap();
+    let paused = EditGuards {
+        paused: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        store
+            .commit_with_guards(&request, "agent", None, &paused)
+            .unwrap()
+            .revision,
+        first.revision
+    );
+    let mut back = tx("back", first.revision, vec![drag("opening", 0)]);
+    back.branch_id = "draft".into();
+    assert_eq!(
+        store
+            .commit_with_guards(&back, "agent", None, &protected)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+}
+
+#[test]
+fn selective_revert_respects_atomic_edits_and_keeps_later_human_work() {
+    let mut p = project();
+    let seq = p.sequences.get_mut("main").unwrap();
+    let mut track = seq.tracks["v1"].clone();
+    track.kind = ovp_format::TrackKind::Audio;
+    track.mix = Some(ovp_format::TrackMix {
+        gain_db: 0.,
+        pan: 0.,
+    });
+    seq.track_order.push("mix".into());
+    seq.tracks.insert("mix".into(), track);
+    let dir = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(dir.path().join("run"), Some(&p)).unwrap();
+    let publish = |id: &str, run: &str, rev, ops| {
+        w.stage_proposal(id, "assistant", run, &tx(id, rev, ops))
+            .unwrap();
+        let review = w.review_proposal(id).unwrap();
+        w.decide_proposal(id, rev, &review.review_digest, "accept", "Checked", "human")
+            .unwrap();
+    };
+    let mix = || Operation::TrackMix {
+        sequence_id: "main".into(),
+        track_id: "mix".into(),
+        gain_db: 1.,
+        pan: 0.,
+    };
+    publish("sound", "pass", 0, vec![mix()]);
+    publish("picture", "pass", 1, vec![grade("ending")]);
+    w.direct_commit(&tx("human", 2, vec![drag("opening", 4)]), "human")
+        .unwrap();
+    let audio = ("pass", RunSelection::AudioMix);
+    assert_eq!(
+        w.revert_selected(audio, 3, "other", false, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::PermissionDenied
+    );
+    assert_eq!(
+        w.revert_selected(audio, 3, "assistant", true, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::PermissionDenied
+    );
+    let dry = w
+        .revert_selected(audio, 3, "assistant", false, None)
+        .unwrap();
+    assert_eq!(w.shared_head("main").unwrap().revision, 3);
+    let receipt = w.revert_selected(audio, 3, "human", true, None).unwrap();
+    assert_eq!(dry.paths, receipt.paths);
+    let head = w.shared_head("main").unwrap();
+    let seq = &head.sequences["main"];
+    assert_eq!(seq.tracks["mix"].mix.as_ref().unwrap().gain_db, 0.);
+    assert!(seq.clips["ending"].effects.contains_key("grade"));
+    assert_eq!(seq.clips["opening"].start, 4);
+    w.revert_selected(("pass", RunSelection::Revision(2)), 4, "human", true, None)
+        .unwrap();
+    assert!(
+        w.shared_head("main").unwrap().sequences["main"].clips["ending"]
+            .effects
+            .is_empty()
+    );
+    publish("together", "mixed", 5, vec![mix(), grade("ending")]);
+    assert_eq!(
+        w.revert_selected(("mixed", RunSelection::AudioMix), 6, "human", true, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevertConflict
+    );
+    assert_eq!(w.shared_head("main").unwrap().revision, 6);
+}
+
+#[test]
+fn selective_history_replays_across_reopen_and_ignores_other_cuts() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("journal");
+    let store = WorkspaceStore::open(&db, Some(&project())).unwrap();
+    store
+        .branch_create("cut", "main", "assistant", None)
+        .unwrap();
+    let commit = |id: &str, base, op, actor: &str| {
+        let mut edit = tx(id, base, vec![op]);
+        edit.branch_id = "cut".into();
+        store.branch_commit("cut", &edit, actor).unwrap();
+    };
+    commit("first", 0, drag("opening", 5), "human");
+    commit("second", 1, drag("opening", 10), "human");
+    commit("look", 2, grade("ending"), "assistant");
+    store.step_branch_history("cut", false, 3, "human").unwrap();
+    store
+        .direct_commit(&tx("elsewhere", 0, vec![drag("ending", 100)]), "human")
+        .unwrap();
+    drop(store);
+    for (rev, redo, start) in [(4, false, 0), (6, true, 5), (7, true, 10), (8, false, 5)] {
+        let store = WorkspaceStore::open(&db, None).unwrap();
+        store
+            .step_branch_history("cut", redo, rev, "human")
+            .unwrap();
+        let cut = store.shared_head("cut").unwrap();
+        assert_eq!(cut.sequences["main"].clips["opening"].start, start);
+        assert!(cut.sequences["main"].clips["ending"]
+            .effects
+            .contains_key("grade"));
+        assert_eq!(store.shared_head("main").unwrap().revision, 5);
+    }
+    // Portable V1 omits author names. Replaying selective steps as conventional
+    // undo/redo would pop unrelated edits or leave an impossible redo stack.
+    let store = WorkspaceStore::open(&db, None).unwrap();
+    let mut later = tx("more", 9, vec![drag("ending", 110)]);
+    later.branch_id = "cut".into();
+    store.branch_commit("cut", &later, "assistant").unwrap();
+    store.step_branch_history("cut", true, 10, "human").unwrap();
+    let portable = store.export_history(|p| Ok(p.clone())).unwrap();
+    let copy = dir.path().join("copy");
+    portable
+        .restore(&copy, &store.shared_head("main").unwrap(), |_| Ok(()))
+        .unwrap();
+    let imported = WorkspaceStore::open(&copy, None).unwrap();
+    assert_eq!(
+        imported.shared_head("cut").unwrap(),
+        store.shared_head("cut").unwrap()
+    );
+    imported
+        .step_branch_history("cut", false, 11, "human")
+        .unwrap();
+    let cut = imported.shared_head("cut").unwrap();
+    assert_eq!(cut.sequences["main"].clips["opening"].start, 5);
+    assert_eq!(cut.sequences["main"].clips["ending"].start, 110);
+    assert!(cut.sequences["main"].clips["ending"]
+        .effects
+        .contains_key("grade"));
 }

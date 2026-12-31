@@ -270,7 +270,13 @@ pub(super) fn send(client: &str, request: &Value) -> io::Result<Value> {
         )
         .await??;
         timeout(
-            Duration::from_secs(if request.is_null() { 2 } else { 90 }),
+            Duration::from_secs(
+                if request.is_null() || request["method"] == "studio/watch" {
+                    2
+                } else {
+                    90
+                },
+            ),
             read(&mut pipe),
         )
         .await?

@@ -32,7 +32,7 @@ fn main() {
     }
     let args = Args::from_arg_matches(&cmd.get_matches()).unwrap_or_else(|e| e.exit());
     if args.stdio {
-        if let Err(e) = ovp_mcp::studio::serve_stdio(io::stdin().lock(), io::stdout().lock()) {
+        if let Err(e) = ovp_mcp::studio::serve_stdio(io::stdin().lock(), io::stdout()) {
             eprintln!("ovp-mcp stdio: {e}");
             std::process::exit(6);
         }

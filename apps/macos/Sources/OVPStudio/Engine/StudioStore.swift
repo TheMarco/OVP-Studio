@@ -299,7 +299,7 @@ final class StudioStore {
                         "clipId": id, "trackId": destTrack, "start": destNative])
         }
         _ = commitOperations(description: "Move \(ops.count) selected clips \(delta >= 0 ? "+" : "")\(delta)f",
-                             operations: ops)
+                             operations: ops, gestureID: dragAnchor?.id)
     }
 
     /// Trim every selected clip (plus linked partners) by the same frame delta in one transaction.
@@ -343,7 +343,7 @@ final class StudioStore {
                         "edge": edge, "delta": deltaNative, "mode": rippleMode ? "ripple" : "place"])
         }
         _ = commitOperations(description: "Trim \(ops.count) selected clips \(edge) \(deltaFrames > 0 ? "+" : "")\(deltaFrames)f",
-                             operations: ops)
+                             operations: ops, gestureID: dragAnchor?.id)
     }
 
     /// Effect types across the expanded selection with carrier counts, primary's order first.
@@ -417,7 +417,73 @@ final class StudioStore {
         }
         _ = commitOperations(description: "Set \(param) on \(ops.count) selected clips", operations: ops)
     }
-    var dragPreview: TimelineDragPreview? = nil
+    private(set) var participants: [Collaborator] = []
+    private var dragAnchor: (id: String, revision: Int64)?
+    private var pendingSlipIds = Set<String>()
+    private var eventCursors: [String: String] = [:]
+    private var needsTimelineSync = false
+    var dragPreview: TimelineDragPreview? = nil {
+        didSet {
+            if let drag = dragPreview, oldValue == nil, let project {
+                let id = "drag_" + UUID().uuidString
+                dragAnchor = (id, project.revision)
+                var ids = Set(isClipSelected(drag.activeClipId) ? allSelectedClipIds() : [])
+                ids.insert(drag.activeClipId)
+                if let group = drag.linkGroup, let sequence {
+                    for (key, clip) in sequence.clips where clip.linkGroup == group { ids.insert(key) }
+                }
+                collaboration("begin", ["gestureId": id, "transactionId": id, "clipIds": ids.sorted()])
+            } else if dragPreview == nil, let anchor = dragAnchor {
+                dragAnchor = nil
+                if !pendingSlipIds.contains(anchor.id) { collaboration("end", ["gestureId": anchor.id]) }
+            }
+        }
+    }
+
+    private struct LiveStatus: Decodable {
+        struct Event: Decodable { let event: String; let actor: String }
+        let participants: [Collaborator]
+        let revision: Int64
+        let events: [Event]?
+        let eventCursor: String
+        let eventsResyncRequired: Bool?
+    }
+    private func collaboration(_ command: String, _ fields: [String: Any] = [:]) {
+        guard let engine, let project else { return }
+        var request = fields
+        request["action"] = "collaboration"
+        request["command"] = command
+        request["projectId"] = project.projectId
+        if command == "status" {
+            request["gestureId"] = dragAnchor?.id
+            request["sinceEvent"] = eventCursors[activeBranch]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: request),
+              let input = String(data: data, encoding: .utf8) else { return }
+        let raw = callFfiRaw { ovp_studio_request_json(engine, input, activeBranch) }
+        switch decodeFfi(raw, as: LiveStatus.self) {
+        case .success(let result):
+            if participants != result.participants { participants = result.participants }
+            if command == "status" {
+                eventCursors[activeBranch] = result.eventCursor
+                // The regular refresh loop waits for playback and gestures.
+                if result.eventsResyncRequired == true || result.revision != project.revision {
+                    needsTimelineSync = true
+                }
+                if result.events?.contains(where: { $0.event == "conflict.detected" && $0.actor != "human" }) == true {
+                    statusMessage = "An agent edit conflicted with the current cut."
+                }
+            }
+        case .failure(let error):
+            if command == "status" {
+                if !participants.isEmpty { participants = [] }
+            } else { errorMessage = error.message }
+        }
+    }
+
+    func controlParticipant(_ agent: Collaborator, _ command: String) {
+        collaboration(command, ["actor": agent.actor, "runId": agent.runId])
+    }
     var selectedProposalId: String?
     var activeReview: ReviewResultModel?
     var activeDraftOverlays: [ProposalDraftOverlay] = []
@@ -459,16 +525,37 @@ final class StudioStore {
     }
 
     func motionRequest(_ body: [String: Any], done: @escaping ([String: Any]) -> Void) {
+        let slip = (body["action"] as? String) == "slip" ? dragAnchor : nil
+        let slipRevision = slip?.revision
+        var request = body
+        if let slipRevision { request["gestureRevision"] = slipRevision }
         guard let ptr = engine, let proj = project,
-              let data = try? JSONSerialization.data(withJSONObject: body),
+              let data = try? JSONSerialization.data(withJSONObject: request),
               let input = String(data: data, encoding: .utf8) else { done([:]); return }
         let address = Int(bitPattern: ptr)
-        let branch = activeBranch, directory = projectDir, revision = proj.revision
+        let branch = activeBranch, directory = projectDir, revision = slipRevision ?? proj.revision
+        let projectID = proj.projectId
+        if let slip { pendingSlipIds.insert(slip.id) }
         derivativeQueue.async { [weak self] in
             let raw = Self.takeCString(ovp_studio_request_json(OpaquePointer(bitPattern: address), input, branch))
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard self.activeBranch == branch, self.projectDir == directory, self.project?.revision == revision else {
+                // A slip finishes asynchronously, after pointer-up. Release
+                // protection once its commit or cancellation is known.
+                defer {
+                    if let slip, self.pendingSlipIds.remove(slip.id) != nil,
+                       self.dragAnchor?.id != slip.id, self.activeBranch == branch,
+                       self.projectDir == directory, self.project?.projectId == projectID {
+                        self.collaboration("end", ["gestureId": slip.id])
+                    }
+                }
+                // For a slip the reducer checks the original revision and all
+                // linked dependencies. A refresh may already show a later head.
+                @MainActor func stillApplicable() -> Bool {
+                    self.activeBranch == branch && self.projectDir == directory &&
+                    self.project?.projectId == projectID && (slipRevision != nil || self.project?.revision == revision)
+                }
+                guard stillApplicable() else {
                     done(["error":"Project changed. Run again on the current edit."]); return
                 }
                 guard let envelope = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
@@ -481,13 +568,16 @@ final class StudioStore {
                 var report = result["report"] as? [String: Any] ?? [:]
                 if let tx = result["transaction"] as? [String: Any],
                    let ops = tx["operations"] as? [[String: Any]] {
+                    guard (tx["baseRevision"] as? Int64) == revision else {
+                        done(["error":"The timeline changed during analysis. Inspect it and try again."]); return
+                    }
                     if let preview=result["preview"] as? [String:Any] {
                         guard self.confirmEdit(preview) else {done(["cancelled":true]);return}
-                        guard self.activeBranch==branch,self.projectDir==directory,self.project?.revision==revision else {
+                        guard stillApplicable() else {
                             done(["error":"The cut changed while previewing. Try again."]);return
                         }
                     }
-                    if !self.commitOperations(description:tx["description"] as? String ?? "Motion", operations:ops) {
+                    if !self.commitOperations(description:tx["description"] as? String ?? "Motion", operations:ops, baseRevision: revision, gestureID: slip?.id) {
                         done(["error":self.errorMessage ?? "Unable to apply changes."]); return
                     }
                     if let id = report["clipId"] as? String { self.selectedClipId = id }
@@ -683,8 +773,14 @@ final class StudioStore {
         walWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.externalWalSyncActive, let eng = self.engine else { return }
+                self.collaboration("status")
                 self.pollAgentRequests()
-                guard !self.playing else { return }
+                guard !self.playing, self.dragPreview == nil else { return }
+                if self.needsTimelineSync {
+                    self.needsTimelineSync = false
+                    self.refreshAll()
+                    self.presentCurrentFrame()
+                }
                 let engAddr = UInt(bitPattern: eng)
                 let br = self.activeBranch, directory = self.projectDir
                 self.derivativeQueue.async { [weak self] in
@@ -692,7 +788,7 @@ final class StudioStore {
                     let raw = Self.takeCString(ovp_poll_external_changes_json(engPtr, br))
                     guard case .success(let fp) = Self.decodeFfiStatic(raw, as: ExternalChangesModel.self) else { return }
                     Task { @MainActor [weak self] in
-                        guard let self, self.externalWalSyncActive, self.projectDir == directory, self.activeBranch == br else { return }
+                        guard let self, self.externalWalSyncActive, self.projectDir == directory, self.activeBranch == br, self.dragPreview == nil, !self.playing else { return }
                         if let edit = fp.external, let digest = edit.digest,
                            digest != self.lastExternalFingerprint?.external?.digest {
                             self.statusMessage = edit.status == "pending"
@@ -704,6 +800,10 @@ final class StudioStore {
                         }
                         guard let prev = self.lastExternalFingerprint else {
                             self.lastExternalFingerprint = fp
+                            if self.project?.revision != fp.revision {
+                                self.refreshAll()
+                                self.presentCurrentFrame()
+                            }
                             return
                         }
                         var current = fp
@@ -714,11 +814,7 @@ final class StudioStore {
                             self.refreshAll()
                             self.presentCurrentFrame()
                             if let firstNew = newPending.first {
-                                self.activeRightTab = .review
-                                self.showRightSidebar = true
-                                if self.selectedProposalId == nil && self.activeReview == nil {
-                                    self.selectAndReviewProposal(firstNew)
-                                }
+                                // Announce the proposal without replacing the editor's selection, panel or viewer.
                                 self.statusMessage = "External MCP agent staged \(firstNew) — ready for review"
                             } else if fp.revision != prev.revision {
                                 self.statusMessage = "Project updated · r\(fp.revision)"
@@ -975,6 +1071,9 @@ final class StudioStore {
         agentFeedback = nil
         agentError = nil
         lastExternalFingerprint = nil
+        eventCursors.removeAll()
+        pendingSlipIds.removeAll()
+        needsTimelineSync = false
         errorMessage = nil
     }
 
@@ -1746,14 +1845,15 @@ final class StudioStore {
     // MARK: - Editorial Mutations (34-Op V4 Atomic Transactions + 5 Linked Intents)
 
     @discardableResult
-    func commitOperations(description: String, operations: [[String: Any]]) -> Bool {
+    func commitOperations(description: String, operations: [[String: Any]], baseRevision: Int64? = nil,
+                          gestureID: String? = nil) -> Bool {
         guard let eng = engine, let proj = project else { return false }
         let txObj: [String: Any] = [
             "apiVersion": proj.schemaVersion,
             "projectId": proj.projectId,
             "branchId": activeBranch,
-            "baseRevision": proj.revision,
-            "transactionId": "mac_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 1000...9999))",
+            "baseRevision": baseRevision ?? dragAnchor?.revision ?? proj.revision,
+            "transactionId": gestureID ?? "mac_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 1000...9999))",
             "description": description,
             "operations": operations,
         ]
@@ -1774,12 +1874,12 @@ final class StudioStore {
     }
 
     @discardableResult
-    private func compileAndCommitIntent(description: String, intent: [String: Any]) -> Bool {
+    private func compileAndCommitIntent(description: String, intent: [String: Any], gestureID: String? = nil) -> Bool {
         guard let eng = engine, let proj = project else { return false }
         guard let idata = try? JSONSerialization.data(withJSONObject: intent),
               let istring = String(data: idata, encoding: .utf8) else { return false }
-        let txId = "mac_int_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 1000...9999))"
-        let compRaw = callFfiRaw { ovp_compile_edit_json(eng, activeBranch, proj.revision, txId, istring) }
+        let txId = gestureID ?? "mac_int_\(Int(Date().timeIntervalSince1970 * 1000))_\(Int.random(in: 1000...9999))"
+        let compRaw = callFfiRaw { ovp_compile_edit_json(eng, activeBranch, dragAnchor?.revision ?? proj.revision, txId, istring) }
         guard let cdata = compRaw.data(using: .utf8),
               let env = try? JSONSerialization.jsonObject(with: cdata) as? [String: Any],
               (env["ok"] as? Bool) == true,
@@ -1845,7 +1945,7 @@ final class StudioStore {
             if targetTrackId != clip.trackId {
                 intent["targetTrackId"] = targetTrackId
             }
-            _ = compileAndCommitIntent(description: "Move linked \(clip.name)", intent: intent)
+            _ = compileAndCommitIntent(description: "Move linked \(clip.name)", intent: intent, gestureID: dragAnchor?.id)
             return
         }
 
@@ -1861,7 +1961,7 @@ final class StudioStore {
             "clipId": clipId,
             "trackId": targetTrackId,
             "start": startNative,
-        ]])
+        ]], gestureID: dragAnchor?.id)
     }
 
     func trimClip(clipId: String, edge: String, deltaFrames: Int64) {
@@ -1885,7 +1985,7 @@ final class StudioStore {
                 "deltaFrames": deltaFrames,
                 "mode": rippleMode ? "ripple" : "place",
             ]
-            _ = compileAndCommitIntent(description: "Trim linked \(clip.name) \(edge) \(deltaFrames > 0 ? "+" : "")\(deltaFrames)f", intent: intent)
+            _ = compileAndCommitIntent(description: "Trim linked \(clip.name) \(edge) \(deltaFrames > 0 ? "+" : "")\(deltaFrames)f", intent: intent, gestureID: dragAnchor?.id)
             return
         }
 
@@ -1900,7 +2000,7 @@ final class StudioStore {
             "edge": edge,
             "delta": delta,
             "mode": rippleMode ? "ripple" : "place",
-        ]])
+        ]], gestureID: dragAnchor?.id)
     }
 
     func splitClip(clipId: String, atFrame: Int64) {
@@ -2595,15 +2695,38 @@ final class StudioStore {
         }
     }
 
-    func revertRun(_ runId: String) {
+    enum RunPart { case whole, revision(Int64), audio }
+    func revertRun(_ runId: String, part: RunPart = .whole) {
         guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to change its history."; return }
         guard let eng = engine, let proj = project else { return }
-        let preview = callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, false) }
+        var fields: [String:Any] = ["action":"collaboration", "command":"revert", "projectId":proj.projectId,
+                                    "runId":runId, "expectedRevision":proj.revision]
+        let target: String
+        switch part {
+        case .whole: target = "run \(runId)"
+        case .revision(let rev):
+            target = "revision \(rev)"
+            fields["selection"] = "revision"
+            fields["revision"] = rev
+        case .audio:
+            target = "audio mix from \(runId)"
+            fields["selection"] = "audio"
+        }
+        func request(_ apply: Bool) -> String {
+            if case .whole = part {
+                return callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, apply) }
+            }
+            fields["apply"] = apply
+            guard let data = try? JSONSerialization.data(withJSONObject: fields),
+                  let input = String(data: data, encoding: .utf8) else { return "" }
+            return callFfiRaw { ovp_studio_request_json(eng, input, activeBranch) }
+        }
+        let preview = request(false)
         switch decodeFfi(preview, as: ReceiptModel.self) {
         case .failure(let err): errorMessage = err.message; return
         case .success(let plan):
             let alert = NSAlert()
-            alert.messageText = "Revert changes from \(runId)?"
+            alert.messageText = "Revert \(target)?"
             alert.informativeText = "Later independent edits will be kept. These paths will change.\n\n" + plan.paths.joined(separator: "\n")
             alert.addButton(withTitle: "Revert")
             alert.addButton(withTitle: "Cancel")
@@ -2613,13 +2736,13 @@ final class StudioStore {
             errorMessage = "The cut changed. Review the revert again."
             return
         }
-        let raw = callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, true) }
+        let raw = request(true)
         switch decodeFfi(raw, as: ReceiptModel.self) {
         case .success(let rc):
             errorMessage = nil
             refreshAll(after: rc)
             presentCurrentFrame()
-            statusMessage = "Selectively reverted \(runId) → rev r\(rc.revision) (later human edits preserved)"
+            statusMessage = "Reverted \(target) → rev r\(rc.revision)"
         case .failure(let err):
             errorMessage = err.message
         }
@@ -2665,6 +2788,7 @@ final class StudioStore {
         sourceViewer.close()
         sourceViewer.copied = []
         sourceViewer.keyCopy = [:]
+        participants = []
         activeBranch = branch
         if !followAgent { setOriginalAgentAccess(branch == "main") }
         project = snapshot
@@ -2988,7 +3112,7 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_mcp_inbox_json(engine) }
         guard case .success(let inbox) = decodeFfi(raw, as: Inbox.self) else { return }
         if let draft = inbox.draft {
-            if activeBranch == "main", canLeaveProject, !playing, activeReview == nil,
+            if activeBranch == "main", participants.isEmpty, canLeaveProject, !playing, activeReview == nil,
                !(NSApp.keyWindow?.firstResponder is NSTextView), switchBranch(draft, followAgent: true) {
                 seek(to: 0)
                 showCuts()

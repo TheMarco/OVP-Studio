@@ -170,6 +170,20 @@ To request a proposal, ask explicitly for a review. Choose **Agent Review → Pr
 
 Use **Connect Agent → Revoke** to end access or reconnect with different settings. Existing grants without a mode stay Supervised. A different project requires a separate grant. If you move Studio, choose **Reinstall** beside your agent and restart the agent.
 
+### Edit alongside an agent in the development build
+
+With **Autonomous** access on Original, try asking your agent to “announce the task, reserve the interview audio and balance the dialogue while I trim the opening.” Agents that announce their work appear above the viewer. Colored dots mark clips and strips mark frame ranges. Dragging or trimming a clip takes priority over an agent reservation. Independent V5 edits can land while you work. Studio checks dependent edits again before saving them.
+
+**Pause** blocks the agent’s timeline commits, media imports and proposals on that cut and releases its reservation. **Cancel** also ends the task and cancels pending imports. **Resume** allows new work. These controls last for this editor session. They cannot stop an external agent process or an export already running. Use **Connect Agent → Revoke** to remove access.
+
+Imports follow your media folder and approval rules. If the agent starts or finishes a task while an import is waiting, you can still approve it. History credits the agent and the run that requested it.
+
+**Undo** targets your last edit on this cut, including a proposal you approved. **Redo** keeps independent agent changes too. On Original, if an agent edit depends on yours, Undo stops and names the edit and its revision so you can find it in History. On alternate cuts, Undo can also reach agent edits once yours are undone. If a later agent edit depends on yours, Undo steps back through the newer edits first. On a cut with only agent edits, Undo steps through those edits.
+
+On Original, **History** lets you preview and revert a run, one of its revisions or its separate audio mix edits. A mix reversal covers track mix, audio clip effects and fades. Studio keeps mixed picture and sound transactions together.
+
+Both editors and connected agents follow the same stream of events for each cut. Agents can subscribe or poll, then recover missed gestures, conflicts and saved edits after reconnecting. After an editor restart, saved revisions remain available and Studio tells clients to refresh their live state. [Read the live MCP workflow](apps/mcp/src/studio/COLLABORATION.md).
+
 ### How the desktop connection works
 
 The MCP handshake includes a short editing workflow. Clients supporting resources can read `ovp://studio/guide` with `resources/read` even before project access is granted. The same [MCP guide](OVP-Developer-Kit-v5/MCP-GUIDE.md) ships with each app and the developer kit. The bridge reports the Studio release in `serverInfo.version`. Read the active schema with `schema_get` for project format details.

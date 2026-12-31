@@ -474,7 +474,12 @@ impl McpServer {
         )?))
     }
 
-    fn execute(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
+    fn check_arguments(
+        session: &SessionHost,
+        grant: &Grant,
+        name: &str,
+        args: &Value,
+    ) -> OvpResult<()> {
         contract::validate(name, args, false)?;
         let tx = args.get("transaction").unwrap_or(args);
         for field in ["branchId", "targetBranchId", "fromBranchId"] {
@@ -482,7 +487,7 @@ impl McpServer {
                 continue;
             }
             if let Some(br) = tx.get(field).and_then(Value::as_str) {
-                self.session.authorize_branch(&grant, br)?;
+                session.authorize_branch(grant, br)?;
             }
         }
         if let Some(ops) = tx.get("operations").and_then(Value::as_array) {
@@ -497,6 +502,25 @@ impl McpServer {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn execute(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
+        // runId is a desktop transport precondition. It is deliberately outside
+        // the project transaction, which stays identical on a retry.
+        let mut request;
+        let (args, run) = if name == "project_commit"
+            && grant.desktop_client.is_some()
+            && args.get("runId").is_some()
+        {
+            let run = Self::req_str(args, "runId")?;
+            request = args.clone();
+            request.as_object_mut().unwrap().remove("runId");
+            (&request, Some(run))
+        } else {
+            (args, None)
+        };
+        Self::check_arguments(&self.session, &grant, name, args)?;
         let desktop = name == "project_inspect" && grant.desktop_client.is_some();
         let access = if desktop {
             let mode = grant.access_mode();
@@ -505,14 +529,14 @@ impl McpServer {
                 "mode": mode,
                 "mediaFolder": grant.access.as_ref().and_then(|a| a.media_folder.as_deref()),
                 "untilRevoked": grant.access.as_ref().is_some_and(|a| a.until_revoked),
-                "canCommitOriginal": mode == ovp_session::AccessMode::Autonomous,
+                "canCommitOriginal": mode == ovp_session::AccessMode::Autonomous && !self.session.activity_paused(&grant, "main"),
                 "automaticShaders": automatic, "automaticExports": automatic,
                 "exportFolder":"Exports", "alternateEditing":true
             }))
         } else {
             None
         };
-        let mut result = self.call_tool(grant, name, args)?;
+        let mut result = self.call_tool(grant, name, args, run)?;
         contract::validate(name, &result, true)?;
         // The desktop transport extends the versioned headless result, as
         // it does the catalog for media imports and movie exports.
@@ -522,7 +546,13 @@ impl McpServer {
         Ok(result)
     }
 
-    fn call_tool(&self, grant: Grant, name: &str, args: &Value) -> OvpResult<Value> {
+    fn call_tool(
+        &self,
+        grant: Grant,
+        name: &str,
+        args: &Value,
+        run: Option<&str>,
+    ) -> OvpResult<Value> {
         if !grant.allows_tool(name) {
             return Err(OvpError::new(
                 ErrorCode::PermissionDenied,
@@ -811,7 +841,11 @@ impl McpServer {
                     return Err(OvpError::new(ErrorCode::PermissionDenied,
                         "Original Cut is protected. Create an alternate with branch_create and commit there, or use proposal_stage to request review."));
                 }
-                Ok(serde_json::to_value(self.session.commit_tx(&grant, &tx)?).unwrap())
+                let receipt = match run {
+                    Some(id) => self.session.commit_in_run(&grant, &tx, id)?,
+                    None => self.session.commit_tx(&grant, &tx)?,
+                };
+                Ok(json!(receipt))
             }
             "proposal_stage" => {
                 let pid = Self::req_str(args, "proposalId")?;

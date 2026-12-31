@@ -9,10 +9,12 @@ use std::{
 };
 #[cfg(test)]
 mod access_tests;
+mod collaboration;
 mod export;
 mod media;
 #[cfg_attr(windows, path = "studio/pipe.rs")]
 mod socket;
+mod subscriptions;
 
 fn client_name(name: &Value) -> String {
     let name: String = name
@@ -105,7 +107,8 @@ fn public_tools() -> Value {
         } else if t["name"] == "project_validate" {
             t["description"] = json!("Check this transaction without saving it. Keep the original baseRevision. Independent V5 edits can return rebasedFrom. Commit checks again.");
         } else if t["name"] == "project_commit" {
-            t["description"] = json!("Commit the validated transaction unchanged. Use main when access.canCommitOriginal is true, otherwise use your own alternate cut. On REVISION_CONFLICT inspect the cut and recompile. Never just change baseRevision.");
+            t["inputSchema"]["properties"]["runId"] = json!({"type":"string","description":"Return activity_update's runId here to reject new writes after expiry, cancellation or release."});
+            t["description"] = json!("Commit the validated transaction unchanged. Include the live runId when working on a task. Use main when access.canCommitOriginal is true, otherwise use your own alternate cut. On REVISION_CONFLICT inspect the cut and recompile. Never just change baseRevision.");
         } else if t["name"] == "proposal_stage" {
             t["description"] = json!("Queue an edit for explicit review or for a protected change to Original. Staging alone leaves the timeline unchanged. Use project_commit to deliver a playable cut.");
         }
@@ -118,10 +121,30 @@ fn public_tools() -> Value {
         .as_array_mut()
         .unwrap()
         .extend(export::tools());
+    catalog["tools"]
+        .as_array_mut()
+        .unwrap()
+        .extend(collaboration::tools());
     catalog
 }
 
-pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result<()> {
+pub fn serve_stdio<R: BufRead, W: Write + Send>(reader: R, writer: W) -> io::Result<()> {
+    let writer = Mutex::new(writer);
+    let live = subscriptions::Subscriptions::default();
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        scope.spawn(|| live.monitor(&writer, rx));
+        let result = serve_requests(reader, &writer, &live);
+        drop(tx);
+        result
+    })
+}
+
+fn serve_requests<R: BufRead, W: Write>(
+    reader: R,
+    writer: &Mutex<W>,
+    live: &subscriptions::Subscriptions,
+) -> io::Result<()> {
     let mut name = None;
     for line in reader.lines() {
         let line = line?;
@@ -147,10 +170,32 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                         // Never block client startup on a human decision.
                         let _ = socket::send(client, &Value::Null);
                         let mut init = McpServer::initialize(&req["params"]);
-                        init["instructions"] = json!("Start with project_inspect {}. Read access and ovp://studio/guide. Use available_actions for the current cut or selected clip. When asked to make a reel or edit, deliver a playable timeline with project_commit. Default to main when access.canCommitOriginal is true, otherwise branch_create a new alternate from main. Respect any explicit cut choice. Use the same branchId for media_import, editing and export_start. Reinspect after changes. Poll export_status for exports. Use proposal_stage only for requested review or a change specifically requested on a protected Original Cut.");
+                        init["capabilities"]["resources"]["subscribe"] = json!(true);
+                        init["instructions"] = json!("Start with project_inspect {}. Check collaboration_status. Announce work with activity_update, refresh the lease while editing and call edit_release when finished. Respect humanClipIds. Subscribe to ovp://studio/timeline/{projectId}/{branchId} or poll timeline_changes. Save revision and eventCursor together. Send sinceRevision and sinceEvent to recover updates. Reinspect on resyncRequired. Read access and ovp://studio/guide. Use available_actions for the current cut or selected clip. When asked to make a reel or edit, deliver a playable timeline with project_commit. Default to main when access.canCommitOriginal is true, otherwise branch_create a new alternate from main. Respect any explicit cut choice. Use the same branchId for media_import, editing and export_start. Reinspect after changes. Poll export_status for exports. Use proposal_stage only for requested review or a change specifically requested on a protected Original Cut.");
                         result(init)
                     }
                     "ping" => result(json!({})),
+                    "resources/templates/list" if name.is_some() => {
+                        result(json!({"resourceTemplates":[{
+                            "uriTemplate":"ovp://studio/timeline/{projectId}/{branchId}","name":"Live cut","mimeType":"application/json"
+                        }]}))
+                    }
+                    "resources/subscribe" | "resources/unsubscribe" => {
+                        live.request(name.as_deref(), &req)
+                    }
+                    "resources/read"
+                        if req["params"]["uri"]
+                            .as_str()
+                            .is_some_and(|uri| uri.starts_with(subscriptions::PREFIX)) =>
+                    {
+                        live.request(name.as_deref(), &req)
+                    }
+                    "resources/read" if name.is_some() && req["params"]["uri"] == GUIDE_URI => {
+                        let text = format!("{GUIDE}\n{}", include_str!("studio/COLLABORATION.md"));
+                        result(
+                            json!({"contents":[{"uri":GUIDE_URI,"mimeType":"text/markdown","text":text}]}),
+                        )
+                    }
                     method @ ("resources/list" | "resources/templates/list" | "resources/read") => {
                         match guide_resource(method, &req["params"]) {
                             Ok(value) => result(value),
@@ -174,6 +219,7 @@ pub fn serve_stdio<R: BufRead, W: Write>(reader: R, mut writer: W) -> io::Result
                 }
             }
         };
+        let mut writer = writer.lock().unwrap();
         writeln!(writer, "{response}")?;
         writer.flush()?;
     }
@@ -232,6 +278,7 @@ impl Decisions {
 }
 
 struct ProjectAccess {
+    instance: String,
     host: Weak<ipc::DesktopHost>,
     decisions: Mutex<Decisions>,
     changed: Condvar,
@@ -239,6 +286,7 @@ struct ProjectAccess {
 impl ProjectAccess {
     fn new(host: &Arc<ipc::DesktopHost>) -> Self {
         Self {
+            instance: uuid::Uuid::new_v4().to_string(),
             host: Arc::downgrade(host),
             decisions: Mutex::new(Decisions::default()),
             changed: Condvar::new(),
@@ -323,6 +371,9 @@ impl ProjectAccess {
         Ok(true)
     }
     fn request(self: &Arc<Self>, client: Client, req: &Value) -> Value {
+        if req["method"] == "studio/watch" {
+            return self.watch(&client, req).unwrap_or(Value::Null);
+        }
         let Some(host) = self.host.upgrade() else {
             return unavailable(req);
         };
@@ -430,6 +481,9 @@ impl ProjectAccess {
             && req["params"]["name"] != "export_status"
         {
             return failure(req,"CUT_MISMATCH","Studio is viewing an alternate cut. Automatic edits target the Original Cut. Ask the editor to switch to Original or allow access to Original in Cuts, then inspect again.");
+        }
+        if let Some(reply) = collaboration::call(&host.session, &grant, req) {
+            return reply;
         }
         if let Some(reply) = self.media_tool(&host, &client, &id, &grant, req) {
             return reply;

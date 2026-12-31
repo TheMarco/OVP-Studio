@@ -319,6 +319,15 @@ impl McpServer {
                 .ok_or_else(|| OvpError::new(ErrorCode::NotFound, id))?;
             let status = self.session.branch_status(grant, br)?;
             let mut report = actions(grant, &project, seq, br, &status, args)?;
+            if self.session.activity_paused(grant, br) {
+                report["canCommitHere"] = json!(false);
+                report["canPropose"] = json!(false);
+                report["delivery"] = Value::Null;
+                for tool in ["project_commit", "proposal_stage"] {
+                    report["blocked"][tool] =
+                        json!("The editor paused this agent. Wait for the editor to resume it.");
+                }
+            }
             report["sequenceId"] = json!(id);
             return Ok(json!({"revision":project.revision,"report":report}));
         }

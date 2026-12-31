@@ -1049,7 +1049,24 @@ pub unsafe extern "C" fn ovp_studio_request_json(
         }
         let br = cstr_or(branch, "main");
         let res = (|| {
-            let args: serde_json::Value = parse_dto(&cstr_or(body, ""))?;
+            let mut args: serde_json::Value = parse_dto(&cstr_or(body, ""))?;
+            // A slip is calculated from the source position at pointer-down.
+            // Keep the anchor outside the editor command schema.
+            let gesture_revision = if args["action"] == "slip" {
+                args.as_object_mut()
+                    .and_then(|v| v.remove("gestureRevision"))
+                    .map(|v| {
+                        v.as_i64().ok_or_else(|| {
+                            OvpError::new(ErrorCode::InvalidInput, "Invalid slip revision.")
+                        })
+                    })
+                    .transpose()?
+            } else {
+                None
+            };
+            if args["action"] == "collaboration" {
+                return (&*eng).with_ws(|ws| ws.host.collaboration_request(&ws.human, &br, &args));
+            }
             if args["action"] == "previewRange" {
                 return (&*eng).with_ws(|ws| {
                     let p = ws.host.preview_head(&ws.human, &br)?;
@@ -1070,7 +1087,7 @@ pub unsafe extern "C" fn ovp_studio_request_json(
                     .map(|r| ws.host.snapshot(&ws.human, Some(r), &br))
                     .transpose()?;
                 Ok((
-                    ws.host.snapshot(&ws.human, None, &br)?,
+                    ws.host.snapshot(&ws.human, gesture_revision, &br)?,
                     ws.dir.clone(),
                     copy,
                 ))

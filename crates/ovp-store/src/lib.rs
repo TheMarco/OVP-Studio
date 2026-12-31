@@ -4,7 +4,10 @@
 mod external;
 mod merge;
 mod rebase;
+mod run_selection;
+pub use rebase::EditGuards;
 use rebase::Policy;
+pub use run_selection::RunSelection;
 pub mod portable_history;
 #[cfg(test)]
 fn crash_at(point: &str) {
@@ -183,6 +186,20 @@ pub enum ExternalSyncState {
         disk_digest: String,
         expected_digest: String,
     },
+}
+
+#[derive(Clone, Copy)]
+struct HistoryStep {
+    rev: i64,
+    parent: i64,
+    // Redo writes a new revision. Keep the original agent operation for
+    // dependency checks only while the edit is on the active Undo stack.
+    agent_revision: Option<i64>,
+}
+struct HistoryTarget {
+    selected: HistoryStep,
+    fallback: Option<HistoryStep>,
+    later_agents: Vec<HistoryStep>,
 }
 
 struct CommitRow {
@@ -1313,7 +1330,7 @@ impl WorkspaceStore {
         tx: &Transaction,
         actor: &str,
     ) -> OvpResult<Receipt> {
-        self.commit_alternate(branch_id, tx, actor, None)
+        self.commit_alternate(branch_id, tx, actor, None, &EditGuards::default())
     }
 
     /// Publish the new cut and its first revision together. A failed edit or
@@ -1324,7 +1341,13 @@ impl WorkspaceStore {
         tx: &Transaction,
         actor: &str,
     ) -> OvpResult<Receipt> {
-        self.commit_alternate(&tx.branch_id, tx, actor, Some(from_branch))
+        self.commit_alternate(
+            &tx.branch_id,
+            tx,
+            actor,
+            Some(from_branch),
+            &EditGuards::default(),
+        )
     }
 
     fn commit_alternate(
@@ -1333,6 +1356,7 @@ impl WorkspaceStore {
         tx: &Transaction,
         actor: &str,
         from_branch: Option<&str>,
+        guards: &EditGuards,
     ) -> OvpResult<Receipt> {
         if branch_id == "main" {
             return Err(OvpError::new(
@@ -1370,12 +1394,16 @@ impl WorkspaceStore {
                 return Ok(replay);
             }
             let old = s.shared_head(branch_id)?;
-            let policy = if from_branch.is_none() && actor != "human" {
-                Policy::Agent
-            } else {
+            let policy = if from_branch.is_some() {
                 Policy::Strict
+            } else if actor == "human" {
+                Policy::Human
+            } else {
+                Policy::Agent
             };
-            let (draft, rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
+            let (draft, mut rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
+            guards.check(tx, &old, &draft)?;
+            rc.run_id.clone_from(&guards.run_id);
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
             s.store_commit(
                 &old,
@@ -1384,7 +1412,7 @@ impl WorkspaceStore {
                 actor,
                 &ops_v,
                 branch_id,
-                br.run_id.as_deref(),
+                rc.run_id.as_deref().or(br.run_id.as_deref()),
             )?;
             s.remember_request(actor, branch_id, &tx.transaction_id, &req_canon, &rc)?;
             Ok(rc)
@@ -1628,7 +1656,7 @@ impl WorkspaceStore {
                 "direct main commits require human grant",
             ));
         }
-        self.commit_original(tx, actor, None)
+        self.commit_original(tx, actor, None, &EditGuards::default(), false)
     }
 
     /// SessionHost has authenticated the desktop policy. Check revocation
@@ -1639,7 +1667,53 @@ impl WorkspaceStore {
         actor: &str,
         pairing: &str,
     ) -> OvpResult<Receipt> {
-        self.commit_original(tx, actor, Some(pairing))
+        self.commit_original(tx, actor, Some(pairing), &EditGuards::default(), false)
+    }
+
+    pub fn commit_with_guards(
+        &self,
+        tx: &Transaction,
+        actor: &str,
+        pairing: Option<&str>,
+        guards: &EditGuards,
+    ) -> OvpResult<Receipt> {
+        if tx.branch_id == "main" {
+            let id = pairing.ok_or_else(|| {
+                OvpError::new(
+                    ErrorCode::PermissionDenied,
+                    "Original requires autonomous access",
+                )
+            })?;
+            self.commit_original(tx, actor, Some(id), guards, false)
+        } else {
+            self.commit_alternate(&tx.branch_id, tx, actor, None, guards)
+        }
+    }
+
+    /// Only the editor's import worker calls this after local approval or
+    /// verifying the approved media folder. Never accept an editorial operation.
+    pub fn commit_approved_import(
+        &self,
+        tx: &Transaction,
+        actor: &str,
+        pairing: &str,
+        guards: &EditGuards,
+    ) -> OvpResult<Receipt> {
+        if tx.operations.is_empty()
+            || tx.operations.iter().any(
+                |op| !matches!(op,Operation::AssetAdd{asset,..} if asset.uri.starts_with("media/")),
+            )
+        {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "Import approval only covers copied media.",
+            ));
+        }
+        if tx.branch_id == "main" {
+            self.commit_original(tx, actor, Some(pairing), guards, true)
+        } else {
+            self.commit_alternate(&tx.branch_id, tx, actor, None, guards)
+        }
     }
 
     fn commit_original(
@@ -1647,6 +1721,8 @@ impl WorkspaceStore {
         tx: &Transaction,
         actor: &str,
         pairing: Option<&str>,
+        guards: &EditGuards,
+        approved_import: bool,
     ) -> OvpResult<Receipt> {
         if tx.branch_id != "main" || tx.project_id != self.initial.project_id {
             return Err(OvpError::new(
@@ -1666,7 +1742,7 @@ impl WorkspaceStore {
                 if !label.is_some_and(|g| {
                     g["actor"] == actor
                         && g["desktopClient"].is_string()
-                        && g["access"]["mode"] == "autonomous"
+                        && (approved_import || g["access"]["mode"] == "autonomous")
                         && g["revoked"] == false
                         && g["expiresAt"]
                             .as_str()
@@ -1688,47 +1764,106 @@ impl WorkspaceStore {
             let policy = if pairing.is_some() {
                 Policy::Agent
             } else {
-                Policy::Strict
+                Policy::Human
             };
-            let (draft, rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
+            let (draft, mut rc) = s.reduce_edit(&old, tx, actor, Some(s.next_rev()?), policy)?;
+            guards.check(tx, &old, &draft)?;
+            rc.run_id.clone_from(&guards.run_id);
             let ops_v = serde_json::to_value(&tx.operations).unwrap();
-            s.store_commit(&old, draft, &rc, actor, &ops_v, "main", None)?;
+            s.store_commit(
+                &old,
+                draft,
+                &rc,
+                actor,
+                &ops_v,
+                "main",
+                rc.run_id.as_deref(),
+            )?;
             s.remember_request(actor, "main", &tx.transaction_id, &req_canon, &rc)?;
             Ok(rc)
         })
     }
 
-    /// Rebuild logical undo/redo from the append-only journal for one cut. No UI paging
-    /// limits, other cuts or transaction names participate in navigation.
-    fn history_target(&self, branch: &str, redo: bool) -> OvpResult<i64> {
-        let mut undo = Vec::new();
-        let mut future = Vec::new();
+    // Stack entries identify the actual commit to invert, including a previous
+    // undo or redo. Older journals have no sourceRevision and always popped the
+    // latest step. Human-approved proposals are explicit foreground decisions.
+    fn history_target(&self, branch: &str, redo: bool) -> OvpResult<HistoryTarget> {
+        let mut undo: Vec<HistoryStep> = Vec::new();
+        let mut future: Vec<HistoryStep> = Vec::new();
+        let mut has_foreground = false;
         let mut query = self
             .conn
             .prepare(
-                "SELECT parent_rev,redo FROM commits LEFT JOIN history_steps USING(rev)
+                "SELECT rev,parent_rev,redo,
+                    actor IN ('human','imported') OR json_extract(receipt,'$.approvedBy')='human',
+                    CASE WHEN redo IS NOT NULL THEN json_extract(ops,'$[0].sourceRevision') END
+             FROM commits LEFT JOIN history_steps USING(rev)
              WHERE branch_id=?1 ORDER BY rev",
             )
             .map_err(db_err)?;
         let mut rows = query.query([branch]).map_err(db_err)?;
         while let Some(row) = rows.next().map_err(db_err)? {
-            let parent: i64 = row.get(0).map_err(db_err)?;
-            match row.get::<_, Option<bool>>(1).map_err(db_err)? {
-                Some(false) => {
-                    undo.pop();
-                    future.push(parent);
+            let rev = row.get(0).map_err(db_err)?;
+            let parent = row.get(1).map_err(db_err)?;
+            let step: Option<bool> = row.get(2).map_err(db_err)?;
+            if let Some(forward) = step {
+                let source: Option<i64> = row.get(4).map_err(db_err)?;
+                let (from, to) = if forward {
+                    (&mut future, &mut undo)
+                } else {
+                    (&mut undo, &mut future)
+                };
+                let pos = match source {
+                    Some(n) => from.iter().rposition(|s| s.rev == n),
+                    None => from.len().checked_sub(1),
                 }
-                Some(true) => {
-                    future.pop();
-                    undo.push(parent);
-                }
-                None => {
-                    undo.push(parent);
+                .ok_or_else(|| {
+                    OvpError::new(
+                        ErrorCode::RevisionConflict,
+                        "History step no longer matches this cut.",
+                    )
+                })?;
+                let original = from.remove(pos);
+                to.push(HistoryStep {
+                    rev,
+                    parent,
+                    ..original
+                });
+            } else {
+                let foreground = row
+                    .get::<_, Option<bool>>(3)
+                    .map_err(db_err)?
+                    .unwrap_or(false);
+                has_foreground |= foreground;
+                undo.push(HistoryStep {
+                    rev,
+                    parent,
+                    agent_revision: (!foreground).then_some(rev),
+                });
+                if foreground || !has_foreground {
                     future.clear();
                 }
             }
         }
-        if redo { future.pop() } else { undo.pop() }.ok_or_else(|| {
+        // Original has explicit run reversal. On alternates Undo is the only
+        // recovery path, so keep the remaining agent edits reachable too.
+        let latest = if !redo && branch != "main" {
+            undo.last().copied()
+        } else {
+            None
+        };
+        let selected = if redo {
+            future.last()
+        } else if !has_foreground {
+            undo.last()
+        } else {
+            undo.iter()
+                .rev()
+                .find(|s| s.agent_revision.is_none())
+                .or(latest.as_ref())
+        }
+        .copied()
+        .ok_or_else(|| {
             OvpError::new(
                 ErrorCode::NoUndo,
                 if redo {
@@ -1737,6 +1872,17 @@ impl WorkspaceStore {
                     "Nothing to undo"
                 },
             )
+        })?;
+        let later_agents = undo
+            .into_iter()
+            .rev()
+            .take_while(|s| s.rev > selected.rev)
+            .filter(|s| s.agent_revision.is_some())
+            .collect();
+        Ok(HistoryTarget {
+            selected,
+            fallback: latest.filter(|s| s.rev != selected.rev),
+            later_agents,
         })
     }
 
@@ -1794,11 +1940,37 @@ impl WorkspaceStore {
                 )
                 .with_current_revision(old.revision));
             }
-            let target_rev = match target {
-                Some(rev) => rev,
+            let plan = match target {
+                Some(rev) => HistoryTarget {
+                    selected: HistoryStep {
+                        rev: old.revision,
+                        parent: rev,
+                        agent_revision: None,
+                    },
+                    fallback: None,
+                    later_agents: Vec::new(),
+                },
                 None => s.history_target(branch, redo)?,
             };
-            let mut restored = s.snapshot(Some(target_rev), branch)?;
+            let invert = |step: HistoryStep| {
+                let parent = s.snapshot(Some(step.parent), branch)?;
+                if step.rev == old.revision {
+                    return Ok(parent);
+                }
+                let source = s.snapshot(Some(step.rev), branch)?;
+                rebase::invert_step(s, &plan.later_agents, &source, &parent, &old)
+            };
+            let mut selected = plan.selected;
+            let mut restored = match (invert(selected), plan.fallback) {
+                // A dependent agent edit has to come off first. On alternate
+                // cuts step back in journal order until the edit is reachable.
+                (Err(err), Some(latest)) if err.code == ErrorCode::RevertConflict => {
+                    selected = latest;
+                    invert(selected)?
+                }
+                (result, _) => result?,
+            };
+            let (source_rev, target_rev) = (selected.rev, selected.parent);
             let old_v = serde_json::to_value(&old).unwrap();
             let res_v = serde_json::to_value(&restored).unwrap();
             let delta = json_patches(&old_v, &res_v);
@@ -1824,8 +1996,11 @@ impl WorkspaceStore {
                 path_count: Some(delta.len()),
                 branch_id: Some(branch.into()),
             };
-            let ops_v =
+            let mut ops_v =
                 serde_json::json!([{"op": "history.restore", "targetRevision": target_rev}]);
+            if target.is_none() {
+                ops_v[0]["sourceRevision"] = Value::from(source_rev);
+            }
             s.store_commit(
                 &old,
                 restored,
@@ -2084,7 +2259,12 @@ impl WorkspaceStore {
         tx: &Transaction,
         source: Option<(&str, i64)>,
     ) -> OvpResult<Proposal> {
-        if !ovp_format::is_valid_id(pid) || !ovp_format::is_valid_id(run_id) {
+        if !ovp_format::is_valid_id(pid)
+            || !ovp_format::is_valid_id(run_id)
+            || (run_id.starts_with("live_")
+                && run_id.len() == 37
+                && run_id[5..].bytes().all(|c| c.is_ascii_hexdigit()))
+        {
             return Err(OvpError::new(
                 ErrorCode::SchemaInvalid,
                 "invalid proposalId or runId",
@@ -2343,22 +2523,47 @@ impl WorkspaceStore {
         apply: bool,
         transaction_id: Option<&str>,
     ) -> OvpResult<Receipt> {
-        if actor != "human" {
+        self.revert_selected(
+            (run_id, RunSelection::All),
+            expected_rev,
+            actor,
+            apply,
+            transaction_id,
+        )
+    }
+
+    pub fn revert_selected(
+        &self,
+        (run_id, selection): (&str, RunSelection),
+        expected_rev: i64,
+        actor: &str,
+        apply: bool,
+        transaction_id: Option<&str>,
+    ) -> OvpResult<Receipt> {
+        if actor != "human" && apply {
             return Err(OvpError::new(
                 ErrorCode::PermissionDenied,
                 "run_revert requires human grant",
             ));
         }
-        let tx_id = transaction_id
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("revert_{run_id}_{expected_rev}"));
-        let req_payload = canonical_json(&serde_json::json!({
+        let tx_id = transaction_id.map(|s| s.to_string()).unwrap_or_else(|| {
+            if selection == RunSelection::All {
+                format!("revert_{run_id}_{expected_rev}")
+            } else {
+                format!("revert_{}_{run_id}_{expected_rev}", selection.label())
+            }
+        });
+        let mut request = serde_json::json!({
             "action": "run.revert",
             "branchId": "main",
             "runId": run_id,
             "expectedRevision": expected_rev,
             "transactionId": tx_id,
-        }))?;
+        });
+        if selection != RunSelection::All {
+            request["selection"] = serde_json::json!(selection.label());
+        }
+        let req_payload = canonical_json(&request)?;
 
         self.with_writer(|s| {
             if apply {
@@ -2374,6 +2579,12 @@ impl WorkspaceStore {
             let mut draft_v = serde_json::to_value(&old).unwrap();
             let br = s.get_branch_row("main")?;
             let chain = s.chain_to(br.head_revision)?;
+            if actor != "human" {
+                let mut owned = chain.iter().filter(|c| c.run_id.as_deref()==Some(run_id)).peekable();
+                if owned.peek().is_none() || owned.any(|c| c._actor != actor) {
+                    return Err(OvpError::new(ErrorCode::PermissionDenied, "Only your own runs can be previewed."));
+                }
+            }
 
             let mut later: BTreeSet<String> = BTreeSet::new();
             let mut later_clip_automation: BTreeSet<(String, String)> = BTreeSet::new();
@@ -2383,7 +2594,7 @@ impl WorkspaceStore {
             for row in chain.iter().rev() {
                 let changes: Vec<PatchEntry> = serde_json::from_str(&row.patches)
                     .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-                if row.run_id.as_deref() != Some(run_id) {
+                if row.run_id.as_deref() != Some(run_id) || !selection.selects(row._rev,&changes,&old)? {
                     for PatchEntry(k, _, after) in &changes {
                         later.insert(k.clone());
                         let parts: Vec<&str> = k.split('/').collect();
@@ -2486,7 +2697,10 @@ impl WorkspaceStore {
             }
 
             if !found {
-                return Err(OvpError::new(ErrorCode::NotFound, format!("run {run_id} not found in main history")));
+                if selection==RunSelection::AudioMix {
+                    return Err(OvpError::new(ErrorCode::NoUndo,"This run has no separate audio mix transactions."));
+                }
+                return Err(OvpError::new(ErrorCode::NotFound, format!("No matching edit for run {run_id} in main history.")));
             }
             let mut next_proj: Project = serde_json::from_value(draft_v.clone())
                 .map_err(|e| OvpError::new(ErrorCode::SchemaInvalid, format!("reverted snapshot invalid: {e}")))?;
@@ -2515,7 +2729,8 @@ impl WorkspaceStore {
                 branch_id: None,
             };
             if apply {
-                let ops_v = serde_json::json!([{"op": "run.revert", "runId": run_id}]);
+                let mut ops_v = serde_json::json!([{"op": "run.revert", "runId": run_id}]);
+                if selection!=RunSelection::All {ops_v[0]["selection"]=serde_json::json!(selection.label());}
                 s.store_commit(&old, next_proj, &rc, actor, &ops_v, "main", None)?;
                 s.remember_request(actor, "main", &tx_id, &req_payload, &rc)?;
             }

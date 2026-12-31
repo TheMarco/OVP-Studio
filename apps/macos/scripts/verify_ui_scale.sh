@@ -8,10 +8,10 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 swiftc -O -whole-module-optimization -swift-version 5 -I apps/macos/Sources/COvpEngine -L "$lib" \
     -Xlinker -rpath -Xlinker "$lib" "$base"/Models/*.swift "$base"/Engine/*.swift \
-    "$base"/Views/{MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BezierEditor,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,PreviewRangePanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift apps/macos/scripts/verify_ui_scale.swift -o "$dir/check"
-if [[ "${1:-}" == "--branch-import" ]]; then
+    "$base"/Views/{CollaborationBar,MultitrackTimelineView,SidebarPanelsView,ProjectSettingsView,AngleGrid,BezierEditor,BusMixer,CaptionsPanel,ConfirmEdit,CreativeTools,FinishingTools,GroupPanel,LookPanel,PreviewRangePanel,ProxyBatchPanel,SourcePanel,SourceTranscript,VoiceoverPanel}.swift apps/macos/scripts/verify_ui_scale.swift -o "$dir/check"
+if [[ "${1:-}" == "--branch-import" || "${1:-}" == "--collaboration" ]]; then
     mkdir "$dir/home" "$dir/tmp"
-    HOME="$dir/home" CFFIXED_USER_HOME="$dir/home" TMPDIR="$dir/tmp" "$dir/check" --branch-import
+    HOME="$dir/home" CFFIXED_USER_HOME="$dir/home" TMPDIR="$dir/tmp" "$dir/check" "$1"
     exit 0
 fi
 "$dir/check" > "$dir/report.json"

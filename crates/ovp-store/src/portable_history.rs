@@ -34,7 +34,17 @@ impl WorkspaceStore {
         let branches = self.branches()?;
         let mut heads: BTreeMap<String, Project> = BTreeMap::new();
         let mut changes = Vec::new();
-        let mut stmt=self.conn.prepare("SELECT c.rev,c.parent_rev,c.branch_id,c.receipt,h.redo FROM commits c LEFT JOIN history_steps h ON h.rev=c.rev ORDER BY c.rev").map_err(db_err)?;
+        // V1 carries only a linear undo/redo flag and strips authors. A selective
+        // step that would pop a different edit must travel as its actual delta.
+        let mut stacks = BTreeMap::<String, (Vec<i64>, Vec<i64>)>::new();
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT c.rev,c.parent_rev,c.branch_id,c.receipt,h.redo,
+                    CASE WHEN h.redo IS NOT NULL THEN json_extract(c.ops,'$[0].sourceRevision') END
+             FROM commits c LEFT JOIN history_steps h ON h.rev=c.rev ORDER BY c.rev",
+            )
+            .map_err(db_err)?;
         let rows = stmt
             .query_map([], |row| {
                 Ok((
@@ -43,11 +53,33 @@ impl WorkspaceStore {
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                     row.get::<_, Option<bool>>(4)?,
+                    row.get::<_, Option<i64>>(5)?,
                 ))
             })
             .map_err(db_err)?;
         for row in rows {
-            let (rev, parent, branch, r, step) = row.map_err(db_err)?;
+            let (rev, parent, branch, r, step, source) = row.map_err(db_err)?;
+            let (undo, redo) = stacks.entry(branch.clone()).or_default();
+            let matches = |stack: &[i64]| {
+                !stack.is_empty() && (source.is_none() || stack.last() == source.as_ref())
+            };
+            let step = match step {
+                Some(false) if matches(undo) => {
+                    undo.pop();
+                    redo.push(rev);
+                    step
+                }
+                Some(true) if matches(redo) => {
+                    redo.pop();
+                    undo.push(rev);
+                    step
+                }
+                _ => {
+                    undo.push(rev);
+                    redo.clear();
+                    None
+                }
+            };
             let rc: Receipt = parse_dto(&r)?;
             let old = match heads.remove(&branch) {
                 Some(p) => p,

@@ -1396,6 +1396,11 @@ async fn studio_request(
     body: Value,
     branch: String,
 ) -> Result<Value, String> {
+    if body["action"] == "collaboration" {
+        return with_ws(&state, |ws| {
+            ws.host.collaboration_request(&ws.human, &branch, &body)
+        });
+    }
     if body["action"] == "previewRange" {
         let (p, dir, playback) = with_ws(&state, |ws| {
             Ok((

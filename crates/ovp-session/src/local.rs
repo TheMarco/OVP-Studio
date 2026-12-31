@@ -886,6 +886,7 @@ impl SessionHost {
         }
         let removed = self.store.lock().unwrap().revoke_pairing(id)?;
         self.desktop_grants.lock().unwrap().remove(id);
+        self.collaboration.lock().unwrap().revoke(id);
         if removed {
             match self.entry(id)?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => (),

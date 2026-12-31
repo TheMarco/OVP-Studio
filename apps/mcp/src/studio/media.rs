@@ -118,6 +118,7 @@ enum State {
 pub(super) struct Import {
     id: String,
     pairing: String,
+    activity: ovp_session::ImportActivity,
     client: Client,
     branch: String,
     automatic: bool,
@@ -241,7 +242,7 @@ impl ProjectAccess {
                 return Err(stale());
             }
             validate_files(&batch.files)?;
-            host.session.authorize_branch(&current, &batch.branch_id)?;
+            let activity = host.session.import_activity(&current, &batch.branch_id)?;
             if let Some(job) = d
                 .imports
                 .iter()
@@ -267,6 +268,7 @@ impl ProjectAccess {
             let job = Import {
                 id: format!("import_{}", uuid::Uuid::new_v4().simple()),
                 pairing: pairing.into(),
+                activity,
                 client: client.clone(),
                 branch: batch.branch_id,
                 automatic,
@@ -479,7 +481,7 @@ pub(super) fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
 
 impl ProjectAccess {
     fn import_files(&self, host: &ipc::DesktopHost, id: &str) -> OvpResult<Value> {
-        let (pairing, binding, branch, files, automatic) = {
+        let (pairing, binding, branch, files, automatic, activity) = {
             let d = self.decisions.lock().unwrap();
             let job = d.imports.iter().find(|j| j.id == id).ok_or_else(stale)?;
             (
@@ -488,6 +490,7 @@ impl ProjectAccess {
                 job.branch.clone(),
                 job.files.clone(),
                 job.automatic,
+                job.activity.clone(),
             )
         };
         let grant = host
@@ -495,7 +498,8 @@ impl ProjectAccess {
             .paired_client(&pairing, Some(&binding))
             .map_err(|_| stale())?;
         grant.check(&host.session.project_id(), Some("main"), Capability::Stage)?;
-        host.session.authorize_branch(&grant, &branch)?;
+        let check_import = || host.session.check_import(&grant, &activity);
+        check_import()?;
         if automatic && !approved_files(&grant, &files) {
             return Err(stale());
         }
@@ -513,6 +517,9 @@ impl ProjectAccess {
         let mut indices = BTreeMap::new();
         let mut known: BTreeMap<(String, String), String> = BTreeMap::new();
         for (i, src) in files.iter().enumerate() {
+            if i > 0 {
+                check_import()?;
+            }
             {
                 let mut d = self.decisions.lock().unwrap();
                 let job = d
@@ -576,6 +583,7 @@ impl ProjectAccess {
                 asset,
             });
         }
+        check_import()?;
         let added = operations.len();
         for (hash, index) in indices {
             ovp_suite::media_import::publish_index(&root, &hash, &index)?;
@@ -601,12 +609,9 @@ impl ProjectAccess {
                 description: format!("Import {added} media files from an agent request"),
                 operations,
             };
-            let receipt = if branch == "main" {
-                host.session
-                    .commit_tx(&host.session.local_reviewer(), &tx)?
-            } else {
-                host.session.commit_tx(&grant, &tx)?
-            };
+            let receipt = host
+                .session
+                .commit_approved_import(&grant, &tx, &activity)?;
             let _ = batch.keep();
             receipt.revision
         };

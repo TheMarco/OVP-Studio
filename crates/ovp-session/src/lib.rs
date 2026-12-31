@@ -2,6 +2,8 @@
 //! bounded timeline projections with explicit units, and event dispatch.
 
 mod append;
+mod collaboration;
+pub use collaboration::ImportActivity;
 mod cuts;
 mod local;
 pub mod package;
@@ -292,7 +294,15 @@ pub fn journal_initialized(path: &Path) -> OvpResult<bool> {
     WorkspaceStore::initialized(path)
 }
 
+#[derive(Clone, Copy)]
+enum EditOrigin<'a> {
+    Normal,
+    NewCut(&'a str),
+    ApprovedImport(&'a ImportActivity),
+}
+
 pub struct SessionHost {
+    collaboration: Mutex<collaboration::Collaboration>,
     comparison: Mutex<Option<PreviewComparison>>,
     binding: String,
     store: Arc<Mutex<WorkspaceStore>>,
@@ -327,6 +337,7 @@ impl SessionHost {
         let grants = BTreeMap::new();
         Ok(Self {
             comparison: Mutex::new(None),
+            collaboration: Mutex::default(),
             binding,
             store: Arc::new(Mutex::new(store)),
             writer: None,
@@ -749,11 +760,28 @@ impl SessionHost {
         grant.check(&tx.project_id, Some(&tx.branch_id), Capability::Compile)?;
         self.verify_media(tx)?;
         let store = self.store.lock().unwrap();
-        store.validate_edit(tx, &grant.actor)
+        let guards = self
+            .collaboration
+            .lock()
+            .unwrap()
+            .guards(&tx.branch_id, grant);
+        // Inspection and replanning may themselves be driven by notifications.
+        // A read-only validation must never produce another notification.
+        store.validate_with_guards(tx, &grant.actor, &guards)
     }
 
     pub fn commit_tx(&self, grant: &Grant, tx: &Transaction) -> OvpResult<Receipt> {
-        self.commit_edit(grant, tx, None)
+        self.commit_edit(grant, tx, EditOrigin::Normal, None)
+    }
+
+    pub fn commit_in_run(&self, grant: &Grant, tx: &Transaction, run: &str) -> OvpResult<Receipt> {
+        if grant.desktop_client.is_none() || grant.actor == "human" {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "A paired agent is required.",
+            ));
+        }
+        self.commit_edit(grant, tx, EditOrigin::Normal, Some(run))
     }
 
     pub fn branch_create_with_commit(
@@ -763,17 +791,35 @@ impl SessionHost {
         tx: &Transaction,
     ) -> OvpResult<Receipt> {
         grant.check(&tx.project_id, Some(from_branch), Capability::BranchWrite)?;
-        self.commit_edit(grant, tx, Some(from_branch))
+        self.commit_edit(grant, tx, EditOrigin::NewCut(from_branch), None)
+    }
+
+    /// Local editor API, called only for the assets prepared by the approved import worker.
+    pub fn commit_approved_import(
+        &self,
+        grant: &Grant,
+        tx: &Transaction,
+        activity: &ImportActivity,
+    ) -> OvpResult<Receipt> {
+        self.commit_edit(grant, tx, EditOrigin::ApprovedImport(activity), None)
     }
 
     fn commit_edit(
         &self,
         grant: &Grant,
         tx: &Transaction,
-        source: Option<&str>,
+        source: EditOrigin<'_>,
+        expected_run: Option<&str>,
     ) -> OvpResult<Receipt> {
         let autonomous = tx.branch_id == "main" && grant.access_mode() == AccessMode::Autonomous;
-        let cap = if autonomous {
+        let import = matches!(source, EditOrigin::ApprovedImport(_));
+        if import && (grant.desktop_client.is_none() || grant.actor == "human") {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "A paired import worker is required.",
+            ));
+        }
+        let cap = if autonomous || (import && tx.branch_id == "main") {
             Capability::Stage
         } else if tx.branch_id == "main" {
             Capability::CommitMain
@@ -782,14 +828,14 @@ impl SessionHost {
         };
         grant.check(&tx.project_id, Some(&tx.branch_id), cap)?;
         self.verify_media(tx)?;
-        let pairing = if autonomous {
+        let pairing = if autonomous || import {
             let id = ovp_format::sha256_hex(grant.token.as_bytes());
             if !self.editor_owned()?
                 || self.paired_client(&id, grant.desktop_client.as_deref())? != *grant
             {
                 return Err(OvpError::new(
                     ErrorCode::PermissionDenied,
-                    "Autonomous access is no longer active.",
+                    "Agent access is no longer active.",
                 ));
             }
             Some(id)
@@ -801,15 +847,65 @@ impl SessionHost {
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
-            let rc = if let Some(from) = source {
-                store.branch_create_with_commit(from, tx, &grant.actor)?
-            } else if let Some(id) = pairing {
-                store.commit_desktop_edit(tx, &grant.actor, &id)?
-            } else if tx.branch_id == "main" {
-                store.direct_commit(tx, &grant.actor)?
-            } else {
-                store.branch_commit(&tx.branch_id, tx, &grant.actor)?
+            let conflict = |err: &OvpError| {
+                self.collaboration.lock().unwrap().conflict(
+                    &tx.branch_id,
+                    &grant.actor,
+                    Some(tx),
+                    err,
+                )
             };
+            let rc = if let EditOrigin::NewCut(from) = source {
+                store.branch_create_with_commit(from, tx, &grant.actor)?
+            } else if grant.actor != "human" {
+                // Gesture registration takes this same store lock first. No gap
+                // between sampling the live protections and the journal write.
+                let previous = store.shared_head(&tx.branch_id)?.revision;
+                let receipt = if let EditOrigin::ApprovedImport(activity) = source {
+                    let id = pairing.as_deref().ok_or_else(|| {
+                        OvpError::new(ErrorCode::PermissionDenied, "Import requires a pairing.")
+                    })?;
+                    let guards = self.collaboration.lock().unwrap().import_guards(
+                        &tx.branch_id,
+                        grant,
+                        activity,
+                    )?;
+                    store
+                        .commit_approved_import(tx, &grant.actor, id, &guards)
+                        .inspect_err(conflict)?
+                } else {
+                    let mut guards = self
+                        .collaboration
+                        .lock()
+                        .unwrap()
+                        .guards(&tx.branch_id, grant);
+                    guards.expected_run = expected_run.map(str::to_owned);
+                    store
+                        .commit_with_guards(tx, &grant.actor, pairing.as_deref(), &guards)
+                        .inspect_err(conflict)?
+                };
+                if receipt.status == ovp_format::ReceiptStatus::Committed
+                    && receipt.revision > previous
+                {
+                    self.collaboration
+                        .lock()
+                        .unwrap()
+                        .renew_commit(&tx.branch_id, &receipt);
+                }
+                receipt
+            } else if tx.branch_id == "main" {
+                store
+                    .direct_commit(tx, &grant.actor)
+                    .inspect_err(conflict)?
+            } else {
+                store
+                    .branch_commit(&tx.branch_id, tx, &grant.actor)
+                    .inspect_err(conflict)?
+            };
+            self.collaboration
+                .lock()
+                .unwrap()
+                .recorded(&tx.branch_id, &rc, Some(tx));
             if tx.branch_id == "main" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -888,9 +984,19 @@ impl SessionHost {
                 store.ensure_portable_current(pf)?;
             }
             let rc = match target {
-                Some(rev) => store.restore_to_revision(rev, expected_rev, &grant.actor)?,
-                None => store.step_branch_history(branch, redo, expected_rev, &grant.actor)?,
-            };
+                Some(rev) => store.restore_to_revision(rev, expected_rev, &grant.actor),
+                None => store.step_branch_history(branch, redo, expected_rev, &grant.actor),
+            }
+            .inspect_err(|err| {
+                self.collaboration
+                    .lock()
+                    .unwrap()
+                    .conflict(branch, &grant.actor, None, err)
+            })?;
+            self.collaboration
+                .lock()
+                .unwrap()
+                .recorded(branch, &rc, None);
             if branch == "main" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -918,6 +1024,10 @@ impl SessionHost {
         self.verify_media(tx)?;
         let prop = {
             let store = self.store.lock().unwrap();
+            self.collaboration
+                .lock()
+                .unwrap()
+                .check_running(&tx.branch_id, grant)?;
             store.stage_proposal(pid, &grant.actor, run_id, tx)?
         };
         self.emit(SessionEvent::ProposalUpdated {
@@ -1022,14 +1132,27 @@ impl SessionHost {
             if decision == "accept" {
                 self.verify_media(&store.get_proposal_transaction(pid, "main")?)?;
             }
-            let prop = store.decide_proposal(
-                pid,
-                expected_rev,
-                review_digest,
-                decision,
-                reason,
-                &grant.actor,
-            )?;
+            let prop = store
+                .decide_proposal(
+                    pid,
+                    expected_rev,
+                    review_digest,
+                    decision,
+                    reason,
+                    &grant.actor,
+                )
+                .inspect_err(|err| {
+                    self.collaboration
+                        .lock()
+                        .unwrap()
+                        .conflict("main", &grant.actor, None, err)
+                })?;
+            if let Some(rc) = &prop.receipt {
+                self.collaboration
+                    .lock()
+                    .unwrap()
+                    .recorded("main", rc, None);
+            }
             if decision == "accept" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -1069,14 +1192,46 @@ impl SessionHost {
         if branch != "main" {
             return Err(OvpError::new(ErrorCode::Scope, "Run revert requires main"));
         }
+        self.revert_selected(
+            grant,
+            (run_id, ovp_store::RunSelection::All),
+            expected_rev,
+            apply,
+            tx_id,
+        )
+    }
+
+    fn revert_selected(
+        &self,
+        grant: &Grant,
+        target: (&str, ovp_store::RunSelection),
+        expected_rev: i64,
+        apply: bool,
+        tx_id: Option<&str>,
+    ) -> OvpResult<Receipt> {
         let rc = {
             let store = self.store.lock().unwrap();
             grant.check(store.project_id(), Some("main"), Capability::Revert)?;
             if let Some(pf) = &self.project_file {
                 store.ensure_portable_current(pf)?;
             }
-            let rc = store.revert_run(run_id, expected_rev, &grant.actor, apply, tx_id)?;
+            let rc = store
+                .revert_selected(target, expected_rev, &grant.actor, apply, tx_id)
+                .inspect_err(|err| {
+                    if apply {
+                        self.collaboration.lock().unwrap().conflict(
+                            "main",
+                            &grant.actor,
+                            None,
+                            err,
+                        );
+                    }
+                })?;
             if apply {
+                self.collaboration
+                    .lock()
+                    .unwrap()
+                    .recorded("main", &rc, None);
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
                 }

@@ -21,6 +21,12 @@ struct StudioUIBench {
     @MainActor
     static func main() {
         do {
+            if CommandLine.arguments.contains("--collaboration") {
+                try verifyCollaboration(slip: false)
+                try verifyCollaboration(slip: true)
+                print("Mac move, slip, release and independent agent edit passed")
+                return
+            }
             if CommandLine.arguments.contains("--branch-import") {
                 try verifyProjectTabs()
                 try verifyBranchImport()
@@ -35,6 +41,84 @@ struct StudioUIBench {
             try run()
         }
         catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    @MainActor
+    static func verifyCollaboration(slip: Bool) throws {
+        let files = FileManager.default
+        let temp = files.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ovp")
+        try files.copyItem(at: URL(fileURLWithPath: "OVP-Developer-Kit-v5/examples"), to: temp)
+        defer { try? files.removeItem(at: temp) }
+        guard let engine = ovp_engine_create() else { throw StudioError(message: "No engine") }
+        let store = StudioStore(engine: engine)
+        defer { store.shutdownEngine() }
+        store.openProject(at: temp)
+        guard let project = store.project else { throw StudioError(message: store.errorMessage ?? "Open failed") }
+        struct Live: Decodable {
+            struct Entry: Decodable {
+                let event: String
+                let gestureId: String?
+                let transactionId: String?
+            }
+            let humanClipIds: [String]
+            let participants: [Collaborator]
+            let eventCursor: String
+            let events: [Entry]?
+        }
+        func status(since: String? = nil) throws -> Live {
+            var request = ["action":"collaboration", "command":"status"]
+            request["sinceEvent"] = since
+            let body = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+            return try check(ovp_studio_request_json(engine, body, "main"), Live.self)
+        }
+        let cursor = try status().eventCursor
+        store.currentFrame = 30
+        store.selectedClipId = "opening"
+        store.dragPreview = TimelineDragPreview(activeClipId: "opening", moveDeltaFrames: 6)
+        let live = try status()
+        precondition(live.humanClipIds == ["opening"] && live.participants.isEmpty)
+        let tx: [String: Any] = [
+            "apiVersion": project.schemaVersion, "projectId": project.projectId, "branchId": "main",
+            "baseRevision": project.revision, "transactionId": "rename", "description": "Rename",
+            "operations": [["op":"project.rename", "name":"Background edit"]]
+        ]
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: tx), as: UTF8.self)
+        _ = try check(ovp_proposal_stage_json(engine, "assistant", "pass", "naming", raw), ProposalModel.self)
+        let review = try check(ovp_proposal_review_json(engine, "pass"), ReviewResultModel.self)
+        _ = try check(ovp_proposal_decide_json(engine, "pass", review.expectedRevision, review.reviewDigest,
+                                               "accept", "Reviewed"), ProposalModel.self)
+        if slip {
+            var result: [String: Any]?
+            store.editAction("slip", ["clipId": "opening", "delta": Int64(2)]) { result = $0 }
+            store.dragPreview = nil
+            // Exercise an incoming journal refresh while the slip is queued.
+            store.refreshAll()
+            let until = Date().addingTimeInterval(8)
+            while result == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            guard result?["applied"] as? Bool == true,
+                  let source = store.sequence?.clips["opening"]?.sourceIn,
+                  source != project.sequences["main"]?.clips["opening"]?.sourceIn else {
+                throw StudioError(message: store.errorMessage ?? "Slip was dropped")
+            }
+        } else {
+            store.moveClip(clipId: "opening", targetTrackId: "v1", startFrame: 6)
+            store.dragPreview = nil
+        }
+        let after = try status(since: cursor)
+        let events = after.events?.map { $0.event } ?? []
+        guard events == ["edit.started", "edit.committed", "timeline.changed",
+                         "edit.committed", "timeline.changed", "analysis.invalidated"] else {
+            throw StudioError(message: "Unexpected gesture events " + events.joined(separator: ", "))
+        }
+        guard let entries = after.events, let id = entries[0].gestureId,
+              entries[1].gestureId == nil, entries[3].gestureId == id, entries[3].transactionId == id else {
+            throw StudioError(message: "The editor attributed the drag to the wrong transaction")
+        }
+        guard after.humanClipIds.isEmpty, store.project?.name == "Background edit",
+              store.sequence?.clips["opening"]?.start == (slip ? 0 : 6), store.currentFrame == 30,
+              store.selectedClipId == "opening", store.project?.revision == 2 else {
+            throw StudioError(message: store.errorMessage ?? "Gesture or agent edit lost")
+        }
     }
 
     @MainActor

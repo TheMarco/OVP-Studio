@@ -267,11 +267,13 @@ pub(super) fn send(client: &str, request: &Value) -> io::Result<Value> {
     verify_peer(&s, "OVPStudio")?;
     #[cfg(target_os = "linux")]
     verify_peer(&s, "ovp-desktop")?;
-    s.set_read_timeout(Some(Duration::from_secs(if request.is_null() {
-        2
-    } else {
-        90
-    })))?;
+    s.set_read_timeout(Some(Duration::from_secs(
+        if request.is_null() || request["method"] == "studio/watch" {
+            2
+        } else {
+            90
+        },
+    )))?;
     s.set_write_timeout(Some(Duration::from_secs(5)))?;
     write(&mut s, &json!({"client":client,"request":request}))?;
     read(&mut s)

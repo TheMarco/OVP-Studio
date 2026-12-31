@@ -1,5 +1,7 @@
 import {queueKey} from './deliveryQueue';
-import { open, message, save } from '@tauri-apps/plugin-dialog';
+import { useCollaboration } from './useCollaboration';
+import { CollaborationBar } from './components/CollaborationBar';
+import { open, message, save, confirm } from '@tauri-apps/plugin-dialog';
 import { suggestAssetId, mediaMessage, importSummary } from './mediaFile';
 import { commandFor } from './shortcuts';
 import { useProjectInvoke } from './projectIPC';
@@ -121,6 +123,17 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
 
   const waveformCache = useRef(new Map<string, WaveformTile>());
   const audioKey = useRef<string | null>(null);
+  const reconciling = useRef(false);
+  const live = useCollaboration(client.isTauri, opened.project.projectId, activeBranch, notify, (revision, gap) => {
+    if (!gap && project?.revision === revision) return;
+    // Repair a missed project notification without replacing an active drag.
+    if (live.gesture.current) { deferredRefresh.current = true; return; }
+    if (reconciling.current) return;
+    reconciling.current = true;
+    void refreshState(activeBranch).catch(e => notify('err', messageFor(e)))
+      .finally(() => { reconciling.current = false; });
+  });
+  const deferredRefresh = useRef(false);
   const refreshVersion = useRef(0);
   const requestedBranch = useRef(initialCut);
   const reviewGeneration = useRef(0);
@@ -150,6 +163,10 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         client.proposalList('main'),
       ]);
       if (version !== refreshVersion.current) return;
+      if (!switching && live.gesture.current) {
+        deferredRefresh.current = true;
+        return;
+      }
       const next = snap.sequences[snap.mainSequenceId];
       const previousRate = displayedRate.current;
       displayedRate.current = next?.fps;
@@ -233,6 +250,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   }
 
   async function switchBranch(branch: string, followAgent = false) {
+    if (live.gesture.current) return false;
     const previous = activeBranch;
     setChangingCut(true);
     requestedBranch.current = branch;
@@ -294,6 +312,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         setProgress((payload as { success: boolean }).success ? 100 : 0);
         return;
       }
+      if (live.gesture.current) { deferredRefresh.current = true; return; }
       void refreshState(activeBranch).catch(e => { if (!disposed) notify("err",messageFor(e)); });
     }).then((u) => {
       if (disposed) u(); else unlisten = u;
@@ -419,7 +438,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   }, [client.isTauri, hostMode, compareProposalId]);
 
   const submitCommit = useCallback(
-    async (description: string, operations: Record<string, unknown>[]) => {
+    async (description: string, operations: Record<string, unknown>[], transactionId?: string) => {
       if (!project) return;
       try {
         const tx: Transaction = {
@@ -427,7 +446,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           projectId: project.projectId,
           branchId: activeBranch,
           baseRevision: project.revision,
-          transactionId: `ui_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+          transactionId: transactionId ?? `ui_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
           description,
           operations,
         };
@@ -814,17 +833,30 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   );
 
   const handleRevertRun = useCallback(
-    async (runId: string) => {
+    async (runId: string, part?: number | 'audio') => {
       if (!project || activeBranch !== "main") return;
+      const target = part === undefined ? 'run ' + runId : part === 'audio' ? 'audio mix from ' + runId : 'r' + part;
+      const revert = (apply: boolean) => part === undefined
+        ? client.runRevert(runId, project.revision, apply, activeBranch)
+        : invoke<Receipt>('studio_request', {branch: activeBranch, body: {
+            action:'collaboration', command:'revert', projectId: project.projectId, expectedRevision: project.revision,
+            runId, apply, ...(part === 'audio' ? {selection:'audio'} : {selection:'revision', revision:part}),
+          }});
       try {
-        const rc = await client.runRevert(runId, project.revision, true, activeBranch);
+        const preview = await revert(false);
+        const summary = 'Revert ' + target + ' at r' + project.revision + '?\n\n' +
+          (preview.pathCount ?? preview.paths.length) + ' changes\n' + preview.paths.slice(0, 5).join('\n');
+        const ok = client.isTauri ? await confirm(summary, {title:'Preview run reversal', okLabel:'Revert run', cancelLabel:'Keep edits'})
+          : window.confirm(summary);
+        if (!ok || requestedBranch.current !== activeBranch) return;
+        const rc = await revert(true);
         await refreshState(activeBranch);
-        notify('ok', `Selectively reverted ${runId} → new rev r${rc.revision} (later human edits preserved)`);
+        notify('ok', `Reverted ${target} → r${rc.revision}`);
       } catch (e) {
         notify('err', `Selective revert failed: ${String(e)}`);
       }
     },
-    [client, project, activeBranch, refreshState, notify]
+    [client, project, activeBranch, refreshState, notify, invoke]
   );
 
   // Global NLE keyboard shortcuts (Space, J, K, L, arrows, I, O, S, B, Cmd+Z)
@@ -979,7 +1011,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   </>;
 
   return (
-    <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''}`}>
+    <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''} ${live.participants.length ? 'with-presence' : ''}`}>
       {/* Header Top Bar */}
       <header className="topbar">
         <div className="brand-lockup">
@@ -1064,6 +1096,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           }}>?</button>
         </div>
       </header>
+      <CollaborationBar participants={live.participants} onControl={live.control} />
 
       {saveWarning && <div className="save-warning" role="alert">
         {saveWarning} <button type="button" className="btn btn-sm" onClick={() => setSaveWarning(null)}>Dismiss</button>
@@ -1221,7 +1254,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
                   } catch (e) { notify('err',messageFor(e)); }
                 }}/>
             ) : rightTab === 'history' ? (
-              <HistoryPanel activeBranch={activeBranch} history={history} onRevertRun={handleRevertRun}
+              <HistoryPanel native={client.isTauri} activeBranch={activeBranch} history={history} onRevertRun={handleRevertRun}
                 onRestoreRevision={async (targetRev) => {
                   if (!project || activeBranch !== "main") return;
                   try {
@@ -1271,6 +1304,20 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       {/* Bottom Timeline */}
       {sequence ? (
         <Timeline
+          participants={live.participants}
+          onGesture={ids => {
+            const handle = live.begin(ids);
+            return {
+              ...handle,
+              end() {
+                handle.end();
+                if (deferredRefresh.current && !live.gesture.current) {
+                  deferredRefresh.current = false;
+                  void refreshState(activeBranch).catch(e => notify('err', messageFor(e)));
+                }
+              },
+            };
+          }}
           cutLabel={cutName(activeBranch)}
           tabView={view}
           offlineAssets={inspectInfo?.offlineAssets}
@@ -1300,16 +1347,16 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           onToggleSnap={() => setSnapEnabled((v) => !v)}
           onToggleDraftOverlay={() => setShowDraftOverlay((v) => !v)}
           onSplitAtPlayhead={() => void handleSplitAtPlayhead()}
-          onMoveClip={(id, deltaFrames) => {
-            if (!project) return;
+          onMoveClip={async (id, deltaFrames, transactionId) => {
+            if (!project || requestedBranch.current !== activeBranch) return;
             const clip = sequence.clips[id];
             const clipId = id;
             const start = clipFrameBounds(clip, sequence).startFrame;
             const delta = sequence.tracks[clip.trackId].kind === 'audio' ? frameSample(start + deltaFrames, sequence.fps) - frameSample(start, sequence.fps) : deltaFrames;
-            void submitCommit('Move ' + clip.name, [{
+            await submitCommit('Move ' + clip.name, [{
               op: 'clip.move', sequenceId: project.mainSequenceId, clipId: id,
               trackId: clip.trackId, start: clip.start + delta, ...(clip.linkGroup || (selection.includes(clipId) && selection.length > 1) ? { deltaFrames } : {}),
-            }]);
+            }], transactionId);
           }}
           onTrimClip={handleTrimClip}
           onDeleteClip={handleDeleteClip}
@@ -1420,7 +1467,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         open={pairOpen}
         onClose={() => setPairOpen(false)}
         onDraft={branch => {
-          if (activeBranch !== 'main' || requestedBranch.current !== 'main' || playing || changingCut || merging ||
+          if (live.gesture.current || live.participants.length || activeBranch !== 'main' || requestedBranch.current !== 'main' || playing || changingCut || merging ||
               exporting || importProgress !== null || review || document.querySelector('dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus')) {
             notify('info', 'Agent draft ready in Cuts · ' + cutName(branch));
             return;

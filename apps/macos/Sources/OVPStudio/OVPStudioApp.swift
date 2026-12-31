@@ -309,6 +309,7 @@ struct StudioRootView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopToolbarView(store: store)
+            CollaborationBar(participants: store.participants, onControl: store.controlParticipant)
 
             if let err = store.errorMessage {
                 HStack(spacing: 8) {

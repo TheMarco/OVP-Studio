@@ -1,3 +1,5 @@
+import { type Collaborator, collaboratorColor } from './CollaborationBar';
+import { ClipDrag, type DragHandle } from '../clipDrag';
 import type { TimelineView } from './ProjectWorkspace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clipFrameBounds, formatSmpte, sampleToFrame } from '../timecode';
@@ -26,7 +28,9 @@ interface TimelineProps {
   onToggleSnap: () => void;
   onToggleDraftOverlay: () => void;
   onSplitAtPlayhead: () => void;
-  onMoveClip: (clipId: string, deltaFrames: number) => void;
+  onMoveClip: (clipId: string, deltaFrames: number, transactionId: string) => Promise<void>;
+  onGesture: (ids: string[]) => DragHandle;
+  participants: Collaborator[];
   onTrimClip: (clipId: string, edge: 'head' | 'tail', deltaFrames: number) => void;
   onDeleteClip: (clipId: string) => void;
   onCloseGap?: (clipId:string)=>void;
@@ -58,6 +62,8 @@ export function Timeline({
   onSplitAtPlayhead,
   onTrimClip,
   onMoveClip,
+  onGesture,
+  participants,
   onDeleteClip,
   onCloseGap,
   onToggleTrackState,
@@ -73,14 +79,22 @@ export function Timeline({
     tabView.timeline = { zoom:pxPerFrame, mode:viewMode, left:scrollLeft };
   },[tabView,pxPerFrame,viewMode,scrollLeft]);
 
-  const [drag, setDrag] = useState<{ id: string; x: number; delta: number; group?: string } | null>(null);
+  // The commit closure retains the selection, snapshot and revision at pointer-down.
+  const [drag, setDrag] = useState<{ id: string; delta: number; group?: string; commit: TimelineProps['onMoveClip'] } | null>(null);
+  const pointer = useRef<ClipDrag | null>(null);
+  function cancelDrag() {
+    void pointer.current?.finish();
+    pointer.current = null;
+    setDrag(null);
+  }
+  useEffect(() => () => { void pointer.current?.finish(); pointer.current = null; }, []);
   useEffect(() => {
     if (!drag) return;
-    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrag(null); };
+    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelDrag(); };
     window.addEventListener('keydown', cancel);
     return () => window.removeEventListener('keydown', cancel);
   }, [drag?.id]);
-  useEffect(() => { setDrag(null); }, [sequence]);
+  useEffect(() => { cancelDrag(); }, [sequence, viewMode]);
 
   const canvasWidth = Math.max(960, Math.ceil((totalFrames + 48) * pxPerFrame));
 
@@ -439,6 +453,9 @@ export function Timeline({
                     }}
                   />
                 )}
+                {participants.map(c => c.startFrame != null && c.endFrame != null &&
+                  <i key={c.actor} aria-hidden style={{position:'absolute', bottom:0, height:3, pointerEvents:'none',
+                    left:c.startFrame * pxPerFrame, width:(c.endFrame-c.startFrame) * pxPerFrame, background:collaboratorColor(c.actor)}} />)}
                 {Object.entries(sequence.markers??{}).filter(([id])=>!id.startsWith("music_")).map(([id,m])=>
                   <i key={id} title={m.label} style={{position:"absolute",top:0,left:m.frame*pxPerFrame,height:5,width:Math.max(3,m.length*pxPerFrame),background:m.kind==="chapter"?"#efa945":"#b096ff"}}/>)}
                 {markers.map((m,i)=><i key={'beat'+i} className={'music-tick'+(m.label.startsWith('Bar ')?' bar':'')} style={{left:m.frame*pxPerFrame}}/>)}
@@ -496,14 +513,24 @@ export function Timeline({
                           aria-pressed={isSelected}
                           aria-label={`${clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}${clip.name} on ${tr.name}, ${bounds.endFrame - bounds.startFrame} frames`}
                           onPointerDown={(e) => {
-                            if (tr.locked || e.button !== 0) return;
+                            if (tr.locked || e.button !== 0 || pointer.current) return;
                             e.currentTarget.setPointerCapture(e.pointerId);
-                            setDrag({ id, group: clip.linkGroup, x: e.clientX, delta: 0 });
+                            pointer.current = new ClipDrag(e.pointerId, e.clientX, () => {
+                              const ids = new Set(selection.includes(id) ? selection : [id]);
+                              if (clip.linkGroup) {
+                                for (const [key, member] of Object.entries(sequence.clips)) {
+                                  if (member.linkGroup === clip.linkGroup) ids.add(key);
+                                }
+                              }
+                              return onGesture([...ids]);
+                            });
+                            setDrag({ id, group: clip.linkGroup, delta: 0, commit: onMoveClip });
                           }}
                           onPointerMove={(e) => {
                             if (drag?.id !== id || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                            const offset = e.clientX - drag.x;
-                            let delta = Math.abs(offset) < 3 ? 0 : Math.round(offset / pxPerFrame);
+                            if (pointer.current?.pointerId !== e.pointerId) return;
+                            const offset = pointer.current.move(e.clientX);
+                            let delta = Math.round(offset / pxPerFrame);
                             if (delta && snapEnabled && !e.altKey) {
                               let distance = Infinity, correction = 0;
                               const test = (edge: number) => {
@@ -527,11 +554,16 @@ export function Timeline({
                             }
                             setDrag({ ...drag, delta: Math.max(-bounds.startFrame, delta) });
                           }}
-                          onPointerCancel={() => setDrag(null)}
-                          onLostPointerCapture={() => setDrag(null)}
-                          onPointerUp={() => {
-                            if (drag?.id === id && drag.delta) onMoveClip(id, drag.delta);
+                          onPointerCancel={e => { if (pointer.current?.pointerId === e.pointerId) cancelDrag(); }}
+                          onLostPointerCapture={e => { if (pointer.current?.pointerId === e.pointerId) cancelDrag(); }}
+                          onPointerUp={e => {
+                            const active = pointer.current;
+                            if (active?.pointerId !== e.pointerId) return;
+                            pointer.current = null;
                             setDrag(null);
+                            void active.finish(drag?.id === id && drag.delta
+                              ? txId => drag.commit(id, drag.delta, txId)
+                              : undefined);
                           }}
                           onClick={(e) => onSelectClip(id, e.metaKey || e.ctrlKey || e.shiftKey)}
                           onKeyDown={(e) => {
@@ -542,6 +574,9 @@ export function Timeline({
                           }}
                         >
                           <div className="clip-top-row">
+                            {participants.filter(c => c.clipIds.includes(id)).map(c =>
+                              <i key={c.actor} title={c.actor + ' · ' + c.task} style={{background: collaboratorColor(c.actor),
+                                width:7, height:7, borderRadius:'50%', flexShrink:0}} />)}
                             <span className="clip-name">
                               {clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}{clip.name}
                             </span>

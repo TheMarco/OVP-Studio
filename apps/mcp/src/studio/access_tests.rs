@@ -365,3 +365,249 @@ fn autonomous_grade_survives_unrelated_drags_but_not_a_move_of_its_target() {
     assert!(!clips["ending"].effects.contains_key("another"));
     assert!(s.project.requests().is_empty());
 }
+
+#[test]
+fn collaboration_preserves_the_drag_and_recovers_a_live_run() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let media = s.import("main");
+    let tx = s.edit(&media["assets"][0]["assetId"], "main", 1);
+    assert_eq!(s.call("project_commit", tx)["revision"], 2);
+    let host = &s.host.session;
+    let human = host.local_reviewer();
+    let control = |args: Value| host.collaboration_request(&human, "main", &args).unwrap();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let activity = s.call(
+        "edit_reserve",
+        json!({"projectId":"film","branchId":"main","task":"Grade","clipIds":["shot"]}),
+    );
+    assert_eq!(activity["participants"][0]["reserved"], true, "{activity}");
+    let actor = &activity["actor"];
+    let run = &activity["runId"];
+    assert_eq!(activity["participants"][0]["checkpointRevision"], 2);
+    let tx = json!({"transaction":{
+        "projectId":"film","branchId":"main","apiVersion":ovp_format::V5_SCHEMA_VERSION,
+        "baseRevision":2,"transactionId":"grade","description":"Grade",
+        "operations":[{"op":"effect.put","sequenceId":"main","clipId":"shot","effectId":"fx","index":0,
+            "effect":{"type":"color.exposure","version":"1.0.0","enabled":true,"params":{"stops":0.75}}}]
+    }});
+    let preview = s.call("edit_replan", tx.clone());
+    assert_eq!(preview["transaction"], tx["transaction"], "{preview}");
+    control(json!({"command":"begin","gestureId":"mouse","clipIds":["shot"]}));
+    control(json!({"command":"end","gestureId":"older"}));
+    assert_eq!(s.call("conflict_inspect", tx.clone())["safe"], false);
+    assert_eq!(
+        s.call("project_commit", tx.clone())["code"],
+        "REVISION_CONFLICT"
+    );
+    control(json!({"command":"end","gestureId":"mouse"}));
+    control(json!({"command":"pause","actor":actor,"runId":run}));
+    assert_eq!(
+        s.call("available_actions", scope.clone())["report"]["canCommitHere"],
+        false
+    );
+    assert_eq!(
+        s.call("project_inspect", json!({}))["access"]["canCommitOriginal"],
+        false
+    );
+    assert_eq!(
+        s.call("activity_update", scope.clone())["code"],
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        s.call("project_commit", tx.clone())["code"],
+        "PERMISSION_DENIED"
+    );
+    control(json!({"command":"resume","actor":actor,"runId":run}));
+    let mut tx = tx;
+    tx["runId"] = json!("expired");
+    assert_eq!(
+        s.call("project_commit", tx.clone())["code"],
+        "REVISION_CONFLICT"
+    );
+    tx["runId"] = run.clone();
+    let rc = s.call("project_commit", tx.clone());
+    assert_eq!(&rc["runId"], run, "{rc}");
+    let changes = |n: i64| {
+        s.call(
+            "timeline_changes",
+            json!({"projectId":"film","branchId":"main","sinceRevision":n}),
+        )
+    };
+    assert_eq!(changes(2)["changes"][0]["revision"], 3);
+    assert_eq!(changes(3)["changes"], json!([]));
+    assert_eq!(changes(99)["resyncRequired"], true);
+    let dry = s.call(
+        "run_revert_preview",
+        json!({"projectId":"film","branchId":"main","expectedRevision":3,"runId":run}),
+    );
+    assert_eq!(dry["status"], "valid", "{dry}");
+    assert_eq!(s.call("collaboration_status", scope.clone())["revision"], 3);
+    let released = s.call(
+        "edit_release",
+        json!({"projectId":"film","branchId":"main","runId":run}),
+    );
+    assert_eq!(released["participants"], json!([]));
+    assert_eq!(s.call("project_commit", tx)["runId"], *run);
+    assert_eq!(
+        host.revert_run(&human, "main", run.as_str().unwrap(), 3, true, None)
+            .unwrap()
+            .revision,
+        4
+    );
+}
+
+#[test]
+fn collaboration_rejects_impersonation_and_clears_revoked_activity() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let scope = json!({"projectId":"film","branchId":"main"});
+    assert!(s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","command":"end","actor":"human"})
+    )["code"]
+        .is_string());
+    assert!(s.call(
+        "timeline_changes",
+        json!({"projectId":"another","branchId":"main","sinceRevision":0})
+    )["code"]
+        .is_string());
+    let live = s.call("activity_update", scope.clone());
+    let session = &s.host.session;
+    let human = session.local_reviewer();
+    let status = |args: Value| {
+        session
+            .collaboration_request(&human, "main", &args)
+            .unwrap()
+    };
+    status(json!({"command":"cancel","actor":live["actor"],"runId":live["runId"]}));
+    assert_eq!(
+        s.call("activity_update", scope.clone())["code"],
+        "PERMISSION_DENIED"
+    );
+    let watch = json!({"method":"studio/watch","params":{"uri":"ovp://studio/timeline/film/main"}});
+    let snapshot = s.project.request(s.agent.clone(), &watch);
+    assert_eq!(snapshot["status"]["participants"][0]["cancelled"], true);
+    assert!(s.project.request(client("not-approved"), &watch).is_null());
+    assert!(s.project.requests().is_empty());
+    let mut other = watch.clone();
+    other["params"]["instance"] = json!("another-open-tab");
+    assert!(s.project.request(s.agent.clone(), &other).is_null());
+    session.unpair_id(&s.pairing).unwrap();
+    assert_eq!(
+        status(json!({"command":"status"}))["participants"],
+        json!([])
+    );
+    assert!(s.project.request(s.agent.clone(), &watch).is_null());
+}
+
+#[test]
+fn collaboration_two_agents_and_a_human_share_one_editor() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let media = s.import("main");
+    let mut insert = s.edit(&media["assets"][0]["assetId"], "main", 1);
+    let mut other = insert["transaction"]["operations"][0].clone();
+    other["clipId"] = json!("ending");
+    other["clip"]["start"] = json!(48);
+    insert["transaction"]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(other);
+    assert_eq!(s.call("project_commit", insert)["revision"], 2);
+    let session = &s.host.session;
+    let human = session.local_reviewer();
+    let peer = client("second");
+    s.project.request(peer.clone(), &Value::Null);
+    let item = s.project.requests().remove(0);
+    s.project
+        .decide_access(
+            item["id"].as_str().unwrap(),
+            true,
+            0,
+            AccessMode::Autonomous,
+            s.source.parent(),
+        )
+        .unwrap();
+    let peer_id = s.project.decisions.lock().unwrap().approved[&peer.binding].clone();
+    let agent = session
+        .paired_client(&peer_id, Some(&peer.binding))
+        .unwrap();
+    let reserve = s.call(
+        "edit_reserve",
+        json!({"projectId":"film","branchId":"main","startFrame":0,"endFrame":8,"task":"Opening"}),
+    );
+    assert_eq!(reserve["participants"][0]["reserved"], true);
+    let claim = json!({"command":"reserve","clipIds":["shot"]});
+    assert_eq!(
+        session
+            .collaboration_request(&agent, "main", &claim)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+    let edit = |id: &str, clip: &str, base: i64, start: i64| {
+        transaction::parse(&json!({"transaction":{
+        "projectId":"film","branchId":"main","apiVersion":ovp_format::V5_SCHEMA_VERSION,
+        "baseRevision":base,"transactionId":format!("{id}_{base}"),"description":"Move",
+        "operations":[{"op":"clip.move","sequenceId":"main","clipId":clip,"trackId":"v1","start":start}]
+    }})).unwrap()
+    };
+    assert_eq!(
+        session
+            .commit_tx(&agent, &edit("early", "shot", 2, 1))
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+    let task = session
+        .collaboration_request(
+            &agent,
+            "main",
+            &json!({"command":"reserve","clipIds":["ending"]}),
+        )
+        .unwrap();
+    assert_eq!(task["participants"].as_array().unwrap().len(), 2);
+    let run = task["runId"].as_str().unwrap();
+    // Both requests in each round were measured at the same revision. Either
+    // can win the writer lock. Only the second may need a safe rebase.
+    for i in 0..16 {
+        let base = 2 + 2 * i;
+        let left = edit("human", "shot", base, 1 - i % 2);
+        let right = edit("peer", "ending", base, 49 - i % 2);
+        let gate = std::sync::Barrier::new(2);
+        let (a, b) = std::thread::scope(|threads| {
+            let foreground = threads.spawn(|| {
+                gate.wait();
+                session.commit_tx(&human, &left).unwrap()
+            });
+            gate.wait();
+            let b = session.commit_in_run(&agent, &right, run).unwrap();
+            (foreground.join().unwrap(), b)
+        });
+        assert_ne!(a.revision, b.revision);
+        assert_eq!(a.rebased_from.or(b.rebased_from), Some(base));
+        assert_eq!(b.run_id.as_deref(), Some(run));
+        let after = session.preview_head(&human, "main").unwrap();
+        assert_eq!(after.revision, base + 2);
+        let clips = &after.sequences["main"].clips;
+        assert_eq!(clips["shot"].start, 1 - i % 2);
+        assert_eq!(clips["ending"].start, 49 - i % 2);
+    }
+    session
+        .collaboration_request(&agent, "main", &json!({"command":"release","runId":run}))
+        .unwrap();
+    assert_eq!(
+        session
+            .commit_in_run(&agent, &edit("late", "ending", 34, 54), run)
+            .unwrap_err()
+            .code,
+        ErrorCode::RevisionConflict
+    );
+    assert_eq!(
+        s.call(
+            "run_revert_preview",
+            json!({"projectId":"film","branchId":"main","runId":run,"expectedRevision":34})
+        )["code"],
+        "PERMISSION_DENIED"
+    );
+    session.unpair_id(&peer_id).unwrap();
+}
+mod live_review;

@@ -381,6 +381,12 @@ private struct TimelineRulerCanvas: View {
 
         Canvas { ctx, size in
             let maxF = Int(ceil((size.width + offset) / store.pixelsPerFrame))
+            for agent in store.participants {
+                if let lo = agent.startFrame, let hi = agent.endFrame {
+                    let x = CGFloat(lo) * store.pixelsPerFrame - offset
+                    ctx.fill(Path(CGRect(x: x, y: size.height - 3, width: CGFloat(hi - lo) * store.pixelsPerFrame, height: 3)), with: .color(agent.color))
+                }
+            }
             for (id, marker) in store.sequence?.markers ?? [:] where !id.hasPrefix("music_beat_") {
                 let x = CGFloat(marker.frame) * store.pixelsPerFrame - offset
                 let w = max(3, CGFloat(marker.length ?? 0) * store.pixelsPerFrame)
@@ -1029,7 +1035,7 @@ private struct InteractiveClipBlock: View {
                                 .onEnded { _ in
                                     if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
                                     let d = store.dragPreview?.headTrimDeltaFrames ?? 0
-                                    store.dragPreview = nil
+                                    defer { store.dragPreview = nil }
                                     if d == 0 { return }
                                     if !store.otherSelectedClips.isEmpty && store.isClipSelected(clipId) {
                                         store.trimSelectedClips(primaryClipId: clipId, edge: "head", deltaFrames: d)
@@ -1070,7 +1076,7 @@ private struct InteractiveClipBlock: View {
                                 .onEnded { _ in
                                     if store.dragCancelled { store.dragCancelled = false; store.dragPreview = nil; return }
                                     let d = store.dragPreview?.tailTrimDeltaFrames ?? 0
-                                    store.dragPreview = nil
+                                    defer { store.dragPreview = nil }
                                     if d == 0 { return }
                                     if !store.otherSelectedClips.isEmpty && store.isClipSelected(clipId) {
                                         store.trimSelectedClips(primaryClipId: clipId, edge: "tail", deltaFrames: d)
@@ -1083,6 +1089,15 @@ private struct InteractiveClipBlock: View {
             }
         }
         .frame(width: widthPx, height: laneHeight - 10)
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 2) {
+                ForEach(store.participants.filter { $0.clipIds.contains(clipId) }) { agent in
+                    Circle().fill(agent.color).frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(Color.black.opacity(0.6)))
+                        .accessibilityLabel(agent.actor + " " + agent.task)
+                }
+            }.padding(3).allowsHitTesting(false)
+        }
         .opacity((!clip.enabled || !track.enabled) ? 0.42 : 1.0)
         .offset(x: leftPx, y: 5)
         .onTapGesture(coordinateSpace: .named("ovpTimelineScroll")) { loc in
@@ -1104,6 +1119,10 @@ private struct InteractiveClipBlock: View {
                 .updating($editingClip) { _, active, _ in active = true }
                 .onChanged { val in
                                     guard !store.dragCancelled else { return }
+                    if store.activeTool == .slip && !track.locked {
+                        store.dragPreview = TimelineDragPreview(activeClipId: clipId, linkGroup: clip.linkGroup)
+                        return
+                    }
                     guard store.activeTool == .select && !track.locked else { return }
                     let rawStart = max(0, bounds.start + Int64((val.translation.width / store.pixelsPerFrame).rounded()))
                     let bypassSnap = snapModifierBypassed()
@@ -1150,7 +1169,7 @@ private struct InteractiveClipBlock: View {
                     guard store.activeTool == .select && !track.locked else { store.dragPreview = nil; return }
                     let delta = store.dragPreview?.moveDeltaFrames ?? 0
                     let targetTrack = store.dragPreview?.targetTrackId ?? clip.trackId
-                    store.dragPreview = nil
+                    defer { store.dragPreview = nil }
                     let newStart = max(0, bounds.start + delta)
                     if newStart == bounds.start && targetTrack == clip.trackId { return }
                     if !store.otherSelectedClips.isEmpty && store.isClipSelected(clipId) {
@@ -1203,7 +1222,7 @@ private struct InteractiveClipBlock: View {
         .onDisappear {
             // A cancelled gesture or a view exit (scroll-out, model refresh)
             // must not leave a stale ghost: clear only this clip's own
-            // preview. Successful drags already nilled it before committing.
+            // preview. A successful drag releases its protection after the commit.
             if store.dragPreview?.activeClipId == clipId {
                 store.dragPreview = nil
                 store.dragCancelled = false

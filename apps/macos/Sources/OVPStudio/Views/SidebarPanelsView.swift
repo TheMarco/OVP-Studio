@@ -488,8 +488,14 @@ struct SidebarPanelsView: View {
                                         .foregroundStyle(rc.runId != nil ? StudioTheme.pendingAmber : StudioTheme.studioCyan)
                                     Spacer()
                                     if let rid = rc.runId {
-                                        Button("Revert \(rid)") { store.revertRun(rid) }.disabled(store.activeBranch != "main")
-                                            .buttonStyle(.bordered)
+                                        Menu("Revert…") {
+                                            Button("This revision · r\(rc.revision)") { store.revertRun(rid, part: .revision(rc.revision)) }
+                                            Button("Audio mix in this run") { store.revertRun(rid, part: .audio) }
+                                            Button("Entire run") { store.revertRun(rid) }
+                                        }
+                                            .disabled(store.activeBranch != "main")
+                                            .help(rid)
+                                            .fixedSize()
                                             .tint(StudioTheme.dangerRed)
                                             .controlSize(.mini)
                                             .accessibilityHint("Selectively reverts this run, keeping later human edits")

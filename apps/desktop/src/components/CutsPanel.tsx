@@ -50,10 +50,11 @@ export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, com
   </div>;
 }
 
-export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision}: {
+export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision,native}: {
+  native: boolean;
   history: Receipt[];
   activeBranch: string;
-  onRevertRun: (runId:string) => void;
+  onRevertRun: (runId:string, part?: number | 'audio') => void;
   onRestoreRevision: (revision:number) => void;
 }) {
   return <>
@@ -72,11 +73,15 @@ export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision
           history.map((rc) => (
             <div key={`${rc.revision}-${rc.transactionId}`} className="diff-item">
               <div className="card-title-row">
-                <strong>
+                <strong title={rc.runId} style={{overflowWrap:'anywhere'}}>
                   r{rc.revision} • {rc.actor}
-                  {rc.runId ? ` (${rc.runId})` : ''}
+                  {rc.runId ? ' (' + (rc.runId.startsWith('live_') ? rc.runId.slice(0, 12) : rc.runId) + ')' : ''}
                 </strong>
-                <div style={{ display: 'flex', gap: '4px' }}>
+                <div style={{ display: 'flex', gap: '4px', flexWrap:'wrap' }}>
+                  {native && rc.runId && activeBranch === 'main' && <>
+                    <button type="button" className="btn btn-sm" onClick={() => onRevertRun(rc.runId!, rc.revision)}>Revert r{rc.revision}</button>
+                    <button type="button" className="btn btn-sm" title="Revert whole mix-only edits in this run" onClick={() => onRevertRun(rc.runId!, 'audio')}>Revert mix</button>
+                  </>}
                   {rc.runId && (
                     <button type="button" className="btn btn-sm btn-danger" disabled={activeBranch !== 'main'} onClick={() => onRevertRun(rc.runId!)}>
                       Revert Run

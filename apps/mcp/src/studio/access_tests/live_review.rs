@@ -1,0 +1,692 @@
+use super::*;
+fn two() -> (Studio, Value) {
+    let s = Studio::new(AccessMode::Autonomous);
+    let media = s.import("main");
+    let id = media["assets"][0]["assetId"].clone();
+    let mut insert = s.edit(&id, "main", 1);
+    let mut other = insert["transaction"]["operations"][0].clone();
+    other["clipId"] = json!("ending");
+    other["clip"]["start"] = json!(48);
+    insert["transaction"]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(other);
+    assert_eq!(s.call("project_commit", insert)["revision"], 2);
+    (s, id)
+}
+fn tx(id: &str, base: i64, op: Value) -> Value {
+    json!({"transaction":{"projectId":"film","branchId":"main","apiVersion":ovp_format::V5_SCHEMA_VERSION,
+            "baseRevision":base,"transactionId":id,"description":"x","operations":[op]}})
+}
+fn mv(clip: &str, start: i64) -> Value {
+    json!({"op":"clip.move","sequenceId":"main","clipId":clip,"trackId":"v1","start":start})
+}
+fn fx(clip: &str) -> Value {
+    json!({"op":"effect.put","sequenceId":"main","clipId":clip,"effectId":"fx","index":0,
+            "effect":{"type":"color.exposure","version":"1.0.0","enabled":true,"params":{"stops":0.75}}})
+}
+fn import(s: &Studio, name: &str, branch: &str) -> Value {
+    let src = s.source.with_file_name(name);
+    let mut b = fs::read(&s.source).unwrap();
+    // distinct bytes: append an empty 'free' atom
+    b.extend_from_slice(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']);
+    fs::write(&src, b).unwrap();
+    let q = s.call(
+        "media_import",
+        json!({"projectId":"film","branchId":branch,"files":[src]}),
+    );
+    if q["requestId"].is_null() {
+        return q;
+    }
+    for _ in 0..50 {
+        let r = s.call("media_import_status", json!({"requestId":q["requestId"]}));
+        if r["status"] != "importing" {
+            return r;
+        }
+    }
+    q
+}
+fn ctl(s: &Studio, a: Value) -> Value {
+    let h = s.host.session.local_reviewer();
+    s.host
+        .session
+        .collaboration_request(&h, "main", &a)
+        .unwrap()
+}
+
+fn human(s: &Studio, request: Value) -> ovp_format::Receipt {
+    let session = &s.host.session;
+    session
+        .commit_tx(
+            &session.local_reviewer(),
+            &transaction::parse(&request).unwrap(),
+        )
+        .unwrap()
+}
+fn begin(s: &Studio) {
+    ctl(
+        s,
+        json!({"command":"begin","gestureId":"g","clipIds":["shot"]}),
+    );
+}
+
+#[test]
+fn import_during_drag_is_an_agent_write_on_both_cuts() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    begin(&s);
+    let a = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","task":"Import"}),
+    );
+    let r = import(&s, "two.mov", "main");
+    assert_eq!(r["revision"], 3, "{r}");
+    let row = session
+        .history_list(&h, "main", None, 1)
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(row.actor, s.agent.actor());
+    assert_eq!(row.run_id.as_deref(), a["runId"].as_str());
+    assert_eq!(
+        human(&s, tx("drop", 2, mv("shot", 2))).rebased_from,
+        Some(2)
+    );
+    assert_eq!(
+        s.call(
+            "branch_create",
+            json!({"projectId":"film","branchId":"alt","fromBranchId":"main"})
+        )["branchId"],
+        "alt"
+    );
+    session
+        .collaboration_request(
+            &h,
+            "alt",
+            &json!({"command":"begin","gestureId":"g2","clipIds":["shot"]}),
+        )
+        .unwrap();
+    let r = import(&s, "three.mov", "alt");
+    assert_eq!(r["added"], 1, "{r}");
+    assert_eq!(session.preview_head(&h, "main").unwrap().assets.len(), 2);
+}
+#[test]
+fn import_obeys_controls_and_cannot_smuggle_a_clip_edit() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let a = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main"}),
+    );
+    let grant = session
+        .paired_client(&s.pairing, Some(&s.agent.binding))
+        .unwrap();
+    let activity = session.import_activity(&grant, "main").unwrap();
+    let t = transaction::parse(&tx("bad", 2, mv("shot", 3))).unwrap();
+    assert_eq!(
+        session
+            .commit_approved_import(&grant, &t, &activity)
+            .unwrap_err()
+            .code,
+        ErrorCode::PermissionDenied
+    );
+    for command in ["pause", "cancel"] {
+        ctl(
+            &s,
+            json!({"command":command,"actor":a["actor"],"runId":a["runId"]}),
+        );
+        assert_eq!(import(&s, "two.mov", "main")["code"], "PERMISSION_DENIED");
+        assert_eq!(session.preview_head(&grant, "main").unwrap().revision, 2);
+    }
+}
+#[test]
+fn queued_import_does_not_outlive_its_cancelled_task() {
+    let s = Studio::new(AccessMode::Supervised);
+    let a = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","task":"Import"}),
+    );
+    let q = s.call(
+        "media_import",
+        json!({"projectId":"film","files":[s.source]}),
+    );
+    for command in ["cancel", "resume"] {
+        ctl(
+            &s,
+            json!({"command":command,"actor":a["actor"],"runId":a["runId"]}),
+        );
+    }
+    assert!(s
+        .project
+        .decide(q["requestId"].as_str().unwrap(), true, 0)
+        .is_err());
+    let status = s.call("media_import_status", json!({"requestId":q["requestId"]}));
+    assert_eq!(status["status"], "failed", "{status}");
+    let session = &s.host.session;
+    assert!(session
+        .preview_head(&session.local_reviewer(), "main")
+        .unwrap()
+        .assets
+        .is_empty());
+}
+#[test]
+fn dialogue_mix_can_cross_independent_picture_edits_in_either_order() {
+    let (s, _) = two();
+    let mut sound = s.clip.clone();
+    sound["trackId"] = json!("a1");
+    sound["length"] = json!(48000);
+    sound["sourceIn"] = json!({"n":0,"d":1});
+    sound["source"] = json!({"kind":"placeholder","mediaKind":"audio","brief":"Dialogue"});
+    let mut setup = tx(
+        "track",
+        2,
+        json!({
+            "op":"track.add","sequenceId":"main","trackId":"a1","index":1,
+            "track":{"name":"A1","kind":"audio","locked":false,"enabled":true,"mix":{"gainDb":0.0,"pan":0.0}}
+        }),
+    );
+    setup["transaction"]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "op":"clip.insert","sequenceId":"main","clipId":"voice","mode":"place","clip":sound
+        }));
+    human(&s, setup);
+    let mix = |gain: f64| json!({"op":"track.mix","sequenceId":"main","trackId":"a1","gainDb":gain,"pan":0.0});
+    begin(&s);
+    let start = ctl(&s, json!({"command":"status"}));
+    let r = s.call("project_commit", tx("mix", 3, mix(-3.)));
+    assert_eq!(r["revision"], 4, "{r}");
+    let status = ctl(
+        &s,
+        json!({"command":"status","sinceEvent":start["eventCursor"]}),
+    );
+    assert_eq!(
+        status["events"][2]["inputs"],
+        json!([{"sequenceId":"main","trackId":"a1","aspect":"mix"}])
+    );
+    let trim = |id: &str, to: i64| json!({"op":"clip.trim","sequenceId":"main","clipId":id,"edge":"tail","mode":"place","to":to});
+    assert_eq!(human(&s, tx("h", 3, trim("shot", 6))).rebased_from, Some(3));
+    let r = s.call("project_commit", tx("mix2", 4, mix(-5.)));
+    assert_eq!(r["rebasedFrom"], 4, "{r}");
+    assert_eq!(
+        s.call("project_commit", tx("stale", 4, mix(0.)))["code"],
+        "REVISION_CONFLICT"
+    );
+    ctl(
+        &s,
+        json!({"command":"begin","gestureId":"g","clipIds":["voice"]}),
+    );
+    assert_eq!(
+        s.call("project_commit", tx("protected", 6, mix(-2.)))["code"],
+        "REVISION_CONFLICT"
+    );
+    human(&s, tx("trim_voice", 6, trim("voice", 36000)));
+    ctl(&s, json!({"command":"end","gestureId":"g"}));
+    assert_eq!(
+        s.call("project_commit", tx("remeasure", 6, mix(-2.)))["code"],
+        "REVISION_CONFLICT"
+    );
+}
+#[test]
+fn commits_renew_the_run_but_not_the_reservation() {
+    let (s, _) = two();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let a = s.call(
+        "edit_reserve",
+        json!({"projectId":"film","branchId":"main","ttlSeconds":1,"clipIds":["ending"]}),
+    );
+    let r = s.call("project_commit", tx("a", 2, fx("ending")));
+    assert_eq!(r["runId"], a["runId"]);
+    let current = s.call("collaboration_status", scope.clone());
+    let p = &current["participants"][0];
+    assert!(p["expiresInMs"].as_u64().unwrap() > 240_000);
+    assert!(p["reservationExpiresInMs"].as_u64().unwrap() <= 1000);
+    assert_eq!(
+        s.call("project_commit", tx("b", 3, fx("shot")))["runId"],
+        a["runId"]
+    );
+    assert_eq!(s.call("activity_update", scope)["runId"], a["runId"]);
+}
+
+#[test]
+fn watch_recovers_on_return_to_original_without_leaking_status_while_paused() {
+    let s = Studio::new(AccessMode::Autonomous);
+    let mut watch =
+        json!({"method":"studio/watch","params":{"uri":"ovp://studio/timeline/film/main"}});
+    let read = |req: &Value| s.project.request(s.agent.clone(), req);
+    let first = read(&watch);
+    watch["params"]["instance"] = first["instance"].clone();
+    s.host.set_automatic_access(false);
+    assert_eq!(read(&watch), json!({"suspended":true}));
+    s.host.set_automatic_access(true);
+    assert_eq!(read(&watch), first);
+}
+
+#[test]
+fn undo_targets_the_human_move_and_keeps_the_background_grade() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    human(&s, tx("move", 2, mv("shot", 3)));
+    assert_eq!(
+        s.call("project_commit", tx("grade", 3, fx("ending")))["revision"],
+        4
+    );
+    assert_eq!(
+        session.step_history(&h, "main", false, 3).unwrap_err().code,
+        ErrorCode::RevisionConflict
+    );
+    session.step_history(&h, "main", false, 4).unwrap();
+    let check = |start| {
+        let p = session.preview_head(&h, "main").unwrap();
+        let clips = &p.sequences["main"].clips;
+        assert_eq!(clips["shot"].start, start);
+        assert!(clips["ending"].effects.contains_key("fx"));
+    };
+    check(0);
+    assert_eq!(
+        session.step_history(&h, "main", false, 5).unwrap_err().code,
+        ErrorCode::NoUndo
+    );
+    assert_eq!(
+        s.call("project_commit", tx("move_other", 5, mv("ending", 70)))["revision"],
+        6
+    );
+    session.step_history(&h, "main", true, 6).unwrap();
+    check(3);
+    let after = session.preview_head(&h, "main").unwrap();
+    assert_eq!(after.sequences["main"].clips["ending"].start, 70);
+    assert_eq!(
+        s.call("project_commit", tx("dependent", 7, mv("shot", 8)))["revision"],
+        8
+    );
+    assert_eq!(
+        session.step_history(&h, "main", false, 8).unwrap_err().code,
+        ErrorCode::RevertConflict
+    );
+    check(8);
+}
+
+#[test]
+fn alternate_undo_recovers_agent_removal_after_the_human_move() {
+    let (s, _) = two();
+    assert_eq!(
+        s.call(
+            "branch_create",
+            json!({"projectId":"film","branchId":"alt","fromBranchId":"main"})
+        )["branchId"],
+        "alt"
+    );
+    let alt = |id: &str, base, op| {
+        let mut edit = tx(id, base, op);
+        edit["transaction"]["branchId"] = json!("alt");
+        edit
+    };
+    human(&s, alt("move", 2, mv("shot", 3)));
+    let r = s.call(
+        "project_commit",
+        alt(
+            "lift",
+            3,
+            json!({"op":"clip.remove","sequenceId":"main","clipId":"ending","mode":"lift"}),
+        ),
+    );
+    assert_eq!(r["revision"], 4, "{r}");
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    for (rev, redo, start, ending) in [
+        (4, false, 0, false),
+        (5, false, 0, true),
+        (6, true, 0, false),
+        (7, true, 3, false),
+    ] {
+        session.step_history(&h, "alt", redo, rev).unwrap();
+        let p = session.preview_head(&h, "alt").unwrap();
+        let clips = &p.sequences["main"].clips;
+        assert_eq!(clips["shot"].start, start);
+        assert_eq!(clips.contains_key("ending"), ending);
+    }
+    assert_eq!(session.preview_head(&h, "main").unwrap().revision, 2);
+}
+
+#[test]
+fn undo_crosses_an_agent_track_add_and_names_a_real_blocker() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    human(&s, tx("move", 2, mv("shot", 3)));
+    let track = |id: &str| json!({"op":"track.add","sequenceId":"main","trackId":id,"index":1,"track":{"name":id,"kind":"audio","locked":false,"enabled":true,"mix":{"gainDb":0.0,"pan":0.0}}});
+    let task = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","task":"Prepare dialogue"}),
+    );
+    let r = s.call("project_commit", tx("dialogue", 3, track("a1")));
+    assert_eq!(r["revision"], 4, "{r}");
+    // Revert the run before touching Undo. Undoing that reversal must
+    // restore the track without trapping the earlier move behind it.
+    session
+        .revert_run(&h, "main", task["runId"].as_str().unwrap(), 4, true, None)
+        .unwrap();
+    assert!(!session.preview_head(&h, "main").unwrap().sequences["main"]
+        .tracks
+        .contains_key("a1"));
+    for (rev, redo, start) in [(5, false, 3), (6, false, 0), (7, true, 3)] {
+        session.step_history(&h, "main", redo, rev).unwrap();
+        let p = session.preview_head(&h, "main").unwrap();
+        let seq = &p.sequences["main"];
+        assert_eq!(seq.clips["shot"].start, start);
+        assert!(seq.tracks.contains_key("a1"));
+        assert_eq!(seq.track_order, ["v1", "a1"]);
+    }
+    assert_eq!(
+        s.call("project_commit", tx("color_pass", 8, fx("shot")))["revision"],
+        9
+    );
+    assert_eq!(
+        s.call("project_commit", tx("unrelated", 9, track("a2")))["revision"],
+        10
+    );
+    let err = session.step_history(&h, "main", false, 10).unwrap_err();
+    assert_eq!(err.code, ErrorCode::RevertConflict);
+    for key in ["color_pass", "r9", "effect.put", s.agent.actor().as_str()] {
+        assert!(err.message.contains(key), "{}", err.message);
+    }
+    assert_eq!(session.preview_head(&h, "main").unwrap().revision, 10);
+}
+
+#[test]
+fn import_approval_survives_task_changes_without_switching_runs() {
+    for release in [false, true] {
+        let s = Studio::new(AccessMode::Supervised);
+        let scope = json!({"projectId":"film","branchId":"main"});
+        let first = release.then(|| {
+            s.call("activity_update", scope.clone())["runId"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        });
+        let q = s.call(
+            "media_import",
+            json!({"projectId":"film","files":[s.source]}),
+        );
+        assert_eq!(q["status"], "awaitingApproval", "{q}");
+        if let Some(id) = &first {
+            s.call(
+                "edit_release",
+                json!({"projectId":"film","branchId":"main","runId":id}),
+            );
+        }
+        let next = s.call("activity_update", scope);
+        assert!(next["runId"].is_string());
+        assert_ne!(first.as_deref(), next["runId"].as_str());
+        s.project
+            .decide(q["requestId"].as_str().unwrap(), true, 0)
+            .unwrap();
+        let status = s.call("media_import_status", json!({"requestId":q["requestId"]}));
+        assert_eq!(status["added"], 1, "{status}");
+        let session = &s.host.session;
+        let row = session
+            .history_list(&session.local_reviewer(), "main", None, 1)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(row.actor, s.agent.actor());
+        assert_eq!(row.run_id, first);
+    }
+}
+
+#[test]
+fn event_cursor_recovers_transient_work_conflicts_and_commits_once() {
+    let (s, _) = two();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let first = s.call("collaboration_status", scope.clone());
+    let read = |start: &Value| {
+        s.call("timeline_changes",json!({
+        "projectId":"film","branchId":"main","sinceRevision":start["revision"],"sinceEvent":start["eventCursor"]
+    }))
+    };
+    let kinds = |v: &Value| {
+        v["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["event"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    begin(&s);
+    ctl(&s, json!({"command":"end","gestureId":"g"}));
+    let between = read(&first);
+    assert_eq!(between["changes"], json!([]));
+    assert_eq!(kinds(&between), ["edit.started", "edit.cancelled"]);
+    assert_eq!(between["events"][1]["clipIds"], json!(["shot"]));
+    let task = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","task":"Review"}),
+    );
+    s.call("activity_update", scope.clone()); // A heartbeat alone is silent.
+    begin(&s);
+    let edit = tx("color", 2, fx("shot"));
+    let protected = s.call("collaboration_status", scope.clone());
+    for tool in ["conflict_inspect", "edit_replan"] {
+        assert_eq!(s.call(tool, edit.clone())["safe"], false);
+    }
+    assert_eq!(read(&protected)["events"], json!([]));
+    assert_eq!(
+        s.call("project_commit", edit.clone())["code"],
+        "REVISION_CONFLICT"
+    );
+    ctl(&s, json!({"command":"end","gestureId":"g"}));
+    assert_eq!(s.call("project_commit", edit.clone())["revision"], 3);
+    assert_eq!(s.call("project_commit", edit)["revision"], 3);
+    let changes = read(&between);
+    assert_eq!(
+        kinds(&changes),
+        [
+            "edit.started",
+            "agent.activity",
+            "edit.started",
+            "conflict.detected",
+            "edit.cancelled",
+            "edit.committed",
+            "timeline.changed",
+            "analysis.invalidated"
+        ]
+    );
+    assert_eq!(changes["events"][5]["runId"], task["runId"]);
+    assert_eq!(changes["events"][5]["transactionId"], "color");
+    assert_eq!(
+        changes["events"][6]["paths"],
+        changes["changes"][0]["paths"]
+    );
+    assert_eq!(changes["events"][7]["revision"], 3);
+    assert_eq!(changes["events"][7]["scope"], "inputs");
+    assert_eq!(
+        changes["events"][7]["inputs"],
+        json!([{"sequenceId":"main","clipId":"shot","aspect":"effects"}])
+    );
+    assert_eq!(read(&changes)["events"], json!([]));
+    begin(&s);
+    human(&s, tx("drag", 3, mv("shot", 4)));
+    ctl(&s, json!({"command":"end","gestureId":"g"}));
+    let saved = read(&changes);
+    assert_eq!(
+        kinds(&saved),
+        [
+            "edit.started",
+            "edit.committed",
+            "timeline.changed",
+            "analysis.invalidated"
+        ]
+    );
+    assert_eq!(saved["events"][1]["gestureId"], "g");
+    ctl(
+        &s,
+        json!({"command":"cancel","actor":task["actor"],"runId":task["runId"]}),
+    );
+    let current = read(&saved);
+    assert_eq!(kinds(&current), ["edit.cancelled", "agent.activity"]);
+    assert_eq!(current["events"][1]["action"], "cancel");
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    let local = session
+        .collaboration_request(
+            &h,
+            "main",
+            &json!({"command":"status","sinceEvent":saved["eventCursor"]}),
+        )
+        .unwrap();
+    assert_eq!(local["events"], current["events"]);
+    session.step_history(&h, "main", false, 4).unwrap();
+    let undone = read(&current);
+    assert_eq!(
+        kinds(&undone),
+        ["edit.committed", "timeline.changed", "analysis.invalidated"]
+    );
+    assert_eq!(undone["revision"], 5);
+}
+
+#[test]
+fn cut_scoped_cursors_report_gaps_without_replaying_other_cuts() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let first = s.call("collaboration_status", scope.clone());
+    s.call(
+        "branch_create",
+        json!({"projectId":"film","branchId":"alt","fromBranchId":"main"}),
+    );
+    let alt = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"alt","task":"Private cut"}),
+    );
+    let wrong=s.call("timeline_changes",json!({"projectId":"film","branchId":"main","sinceRevision":2,"sinceEvent":alt["eventCursor"]}));
+    assert_eq!(wrong["eventsResyncRequired"], true, "{wrong}");
+    assert_eq!(wrong["events"], json!([]));
+    assert_eq!(wrong["eventCursor"], first["eventCursor"]);
+    for i in 0..130 {
+        for cmd in ["begin", "end"] {
+            session
+                .collaboration_request(
+                    &h,
+                    "main",
+                    &json!({"command":cmd,"gestureId":format!("g{i}"),"clipIds":["shot"]}),
+                )
+                .unwrap();
+        }
+    }
+    let gap=s.call("timeline_changes",json!({"projectId":"film","branchId":"main","sinceRevision":2,"sinceEvent":first["eventCursor"]}));
+    assert_eq!(gap["resyncRequired"], true);
+    assert_eq!(gap["eventsResyncRequired"], true);
+    assert_eq!(gap["events"], json!([]));
+    let legacy = s.call(
+        "timeline_changes",
+        json!({"projectId":"film","branchId":"main","sinceRevision":2}),
+    );
+    assert_eq!(legacy["resyncRequired"], false);
+    assert_eq!(legacy["changes"], json!([]));
+    assert!(legacy.get("events").is_none());
+    let start = s.call("collaboration_status", scope);
+    begin(&s);
+    let next = s.call(
+        "collaboration_status",
+        json!({"projectId":"film","branchId":"main","sinceEvent":start["eventCursor"]}),
+    );
+    assert_eq!(next["events"][0]["event"], "edit.started");
+}
+
+#[test]
+fn saved_ripple_uses_the_drag_even_when_its_clip_falls_out_of_the_receipt() {
+    let (s, asset) = two();
+    let base = s.edit(&asset, "main", 2)["transaction"]["operations"][0].clone();
+    let mut seed = tx("seed", 2, json!({}));
+    seed["transaction"]["operations"] = Value::Array(
+        (0..200)
+            .map(|i| {
+                let mut op = base.clone();
+                op["clipId"] = json!(format!("c{i:03}"));
+                op["clip"]["start"] = json!(100 + i * 10);
+                op
+            })
+            .collect(),
+    );
+    human(&s, seed);
+    let cursor = ctl(&s, json!({"command":"status"}))["eventCursor"].clone();
+    begin(&s);
+    ctl(
+        &s,
+        json!({"command":"begin","gestureId":"other","clipIds":["c000"]}),
+    );
+    let rc = human(
+        &s,
+        tx(
+            "trim",
+            3,
+            json!({"op":"clip.trim","sequenceId":"main",
+        "clipId":"shot","edge":"tail","mode":"ripple","delta":-1}),
+        ),
+    );
+    assert!(rc.path_count.unwrap() > rc.paths.len());
+    for g in ["g", "other"] {
+        ctl(&s, json!({"command":"end","gestureId":g}));
+    }
+    let changes = s.call(
+        "timeline_changes",
+        json!({"projectId":"film","branchId":"main",
+        "sinceRevision":3,"sinceEvent":cursor}),
+    );
+    let events = changes["events"].as_array().unwrap();
+    assert_eq!(events[2]["event"], "edit.committed");
+    assert_eq!(events[2]["gestureId"], "g");
+    assert_eq!(events[4]["event"], "analysis.invalidated");
+    assert_eq!(events[4]["scope"], "cut");
+    assert_eq!(events[4]["reason"], "truncated");
+    assert!(events[4]["inputs"].is_null());
+    assert_eq!(events[5]["event"], "edit.cancelled");
+    assert_eq!(events[5]["gestureId"], "other");
+    assert_eq!(events.len(), 6);
+}
+
+#[test]
+fn drag_matches_its_transaction_even_with_another_edit_on_the_same_clip() {
+    let (s, _) = two();
+    let before = ctl(&s, json!({"command":"status"}));
+    ctl(
+        &s,
+        json!({"command":"begin","gestureId":"left","transactionId":"drop","clipIds":["shot"]}),
+    );
+    human(
+        &s,
+        tx(
+            "label",
+            2,
+            json!({"op":"clip.rename","sequenceId":"main","clipId":"shot","name":"Intro"}),
+        ),
+    );
+    human(&s, tx("nudge", 3, mv("shot", 2)));
+    human(&s, tx("drop", 4, mv("shot", 4)));
+    ctl(&s, json!({"command":"end","gestureId":"left"}));
+    let status = ctl(
+        &s,
+        json!({"command":"status","sinceEvent":before["eventCursor"]}),
+    );
+    let events = status["events"].as_array().unwrap();
+    let commits: Vec<_> = events
+        .iter()
+        .filter(|e| e["event"] == "edit.committed")
+        .map(|e| (&e["transactionId"], &e["gestureId"]))
+        .collect();
+    assert_eq!(
+        json!(commits),
+        json!([["label", null], ["nudge", null], ["drop", "left"]])
+    );
+    assert!(!events.iter().any(|e| e["event"] == "edit.cancelled"));
+    let invalidations: Vec<_> = events
+        .iter()
+        .filter(|e| e["event"] == "analysis.invalidated")
+        .map(|e| &e["revision"])
+        .collect();
+    assert_eq!(json!(invalidations), json!([4, 5]));
+}
