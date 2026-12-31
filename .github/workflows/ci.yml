@@ -133,7 +133,7 @@ jobs:
 
       - name: Test core Rust crates, Suite/IO & portable wgpu compile check
         run: |
-          cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
           cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           cargo check --locked -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
@@ -231,7 +231,7 @@ jobs:
         shell: msys2 {0}
         run: |
           set -e
-          cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
           cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh
