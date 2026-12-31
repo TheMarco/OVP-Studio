@@ -381,10 +381,16 @@ private struct TimelineRulerCanvas: View {
 
         Canvas { ctx, size in
             let maxF = Int(ceil((size.width + offset) / store.pixelsPerFrame))
-            for agent in store.participants {
-                if let lo = agent.startFrame, let hi = agent.endFrame {
-                    let x = CGFloat(lo) * store.pixelsPerFrame - offset
-                    ctx.fill(Path(CGRect(x: x, y: size.height - 3, width: CGFloat(hi - lo) * store.pixelsPerFrame, height: 3)), with: .color(agent.color))
+            let ranged = store.participants.filter { $0.startFrame != nil && $0.endFrame != nil }
+            let stripe = min(3, 12 / CGFloat(max(1, ranged.count)))
+            for (row, agent) in ranged.enumerated() {
+                guard let lo = agent.startFrame, let hi = agent.endFrame else { continue }
+                let x = max(0, CGFloat(lo) * store.pixelsPerFrame - offset)
+                let end = min(size.width, CGFloat(hi) * store.pixelsPerFrame - offset)
+                if end > x {
+                    let rect = CGRect(x: x, y: size.height - CGFloat(row + 1) * stripe,
+                                      width: end - x, height: stripe)
+                    ctx.fill(Path(rect), with: .color(agent.color.opacity(agent.paused ? 0.45 : 1)))
                 }
             }
             for (id, marker) in store.sequence?.markers ?? [:] where !id.hasPrefix("music_beat_") {
@@ -669,6 +675,12 @@ private struct TimelineTrackLane: View {
                 }
             }
 
+            if store.showAgentPreviews, !store.participants.isEmpty, let revision = store.project?.revision {
+                AgentOutlines(agents: store.participants, revision: revision, trackId: trackId,
+                              frames: frames, scale: store.pixelsPerFrame, width: width, height: height)
+                    .allowsHitTesting(false)
+            }
+
             // Pending Agent Proposal Draft Overlays (Diagonal Hatching + Solid Amber Edge)
             ForEach(overlays) { ov in
                 let hx = CGFloat(ov.hatchStartFrame) * store.pixelsPerFrame
@@ -689,6 +701,53 @@ private struct TimelineTrackLane: View {
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)
+    }
+}
+
+// Keep agent hints inside the existing lane. A suggested move must never
+// enlarge the timeline, intercept a trim, or move the scroll position.
+private struct AgentOutlines: View {
+    let agents: [Collaborator]
+    let revision: Int64
+    let trackId: String
+    let frames: Range<Int64>
+    let scale: CGFloat
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let active = agents.filter { $0.previewRevision == revision && !$0.paused }
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(active.enumerated()), id: \.element.id) { row, agent in
+                ForEach(agent.preview, id: \.clipId) { item in
+                    if item.trackId == trackId, item.startFrame < frames.upperBound, item.endFrame > frames.lowerBound {
+                        let x = CGFloat(item.startFrame) * scale
+                        let end = min(width, CGFloat(item.endFrame) * scale)
+                        let inset = 2 + CGFloat(row % 6) * 2
+                        if end > x {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(agent.color.opacity(0.12))
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(agent.color,
+                                    style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                                .overlay(alignment: .leading) {
+                                    if end - x > 66 {
+                                        Text("Pending · \(agent.label)")
+                                            .font(.system(size: 9, weight: .semibold))
+                                            .foregroundStyle(agent.color)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 4)
+                                            .background(StudioTheme.bgHeader)
+                                            .padding(3)
+                                    }
+                                }
+                                .frame(width: end - x, height: max(2, height - 2 * inset))
+                                .offset(x: x, y: inset)
+                                .accessibilityLabel("Pending \(agent.label) edit to \(item.clipId), frames \(item.startFrame) through \(item.endFrame - 1)")
+                        }
+                    }
+                }
+            }
+        }.frame(width: width, height: height, alignment: .topLeading).clipped()
     }
 }
 
@@ -1089,14 +1148,14 @@ private struct InteractiveClipBlock: View {
             }
         }
         .frame(width: widthPx, height: laneHeight - 10)
-        .overlay(alignment: .topLeading) {
-            HStack(spacing: 2) {
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 1) {
                 ForEach(store.participants.filter { $0.clipIds.contains(clipId) }) { agent in
-                    Circle().fill(agent.color).frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(Color.black.opacity(0.6)))
-                        .accessibilityLabel(agent.actor + " " + agent.task)
+                    Rectangle().fill(agent.color.opacity(agent.paused ? 0.45 : 1))
+                        .frame(height: 3)
+                        .accessibilityLabel(agent.label + " " + agent.task)
                 }
-            }.padding(3).allowsHitTesting(false)
+            }.padding(.horizontal, 3).padding(.bottom, 2).allowsHitTesting(false)
         }
         .opacity((!clip.enabled || !track.enabled) ? 0.42 : 1.0)
         .offset(x: leftPx, y: 5)

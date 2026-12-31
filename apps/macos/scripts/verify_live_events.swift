@@ -149,7 +149,20 @@ func verify() throws {
     try expect(replayed == saved && replay["resyncRequired"] as? Bool == false &&
                replay["revision"] as? Int == 2 && (replay["changes"] as? [JSON])?.count == 1,
                "Reconnected client missed Undo")
-    print("Live subscription, suspension, gesture, commit and relay restart with Undo passed")
+    let pending: JSON = ["clipId":"opening", "trackId":"v1", "startFrame":12, "endFrame":120]
+    let update = try next.tool("activity_update", ["task":"Trim the opening", "clipIds":["opening"],
+        "progress":0.5, "preview":[pending], "previewRevision":2])
+    let peer = (update["participants"] as? [JSON])?.first
+    let local = try unpack(ovp_studio_request_json(engine, #"{"command":"status","action":"collaboration"}"#, "main")) as? JSON
+    let visible = (local?["participants"] as? [JSON])?.first
+    try expect(peer?["pairingId"] == nil && visible?["pairingId"] as? String == pairing &&
+        visible?["colorIndex"] as? Int != nil && visible?["previewRevision"] as? Int == 2 &&
+        (visible?["preview"] as? [JSON])?.first?["endFrame"] as? Int == 120 &&
+        local?["revision"] as? Int == 2, "Editor presence disagrees with the paired task")
+    try unpack(ovp_pairing_revoke_json(engine, pairing))
+    let cleared = try unpack(ovp_studio_request_json(engine, #"{"command":"status","action":"collaboration"}"#,"main")) as? JSON
+    try expect((cleared?["participants"] as? [JSON])?.isEmpty == true, "Disconnected task remained visible")
+    print("Live subscription, suspension, gesture, relay restart with Undo, preview and disconnect passed")
 }
 
 do { try verify() }

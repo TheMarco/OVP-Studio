@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { confirm } from '@tauri-apps/plugin-dialog';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Collaborator } from './components/CollaborationBar';
 import { useProjectInvoke } from './projectIPC';
 
@@ -18,16 +19,23 @@ export function useCollaboration(native: boolean, projectId: string, branch: str
   const [participants, setParticipants] = useState<Collaborator[]>([]);
   const gesture = useRef<string | null>(null);
   const generation = useRef(0);
+  const scope = JSON.stringify([projectId, branch]);
+  const activeScope = useRef(scope);
+  useLayoutEffect(() => {
+    activeScope.current = scope;
+    setParticipants([]);
+    return () => { activeScope.current = ''; };
+  }, [scope]);
   const eventCursors = useRef(new Map<string, string>());
   const onStatus = useRef(reconcile);
   onStatus.current = reconcile;
   const send = useCallback((command: string, fields: Request = {}) => {
-    const serial = ++generation.current;
-    const key = JSON.stringify([projectId, branch]);
+    const key = scope;
+    const serial = activeScope.current === key ? ++generation.current : -1;
     const sinceEvent = command === 'status' ? eventCursors.current.get(key) : undefined;
     return invoke<Status>('studio_request', {branch, body: {action: 'collaboration', projectId, command, sinceEvent, ...fields}})
       .then(status => {
-        if (serial !== generation.current) return;
+        if (serial !== generation.current || activeScope.current !== key) return;
         if (command === 'status') {
           eventCursors.current.set(key, status.eventCursor);
           onStatus.current(status.revision, !!status.eventsResyncRequired);
@@ -36,15 +44,18 @@ export function useCollaboration(native: boolean, projectId: string, branch: str
           }
         }
         // Countdown fields change at every poll. Only render visible changes.
-        const next = status.participants.map(({actor, label, runId, task, progress, clipIds, startFrame, endFrame, paused, reserved}) =>
-          ({actor, label, runId, task, progress, clipIds, startFrame, endFrame, paused, reserved}));
+        const next = status.participants.map((c): Collaborator => ({
+          actor: c.actor, label: c.label, runId: c.runId, pairingId: c.pairingId, colorIndex: c.colorIndex,
+          task: c.task, progress: c.progress, clipIds: c.clipIds, startFrame: c.startFrame, endFrame: c.endFrame,
+          paused: c.paused, cancelled: c.cancelled, reserved: c.reserved,
+          preview: c.preview, previewRevision: c.previewRevision,
+        }));
         setParticipants(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
       });
-  }, [invoke, projectId, branch, notify]);
+  }, [invoke, projectId, branch, notify, scope]);
 
   useEffect(() => {
     if (!native) return;
-    setParticipants([]);
     let stopped = false;
     let timer: number;
     async function poll() {
@@ -75,8 +86,19 @@ export function useCollaboration(native: boolean, projectId: string, branch: str
     };
   }
 
-  function control({actor, runId}: Collaborator, command: string) {
-    void send(command, {actor, runId}).catch(e => notify('err', String(e)));
+  async function control({actor, runId, label, pairingId}: Collaborator, command: string) {
+    try {
+      if (command === 'disconnect') {
+        if (!pairingId || !await confirm(
+          `Revoke ${label}’s access to all cuts in this project? Saved edits stay in place. Reconnecting requires approval.`,
+          {title: 'Disconnect agent', okLabel: 'Disconnect', cancelLabel: 'Keep connected'},
+        ) || activeScope.current !== scope) return;
+        await invoke('pairing_revoke_grant', {pairingId});
+        if (activeScope.current === scope) await send('status');
+      } else {
+        await send(command, {actor, runId});
+      }
+    } catch (e) { notify('err', String(e)); }
   }
 
   return {participants, gesture, begin, control};

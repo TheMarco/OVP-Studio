@@ -153,3 +153,45 @@
 .studio-shell.with-presence {
   grid-template-rows: 48px auto minmax(270px, 1fr) minmax(208px, 37vh) 28px;
 }
+
+.live-participant + .live-participant {
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.agent-range, .agent-targets, .agent-outline {
+  position: absolute;
+  pointer-events: none;
+}
+
+.agent-targets {
+  display: flex;
+  gap: 1px;
+  inset: auto 3px 2px;
+  height: 3px;
+  z-index: 1;
+}
+
+.agent-targets i { flex: 1; }
+
+.agent-outline {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1.5px dashed currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: var(--radius-sm);
+  z-index: 2;
+}
+
+.agent-outline span {
+  margin: 2px;
+  padding: 1px 4px;
+  background: var(--bg-surface);
+  font-size: 10px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

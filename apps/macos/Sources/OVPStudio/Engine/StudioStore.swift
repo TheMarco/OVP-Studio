@@ -418,6 +418,7 @@ final class StudioStore {
         _ = commitOperations(description: "Set \(param) on \(ops.count) selected clips", operations: ops)
     }
     private(set) var participants: [Collaborator] = []
+    var showAgentPreviews = true
     private var dragAnchor: (id: String, revision: Int64)?
     private var pendingSlipIds = Set<String>()
     private var eventCursors: [String: String] = [:]
@@ -482,6 +483,20 @@ final class StudioStore {
     }
 
     func controlParticipant(_ agent: Collaborator, _ command: String) {
+        if command == "disconnect" {
+            guard let id = agent.pairingId else { return }
+            let alert = NSAlert()
+            alert.messageText = "Disconnect \(agent.label)?"
+            alert.informativeText = "This revokes access to every cut in this project. Saved edits stay in place. Reconnecting requires approval."
+            alert.addButton(withTitle: "Keep connected")
+            alert.addButton(withTitle: "Disconnect")
+            guard alert.runModal() == .alertSecondButtonReturn,
+                  participants.contains(where: { $0.pairingId == id }) else { return }
+            revokeAgentGrant(pairingId: id)
+            if let agentError { errorMessage = agentError }
+            collaboration("status")
+            return
+        }
         collaboration(command, ["actor": agent.actor, "runId": agent.runId])
     }
     var selectedProposalId: String?
@@ -2751,7 +2766,7 @@ final class StudioStore {
     /// Commit the selection only after the requested snapshot is available.
     /// A comparison and its decision always belong to the cut that was reviewed.
     @discardableResult
-    func switchBranch(_ branch: String, followAgent: Bool = false) -> Bool {
+    func switchBranch(_ branch: String) -> Bool {
         guard let eng = engine else { return false }
         let raw = callFfiRaw { ovp_snapshot_json(eng, branch) }
         let snapshot: ProjectModel
@@ -2790,7 +2805,7 @@ final class StudioStore {
         sourceViewer.keyCopy = [:]
         participants = []
         activeBranch = branch
-        if !followAgent { setOriginalAgentAccess(branch == "main") }
+        setOriginalAgentAccess(branch == "main")
         project = snapshot
         restorePlayhead(from: previous)
         currentFrame = min(currentFrame, max(0, totalFrames - 1))
@@ -3112,14 +3127,7 @@ final class StudioStore {
         let raw = callFfiRaw { ovp_mcp_inbox_json(engine) }
         guard case .success(let inbox) = decodeFfi(raw, as: Inbox.self) else { return }
         if let draft = inbox.draft {
-            if activeBranch == "main", participants.isEmpty, canLeaveProject, !playing, activeReview == nil,
-               !(NSApp.keyWindow?.firstResponder is NSTextView), switchBranch(draft, followAgent: true) {
-                seek(to: 0)
-                showCuts()
-                statusMessage = "Agent draft on timeline · Press Space to play. Original Cut unchanged."
-            } else {
-                statusMessage = "Agent draft ready in Cuts · \(CutName.display(draft))"
-            }
+            statusMessage = "Agent draft ready in Cuts · \(CutName.display(draft))"
         }
         let requests = inbox.requests
         guard requests != agentRequests else { return }

@@ -66,7 +66,7 @@
 <li>Choose <strong>Compare Cuts</strong> to see what changed. <strong>Merge into Original Cut</strong> opens a proposal in Agent Review. The Original Cut stays unchanged until you approve.</li>
 <li>If you switch away while comparing edits, choose <strong>Review on Original Cut</strong> and inspect the proposal again. Once approved, you can undo the whole merge in one step. Open <strong>History</strong> to see earlier revisions and restore an earlier edit of the Original Cut.</li>
 </ol>
-<p>Undo and redo apply to the active cut. Manually switching to an alternate pauses the agent connection. When Studio opens a new agent cut automatically, the agent can finish editing and exporting it. Check the viewing and agent targets in <strong>Cuts</strong> before allowing work on Original. <a href="#review">Learn how agent access works</a>.</p>
+<p>Undo and redo apply to the active cut. Switching to an alternate pauses the agent connection. Wait for the agent to finish editing and exporting before opening its cut. Check the viewing and agent targets in <strong>Cuts</strong> before allowing work on Original. <a href="#review">Learn how agent access works</a>.</p>
 <p>When moving to another computer, <a href="#collect">include history</a> to bring alternate cuts with you. That also shares private drafts and their media.</p>
 </section>
 <section id="media">
@@ -384,10 +384,12 @@
 <li>Choose <strong>Connect Agent</strong> in the toolbar. Click <strong>Install</strong> beside Claude Desktop (Mac and Windows), Claude Code, Cursor or Codex. You only need to do this once per app.</li>
 <li>Restart your agent or start a fresh session. Try “Make a 20-second reel from my Clips folder. Put it on the timeline and export a review movie.”</li>
 <li>Check the agent and project names. Choose <strong>Trusted</strong>, select the media folder and click <strong>Allow &amp; Remember</strong> for ongoing access. You can also choose a time limit. Decline connections you didn’t start.</li>
-<li>Studio opens the new cut when the first playable edit arrives and Original is idle. Press <strong>Space</strong> to watch. If you’re busy, find the reel in <a href="#cuts">Cuts</a>. Keep working there or use <strong>Merge into Original Cut</strong> when you want to bring the changes back.</li>
+<li>When the reel is ready, open it in <a href="#cuts">Cuts</a> and press <strong>Space</strong> to watch. Keep working there or use <strong>Merge into Original Cut</strong> when you want to bring the changes back.</li>
 </ol>
 <img class="guide-shot" src="../assets/review.webp" width="2960" height="1840" alt="A pending eight-frame dissolve in Agent Review" loading="lazy">
 <p>Choose <strong>Autonomous</strong> if you want the agent to edit Original directly. You can undo changes in History. Both Trusted and Autonomous allow imports from your selected folder and its subfolders, validated shader installation and new movies in the project’s Exports folder. Studio asks about imports from other locations. <strong>Supervised</strong> asks about every import batch, shader installation and export. Your chat app may ask for its own permissions.</p>
+<p>In builds with live collaboration, agents can announce their tasks above the viewer. Match the agent’s color to the strips on clips and the time ruler. A dashed outline shows a suggested position or trim. Choose <strong>Hide previews</strong> to hide these suggestions. They do not affect playback or export.</p>
+<p>Use <strong>Pause</strong> to stop new edits on this cut and <strong>Resume</strong> to allow them again. <strong>Cancel</strong> ends the current task and keeps edits paused. <strong>Disconnect</strong> removes the connection’s access to every cut in the project. Saved edits remain in History.</p>
 <p>For an explicit proposal, open <strong>Agent Review</strong> and choose <strong>Preview on Timeline</strong>. Watch the proposed edit in a separate cut. Choose <strong>Review on Original Cut</strong> to return and accept or reject the proposal. Previewing keeps it pending.</p>
 <p>Use <strong>Connect Agent</strong> to check access. Older connections stay Supervised. Choose <strong>Revoke</strong> to stop access or reconnect with different settings. Each project needs its own permission.</p>
 <p>If you moved Studio, click <strong>Reinstall</strong> beside your agent and restart the agent. If you opened Studio after starting your agent, ask it to inspect the open project again.</p>

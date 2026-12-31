@@ -67,6 +67,8 @@ impl Events {
             fields["startFrame"] = json!(lo);
             fields["endFrame"] = json!(hi);
         }
+        fields["colorIndex"] = json!(a.color_index);
+        fields["previewCount"] = json!(a.preview.len());
         self.push("agent.activity", actor, fields);
     }
 
@@ -139,6 +141,9 @@ impl Cut {
                     self.record(&rc, None);
                 }
                 if self.events.revision != Some(revision) {
+                    for agent in self.agents.values_mut() {
+                        agent.preview.clear();
+                    }
                     self.events = Events {
                         revision: Some(revision),
                         ..Events::default()
@@ -195,6 +200,11 @@ impl Cut {
             || rc.revision <= rc.previous_revision
         {
             return;
+        }
+        // Proposed positions are relative to a specific head. This includes
+        // history steps, accepted proposals and commits by other actors.
+        for agent in self.agents.values_mut() {
+            agent.preview.clear();
         }
         self.events.revision = Some(rc.revision);
         let clipped = rc.path_count.unwrap_or(rc.paths.len()) > rc.paths.len().min(MAX_TARGETS);

@@ -1,3 +1,10 @@
+export interface ClipPreview {
+  clipId: string;
+  trackId: string;
+  startFrame: number;
+  endFrame: number;
+}
+
 export interface Collaborator {
   actor: string;
   runId: string;
@@ -9,13 +16,20 @@ export interface Collaborator {
   endFrame?: number;
   paused: boolean;
   reserved: boolean;
+  colorIndex: number;
+  cancelled: boolean;
+  pairingId?: string;
+  previewRevision?: number;
+  preview: ClipPreview[];
 }
 
-type ControlAction = 'pause' | 'resume' | 'cancel';
+type ControlAction = 'pause' | 'resume' | 'cancel' | 'disconnect';
 
 interface CollaborationBarProps {
   participants: Collaborator[];
   onControl: (agent: Collaborator, action: ControlAction) => void;
+  showPreviews: boolean;
+  onTogglePreviews: () => void;
 }
 
 const PRESENCE_COLORS = [
@@ -27,14 +41,10 @@ const PRESENCE_COLORS = [
   '#87DE4D',
 ];
 
-export function collaboratorColor(actor: string): string {
-  const bytes = new TextEncoder().encode(actor);
-  let hash = 2166136261 >>> 0;
-  for (const byte of bytes) {
-    hash ^= byte;
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return PRESENCE_COLORS[hash % PRESENCE_COLORS.length];
+export function collaboratorColor(c: Collaborator): string {
+  const index = Number.isInteger(c.colorIndex) ? c.colorIndex : 0;
+  const count = PRESENCE_COLORS.length;
+  return PRESENCE_COLORS[((index % count) + count) % count];
 }
 
 function clampProgress(value: number): number {
@@ -42,13 +52,15 @@ function clampProgress(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function targetLabel(c: Collaborator): { short: string; full: string } | null {
-  if (c.clipIds.length > 0) {
-    const extra = c.clipIds.length > 1 ? ` +${c.clipIds.length - 1} more` : '';
-    return { short: `${c.clipIds[0]}${extra}`, full: `Target clips: ${c.clipIds.join(', ')}` };
-  }
+function clipTarget(c: Collaborator): { short: string; full: string } | null {
+  if (c.clipIds.length === 0) return null;
+  const short = c.clipIds.length > 1 ? `${c.clipIds.length} clips` : c.clipIds[0];
+  return { short, full: `Target clips: ${c.clipIds.join(', ')}` };
+}
+
+function frameTarget(c: Collaborator): { short: string; full: string } | null {
   if (c.startFrame !== undefined && c.endFrame !== undefined) {
-    return { short: `f${c.startFrame}\u2013f${c.endFrame}`, full: `Target frame range f${c.startFrame} to f${c.endFrame}` };
+    return { short: `f${c.startFrame}\u2013f${c.endFrame - 1}`, full: `From frame ${c.startFrame} up to, but excluding, frame ${c.endFrame}` };
   }
   if (c.startFrame !== undefined) {
     return { short: `f${c.startFrame}`, full: `Target start frame f${c.startFrame}` };
@@ -59,8 +71,66 @@ function targetLabel(c: Collaborator): { short: string; full: string } | null {
   return null;
 }
 
-export function CollaborationBar({ participants, onControl }: CollaborationBarProps) {
+function statusOf(c: Collaborator): 'Working' | 'Paused' | 'Cancelled' {
+  if (c.cancelled) return 'Cancelled';
+  if (c.paused) return 'Paused';
+  return 'Working';
+}
+
+function detailTitle(c: Collaborator): string {
+  const parts = [`${c.actor} \u2014 ${c.task}`, `Status: ${statusOf(c)}`];
+  const clips = clipTarget(c);
+  const frames = frameTarget(c);
+  if (clips) parts.push(clips.full);
+  if (frames) parts.push(frames.full);
+  if (typeof c.progress === 'number') {
+    parts.push(`Progress ${Math.round(clampProgress(c.progress) * 100)}%`);
+  }
+  if (c.preview.length > 0) {
+    parts.push(`${c.preview.length} pending preview${c.preview.length === 1 ? '' : 's'} (no saved changes)`);
+  }
+  if (c.reserved) parts.push('Reserved target');
+  return parts.join('\n');
+}
+
+const rowStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '6px',
+  flexShrink: 0,
+  minWidth: 0,
+  whiteSpace: 'nowrap',
+} as const;
+
+const labelStyle = {
+  fontWeight: 600,
+  color: 'var(--text-primary)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '120px',
+} as const;
+
+const taskStyle = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '220px',
+} as const;
+
+const pillStyle = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '160px',
+} as const;
+
+const controlsStyle = {
+  display: 'inline-flex',
+  gap: '4px',
+  flexShrink: 0,
+} as const;
+
+export function CollaborationBar({ participants, onControl, showPreviews, onTogglePreviews }: CollaborationBarProps) {
   if (participants.length === 0) return null;
+  const anyPreview = participants.some((c) => c.preview.length > 0);
 
   return (
     <section
@@ -69,7 +139,8 @@ export function CollaborationBar({ participants, onControl }: CollaborationBarPr
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '8px',
+        gap: '12px',
+        maxHeight: '38px',
         overflowX: 'auto',
         maxWidth: '100%',
         padding: '4px 12px',
@@ -79,23 +150,32 @@ export function CollaborationBar({ participants, onControl }: CollaborationBarPr
         color: 'var(--text-secondary)',
       }}
     >
+      {anyPreview && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onTogglePreviews}
+          aria-pressed={showPreviews}
+          title={showPreviews ? 'Hide pending preview outlines (no saved changes)' : 'Show pending preview outlines (no saved changes)'}
+          aria-label={showPreviews ? 'Hide pending preview outlines' : 'Show pending preview outlines'}
+          style={{ flexShrink: 0 }}
+        >
+          {showPreviews ? 'Hide previews' : 'Show previews'}
+        </button>
+      )}
       {participants.map((c) => {
-        const target = targetLabel(c);
-        const paused = c.paused;
+        const clips = clipTarget(c);
+        const frames = frameTarget(c);
+        const status = statusOf(c);
+        const resumable = c.paused || c.cancelled;
         return (
           <div
             key={c.runId}
             role="group"
-            aria-label={`${c.actor}: ${c.task}${paused ? ' (paused)' : ''}${c.reserved ? ' (reserved)' : ''}`}
-            title={`${c.actor} \u2014 ${c.task}`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              flexShrink: 0,
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-            }}
+            aria-label={`${c.actor}: ${c.task} (${status.toLowerCase()}${c.reserved ? ', reserved' : ''})`}
+            className="live-participant"
+            title={detailTitle(c)}
+            style={rowStyle}
           >
             <span
               aria-hidden="true"
@@ -105,25 +185,13 @@ export function CollaborationBar({ participants, onControl }: CollaborationBarPr
                 height: '8px',
                 borderRadius: '50%',
                 flexShrink: 0,
-                background: collaboratorColor(c.actor),
+                background: collaboratorColor(c),
               }}
             />
-            <span
-              style={{
-                fontWeight: 600,
-                color: 'var(--text-primary)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                maxWidth: '120px',
-              }}
-              title={c.actor}
-            >
+            <span style={labelStyle} title={c.actor}>
               {c.label}
             </span>
-            <span
-              style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '220px' }}
-              title={c.task}
-            >
+            <span style={taskStyle} title={c.task}>
               {c.task}
             </span>
             {typeof c.progress === 'number' && (
@@ -133,51 +201,66 @@ export function CollaborationBar({ participants, onControl }: CollaborationBarPr
                   max={1}
                   aria-label={`Task progress for ${c.actor}`}
                   title={`Progress ${Math.round(clampProgress(c.progress) * 100)}%`}
-                  style={{ width: '56px', height: '10px' }}
+                  style={{ width: '40px', height: '9px', accentColor: collaboratorColor(c) }}
                 />
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                   {Math.round(clampProgress(c.progress) * 100)}%
                 </span>
               </span>
             )}
-            {target && (
-              <span
-                className="pill mono"
-                title={target.full}
-                style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}
-              >
-                {target.short}
+            {clips && (
+              <span className="pill mono" title={clips.full} style={pillStyle}>
+                {clips.short}
               </span>
             )}
-            {paused && (
-              <span className="pill" title={`${c.actor}'s task is paused`}>
-                Paused
+            {frames && (
+              <span className="pill mono" title={frames.full} style={pillStyle}>
+                {frames.short}
               </span>
+            )}
+            {(resumable || c.progress == null) && (
+              <span className={status === 'Cancelled' ? 'pill pill-danger' : 'pill'}>{status}</span>
             )}
             {c.reserved && (
               <span className="pill pill-pending" title={`${c.actor} has reserved this target`}>
                 Reserved
               </span>
             )}
-            <span style={{ display: 'inline-flex', gap: '4px', flexShrink: 0 }}>
+            <span style={controlsStyle}>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => onControl(c, paused ? 'resume' : 'pause')}
-                title={paused ? `Resume ${c.actor}'s task: ${c.task}` : `Pause ${c.actor}'s task: ${c.task}`}
-                aria-label={`${paused ? 'Resume' : 'Pause'} task for ${c.actor}`}
+                onClick={() => onControl(c, resumable ? 'resume' : 'pause')}
+                title={resumable ? `Resume ${c.actor}'s task: ${c.task}` : `Pause ${c.actor}'s task: ${c.task}`}
+                aria-label={`${resumable ? 'Resume' : 'Pause'} task for ${c.actor}`}
               >
-                {paused ? 'Resume' : 'Pause'}
+                {resumable ? 'Resume' : 'Pause'}
               </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                onClick={() => onControl(c, 'cancel')}
-                title={`End ${c.label}’s task and block further edits on this cut until you resume.`}
-                aria-label={`Cancel task for ${c.actor}`}
-              >
-                Cancel
-              </button>
+              {!c.cancelled && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => onControl(c, 'cancel')}
+                  title={`End ${c.label}’s task and block further edits on this cut until you resume.`}
+                  aria-label={`Cancel task for ${c.actor}`}
+                >
+                  Cancel
+                </button>
+              )}
+              {c.pairingId !== undefined && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onControl(c, 'disconnect')}
+                  title={`Disconnect ${c.label} from this project`}
+                  aria-label={`Disconnect paired editor for ${c.actor}`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M12 2v10M6.5 5a9 9 0 1 0 11 0" />
+                  </svg>
+                </button>
+              )}
             </span>
           </div>
         );

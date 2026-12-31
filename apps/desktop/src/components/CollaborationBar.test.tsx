@@ -1,0 +1,55 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { CollaborationBar, type Collaborator } from './CollaborationBar';
+import { Timeline } from './Timeline';
+import type { Sequence } from '../types';
+
+const primary: Collaborator = {
+  actor: 'agent_one', runId: 'one', label: 'Editor A', task: 'Trim <opening>', colorIndex: 1,
+  clipIds: ['shot'], startFrame: 0, endFrame: 48, paused: false, cancelled: false,
+  reserved: false, progress: 0.25, pairingId: 'local-only', previewRevision: 4,
+  preview: [{ clipId: 'shot', trackId: 'v1', startFrame: 12, endFrame: 32 }],
+};
+const other: Collaborator = { ...primary, actor: 'agent_two', runId: 'two',
+  label: 'Editor B', colorIndex: 2, preview: [], previewRevision: undefined, pairingId: undefined };
+
+it('shows both targets and only offers disconnect for paired agents', () => {
+  const html = renderToStaticMarkup(<CollaborationBar participants={[primary, {
+    ...other, paused: true, cancelled: true,
+  }]} onControl={vi.fn()} showPreviews onTogglePreviews={vi.fn()} />);
+  expect(html).toContain('Trim &lt;opening&gt;');
+  expect(html).toContain('25%');
+  expect(html).toContain('shot');
+  expect(html).toContain('f0–f47');
+  expect(html).toContain('Hide previews');
+  expect(html).toContain('Resume task for agent_two');
+  expect(html).not.toContain('Cancel task for agent_two');
+  expect(html.match(/Disconnect paired editor/g)).toHaveLength(1);
+  expect(html).not.toContain('local-only');
+});
+
+it('keeps overlapping targets visible and hides stale or disabled outlines', () => {
+  const sequence: Sequence = {
+    name: 'Main', fps: { n: 24, d: 1 }, width: 1920, height: 1080, markers: {}, transitions: {},
+    trackOrder: ['v1'], tracks: { v1: { name: 'Picture', kind: 'video', enabled: true, locked: false } },
+    clips: { shot: { name: 'Opening', trackId: 'v1', source: { kind: 'generator' }, enabled: true,
+      start: 0, length: 48, sourceIn: { n: 0, d: 1 }, speed: { n: 1, d: 1 }, effects: {}, effectOrder: [] } },
+  };
+  const noop = vi.fn();
+  const render = (revision?: number, mode: 'list' | 'canvas' = 'canvas') => renderToStaticMarkup(<Timeline sequence={sequence} frame={6}
+    participants={[primary, other]} previewRevision={revision} tabView={{timeline:{mode,zoom:3,left:0}}} cutLabel="Original"
+    totalFrames={48} selection={['shot']} selectedClipId="shot" inFrame={null} outFrame={null}
+    showDraftOverlay={false} activeProposalTx={null} waveforms={{}} editMode="place" snapEnabled
+    onMoveClip={noop} onGesture={noop} onSelectClip={noop} onSeek={noop} onToggleEditMode={noop}
+    onToggleSnap={noop} onToggleDraftOverlay={noop} onSplitAtPlayhead={noop} onTrimClip={noop}
+    onDeleteClip={noop} onToggleTrackState={noop} />);
+  const html = render(4);
+  expect(html.match(/class="agent-range"/g)).toHaveLength(2);
+  expect(html).toContain('Pending Editor A edit to shot, frames 12 through 31');
+  expect(html).toContain('clip-selected');
+  expect(render(4, 'list')).toContain('Pending on v1 from frame 12 through 31');
+  expect(render(5, 'list')).not.toContain('Pending on v1');
+  expect(render(5)).not.toContain('agent-outline');
+  expect(render()).not.toContain('agent-outline');
+  expect(noop).not.toHaveBeenCalled();
+});

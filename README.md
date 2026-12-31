@@ -162,7 +162,7 @@ In Studio, open your project and keep Studio open. You can start with an empty t
 1. Choose **Connect Agent** in the toolbar. Click **Install** beside Claude Code, Cursor, Codex or, on Mac and Windows, Claude Desktop. Do this once per app.
 2. Restart your agent. Ask in its chat, “Make a 20-second reel from the best shots in this project. Put it on the timeline and export a review movie.”
 3. Confirm the project and agent names. Choose **Trusted** to let the agent build a playable alternate cut. Pick a media folder and **Allow & Remember** to work unattended. Only connect agents you recognize.
-4. Press **Space** to watch. Studio opens the new alternate when the Original Cut is idle. If you were busy, open the reel from **Cuts**. Keep editing it there or choose **Merge into Original Cut** when you want to bring it back. New movies go into the project’s **Exports** folder.
+4. When the reel is ready, open it from **Cuts** and press **Space** to watch. Keep editing it there or choose **Merge into Original Cut** when you want to bring it back. New movies go into the project’s **Exports** folder.
 
 **Autonomous** lets the agent edit Original directly. You can undo edits in History. Both Trusted and Autonomous can import from your chosen folder and its subfolders, install validated shaders and export new movies. Other import locations still ask. **Supervised** prompts for imports, shaders and exports. The agent client may have its own prompts.
 
@@ -172,9 +172,11 @@ Use **Connect Agent → Revoke** to end access or reconnect with different setti
 
 ### Edit alongside an agent in the development build
 
-With **Autonomous** access on Original, try asking your agent to “announce the task, reserve the interview audio and balance the dialogue while I trim the opening.” Agents that announce their work appear above the viewer. Colored dots mark clips and strips mark frame ranges. Dragging or trimming a clip takes priority over an agent reservation. Independent V5 edits can land while you work. Studio checks dependent edits again before saving them.
+With **Autonomous** access on Original, try asking your agent to “announce the task, reserve the interview audio and balance the dialogue while I trim the opening.” Agents that announce their work appear above the viewer with a name, task, status and any progress they report. Match the color under a clip or on the ruler to the agent. Shared clips and overlapping ranges can show several colors. Dragging or trimming a clip takes priority over an agent reservation. Independent V5 edits can land while you work. Studio checks dependent edits again before saving them.
 
-**Pause** blocks the agent’s timeline commits, media imports and proposals on that cut and releases its reservation. **Cancel** also ends the task and cancels pending imports. **Resume** allows new work. These controls last for this editor session. They cannot stop an external agent process or an export already running. Use **Connect Agent → Revoke** to remove access.
+An agent can show a pending move or trim with a dashed outline. **Hide previews** turns off the outlines for this workspace. The next saved edit clears the suggested positions. They never change playback or the saved cut. When an agent finishes an alternate, Studio announces it in **Cuts** and leaves your current cut and playhead in place.
+
+**Pause** blocks the agent’s timeline commits, media imports and proposals on that cut and releases its reservation. **Cancel** also ends the task and cancels pending imports. **Resume** allows new work. These controls last for this editor session. They cannot stop an external agent process or an export already running. Choose **Disconnect** beside a task to revoke that connection across all cuts in the project. Saved work stays in place. **Connect Agent → Revoke** also works when the agent has no active task.
 
 Imports follow your media folder and approval rules. If the agent starts or finishes a task while an import is waiting, you can still approve it. History credits the agent and the run that requested it.
 

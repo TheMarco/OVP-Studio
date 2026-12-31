@@ -690,3 +690,62 @@ fn drag_matches_its_transaction_even_with_another_edit_on_the_same_clip() {
         .collect();
     assert_eq!(json!(invalidations), json!([4, 5]));
 }
+
+#[test]
+fn preview_positions_follow_the_active_task_and_revision_without_saving() {
+    let (s, _) = two();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let update = json!({"projectId":"film","branchId":"main","task":"Shorten the opening",
+        "clipIds":["shot"],"previewRevision":2,"startFrame":0,"endFrame":8,
+        "preview":[{"clipId":"shot","trackId":"v1","startFrame":1,"endFrame":6}]});
+    let active = s.call("activity_update", update.clone());
+    assert_eq!(active["revision"], 2, "{active}");
+    let who = &active["participants"][0];
+    assert_eq!(who["preview"], update["preview"]);
+    assert!(who.get("pairingId").is_none());
+    let status = || ctl(&s, json!({"command":"status"}));
+    assert_eq!(status()["participants"][0]["pairingId"], s.pairing);
+    for (field, value) in [
+        ("clipId", json!("ending")),
+        ("trackId", json!("bad")),
+        ("endFrame", json!(1)),
+    ] {
+        let mut invalid = update.clone();
+        invalid["preview"][0][field] = value;
+        assert_eq!(s.call("activity_update", invalid)["code"], "INVALID_INPUT");
+    }
+    let mut heartbeat = scope.clone();
+    heartbeat["runId"] = active["runId"].clone();
+    heartbeat["progress"] = json!(0.5);
+    assert_eq!(
+        s.call("activity_update", heartbeat.clone())["participants"][0]["preview"],
+        update["preview"]
+    );
+    heartbeat["preview"] = json!([]);
+    assert_eq!(
+        s.call("activity_update", heartbeat)["participants"][0]["preview"],
+        json!([])
+    );
+    s.call("activity_update", update.clone());
+    let control = |cmd: &str| {
+        ctl(
+            &s,
+            json!({"command":cmd,"actor":active["actor"],"runId":active["runId"]}),
+        )
+    };
+    assert_eq!(control("pause")["participants"][0]["preview"], json!([]));
+    assert_eq!(control("resume")["participants"][0]["preview"], json!([]));
+    s.call("activity_update", update.clone());
+    assert_eq!(status()["participants"][0]["previewRevision"], 2);
+    human(&s, tx("moved", 2, mv("ending", 60)));
+    assert_eq!(status()["participants"][0]["preview"], json!([]));
+    assert_eq!(
+        s.call("activity_update", update)["code"],
+        "REVISION_CONFLICT"
+    );
+    let replay = s.call("timeline_changes",json!({"projectId":"film","branchId":"main","sinceRevision":2,"sinceEvent":active["eventCursor"]}));
+    assert_eq!(replay["changes"].as_array().unwrap().len(), 1);
+    assert!(!replay.to_string().contains(&s.pairing));
+    s.host.session.unpair_id(&s.pairing).unwrap();
+    assert_eq!(status()["participants"], json!([]));
+}

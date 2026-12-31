@@ -71,6 +71,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   const [inFrame, setInFrame] = useState<number | null>(view.inFrame ?? null);
   const [outFrame, setOutFrame] = useState<number | null>(view.outFrame ?? null);
 
+  const [showPreviews, setShowPreviews] = useState(true);
   const [selection, setSelection] = useState<string[]>(view.selection ?? []);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(view.selected ?? null);
   const [rightTab, setRightTab] = useState<Panel>(view.panel ?? 'review');
@@ -249,7 +250,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setAgentAccess(enabled);
   }
 
-  async function switchBranch(branch: string, followAgent = false) {
+  async function switchBranch(branch: string) {
     if (live.gesture.current) return false;
     const previous = activeBranch;
     setChangingCut(true);
@@ -262,7 +263,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     setInFrame(null);
     setOutFrame(null);
     try {
-      if(branch!=='main' && !followAgent)await allowOriginal(false);
+      if (branch !== 'main') await allowOriginal(false);
       await refreshState(branch, true);
       if(branch==='main'&&requestedBranch.current===branch)await allowOriginal(true);
       return requestedBranch.current === branch && generation === reviewGeneration.current;
@@ -1096,7 +1097,8 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           }}>?</button>
         </div>
       </header>
-      <CollaborationBar participants={live.participants} onControl={live.control} />
+      <CollaborationBar participants={live.participants} onControl={live.control}
+        showPreviews={showPreviews} onTogglePreviews={() => setShowPreviews(value => !value)} />
 
       {saveWarning && <div className="save-warning" role="alert">
         {saveWarning} <button type="button" className="btn btn-sm" onClick={() => setSaveWarning(null)}>Dismiss</button>
@@ -1305,6 +1307,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       {sequence ? (
         <Timeline
           participants={live.participants}
+          previewRevision={showPreviews ? project?.revision : undefined}
           onGesture={ids => {
             const handle = live.begin(ids);
             return {
@@ -1466,19 +1469,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
         key={project.projectId}
         open={pairOpen}
         onClose={() => setPairOpen(false)}
-        onDraft={branch => {
-          if (live.gesture.current || live.participants.length || activeBranch !== 'main' || requestedBranch.current !== 'main' || playing || changingCut || merging ||
-              exporting || importProgress !== null || review || document.querySelector('dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus')) {
-            notify('info', 'Agent draft ready in Cuts · ' + cutName(branch));
-            return;
-          }
-          void switchBranch(branch, true).then(switched => {
-            if (!switched) return;
-            setFrame(0);
-            setRightTab('cuts');
-            notify('ok', 'Agent draft on timeline. Press Space to play. Original Cut unchanged.');
-          });
-        }}
+        onDraft={branch => notify('info', 'Agent draft ready in Cuts · ' + cutName(branch))}
         onChanged={() => refreshState(activeBranch)}
         notify={notify}
       />}

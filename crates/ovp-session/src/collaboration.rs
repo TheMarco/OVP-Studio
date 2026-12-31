@@ -34,7 +34,19 @@ struct Gesture {
 }
 const TASK_IDLE_SECS: u64 = 300;
 const MAX_TASK_SECS: u64 = 1800;
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ClipPreview {
+    clip_id: String,
+    track_id: String,
+    start_frame: i64,
+    end_frame: i64,
+}
+
 struct Activity {
+    color_index: u8,
+    paired: bool,
+    preview: Vec<ClipPreview>,
     renewal: Lease,
     reserved_until: Instant,
     pairing: String,
@@ -68,6 +80,25 @@ fn paused() -> OvpError {
 }
 
 impl Cut {
+    // Keep existing colors fixed as people join and leave. Use a distinct
+    // Studio track color for each of the first six simultaneous participants.
+    fn color_index(&self, actor: &str) -> u8 {
+        if let Some(a) = self.agents.get(actor) {
+            return a.color_index;
+        }
+        let hash = actor.bytes().fold(2166136261u32, |n, byte| {
+            (n ^ u32::from(byte)).wrapping_mul(16777619)
+        });
+        let mut counts = [0; 6];
+        for a in self.agents.values() {
+            counts[usize::from(a.color_index)] += 1;
+        }
+        (0..6)
+            .map(|i| (i + (hash % 6) as u8) % 6)
+            .min_by_key(|&i| counts[usize::from(i)])
+            .unwrap()
+    }
+
     fn expire(&mut self, now: Instant) {
         let utc = Utc::now();
         self.gestures.retain(|id, g| {
@@ -200,6 +231,8 @@ struct Request {
     gesture_id: Option<String>,
     transaction_id: Option<String>,
     clip_ids: Option<Vec<String>>,
+    preview: Option<Vec<ClipPreview>>,
+    preview_revision: Option<i64>,
     start_frame: Option<i64>,
     end_frame: Option<i64>,
     ttl_seconds: Option<u64>,
@@ -444,6 +477,7 @@ impl SessionHost {
                     );
                     cut.agents.remove(actor);
                 } else {
+                    a.preview.clear();
                     a.paused = command != "resume";
                     a.reserved = false;
                     a.expires = now + a.renewal;
@@ -524,6 +558,49 @@ impl SessionHost {
                         (None, None) => None,
                         _ => return Err(invalid("Supply a non-empty half-open frame range.")),
                     };
+                    // A preview is a display hint from the agent. It never
+                    // changes the project, its bounds or the reservation.
+                    let preview = match r.preview {
+                        Some(items) if !items.is_empty() => {
+                            if r.preview_revision != Some(rev) {
+                                return Err(OvpError::new(ErrorCode::RevisionConflict,
+                                    "Inspect the cut and send previewRevision for the current revision."));
+                            }
+                            let mut seen = BTreeSet::new();
+                            if items.len() > 24 {
+                                return Err(invalid("Preview up to 24 clips at once."));
+                            }
+                            for item in &items {
+                                let valid = ids.contains(&item.clip_id)
+                                    && seen.insert(&item.clip_id)
+                                    && sequence
+                                        .clips
+                                        .get(&item.clip_id)
+                                        .and_then(|clip| sequence.tracks.get(&clip.track_id))
+                                        .zip(sequence.tracks.get(&item.track_id))
+                                        .is_some_and(|(source, target)| source.kind == target.kind)
+                                    && item.start_frame >= 0
+                                    && item.start_frame < item.end_frame
+                                    && item.end_frame <= ovp_time::MAX_SAFE_INT;
+                                if !valid {
+                                    return Err(invalid("Preview each targeted clip once on a compatible track with a nonempty frame range."));
+                                }
+                                frame_sample(
+                                    item.end_frame,
+                                    Rational::from_wire_positive(sequence.fps)?,
+                                )?;
+                            }
+                            items
+                        }
+                        Some(_) => vec![],
+                        None if r.preview_revision.is_some() => {
+                            return Err(invalid("Supply preview with previewRevision."))
+                        }
+                        None => old
+                            .filter(|a| a.ids == ids && a.range == range && a.task == task)
+                            .map(|a| a.preview.clone())
+                            .unwrap_or_default(),
+                    };
                     let reserved = command == "reserve" || old.is_some_and(|a| a.reserved);
                     if reserved {
                         if ids.is_empty() && range.is_none() {
@@ -587,6 +664,7 @@ impl SessionHost {
                             || a.range != range
                             || a.reserved != reserved
                             || a.progress != progress
+                            || a.preview != preview
                     });
                     if old.is_none() {
                         cut.events.push("edit.started", actor, json!({"runId":run}));
@@ -594,6 +672,9 @@ impl SessionHost {
                     cut.agents.insert(
                         actor.clone(),
                         Activity {
+                            color_index: cut.color_index(actor),
+                            paired: grant.desktop_client.is_some(),
+                            preview,
                             pairing,
                             valid_until: grant.expires_at,
                             expires: now + Lease::from_secs(ttl),
@@ -627,6 +708,14 @@ impl SessionHost {
                 "reserved":a.reserved,"checkpointRevision":a.checkpoint,"runId":a.run,
                 "expiresInMs":a.expires.saturating_duration_since(now).as_millis(),
                 "reservationExpiresInMs":if a.reserved {a.reserved_until.saturating_duration_since(now).as_millis()} else {0}});
+            value["colorIndex"] = json!(a.color_index);
+            value["preview"] = json!(a.preview);
+            if !a.preview.is_empty() {
+                value["previewRevision"] = json!(rev);
+            }
+            if human && a.paired {
+                value["pairingId"] = json!(a.pairing);
+            }
             if let Some(progress) = a.progress {
                 value["progress"] = json!(progress);
             }
@@ -676,6 +765,50 @@ mod tests {
         assert_eq!(after["events"], json!([]));
         assert_eq!(after["changes"][0]["revision"], 1);
         assert_ne!(after["eventCursor"], baseline["eventCursor"]);
+    }
+
+    #[test]
+    fn simultaneous_agents_keep_distinct_colors_during_heartbeats_and_releases() {
+        let temp = tempfile::tempdir().unwrap();
+        let p: Project = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let host = SessionHost::open(temp.path().join("timeline"), Some(&p), None).unwrap();
+        let agents: Vec<_> = (0..6)
+            .map(|i| Grant::agent_default(format!("actor_{i}"), "film", 5))
+            .collect();
+        let update = |grant: &Grant| {
+            host.collaboration_request(
+                grant,
+                "main",
+                &json!({
+                    "command":"update","clipIds":["opening"],"startFrame":0,"endFrame":64
+                }),
+            )
+            .unwrap()
+        };
+        for agent in &agents {
+            update(agent);
+        }
+        let all = update(&agents[0]);
+        let colors: BTreeSet<_> = all["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["colorIndex"].as_u64().unwrap())
+            .collect();
+        assert_eq!(colors, (0..6).collect());
+        host.collaboration_request(
+            &agents[0],
+            "main",
+            &json!({"command":"release","runId":all["runId"]}),
+        )
+        .unwrap();
+        assert_eq!(
+            update(&agents[4])["participants"][3]["colorIndex"],
+            all["participants"][4]["colorIndex"]
+        );
     }
 
     #[test]

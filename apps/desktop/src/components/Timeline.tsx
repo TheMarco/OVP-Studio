@@ -31,6 +31,7 @@ interface TimelineProps {
   onMoveClip: (clipId: string, deltaFrames: number, transactionId: string) => Promise<void>;
   onGesture: (ids: string[]) => DragHandle;
   participants: Collaborator[];
+  previewRevision?: number;
   onTrimClip: (clipId: string, edge: 'head' | 'tail', deltaFrames: number) => void;
   onDeleteClip: (clipId: string) => void;
   onCloseGap?: (clipId:string)=>void;
@@ -64,6 +65,7 @@ export function Timeline({
   onMoveClip,
   onGesture,
   participants,
+  previewRevision,
   onDeleteClip,
   onCloseGap,
   onToggleTrackState,
@@ -145,6 +147,28 @@ export function Timeline({
   const viewportWidth = scrollRef.current?.clientWidth ?? 1280;
   const visibleMinFrame = Math.max(0, Math.floor(scrollLeft / pxPerFrame) - 48);
   const visibleMaxFrame = Math.ceil((scrollLeft + viewportWidth) / pxPerFrame) + 48;
+
+  const targets = useMemo(() => {
+    const byClip = new Map<string, Collaborator[]>();
+    for (const agent of participants) {
+      for (const id of agent.clipIds) {
+        const list = byClip.get(id) ?? [];
+        list.push(agent);
+        byClip.set(id, list);
+      }
+    }
+    return byClip;
+  }, [participants]);
+  const activityFor = (id: string) => (targets.get(id) ?? []).map(agent => {
+    const hint = previewRevision != null && agent.previewRevision === previewRevision && !agent.paused
+      ? agent.preview.find(item => item.clipId === id) : undefined;
+    return [agent.label, agent.paused ? 'Paused' : agent.task,
+      hint && `Pending on ${hint.trackId} from frame ${hint.startFrame} through ${hint.endFrame - 1}`,
+    ].filter(Boolean).join(' · ');
+  }).join('. ');
+  const ranged = participants.filter(c => c.startFrame != null && c.endFrame != null);
+  const stripe = Math.min(3, 12 / Math.max(1, ranged.length));
+  const pending = participants.filter(c => !c.paused && previewRevision != null && c.previewRevision === previewRevision);
 
   // All clips sorted chronologically for accessible list view
   const markers = useMemo(()=>Object.entries(sequence.markers??{}).filter(([id])=>id.startsWith('music_beat_')).map(([,m])=>m),[sequence]);
@@ -337,7 +361,12 @@ export function Timeline({
                       }
                     }}
                   >
-                    <td className="mono">{id}</td>
+                    <td className="mono">{id}
+                      {targets.has(id) && <span title={activityFor(id)}>
+                        {targets.get(id)?.map(agent => <span key={agent.runId} aria-hidden style={{color: collaboratorColor(agent)}}> ●</span>)}
+                        <span className="sr-only"> {activityFor(id)}</span>
+                      </span>}
+                    </td>
                     <td>{clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}{clip.name}</td>
                     <td>
                       <span className={`pill ${tr?.kind === 'audio' ? 'pill-audio' : 'pill-committed'}`}>
@@ -453,9 +482,14 @@ export function Timeline({
                     }}
                   />
                 )}
-                {participants.map(c => c.startFrame != null && c.endFrame != null &&
-                  <i key={c.actor} aria-hidden style={{position:'absolute', bottom:0, height:3, pointerEvents:'none',
-                    left:c.startFrame * pxPerFrame, width:(c.endFrame-c.startFrame) * pxPerFrame, background:collaboratorColor(c.actor)}} />)}
+                {ranged.map((c, row) => {
+                  const left = c.startFrame! * pxPerFrame;
+                  const right = Math.min(canvasWidth, c.endFrame! * pxPerFrame);
+                  return right > left && <i key={c.actor} aria-hidden className="agent-range" style={{
+                    bottom: row * stripe, height: stripe, left, width: right - left,
+                    background: collaboratorColor(c), opacity: c.paused ? 0.45 : 1,
+                  }} />;
+                })}
                 {Object.entries(sequence.markers??{}).filter(([id])=>!id.startsWith("music_")).map(([id,m])=>
                   <i key={id} title={m.label} style={{position:"absolute",top:0,left:m.frame*pxPerFrame,height:5,width:Math.max(3,m.length*pxPerFrame),background:m.kind==="chapter"?"#efa945":"#b096ff"}}/>)}
                 {markers.map((m,i)=><i key={'beat'+i} className={'music-tick'+(m.label.startsWith('Bar ')?' bar':'')} style={{left:m.frame*pxPerFrame}}/>)}
@@ -493,6 +527,7 @@ export function Timeline({
                       const moving = drag && (drag.id === id || (selection.includes(drag.id) && selection.includes(id)) || (drag.group && drag.group === clip.linkGroup));
                       const leftPx = (bounds.startFrame + (moving ? drag.delta : 0)) * pxPerFrame;
                       const widthPx = Math.max(14, (bounds.endFrame - bounds.startFrame) * pxPerFrame);
+                      const agents = targets.get(id);
                       const isSelected = selection.includes(id);
                       const isAudio = tr.kind === 'audio';
                       const wfKey =
@@ -511,7 +546,7 @@ export function Timeline({
                           role="button"
                           tabIndex={0}
                           aria-pressed={isSelected}
-                          aria-label={`${clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}${clip.name} on ${tr.name}, ${bounds.endFrame - bounds.startFrame} frames`}
+                          aria-label={`${clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}${clip.name} on ${tr.name}, ${bounds.endFrame - bounds.startFrame} frames${agents ? '. ' + activityFor(id) : ''}`}
                           onPointerDown={(e) => {
                             if (tr.locked || e.button !== 0 || pointer.current) return;
                             e.currentTarget.setPointerCapture(e.pointerId);
@@ -573,10 +608,11 @@ export function Timeline({
                             }
                           }}
                         >
+                          {agents && <div className="agent-targets">
+                            {agents.map(c => <i key={c.actor} aria-hidden
+                              style={{background: collaboratorColor(c), opacity: c.paused ? 0.45 : 1}} />)}
+                          </div>}
                           <div className="clip-top-row">
-                            {participants.filter(c => c.clipIds.includes(id)).map(c =>
-                              <i key={c.actor} title={c.actor + ' · ' + c.task} style={{background: collaboratorColor(c.actor),
-                                width:7, height:7, borderRadius:'50%', flexShrink:0}} />)}
                             <span className="clip-name">
                               {clip.source.kind === 'asset' && offlineAssets.includes(clip.source.assetId) ? 'Offline · ' : ''}{clip.name}
                             </span>
@@ -630,6 +666,19 @@ export function Timeline({
                         </div>
                       );
                     })}
+
+                    {pending.map((agent, row) => agent.preview.map(item => {
+                      if (item.trackId !== tid || item.endFrame <= visibleMinFrame || item.startFrame > visibleMaxFrame) return null;
+                      const left = item.startFrame * pxPerFrame;
+                      const right = Math.min(canvasWidth, item.endFrame * pxPerFrame);
+                      if (right <= left) return null;
+                      const inset = 2 + (row % 6) * 2;
+                      return <div key={agent.runId + ':' + item.clipId} className="agent-outline"
+                        aria-label={`Pending ${agent.label} edit to ${item.clipId}, frames ${item.startFrame} through ${item.endFrame - 1}`}
+                        style={{left, width: right - left, top: inset, bottom: inset, color: collaboratorColor(agent)}}>
+                        {right - left > 66 && <span>Pending · {agent.label}</span>}
+                      </div>;
+                    }))}
 
                     {/* Proposed removed-frame hatching + solid amber boundary edge */}
                     {laneOverlays.map((ov) => (
