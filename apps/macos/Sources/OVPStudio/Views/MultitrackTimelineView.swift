@@ -911,6 +911,7 @@ private struct InteractiveClipBlock: View {
         let waveform = isAudio ? store.waveforms[mediaKey] : nil
         let filmstrip = !isAudio ? store.filmstrips[mediaKey] : nil
         let keyframeLocals = allClipKeyframeFrames(clip)
+        let clipAgents = store.participants.filter { $0.clipIds.contains(clipId) }
 
         ZStack(alignment: .topLeading) {
             // 1. Video Filmstrip Tiles (when loaded!) or Audio Tint Card
@@ -1043,7 +1044,7 @@ private struct InteractiveClipBlock: View {
                 HStack {
                     Text("\(clipId) • \(effEnd - effStart)f")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(StudioTheme.textPrimary.opacity(0.9))
+                        .foregroundStyle((filmstrip?.isEmpty == false ? Color.white : StudioTheme.textPrimary).opacity(0.9))
                         .shadow(color: .black, radius: 2)
                     Spacer()
                     if isPrimaryDrag && (moveDelta != 0 || headDelta != 0 || tailDelta != 0) {
@@ -1058,7 +1059,7 @@ private struct InteractiveClipBlock: View {
                     }
                 }
                 .padding(.horizontal, 7)
-                .padding(.bottom, 3)
+                .padding(.bottom, clipAgents.isEmpty ? 3 : 7)
             }
 
             // 6. Direct-Manipulation Left & Right Trim Handles (kept usable on short clips;
@@ -1150,9 +1151,12 @@ private struct InteractiveClipBlock: View {
         .frame(width: widthPx, height: laneHeight - 10)
         .overlay(alignment: .bottom) {
             HStack(spacing: 1) {
-                ForEach(store.participants.filter { $0.clipIds.contains(clipId) }) { agent in
+                ForEach(clipAgents) { agent in
                     Rectangle().fill(agent.color.opacity(agent.paused ? 0.45 : 1))
                         .frame(height: 3)
+                        // Separate the stripe from arbitrary thumbnail colors.
+                        .padding(.vertical, 0.5)
+                        .background(StudioTheme.bgHeader)
                         .accessibilityLabel(agent.label + " " + agent.task)
                 }
             }.padding(.horizontal, 3).padding(.bottom, 2).allowsHitTesting(false)

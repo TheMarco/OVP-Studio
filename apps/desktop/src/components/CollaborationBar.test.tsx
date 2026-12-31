@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { CollaborationBar, type Collaborator } from './CollaborationBar';
+import { CutsPanel } from './CutsPanel';
 import { Timeline } from './Timeline';
 import type { Sequence } from '../types';
 
@@ -12,6 +13,25 @@ const primary: Collaborator = {
 };
 const other: Collaborator = { ...primary, actor: 'agent_two', runId: 'two',
   label: 'Editor B', colorIndex: 2, preview: [], previewRevision: undefined, pairingId: undefined };
+
+it('describes draft access independently of which cut is on screen', () => {
+  const noop = vi.fn();
+  const render = (agentAccess: boolean) => renderToStaticMarkup(
+    <CutsPanel branches={['main', 'rough']} activeBranch="rough" agentAccess={agentAccess}
+      comparison={null} merging={false} toggleAgent={noop} onSwitch={noop} onNew={noop}
+      onCompare={noop} onMerge={noop} />
+  );
+  const paused = render(false);
+  expect(paused).toContain('Viewing rough');
+  expect(paused).toContain('Original access is paused');
+  expect(paused).toContain('can keep working here');
+  expect(paused).toContain('Allow agents on Original');
+  expect(paused).not.toContain('Agent target · Original Cut');
+  const enabled = render(true);
+  expect(enabled).toContain('Original and their own drafts');
+  expect(enabled).toContain('Pause agents on Original');
+  expect(enabled).not.toContain('Original access is paused');
+});
 
 it('shows both targets and only offers disconnect for paired agents', () => {
   const html = renderToStaticMarkup(<CollaborationBar participants={[primary, {

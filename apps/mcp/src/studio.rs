@@ -51,6 +51,7 @@ fn tool_reply(req: &Value, result: OvpResult<Value>) -> Value {
 fn draft_request(host: &ipc::DesktopHost, grant: &Grant, params: &Value) -> bool {
     let args = &params["arguments"];
     let target = match params["name"].as_str().unwrap_or_default() {
+        "schema_get" => return true, // Versioned documentation has no cut target.
         "media_import_status" | "export_status" => return true, // paired job IDs
         "project_commit" | "project_validate" | "conflict_inspect" | "edit_replan" => {
             &args["transaction"]

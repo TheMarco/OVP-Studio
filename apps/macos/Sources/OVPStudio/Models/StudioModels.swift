@@ -39,6 +39,17 @@ enum StudioTheme {
     static let meterYellow   = Color(red: 0.970, green: 0.780, blue: 0.190)
     static let meterRed      = Color(red: 0.960, green: 0.240, blue: 0.260)
 
+    // Agent marks also appear as small text on bgHeader. Keep mint and coral
+    // reserved for Studio selection and destructive controls.
+    static let agentColors: [Color] = [
+        studioBlue,
+        adaptive(0.620, 0.470, 0.980, light: 0x6742ac),
+        adaptive(242 / 255.0, 132 / 255.0, 218 / 255.0, light: 0x992575),
+        adaptive(0.960, 0.650, 0.180, light: 0x8d4e00),
+        adaptive(185 / 255.0, 220 / 255.0, 1, light: 0x275469),
+        adaptive(0.530, 0.870, 0.300, light: 0x406514),
+    ]
+
     static let trackColors: [Color] = [
         Color(red: 0.235, green: 0.635, blue: 0.961), // Video A: Studio Azure
         Color(red: 0.620, green: 0.470, blue: 0.980), // Video B: Electric Violet

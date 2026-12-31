@@ -614,9 +614,11 @@ private struct CutsPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Cuts").font(.system(size: 15, weight: .semibold))
                 Text("Viewing " + CutName.display(store.activeBranch)).bold()
-                Text("Agent target · Original Cut")
+                Text(store.originalAgentAccess
+                     ? "Agents with permission can work on Original and their own drafts."
+                     : "Original access is paused. If an agent created this cut, it can keep working here.")
+                    .fixedSize(horizontal: false, vertical: true)
                 if store.activeBranch != "main" {
-                    Text(store.originalAgentAccess ? "Agents may work on Original while you view this cut." : "Original access is paused. The agent that created this draft can keep working here.")
                     Button(store.originalAgentAccess ? "Pause agents on Original" : "Allow agents on Original") {
                         store.setOriginalAgentAccess(!store.originalAgentAccess)
                     }

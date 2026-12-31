@@ -2,8 +2,8 @@ import type { BranchCompare, Receipt } from '../types';
 import { cutName } from '../projectFormat';
 
 interface CutsProps {
-  agentAccess?:boolean;
-  toggleAgent?:()=>void;
+  agentAccess: boolean;
+  toggleAgent: () => void;
   branches: string[];
   activeBranch: string;
   comparison: BranchCompare | null;
@@ -18,11 +18,14 @@ export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, com
   return <div className="cuts-panel">
     <h2>Cuts</h2>
     <strong>Viewing {cutName(activeBranch)}</strong>
-    <p>Agent target · Original Cut</p>
-    {activeBranch!=='main'&&<>
-      <p>{agentAccess?'Agents may work on Original while you view this cut.':'Original access is paused. The agent that created this draft can keep working here.'}</p>
-      <button type="button" className="btn" onClick={toggleAgent}>{agentAccess?'Pause agents on Original':'Allow agents on Original'}</button>
-    </>}
+    <p>{agentAccess
+      ? 'Agents with permission can work on Original and their own drafts.'
+      : 'Original access is paused. If an agent created this cut, it can keep working here.'}</p>
+    {activeBranch !== 'main' && (
+      <button type="button" className="btn" onClick={toggleAgent}>
+        {agentAccess ? 'Pause agents on Original' : 'Allow agents on Original'}
+      </button>
+    )}
     <p>Try another edit of this project. Each cut keeps its own timeline.</p>
     <button className="btn btn-primary" disabled={merging} onClick={onNew}>New Alternate Cut…</button>
     {['main', ...branches.filter(b => b !== 'main')].map(cut => {

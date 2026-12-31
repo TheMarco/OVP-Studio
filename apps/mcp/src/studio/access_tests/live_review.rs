@@ -774,6 +774,9 @@ fn watching_a_draft_keeps_the_owner_live_without_reopening_original() {
     progress["progress"] = json!(0.5);
     let update = s.call("activity_update", progress);
     assert_eq!(update["participants"][0]["progress"], 0.5, "{update}");
+    let schema = s.call("schema_get", json!({"name":"clip.trim"}));
+    assert_eq!(schema["name"], "clip.trim", "{schema}");
+    assert!(schema["schema"].is_object());
     let head = s.call("project_inspect", json!({"branchId":"rough"}));
     assert_eq!(head["access"]["canCommitOriginal"], false);
     assert_eq!(head["revision"], 2);
