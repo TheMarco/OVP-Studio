@@ -134,7 +134,7 @@ mp4|send video|video send|share a video|send a movie|share a movie|watchable fil
 still-frame|export single frame|export frame|save frame|still frame|save screenshot|export still|grab still|snapshot|save picture
 ask-studio|ask a question|ask questions|help chat|use ask studio|chat with help|open help|F1
 help-answers|studio manual|manual search|source citation|local selection|answer wrong|how answers work|old manual|use manual|read the manual|manual only
-show-me|show me button|show me feature|open controls|guided help|back to answer|where is the button|navigate menus
+show-me|ask about this|resume guide|why this step|return to guide|step by step guide|go back to answer|show me button|show me feature|open controls|guided help|back to answer|where is the button|navigate menus
 ai-options|app use AI|AI features|uses AI|AI options|AI required|need an AI|use AI in studio|without AI|without an agent|do I need an agent|stop using AI|AI optional|set up agent to edit|agent required|edit alone|edit without an agent|edit without an agent
 talk-to-studio|voice dictation|edit with voice|voice command|voice control|edit by voice|talk to app|dictate edits|type instructions|type instructions for AI|where do I type|tell AI what to do|AI chat|tell you to edit|ask you to edit|chat edit|edit in chat|instruct edit|instruct agent
 help-privacy|help privacy|private question|data sent|send footage|save chat|clear chat|chat history|questions server|send questions|chat data|where questions go|server privacy|clear AI chat|remove chat|erase conversation

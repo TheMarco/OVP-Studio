@@ -25,6 +25,8 @@ type Info = {
 type Topic = { id: string; title: string; chapter: string; passages: string[] };
 export type Answer = {
   destinations?:HelpDestination[];
+  stepReply?:{title:string;button:string;waiting:boolean};
+  localHint?:string;
   mode: 'local' | 'guide' | 'unknown';
   source: Topic | null;
   passageIds: number[];
@@ -94,15 +96,17 @@ export function Reply({answer:a, current, reveal, guide}: {
 }) {
   const [scope,setScope] = useState<number | null>(null);
   const panel = a.panel;
+  const guideButton=a.stepReply?.waiting && !current ? 'Show me this step' : a.stepReply?.button;
   return <section className="ask-reply">
     {a.notice && <p className="ask-note" role="status">{a.notice}</p>}
     {a.source && <>
-      <span className="ask-caption">{a.mode === 'local' ? 'LFM3 · Local selection' : 'Studio manual'}</span>
-      <h3>{a.source.title}</h3>
+      <span className="ask-caption">{a.stepReply ? 'Step-by-step guide' : a.mode === 'local' ? 'LFM3 · Local selection' : 'Studio manual'}</span>
+      <h3>{a.stepReply?.title??a.source.title}</h3>
+      {current && a.localHint && <p>{a.localHint}</p>}
       {current && a.hint && <p className="ask-hint">{a.hint}</p>}
       {guide && !!a.destinations?.length ?
         <div className="ask-links">{a.destinations.map(target=>
-          <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>Show me · {target.label}{target.steps && target.steps.length>1 ? ' · '+target.steps.length+' steps' : ''}</button>
+          <button type="button" key={target.control} className="btn ask-show" onClick={()=>guide(target)}>{guideButton ?? ('Show me · '+target.label+(target.steps && target.steps.length>1 ? ' · '+target.steps.length+' steps' : ''))}</button>
         )}</div> :
         current && !a.destinations?.length && panel && reveal && <button type="button" className="btn ask-reveal" onClick={()=>reveal(panel)}>Open {panel} ↗</button>}
       {a.excerpts.map((line,i)=><p key={i} className={a.highlight===i?'ask-highlight':undefined}>{line}</p>)}
@@ -121,7 +125,7 @@ export function Reply({answer:a, current, reveal, guide}: {
 
 export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bookmark:initialStep}: {
   onGuide?:(target:HelpDestination,chat:AskResume,index?:number)=>void;
-  bookmark?:{target:HelpDestination;index:number};
+  bookmark?:{target:HelpDestination;index:number;preparation?:string};
   resume?:AskResume;
   context?: HelpContext; onClose:()=>void; onReveal?:(panel:HelpPanel)=>void;
 }) {
@@ -195,7 +199,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
     if(!busy) field.current?.focus({preventScroll:true});
   },[turns,setup,busy,browsing]);
 
-  async function run(action: Busy, input='') {
+  async function run(action: Busy, input='', aboutGuide=false) {
     if (waiting.current || (action==='ask' && !input.trim())) return;
     if (action==='install' && (!accepted || !info)) return;
     waiting.current=action;
@@ -208,11 +212,21 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
         const previous=turns.at(-1)?.answer;
         const previousTopic=previous?.source?.id;
         const previousPassages=previous?.passageIds;
-        const answer=await request<Answer>({action,question:{text:question,previousTopic,previousPassages,useModel:local,context:{...context,editor:'portable'}}});
+        // Only the known lesson ID, absolute step and readiness flag go to
+        // the engine. The live editor message stays in this component.
+        const pinned=bookmark && (aboutGuide || turns.at(-1)?.id===resume?.turns.at(-1)?.id || previous?.stepReply?.waiting || !previous?.source);
+        const target=pinned ? bookmark.target : previous?.destinations?.length===1 ? previous.destinations[0] : undefined;
+        const index=pinned ? bookmark.index : target?.start??0;
+        const step=target?.lesson && target.steps?.[index] ? {
+          lesson:target.lesson, index:(target.offset??0)+index,
+          state:pinned ? bookmark.preparation?'blocked':'guiding' : previous?.stepReply?'guiding':'reading'
+        } : undefined;
+        const reply=await request<Answer>({action,question:{text:question,previousTopic,previousPassages,step,useModel:local,context:{...context,editor:'portable'}}});
+        const answer=reply.stepReply?.waiting ? {...reply,localHint:bookmark?.preparation} : reply;
         if(!stopping.current) {
           const id=nextTurn.current++;
           setTurns(history=>[...history.slice(-9),{id,text:question,answer,context:contextKey}]);
-          setText('');
+          if(!aboutGuide)setText('');
         }
       } else {
         await request(action==='install'?{action,licenseSha256:info!.model.licenseSha256}:{action});
@@ -268,7 +282,13 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
     {!browsing && !setup && bookmark && turns.length>0 && onGuide &&
       <div className="ask-resume">
         <div><strong>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).label}</strong>
-          <p>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).instruction}</p></div>
+          <p>{bookmark.preparation ?? (bookmark.target.steps?.[bookmark.index]??bookmark.target).instruction}</p>
+          {bookmark.target.lesson && <div className="ask-step-questions">
+            {['Where is it?', 'Why this step?', 'What’s next?'].map(prompt=>
+              <button className="ask-link" type="button" key={prompt} disabled={!!busy}
+                onClick={()=>void run('ask',prompt,true)}>{prompt}</button>)}
+          </div>}
+        </div>
         <button type="button" className="btn btn-sm" disabled={!!busy}
           onClick={()=>{if(!waiting.current)onGuide(bookmark.target,{turns,text,manual,inviteDismissed},bookmark.index)}}>
           Resume guide</button>
@@ -313,7 +333,8 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
         <div role="log" aria-label="Help conversation" aria-live="polite">
           {turns.map((turn,i)=><article key={turn.id}>
             <p className="ask-question">{turn.text}</p>
-            <Reply answer={turn.answer} current={turn.context===contextKey && i===turns.length-1 && !busy}
+            <Reply answer={turn.answer} current={turn.context===contextKey && i===turns.length-1 && !busy &&
+              (!turn.answer.stepReply?.waiting || !!turn.answer.localHint && turn.answer.localHint===bookmark?.preparation)}
               guide={onGuide && context.projectOpen && i===turns.length-1 && !busy ? target=>{if(!waiting.current)onGuide(target,{turns,text,manual,inviteDismissed})}:undefined}
               reveal={onReveal?reveal:undefined}/>
           </article>)}

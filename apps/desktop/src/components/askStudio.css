@@ -82,7 +82,9 @@
 .ask-resume {display:flex;align-items:center;gap:14px;background:var(--bg-elevated);padding:11px 20px;font-size:12px;border-bottom:1px solid var(--border-strong)}
 .ask-resume strong,.ask-guide .ask-why {color:var(--accent-committed)}
 .ask-resume p {margin:2px 0 0;color:var(--text-secondary)}
-.ask-resume .btn {flex:none}
+.ask-resume .btn {flex:none;margin-left:auto}
+.ask-step-questions {display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+.ask-step-questions .ask-link {color:var(--accent-committed);font-size:12px}
 .ask-guide .ask-guide-steps select {width:74px;max-width:100%;background:var(--bg-surface);color:var(--text-primary);font:inherit;border:1px solid var(--border-strong);border-radius:5px;padding:3px}
 .ask-guide .ask-why {order:1}
 .ask-guide span~* {order:2}

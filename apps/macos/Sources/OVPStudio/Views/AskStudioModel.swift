@@ -70,6 +70,23 @@ struct HelpAnswer: Decodable, Sendable {
         let id, title, chapter: String
         let passages: [String]
     }
+    struct StepReply: Decodable, Sendable {
+        let title, button: String
+        let waiting: Bool
+    }
+    let stepReply: StepReply?
+    var localHint: String?
+
+    // The playhead and range marks can change without changing the
+    // selected clip. Don't keep asking for a completed prerequisite.
+    func applies(to preparation: String?) -> Bool {
+        stepReply?.waiting != true || (localHint != nil && localHint == preparation)
+    }
+
+    func guideButton(current: Bool) -> String? {
+        guard let reply = stepReply else { return nil }
+        return reply.waiting && !current ? "Show me this step" : reply.button
+    }
     struct Scope: Decodable, Sendable {
         let label, instructions: String
     }
@@ -92,7 +109,21 @@ struct HelpTurn: Identifiable {
 }
 
 private struct HelpRequest: Encodable, Sendable {
+    struct Place: Encodable, Sendable {
+        let lesson: String
+        let index: Int
+        let state: String
+
+        init?(_ target: HelpDestination, index: Int, state: String) {
+            guard let id = target.lesson, target.steps.indices.contains(index) else { return nil }
+            self.lesson = id
+            self.index = (target.offset ?? 0) + index
+            self.state = state
+        }
+    }
+
     struct Question: Encodable, Sendable {
+        let step: Place?
         let text: String
         let previousTopic: String?
         let previousPassages: [Int]
@@ -152,6 +183,7 @@ final class AskStudioModel {
     var manualOnly = false
     var inviteDismissed = false
     private(set) var bookmark: (target: HelpDestination, index: Int)?
+    private var resumedAfter: UUID?
 
     var modelLabel: String {
         if useModel { return "LFM3 · On device" }
@@ -166,6 +198,7 @@ final class AskStudioModel {
         guard let guide else { return }
         bookmark = (guide.target, guide.index)
         turns = guide.turns
+        resumedAfter = turns.last?.id
         text = guide.draft
         manualOnly = guide.manualOnly
         inviteDismissed = guide.inviteDismissed
@@ -196,6 +229,7 @@ final class AskStudioModel {
 
     func clear() {
         bookmark = nil
+        resumedAfter = nil
         turns = []
         text = ""
         problem = nil
@@ -216,14 +250,22 @@ final class AskStudioModel {
 
     nonisolated static func cancelOnExit() { HelpRequest.cancel() }
 
-    func ask(_ input: String, context: HelpContext) async {
+    func ask(_ input: String, context: HelpContext, aboutGuide: Bool = false, preparation: String? = nil) async {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !closed, busy == nil else { return }
         let previous = turns.last?.answer
-        let question = HelpRequest.Question(text: value, previousTopic: previous?.source?.id,
+        // A new, specific question gets its own follow-ups. The shortcuts
+        // on the pinned step always refer to the editor's actual position.
+        var step: HelpRequest.Place?
+        if let bookmark, aboutGuide || resumedAfter == turns.last?.id || previous?.stepReply?.waiting == true || previous?.source == nil {
+            step = HelpRequest.Place(bookmark.target, index: bookmark.index, state: preparation == nil ? "guiding" : "blocked")
+        } else if let previous, previous.destinations.count == 1, let target = previous.destinations.first {
+            step = HelpRequest.Place(target, index: target.start ?? 0, state: previous.stepReply == nil ? "reading" : "guiding")
+        }
+        let question = HelpRequest.Question(step: step, text: value, previousTopic: previous?.source?.id,
             previousPassages: previous?.passageIds ?? [], useModel: useModel, context: context)
         pending = value
-        await run(HelpRequest(action: "ask", question: question))
+        await run(HelpRequest(action: "ask", question: question), preparation: preparation, keepDraft: aboutGuide)
     }
 
     func install() async {
@@ -247,7 +289,7 @@ final class AskStudioModel {
         }
     }
 
-    private func run(_ request: HelpRequest) async {
+    private func run(_ request: HelpRequest, preparation: String? = nil, keepDraft: Bool = false) async {
         guard !closed, busy == nil else { return }
         generation += 1
         let ticket = generation
@@ -257,11 +299,12 @@ final class AskStudioModel {
         let progress = Task { await monitor(ticket) }
         do {
             if let question = request.question {
-                let answer = try await request.read(HelpAnswer.self)
+                var answer = try await request.read(HelpAnswer.self)
+                if answer.stepReply?.waiting == true { answer.localHint = preparation }
                 if !closed && !stopping {
                     if turns.count == 10 { turns.removeFirst() }
                     turns.append(HelpTurn(text: question.text, context: question.context, answer: answer))
-                    text = ""
+                    if !keepDraft { text = "" }
                 }
             } else {
                 try await request.perform()

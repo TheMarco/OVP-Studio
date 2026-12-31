@@ -29,14 +29,23 @@ struct AskStudioView: View {
                     submit(lesson.question)
                 }
             } else {
-                if let saved = session.bookmark, let store, let onGuide {
-                    let guide = GuidedHelp(target: saved.target, chat: session, startingAt: saved.index)
+                if let guide = pinned, let store, let onGuide {
                     HStack(spacing: 12) {
                         Image(systemName: "scope").foregroundStyle(StudioTheme.studioCyan)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(guide.step.label).fontWeight(.semibold)
-                            Text(guide.step.instruction).font(.callout).foregroundStyle(StudioTheme.textSecondary)
+                            Text(guide.preparation(in: store) ?? guide.step.instruction)
+                                .font(.callout).foregroundStyle(StudioTheme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if guide.target.lesson != nil {
+                                HStack(spacing: 14) {
+                                    ForEach(["Where is it?", "Why this step?", "What’s next?"], id: \.self) { prompt in
+                                        Button(prompt) { submit(prompt, aboutGuide: true) }
+                                    }
+                                }
+                                .buttonStyle(.link).controlSize(.small)
+                                .padding(.top, 3).disabled(session.busy != nil)
+                            }
                         }
                         Spacer()
                         Button("Resume guide") {
@@ -114,7 +123,8 @@ struct AskStudioView: View {
                         let latest = session.turns.last?.id == turn.id && session.busy == nil
                         VStack(alignment: .leading, spacing: 14) {
                             question(turn.text)
-                            HelpReply(answer: turn.answer, current: latest && turn.context == context,
+                            HelpReply(answer: turn.answer, current: latest && turn.context == context
+                                      && turn.answer.applies(to: pinned?.preparation(in: store)),
                                       canGuide: latest && onGuide != nil && context.projectOpen, guide: { target in
                                 guard let onGuide, let store,
                                       AskStudioModel.reveal(target.panel, in: store) else { return }
@@ -197,9 +207,15 @@ struct AskStudioView: View {
         .frame(maxWidth: 470).frame(maxWidth: .infinity)
     }
 
-    private func submit(_ prompt: String) {
+    private var pinned: GuidedHelp? {
+        guard let saved = session.bookmark else { return nil }
+        return GuidedHelp(target: saved.target, chat: session, startingAt: saved.index)
+    }
+
+    private func submit(_ prompt: String, aboutGuide: Bool = false) {
         let snapshot = context
-        Task { await session.ask(prompt, context: snapshot) }
+        let preparation = pinned?.preparation(in: store)
+        Task { await session.ask(prompt, context: snapshot, aboutGuide: aboutGuide, preparation: preparation) }
     }
 
     private var footer: some View {
@@ -318,14 +334,15 @@ private struct HelpReply: View {
         VStack(alignment: .leading, spacing: 11) {
             if let notice = answer.notice { Text(notice).foregroundStyle(StudioTheme.textSecondary) }
             if let source = answer.source {
-                Text(answer.mode == "local" ? "LFM3 · LOCAL SELECTION" : "STUDIO MANUAL")
+                Text(answer.stepReply != nil ? "STEP-BY-STEP GUIDE" : answer.mode == "local" ? "LFM3 · LOCAL SELECTION" : "STUDIO MANUAL")
                     .font(.caption.weight(.semibold)).tracking(0.7).foregroundStyle(StudioTheme.studioCyan)
-                Text(source.title).font(.title2.weight(.semibold))
+                Text(answer.stepReply?.title ?? source.title).font(.title2.weight(.semibold))
+                if current, let local = answer.localHint { Text(local).textSelection(.enabled) }
                 if current, let hint = answer.hint { Text(hint).foregroundStyle(StudioTheme.studioCyan) }
                 if canGuide, !answer.destinations.isEmpty {
                     ForEach(answer.destinations) { target in
                         Button { guide(target) } label: {
-                            Label("Show me · " + target.label + (target.steps.count > 1 ? " · \(target.steps.count) steps" : ""), systemImage: "scope")
+                            Label(answer.guideButton(current: current) ?? ("Show me · " + target.label + (target.steps.count > 1 ? " · \(target.steps.count) steps" : "")), systemImage: "scope")
                         }
                     }
                 } else if current, answer.destinations.isEmpty, let panel = answer.panel {

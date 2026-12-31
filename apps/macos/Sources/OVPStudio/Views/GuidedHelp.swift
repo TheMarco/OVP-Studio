@@ -18,10 +18,12 @@ struct HelpDestination: Decodable, Equatable, Identifiable {
     let control, panel, label, instruction: String
     let steps: [HelpStep]
     var start: Int?
+    var lesson: String?
+    var offset: Int?
     var id: String { control }
 }
 
-// Hold only the chat state needed by Back to answer. Closing a chat, finishing
+// Hold only the chat state needed to ask about a step. Closing a chat, finishing
 // a walkthrough, changing project or switching cuts discards it.
 struct GuidedHelp {
     let target: HelpDestination
@@ -473,9 +475,9 @@ struct HelpGuideBar: View {
         HStack(spacing: 8) {
             if !inSheet {
                 Button(action: back) {
-                    if compact { Image(systemName: "questionmark.bubble") } else { Text("Back to answer") }
+                    if compact { Label("Ask", systemImage: "questionmark.bubble") } else { Text("Ask about this") }
                 }
-                .accessibilityLabel("Back to answer")
+                .accessibilityLabel("Ask about this step")
                 .help("Ask a question. You can resume this step from the answer.")
             }
             Button(inSheet ? "End guide" : "Done", action: done)

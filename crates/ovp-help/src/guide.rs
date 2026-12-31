@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Debug, Clone, Copy)]
 pub struct Destination {
+    /// A short answer may show just one part of a longer guide. Keep
+    /// its original position so "next" can continue past the excerpt.
+    pub lesson: Option<&'static str>,
+    pub offset: usize,
     pub start: usize,
     pub control: &'static str,
     pub panel: &'static str,
@@ -91,15 +95,15 @@ pub(crate) fn target(
             "midtone",
             "highlight",
         ]);
-        let (label, steps) = match topic {
+        let (label, range) = match topic {
             "white-balance"
                 if asks_about(&["tint", "green", "pink", "magenta"]) && !asks_for_temp =>
             {
-                ("Tint", &all[1..2])
+                ("Tint", 1..2)
             }
-            "white-balance" => ("White balance", &all[..2]),
-            _ if saturation && !asks_about(&["contrast"]) => ("Saturation", &all[2..3]),
-            _ if asks_about(&["contrast"]) && !saturation => ("Contrast", &all[3..4]),
+            "white-balance" => ("White balance", 0..2),
+            _ if saturation && !asks_about(&["contrast"]) => ("Saturation", 2..3),
+            _ if asks_about(&["contrast"]) && !saturation => ("Contrast", 3..4),
             _ if wheels => {
                 if editor == Editor::Mac {
                     tour.control = "grade-wheels";
@@ -119,13 +123,15 @@ pub(crate) fn target(
                     } else {
                         "Lift, gamma and gain"
                     },
-                    &all[start..],
+                    start..all.len(),
                 )
             }
-            _ => (tour.label, all),
+            _ => (tour.label, 0..all.len()),
         };
+        let steps = &all[range.clone()];
         return Some(Destination {
             label,
+            offset: range.start,
             instruction: &steps[0].instruction,
             steps,
             ..tour
@@ -437,6 +443,8 @@ pub(crate) fn target(
         _ => return None,
     };
     Some(Destination {
+        lesson: None,
+        offset: 0,
         control,
         panel,
         label,

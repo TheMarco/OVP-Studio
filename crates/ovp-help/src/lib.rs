@@ -1,5 +1,6 @@
 //! Read-only Studio help. No reducer, project file or MCP dependency.
 mod answer;
+mod follow_up;
 mod guide;
 mod lessons;
 pub mod model;

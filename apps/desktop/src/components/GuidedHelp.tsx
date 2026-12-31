@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { frameSample } from '../timecode';
 import type { Sequence } from '../types';
 import { createPortal } from 'react-dom';
@@ -17,9 +17,11 @@ export interface HelpDestination extends HelpStep {
   panel:HelpPanel;
   steps?:HelpStep[];
   start?:number;
+  lesson?:string;
+  offset?:number;
 }
 
-interface Tour { target:HelpDestination; chat:AskResume; index:number }
+interface Tour { target:HelpDestination; chat:AskResume; index:number; preparation?:string }
 // Only GuideBar reads this local snapshot. It is never sent to chat or the model.
 interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; playing?:boolean; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
 interface HostProps {
@@ -35,6 +37,11 @@ interface HostProps {
 // keep the answer in memory only until Done, dismissal, or unmount.
 export function HelpHost({open,onOpen,onClose,onReveal,context,timeline}:HostProps) {
   const [tour,setTour] = useState<Tour>();
+  // F1 opens the chat without using the guide's own Ask button. Keep
+  // both ways back in sync, including automatic steps inside dialogs.
+  const remember=useCallback((index:number,preparation?:string)=>{
+    setTour(t=>!t || (index===t.index && preparation===t.preparation) ? t : {...t,index,preparation});
+  },[]);
   if(open) return <AskStudio context={context} resume={tour?.chat} bookmark={tour} onReveal={onReveal}
     onClose={()=>{setTour(undefined);onClose()}}
     onGuide={(target,chat,index=target.start??0)=>{
@@ -44,7 +51,7 @@ export function HelpHost({open,onOpen,onClose,onReveal,context,timeline}:HostPro
     }}/>;
   if(!tour)return null;
   return <GuideBar target={tour.target} start={tour.index} context={context} timeline={timeline} reveal={onReveal}
-    back={index=>{setTour({...tour,index});onOpen()}} done={()=>setTour(undefined)}/>;
+    remember={remember} back={onOpen} done={()=>setTour(undefined)}/>;
 }
 
 // No project data leaves the editor. Check the whole frame so a sound
@@ -192,7 +199,8 @@ function opener(control?:string) {
   if(control?.startsWith('shader-'))return 'shaders';
 }
 
-export function GuideBar({target,start=target.start??0,reveal,back,done,context,timeline}:{
+export function GuideBar({target,start=target.start??0,reveal,back,done,context,timeline,remember}:{
+  remember?:(index:number,preparation?:string)=>void;
   timeline?:GuideTimeline;
   target:HelpDestination;start?:number;context?:HelpContext;reveal?:(panel:HelpPanel)=>void;back:(index:number)=>void;done:()=>void;
 }) {
@@ -347,6 +355,8 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     status==='source' ? 'Click Source beside a recording to open its own viewer.' :
     status==='tracks' ? 'Choose Tracks above the timeline to see the ruler and zoom control.' :
     setup?.message;
+  const blocker=preparation ?? (status==='missing'?missing:status==='setup'?instruction:undefined);
+  useLayoutEffect(()=>{remember?.(index,blocker)},[index,blocker,remember]);
   const showingDetail=detail && status==='ready' && !preparation && !!step.detail;
   const available=(i:number)=> i>=0 && i<count && (!inside || opener(target.steps?.[i]?.control)===sheet);
   const compact=host && host.dataset.guideHost!=='timeline';
@@ -368,7 +378,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     </div>}
     {status==='missing' && !inSheet && reveal && <button type="button" className="btn btn-sm"
       onClick={()=>reveal(setup?.control==='append'?'Media':panel)}>Show panel</button>}
-    {!inSheet && <button type="button" className="btn btn-sm" onClick={()=>back(index)}>Back to answer</button>}
+    {!inSheet && <button type="button" className="btn btn-sm" onClick={()=>back(index)} title="Ask a question and keep your place">Ask about this</button>}
     <button type="button" className="btn btn-sm" onClick={done}>{inSheet?'End guide':'Done'}</button>
   </aside>;
   return <><span hidden ref={anchor}/>{host ? createPortal(guide,host) : guide}</>;

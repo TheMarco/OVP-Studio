@@ -142,6 +142,38 @@ struct VerifyAskStudio {
         let resumed = AskStudioModel(resuming: saved)
         precondition(resumed.bookmark?.index == saved.index && resumed.bookmark?.target == saved.target)
         precondition(resumed.turns.last?.text == grading && resumed.text == "Next question")
+        await resumed.ask("Why this step?", context: context, aboutGuide: true)
+        guard let gamma = resumed.turns.last?.answer, gamma.stepReply?.title.contains("Gamma") == true,
+              gamma.excerpts.first == saved.step.detail, gamma.destinations.first?.start == 5 else {
+            throw StudioError(message: resumed.problem ?? "Follow-up lost the active wheel")
+        }
+        precondition(resumed.text == "Next question")
+        let setup = "Select a visible video clip first."
+        await resumed.ask("What’s next?", context: context, aboutGuide: true, preparation: setup)
+        precondition(resumed.turns.last?.answer.localHint == setup && resumed.turns.last?.answer.destinations.first?.start == 5)
+        guard let waiting = resumed.turns.last?.answer else { throw StudioError(message: "No step reply") }
+        precondition(waiting.applies(to: setup) && !waiting.applies(to: nil) && !waiting.applies(to: "Pick a clip"))
+        precondition(waiting.guideButton(current: false) == "Show me this step")
+        let lost = AskStudioModel(resuming: saved)
+        await lost.ask("Can this brew espresso?", context: context)
+        precondition(lost.turns.last?.answer.mode == "unknown")
+        await lost.ask("What’s next?", context: context)
+        precondition(lost.turns.last?.answer.destinations.first?.start == 6)
+        lost.close()
+        await resumed.ask("what should I do next?", context: context)
+        precondition(resumed.turns.last?.answer.destinations.first?.start == 6 && resumed.text.isEmpty)
+        precondition(resumed.bookmark?.index == 5 && store.project?.revision == revision)
+        await resumed.ask("Where is it?", context: context)
+        precondition(resumed.turns.last?.answer.stepReply?.title.contains("Gain") == true)
+        await resumed.ask("Where is it?", context: context, aboutGuide: true)
+        precondition(resumed.turns.last?.answer.stepReply?.title.contains("Gamma") == true)
+        let separate = AskStudioModel(resuming: saved)
+        await separate.ask("How do I export an MP4?", context: context)
+        await separate.ask("What’s next?", context: context)
+        precondition(separate.turns.last?.answer.destinations.first?.lesson == "mp4")
+        separate.clear()
+        precondition(separate.bookmark == nil && separate.turns.isEmpty)
+        separate.close()
         store.sourceViewer.asset = store.project?.assets.keys.first
         precondition(store.sourceViewer.asset != nil)
         await resumed.ask("How do I see a compact grid in the Media Pool?", context: context)

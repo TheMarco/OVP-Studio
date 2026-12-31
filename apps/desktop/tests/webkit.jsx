@@ -160,10 +160,15 @@ async function askStudio() {
     }
     if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
     if(req.action==='ask'){
-      if(req.question.text===starter.question){
-        return {mode:'guide',source:{id:starter.id,title:starter.label,chapter:'Start',passages:['Start here.']},
+      if(req.question.text==='Brew espresso?')return {mode:'unknown',source:null,notice:'Unknown question',
+        passageIds:[],destinations:[],excerpts:[],scopes:[],related:[]};
+      if(req.question.text===starter.question || req.question.step?.lesson===starter.id){
+        const step=req.question.step;
+        const waiting=step?.state==='blocked';
+        const title='Guide answer at '+step?.index+' · '+step?.state;
+        return {mode:'guide',stepReply:step?{title,button:waiting?'Show me how to get ready':'Show me this step',waiting}:undefined,source:{id:starter.id,title:starter.label,chapter:'Start',passages:['Start here.']},
           passageIds:[0],excerpts:['Start here.'],hint:null,highlight:null,scopes:[],related:[],panel:'Timeline',
-          destinations:[{panel:'Timeline',control:'first-video',start:1,label:starter.label,steps:[
+          destinations:[{panel:'Timeline',control:'first-video',lesson:starter.id,offset:0,start:step?.index??1,label:starter.label,steps:[
             {panel:'Media',control:'append',label:'Append',instruction:'Click Append.',need:'media'},
             {panel:'Timeline',control:'ruler',label:'Find a moment',instruction:'Click the ruler.',need:'timeline'},
             {panel:'Toolbar',control:'export',label:'Make a movie',instruction:'Click Export.',need:'timeline'},
@@ -245,12 +250,12 @@ async function askStudio() {
     const section=await until(()=>document.querySelector('details[data-help-active]'),'Highlighted recording section');
     if(!section.open || !section.querySelector('summary')?.textContent.includes('Voiceover'))throw Error('Wrong section');
     await click('Select test clip');
-    await click('Back to answer');
+    await click('Ask about this');
     await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Return to help draft');
     if(!document.querySelector('.ask-reply') || document.querySelector('[data-help-active],.ask-hint'))throw Error('Lost answer or stale highlight');
     await click('Resume guide');
     await until(()=>document.querySelector('details[data-help-active=""]')?.open,'Return to the same control');
-    await click('Back to answer');
+    await click('Ask about this');
     await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Saved draft after resume');
     type(document.querySelector('.ask-studio form input'),'Save a single frame?');
     await click('Ask');
@@ -565,6 +570,7 @@ async function askStudio() {
     }
 
     function Starter(){
+      const [visible,setVisible]=useState(true);
       const [open,setOpen]=useState(true);
       const [exporting,show]=useState(false);
       const [hasClips,setClips]=useState(true);
@@ -574,7 +580,9 @@ async function askStudio() {
         <HelpHost open={open} onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)}
           context={{projectOpen:true,selection:'none',hasMedia,hasClips,onOriginal:true,taskActive:false,locked:false}}/>
         <div data-guide-host="left"/><button data-help="append" onClick={()=>setClips(true)}>Append video</button>
-        <div data-guide-host="timeline"/><button data-help="ruler">Time ruler</button>
+        <div data-guide-host="timeline"/>{visible && <button data-help="ruler">Time ruler</button>}
+        <button onClick={()=>setVisible(!visible)}>Toggle test ruler</button>
+        <button onClick={()=>setOpen(true)}>Open test help</button>
         <button onClick={()=>setClips(false)}>Clear test timeline</button>
         <button onClick={()=>setMedia(false)}>Empty test bin</button>
         <button data-help="import" onClick={()=>pick(true)}>Import video</button>
@@ -598,9 +606,33 @@ async function askStudio() {
     await click('Show me · Make my first video');
     await focused('ruler');
     if(!document.querySelector('[data-guide-host="timeline"] .ask-guide'))throw Error('Guide away from the ruler');
+    await click('Toggle test ruler');
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('isn’t visible'),'Hidden test ruler');
+    await click('Ask about this');
+    await click('What’s next?');
+    await until(()=>document.querySelector('.ask-show')?.textContent==='Show me how to get ready','Blocked step action');
+    await click('Show me how to get ready');
+    await click('Toggle test ruler');
+    await focused('ruler');
+    await click('Open test help');
+    await until(()=>document.querySelector('.ask-show')?.textContent==='Show me this step','No stale action');
+    if(document.querySelector('article:last-child .ask-reply')?.innerText.includes('isn’t visible'))
+      throw Error('Stale advice with same selection');
+    await click('Resume guide');
+    await focused('ruler');
     await click('Clear test timeline');
     await focused('append');
     if(!document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Missing prerequisite');
+    await click('Ask about this');
+    await until(()=>document.querySelector('.ask-resume p')?.textContent.includes('Append'),'Actual prerequisite in chat');
+    type(document.querySelector('.ask-studio form input'),'A question in progress');
+    await click('What’s next?');
+    await until(()=>document.querySelector('article:last-child h3')?.textContent==='Guide answer at 1 · blocked','Question respects prerequisites');
+    if(!document.querySelector('article:last-child .ask-reply').textContent.includes('Append') ||
+        document.querySelector('.ask-studio form input').value!=='A question in progress' ||
+        JSON.stringify(calls.at(-1)).includes('Append'))throw Error('Step lost a draft or sent editor details');
+    await click('Resume guide');
+    await focused('append');
     await click('Empty test bin');
     await focused('import');
     await click('Import video');
@@ -614,8 +646,15 @@ async function askStudio() {
     await focused('ruler');
     await click('Next');
     await focused('export');
-    await click('Back to answer');
-    await click('Resume guide');
+    await click('Open test help');
+    await until(()=>document.querySelector('.ask-resume strong')?.textContent==='Make a movie','F1 kept current guide step');
+    type(document.querySelector('.ask-studio form input'),'Brew espresso?');
+    await click('Ask');
+    await until(()=>document.querySelector('article:last-child')?.textContent.includes('Unknown question'),'Unknown in guide');
+    type(document.querySelector('.ask-studio form input'),'What’s next?');
+    await click('Ask');
+    await until(()=>document.querySelector('article:last-child h3')?.textContent==='Guide answer at 2 · guiding','Typed step question');
+    await click('Show me this step');
     await focused('export');
     if(document.querySelector('dialog[open]'))throw Error('Guide opened export automatically');
     await click('Export video');

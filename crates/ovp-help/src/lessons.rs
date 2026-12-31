@@ -104,6 +104,8 @@ pub(crate) fn is_prompt(id: &str, editor: Editor, text: &str) -> bool {
 pub(crate) fn find(id: &str, editor: Editor) -> Option<Destination> {
     let lesson = by_id(id, editor)?;
     Some(Destination {
+        lesson: Some(&lesson.id),
+        offset: 0,
         start: 0,
         control: &lesson.control,
         label: &lesson.label,

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Question {
     text: String,
+    step: Option<crate::follow_up::Place>,
     previous_topic: Option<String>,
     #[serde(default)]
     previous_passages: Vec<usize>,
@@ -52,6 +53,8 @@ pub struct Scope {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_reply: Option<crate::follow_up::StepReply>,
     pub destinations: Vec<crate::Destination>,
     pub scopes: Vec<Scope>,
     pub passage_ids: Vec<usize>,
@@ -80,10 +83,17 @@ pub(crate) fn respond(
     if text.is_empty() || text.len() > 2048 || text.contains('\0') {
         return Err("Enter a short question about editing in Studio.".into());
     }
+    if question.context.project_open {
+        if let Some(place) = &question.step {
+            if let Some(reply) = crate::follow_up::respond(text, place, question.context.editor) {
+                return Ok(reply);
+            }
+        }
+    }
     let hits = search(text, question.previous_topic.as_deref());
     let Some(first) = hits.first() else {
         return Ok(Answer {
-            mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            step_reply: None, mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
             notice: Some("I couldn’t find that in the Studio manual. Try describing what you see or what you want to change, like “My voice is too quiet.”".into())
         });
     };
@@ -260,6 +270,7 @@ pub(crate) fn respond(
         .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
         .flatten();
     Ok(Answer {
+        step_reply: None,
         mode,
         destinations,
         scopes,
@@ -375,6 +386,7 @@ fn playback_choices(primary: &'static Topic, text: &str, c: &Context) -> Option<
         }
     }
     Some(Answer {
+        step_reply: None,
         mode: "guide",
         destinations,
         source: Some(source),
@@ -494,6 +506,7 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
     // Keep procedures and their warnings intact. Split only sections
     // that cover several independent actions.
     let chosen = match topic.id.as_str() {
+        "help-privacy" => return all,
         "cue-edit" => match crate::search::cue_focus(text, &terms) {
             "cue-visible" => with(&["To remove captions from the picture"]),
             "cue-time" | "cue-split" => with(&["Enter whole frames"]),
