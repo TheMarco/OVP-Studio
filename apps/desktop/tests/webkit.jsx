@@ -583,10 +583,10 @@ async function captionCorrections() {
   const first = {clipId:'cue1', text:'Hello', start:2, end:12};
   const next = {clipId:'cue2', text:'world', start:12, end:31};
   let cues = [first, next];
-  let correction;
+  let correction, tracks=[];
   const request = async body => {
     switch(body.action) {
-      case 'captions': return {tracks:[{trackId:'cc', name:'English', enabled:true, cues}]};
+      case 'captions': return {tracks:tracks.map(t=>({...t,cues}))};
       case 'mergeCaption': cues = [{...first, text:'Hello\nworld', end:31}]; break;
       case 'splitCaption': cues = [first, next]; break;
       case 'editCaption': correction = body; break;
@@ -594,10 +594,24 @@ async function captionCorrections() {
     }
     return {applied:true};
   };
-  const render = revision => root.render(<CaptionsPanel request={request} revision={revision}
-    frame={12} seek={()=>{}}/>);
+  const step={control:'cue-time',panel:'Captions',label:'Timing',instruction:'Adjust Start'};
+  const render = revision => root.render(<div className="projects-workspace">
+    <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}/>
+    <div data-guide-host="left"/>
+    <CaptionsPanel request={request} revision={revision} frame={12} seek={()=>{}}/>
+  </div>);
+  const focused=id=>until(()=>document.querySelector('[data-help-active]')?.dataset.help===id,id);
+  render(0);
+  await focused('captions');
+  if(correction || document.querySelector('textarea'))throw Error('Caption help started an edit');
+  tracks=[{trackId:'cc', name:'English', enabled:true,locked:true}];
   render(1);
+  await focused('cue-track');
+  tracks[0].locked=false;
+  render(2);
+  await focused('cue-list');
   await click('f2–f12');
+  await focused('cue-time');
   await click('Merge with next');
   await click('Apply correction');
   if (correction?.text !== 'Hello\nworld' || correction.start !== 2 || correction.end !== 31)
@@ -608,11 +622,12 @@ async function captionCorrections() {
     throw Error('Correction reused pre-split fields');
   const field = document.querySelector('textarea');
   type(field, 'Unsaved');
-  render(2);
+  render(3);
   await wait(100);
   if (document.querySelector('textarea')?.value !== 'Unsaved') throw Error('Unrelated revision overwrote draft');
   cues = [next];
-  render(3);
+  render(4);
+  await focused('cue-list');
   await until(()=>!document.querySelector('textarea'), 'Deleted cue cleared');
 }
 

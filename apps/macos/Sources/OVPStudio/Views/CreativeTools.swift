@@ -60,13 +60,13 @@ struct CreativeTools: View {
     }.helpDisclosure("beats", expanded: $showAssembly, reveals: [
       "assembly-track", "assembly-shots", "assembly-every", "assembly-build", "camera-grid"
     ])
-    HelpDisclosure("Share review notes", "notes") {
+    HelpDisclosure("Share review notes", "notes", reveals: ["notes-export","notes-chapters","notes-revision","notes-import"]) {
       VStack(alignment: .leading, spacing: 7) {
         Text("Review notes carry the timeline, revision and frame rate. Import adds markers.")
           .foregroundStyle(.secondary)
-        Button("Export review notes…") { save("reviewExport") }
-        Button("Export chapter times…") { save("exportChapters") }
-        Toggle("Allow a different revision", isOn: $staleNotes)
+        Button("Export review notes…") { save("reviewExport") }.helpSpotlight("notes-export")
+        Button("Export chapter times…") { save("exportChapters") }.helpSpotlight("notes-chapters")
+        Toggle("Allow a different revision", isOn: $staleNotes).helpSpotlight("notes-revision")
         Button("Import notes…") {
           let dialog = NSOpenPanel()
           dialog.allowedContentTypes = [.json]
@@ -81,7 +81,7 @@ struct CreativeTools: View {
               "reviewImport",
               ["text": try String(contentsOf: url, encoding: .utf8), "allowStale": staleNotes])
           } catch { store.errorMessage = error.localizedDescription }
-        }
+        }.helpSpotlight("notes-import")
       }.padding(.vertical, 6)
     }
   }

@@ -138,6 +138,10 @@ struct GuidedHelp {
         if step.sheetOpener == "export" && !store.showExportSheet {
             return ("export", "Click Export at the top right to continue with this step.")
         }
+        if step.control == "script-find" && store.transcriptWords.isEmpty {
+            if store.isTranscribing { return ("script-record", "Wait for the words to appear. Studio is still listening to the timeline.") }
+            return ("script-file", "First use Transcribe on a timeline with speech, or load a timed transcript with .SRT/.VTT.")
+        }
         if step.control == "template-file" && store.sequence?.clips.isEmpty != false {
             return ("template-text", "Create a title first. Type a few words in Title, add the title at the red line and click its new strip.")
         }

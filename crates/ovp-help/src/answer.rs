@@ -143,7 +143,7 @@ pub(crate) fn respond(
         }
     }
     let mut target = can_navigate
-        .then(|| crate::guide::target(&topic.id, native, &terms))
+        .then(|| crate::guide::target(&topic.id, native, &terms, text))
         .flatten();
     // Begin at the next useful step and leave earlier steps reachable.
     // Only presence flags cross the boundary, never media or filenames.
@@ -183,6 +183,32 @@ pub(crate) fn respond(
             None
         };
         (hint, Some(destinations[0].panel))
+    } else if let Some(lesson) = target.filter(|lesson| {
+        topic.id == "cue-edit"
+            && question.context.project_open
+            && terms.iter().any(|w| w == "off")
+            && matches!(
+                lesson.steps[lesson.start].control.as_str(),
+                "cue-time" | "cue-visible"
+            )
+    }) {
+        // “My subtitles are off” can mean out of sync or invisible.
+        // Let the user choose directly instead of trusting keyword order.
+        let mut choices = [
+            ("cue-time", "Adjust subtitle timing"),
+            ("cue-visible", "Show or hide subtitles"),
+        ];
+        if lesson.steps[lesson.start].control == "cue-visible" {
+            choices.reverse();
+        }
+        for (control, label) in choices {
+            let mut d = lesson;
+            d.begin_at(control);
+            d.control = control;
+            d.label = label;
+            destinations.push(d);
+        }
+        (Some("If the words appear too early or late, adjust timing. If they disappeared or you want a clean picture, check track visibility."), Some("Captions"))
     } else if topic.id == "audio-balance" {
         if question.context.project_open {
             for (id, label) in [
@@ -348,6 +374,17 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
     // Keep procedures and their warnings intact. Split only sections
     // that cover several independent actions.
     let chosen = match topic.id.as_str() {
+        "cue-edit" => match crate::search::cue_focus(text, &terms) {
+            "cue-visible" => with(&["To remove captions from the picture"]),
+            "cue-time" | "cue-split" => with(&["Enter whole frames"]),
+            "cue-style" => with(&["Choose Classic"]),
+            "cue-export" => with(&["For delivery you can also"]),
+            "cue-language" if has(&["scc", "mcc", "ttml"]) => {
+                with(&["For delivery you can also", "For SCC and MCC"])
+            }
+            "cue-language" => with(&["Set Language and Label"]),
+            _ => with(&["A cue is one subtitle", "Enter whole frames"]),
+        },
         "agent-recovery" => all.iter().copied().filter(|p| scope(p).is_none()).collect(),
         "review"
             if has(&[

@@ -142,20 +142,20 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       <output aria-live="polite">{busy ? 'Working…' : message}</output>
       <h3>Caption track</h3>
       {tracks.length === 0 ? <p>No caption tracks yet. Import subtitles to create one.</p> : <>
-        <div><select aria-label="Caption track" value={trackId ?? ''} onChange={e => { setTrackId(e.target.value); setDraft(null); }}>
+        <div><select data-help="cue-track" data-locked={track?.locked||undefined} aria-label="Caption track" value={trackId ?? ''} onChange={e => { setTrackId(e.target.value); setDraft(null); }}>
           {tracks.map(t => <option key={t.trackId} value={t.trackId}>{t.name}</option>)}
         </select>
-        {track && <button disabled={track.locked} onClick={() => mutate({ action: 'captionVisibility', trackId: track.trackId, enabled: !track.enabled })}>
+        {track && <button data-help="cue-visible" disabled={track.locked} onClick={() => mutate({ action: 'captionVisibility', trackId: track.trackId, enabled: !track.enabled })}>
           {track.enabled ? 'Hide track' : 'Show track'}</button>}
         {track?.locked && <span>Locked</span>}</div>
-        {track&&<><div>Track style {['classic','lower','center','highlight'].map(mode=><button key={mode} disabled={track.locked} onClick={()=>void mutate({action:'captionStyle',trackId:track.trackId,mode})}>{mode}</button>)}</div>
+        {track&&<><div data-help="cue-style">Track style {['classic','lower','center','highlight'].map(mode=><button key={mode} disabled={track.locked} onClick={()=>void mutate({action:'captionStyle',trackId:track.trackId,mode})}>{mode}</button>)}</div>
         <p>Highlight estimates word times. Apply again after text or timing changes. Very short cues stay plain. Sidecars keep the original cue text.</p></>}
       </>}
-      <div>Language<input value={language} onChange={e => setLanguage(e.target.value)} />
+      <div data-help="cue-language">Language<input value={language} onChange={e => setLanguage(e.target.value)} />
         Label<input value={label} onChange={e => setLabel(e.target.value)} /></div>
       <label><input type="checkbox" checked={keepTimecodes} onChange={e => setKeepTimecodes(e.target.checked)} />Keep SCC/MCC timecodes</label>
       <div><label data-help="captions">Import<input type="file" accept={captionExtensions} onChange={e => { void importFile(e.target.files?.[0], null); e.target.value = ''; }} /></label>
-        <button disabled={!trackId} onClick={() => {
+        <button data-help={trackId?'cue-add':undefined} disabled={!trackId} onClick={() => {
           const input = document.createElement('input');
           input.type = 'file'; input.accept = captionExtensions;
           input.onchange = () => void importFile(input.files?.[0], trackId);
@@ -164,25 +164,25 @@ export function CaptionsPanel({ frame, revision, request, seek, save }: Props) {
       <h3>Cues</h3>
       {cues.length === 0 ? <p>No cues on this track.</p> :
         cues.map(c => <div key={c.clipId}>
-          <button title={`Seek to frame ${c.start}`} onClick={() => pick(c)}>
+          <button data-help={c===cues[0]?'cue-list':undefined} title={`Seek to frame ${c.start}`} onClick={() => pick(c)}>
             f{c.start}–f{c.end} · {c.text.split('\n')[0]}</button>
           {selected === c.clipId && <span> ✓</span>}
         </div>)}
-      <div><button disabled={!selected} onClick={() => selected && void mutate({ action: 'splitCaption', clipId: selected, at: frame })}>
+      <div data-help={selected?'cue-split':undefined}><button disabled={!selected} onClick={() => selected && void mutate({ action: 'splitCaption', clipId: selected, at: frame })}>
         Split at playhead</button>
         <button disabled={!selected} onClick={() => selected && void mutate({ action: 'mergeCaption', clipId: selected })}>Merge with next</button></div>
       {loadedRevision !== revision && !busy && message && <button onClick={() => void refresh()}>Reload captions</button>}
       {draft && loadedRevision === revision && <>
         <h3>Correct cue</h3>
-        <div><textarea aria-label="Caption text" rows={2} value={editText} onChange={e => setDraft({...draft, text:e.target.value})} /></div>
-        <div>Start<input type="number" value={editStart} onChange={e => setDraft({...draft, start:e.target.value})} />
+        <div><textarea data-help="cue-text" aria-label="Caption text" rows={2} value={editText} onChange={e => setDraft({...draft, text:e.target.value})} /></div>
+        <div data-help="cue-time">Start<input type="number" value={editStart} onChange={e => setDraft({...draft, start:e.target.value})} />
           End<input type="number" value={editEnd} onChange={e => setDraft({...draft, end:e.target.value})} />frames</div>
-        <div><button onClick={() => void applyCorrection()}>Apply correction</button></div>
+        <div><button data-help="cue-save" onClick={() => void applyCorrection()}>Apply correction</button></div>
         <p>Remove the marked passage from all tracks, including music, picture and captions. Review before applying.</p>
-        <button disabled={!passage} onClick={()=>{ if (passage) void mutate(passage); }}>Preview passage removal</button>
+        <button data-help="cue-remove" disabled={!passage} onClick={()=>{ if (passage) void mutate(passage); }}>Preview passage removal</button>
       </>}
       <h3>Export</h3>
-      <div><select aria-label="Export format" value={format} onChange={e => setFormat(e.target.value as CaptionType)}>
+      <div data-help={trackId?'cue-export':undefined}><select aria-label="Export format" value={format} onChange={e => setFormat(e.target.value as CaptionType)}>
         {captionTypes.map(t => <option key={t} value={t}>{t.toUpperCase()}{t === 'scc' || t === 'mcc' ? ' (29.97 DF)' : ''}</option>)}</select>
         <button disabled={!trackId} onClick={() => void exportTrack()}>Export track</button></div>
     </fieldset>

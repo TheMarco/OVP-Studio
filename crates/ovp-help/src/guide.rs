@@ -44,7 +44,12 @@ pub struct Step {
     pub(crate) editor: Option<Editor>,
 }
 
-pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<Destination> {
+pub(crate) fn target(
+    topic: &str,
+    editor: Editor,
+    terms: &[String],
+    text: &str,
+) -> Option<Destination> {
     let asks_about = |names: &[&str]| terms.iter().any(|t| names.contains(&t.as_str()));
     // “Yellow tint” describes the picture, not the Tint control.
     let asks_for_temp = asks_about(&[
@@ -119,8 +124,30 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
     {
         return None;
     }
+    let topic = if topic == "captions" {
+        "add-subtitles"
+    } else {
+        topic
+    };
     if let Some(mut lesson) = crate::lessons::find(topic, editor) {
         let focus = match topic {
+            "markers"
+                if (asks_about(&["export", "publish"])
+                    || (asks_about(&["save"]) && asks_about(&["list", "times", "file"])))
+                    && asks_about(&["chapter", "chapters"]) =>
+            {
+                "notes-chapters"
+            }
+            "markers" if asks_about(&["resolve", "reopen", "search", "find"]) => "marker-search",
+            "review-files" if asks_about(&["import", "receive", "returned"]) => "notes-revision",
+            "cue-edit" => crate::search::cue_focus(text, terms),
+            "add-subtitles"
+                if asks_about(&["hide", "visible", "show", "burn"])
+                    && !asks_about(&["import", "add"]) =>
+            {
+                "cue-visible"
+            }
+            "add-subtitles" if asks_about(&["export", "sidecar"]) => "cue-export",
             "templates"
                 if asks_about(&[
                     "font",
@@ -235,18 +262,6 @@ pub(crate) fn target(topic: &str, editor: Editor, terms: &[String]) -> Option<De
         "review" if asks_about(&["connect", "connection", "pair", "pairing", "reconnect", "mcp", "permission", "access", "disconnect"]) => (
             "connect", "Toolbar", "Connect Agent",
             "Open Connect Agent to review connections and access. Pair only an agent you trust.",
-        ),
-        "markers" => (
-            "marker", "Tools", "Markers",
-            "Move the playhead to the frame you want to mark. Enter a name and choose the marker kind.",
-        ),
-        "review-files" => (
-            "notes", "Tools", "Share review notes",
-            "Export notes for a reviewer or import notes as timeline markers. Check the revision before importing.",
-        ),
-        "add-subtitles" | "practice-captions" => (
-            "captions", "Captions", "Import captions",
-            "Choose Import to pick a timed subtitle file such as SRT or WebVTT.",
         ),
         "still-frame" => (
             "still",

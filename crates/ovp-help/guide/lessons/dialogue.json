@@ -1,0 +1,351 @@
+{
+  "group": "Words, subtitles and review notes",
+  "lessons": [
+    {
+      "id": "add-subtitles",
+      "label": "Put subtitles on a video",
+      "question": "How do I add subtitles?",
+      "panel": "Captions",
+      "control": "captions",
+      "steps": [
+        {
+          "label": "Load timed words",
+          "instruction": "Click Import in the captions panel. Choose an SRT or WebVTT file timed to this edit. A new caption track should appear.",
+          "detail": "A subtitle file pairs lines of text with times. If all you have is a recording, ask how to transcribe speech. For a single name or label, ask how to add a title.",
+          "control": "captions"
+        },
+        {
+          "label": "Pick a line",
+          "instruction": "Under Cues, click a line. A cue is one piece of text with a start and a stop time. The red line jumps to its first frame.",
+          "detail": "Play a little before and after the words. If the timing feels wrong, check a line near the end too. A growing gap can mean the file was timed to another version of this movie.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Choose what appears",
+          "instruction": "Click Hide track to remove these captions from the picture. Click Show track to bring them back. Check a line in the viewer before exporting.",
+          "detail": "The button shows the action available now. This affects the whole track and keeps the words and timing. Visible subtitles become part of the exported picture. Text already burned into a recording cannot be turned off.",
+          "control": "cue-visible"
+        },
+        {
+          "label": "Make lines easy to read",
+          "instruction": "Try Lower for subtitles near the bottom. Use Classic to turn off word highlighting. Check a short and a long line in the viewer.",
+          "detail": "Style applies to the whole track. Highlight estimates word timing. Apply it again after correcting text or timing. Very short lines can stay plain. Sidecar text stays unchanged.",
+          "control": "cue-style"
+        },
+        {
+          "label": "Save a separate file",
+          "instruction": "For optional subtitles, choose SRT or WebVTT in the captions export controls. Check the selected track. Click Export track and save a separate file.",
+          "detail": "A separate subtitle file is called a sidecar. Deliver it with a clean video. Use TTML, SCC or MCC if requested and check any warnings. SCC and MCC use 29.97 drop-frame time.",
+          "control": "cue-export"
+        }
+      ]
+    },
+    {
+      "id": "practice-captions",
+      "label": "Check an SRT against the cut",
+      "question": "How do I load an SRT file?",
+      "panel": "Captions",
+      "control": "captions",
+      "steps": [
+        {
+          "label": "Open a subtitle file",
+          "instruction": "With your edit open, click Import in the captions panel. Choose the SRT made for this version. To practice, use the sample SRT with the North Atlantic demo.",
+          "detail": "Use the original, untrimmed demo for the sample. The sample lines describe the shots. They are for learning timing rather than a transcription of the sound.",
+          "control": "captions"
+        },
+        {
+          "label": "Pick a line",
+          "instruction": "Under Cues, click a line. A cue is one piece of text with a start and a stop time. The red line jumps to its first frame.",
+          "detail": "Play a little before and after the words. If the timing feels wrong, check a line near the end too. A growing gap can mean the file was timed to another version of this movie.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Check the second line",
+          "instruction": "Click the second line if there is one. In the 24 fps demo, the sample runs from frame 96 up to 168. Scrub over the boundary to check the next line.",
+          "detail": "For your own recording, listen for when the speaker starts. A line should usually appear with the first word and stay long enough to read it. Your frame numbers will be different.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Adjust when it appears",
+          "instruction": "In Correct cue, Start is the first frame with the words. End is the first frame without them. To shift a line earlier, subtract the same amount from both.",
+          "detail": "Frames are individual pictures. At 24 frames per second, 6 frames is a quarter second. For example, move 48–96 to 42–90. Keep Start at zero or later and avoid adjacent lines.",
+          "control": "cue-time"
+        },
+        {
+          "label": "Check the correction",
+          "instruction": "Click Apply correction to save your changes to this line. Play across the start and end and listen for the words.",
+          "detail": "A correction only changes the caption. Preview passage removal is a different edit that cuts time from the film. To undo an unwanted correction, use Undo.",
+          "control": "cue-save"
+        },
+        {
+          "label": "Choose what appears",
+          "instruction": "Click Hide track to remove these captions from the picture. Click Show track to bring them back. Check a line in the viewer before exporting.",
+          "detail": "The button shows the action available now. This affects the whole track and keeps the words and timing. Visible subtitles become part of the exported picture. Text already burned into a recording cannot be turned off.",
+          "control": "cue-visible"
+        }
+      ]
+    },
+    {
+      "id": "cue-edit",
+      "label": "Fix subtitle words and timing",
+      "question": "How do I correct a caption?",
+      "panel": "Captions",
+      "control": "captions",
+      "steps": [
+        {
+          "label": "Choose the language",
+          "instruction": "In Caption track, choose the track you want to work on. Look at the first few lines under Cues to make sure you chose the right version.",
+          "detail": "A track holds a set of timed lines. Keep different languages on separate tracks so you can show, hide and export them independently.",
+          "control": "cue-track"
+        },
+        {
+          "label": "Pick a line",
+          "instruction": "Under Cues, click a line. A cue is one piece of text with a start and a stop time. The red line jumps to its first frame.",
+          "detail": "Play a little before and after the words. If the timing feels wrong, check a line near the end too. A growing gap can mean the file was timed to another version of this movie.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Fix the words",
+          "instruction": "In Correct cue, click the caption text and fix the spelling. Keep the line short enough to read. To change only the timing, leave the words alone.",
+          "detail": "This changes what viewers read. For two speakers, use a line for each if both fit. Save before selecting another cue or changing tracks or your unfinished typing may be lost.",
+          "control": "cue-text"
+        },
+        {
+          "label": "Adjust when it appears",
+          "instruction": "In Correct cue, Start is the first frame with the words. End is the first frame without them. To shift a line earlier, subtract the same amount from both.",
+          "detail": "Frames are individual pictures. At 24 frames per second, 6 frames is a quarter second. For example, move 48–96 to 42–90. Keep Start at zero or later and avoid adjacent lines.",
+          "control": "cue-time"
+        },
+        {
+          "label": "Check the correction",
+          "instruction": "Click Apply correction to save your changes to this line. Play across the start and end and listen for the words.",
+          "detail": "A correction only changes the caption. Preview passage removal is a different edit that cuts time from the film. To undo an unwanted correction, use Undo.",
+          "control": "cue-save"
+        },
+        {
+          "label": "Split or join if needed",
+          "instruction": "Optional. Save your correction first. Put the red line inside the selected cue and click Split at playhead. Merge with next joins it to the following cue.",
+          "detail": "Splitting and merging change the captions immediately. Check both pieces and correct the text if needed. Use Undo to reverse the change. Neither action cuts time out of the film.",
+          "control": "cue-split"
+        },
+        {
+          "label": "Make lines easy to read",
+          "instruction": "Try Lower for subtitles near the bottom. Use Classic to turn off word highlighting. Check a short and a long line in the viewer.",
+          "detail": "Style applies to the whole track. Highlight estimates word timing. Apply it again after correcting text or timing. Very short lines can stay plain. Sidecar text stays unchanged.",
+          "control": "cue-style"
+        },
+        {
+          "label": "Choose what appears",
+          "instruction": "Click Hide track to remove these captions from the picture. Click Show track to bring them back. Check a line in the viewer before exporting.",
+          "detail": "The button shows the action available now. This affects the whole track and keeps the words and timing. Visible subtitles become part of the exported picture. Text already burned into a recording cannot be turned off.",
+          "control": "cue-visible"
+        },
+        {
+          "label": "Save a separate file",
+          "instruction": "For optional subtitles, choose SRT or WebVTT in the captions export controls. Check the selected track. Click Export track and save a separate file.",
+          "detail": "A separate subtitle file is called a sidecar. Deliver it with a clean video. Use TTML, SCC or MCC if requested and check any warnings. SCC and MCC use 29.97 drop-frame time.",
+          "control": "cue-export"
+        },
+        {
+          "label": "Name a new translation",
+          "instruction": "For a new subtitle file, set Language and Label before using Import. Try es and Spanish. Leave Language blank to keep a language supplied by TTML.",
+          "detail": "The fields apply to the incoming file. Each translation needs its own track. Use Import into track only to add more lines to the selected track.",
+          "control": "cue-language"
+        }
+      ]
+    },
+    {
+      "id": "passage",
+      "label": "Cut a sentence from the film",
+      "question": "How do I remove a spoken passage?",
+      "panel": "Captions",
+      "control": "captions",
+      "steps": [
+        {
+          "label": "Check what you want to cut",
+          "instruction": "This removes time from every track. Try it on an alternate cut first. For a typo, use Apply correction instead. Choose the track with the spoken sentence.",
+          "detail": "Removal can shorten music, picture, captions and overlays. Even an accurate caption can start before the voice or end after it. Listen carefully at both ends.",
+          "control": "cue-track"
+        },
+        {
+          "label": "Pick a line",
+          "instruction": "Under Cues, click a line. A cue is one piece of text with a start and a stop time. The red line jumps to its first frame.",
+          "detail": "Play a little before and after the words. If the timing feels wrong, check a line near the end too. A growing gap can mean the file was timed to another version of this movie.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Set the part to remove",
+          "instruction": "In Correct cue, use Start for the first unwanted frame and End for the first frame to keep. Leave the words alone. Skip Apply correction.",
+          "detail": "The two frame numbers define the cut. They can cover more than one line. Listen for a pause on each side so you avoid clipping the next word.",
+          "control": "cue-time"
+        },
+        {
+          "label": "Preview before cutting",
+          "instruction": "Click Preview passage removal. Review all affected tracks and the join. Cancel if uncertain. Apply only when you want that time removed everywhere.",
+          "detail": "Applying closes the gap, shifting later content earlier. A locked track can block the operation. Check the sound at the join. Use Undo if it cuts into a word.",
+          "control": "cue-remove"
+        }
+      ]
+    },
+    {
+      "id": "transcribe",
+      "editor": "mac",
+      "label": "Turn speech into searchable words",
+      "question": "How can I transcribe speech?",
+      "panel": "Script",
+      "control": "script-record",
+      "steps": [
+        {
+          "label": "Listen to the timeline",
+          "instruction": "On Mac, click Transcribe in Script. Allow speech recognition if asked. Wait for words to appear. This listens to the current edit in US English.",
+          "detail": "Play the edit first to check you can hear the speaker. Music and overlapping voices can obscure words. The recognition runs on the Mac. It does not make visible captions.",
+          "control": "script-record",
+          "panel": "Script",
+          "need": "timeline"
+        },
+        {
+          "label": "Already have timed words?",
+          "instruction": "Optional. If you have an SRT or WebVTT timed to this edit, use .SRT/.VTT in Script instead. If Transcribe worked, skip this step.",
+          "detail": "Script is for finding words in the edit. The file should match the same version. To review a line in a recording before adding it, use Source instead.",
+          "control": "script-file",
+          "panel": "Script"
+        },
+        {
+          "label": "Find and check a line",
+          "instruction": "Type a distinctive word into Filter words. Click the word in the results to jump to it and play the sound. Clear the filter to see everything.",
+          "detail": "Yellow highlights can mark filler words such as “um”. Cut stages a proposed edit involving the timeline. To correct visible subtitles, use CC.",
+          "control": "script-find",
+          "panel": "Script"
+        },
+        {
+          "label": "Want words on screen?",
+          "instruction": "To show subtitles in the movie, use Import in CC with a timed subtitle file. Check a line against the sound and keep that caption track visible.",
+          "detail": "Transcribe helps you search speech. It does not create a caption track automatically. For a single line without a subtitle file, use a title.",
+          "control": "captions",
+          "panel": "Captions"
+        }
+      ]
+    },
+    {
+      "id": "transcribe",
+      "editor": "portable",
+      "label": "Use a timed transcript",
+      "question": "How can I transcribe speech?",
+      "panel": "Captions",
+      "control": "captions",
+      "steps": [
+        {
+          "label": "Get a timed file",
+          "instruction": "On Windows or Linux, first make an SRT or WebVTT with a transcription tool outside Studio. Use the audio of the same edit. Then click Import in Captions.",
+          "detail": "These files pair words with times. Check how your transcription tool handles private recordings. The local Ask Studio language model answers help questions. It does not listen to your film.",
+          "control": "captions"
+        },
+        {
+          "label": "Pick a line",
+          "instruction": "Under Cues, click a line. A cue is one piece of text with a start and a stop time. The red line jumps to its first frame.",
+          "detail": "Play a little before and after the words. If the timing feels wrong, check a line near the end too. A growing gap can mean the file was timed to another version of this movie.",
+          "control": "cue-list"
+        },
+        {
+          "label": "Choose what appears",
+          "instruction": "Click Hide track to remove these captions from the picture. Click Show track to bring them back. Check a line in the viewer before exporting.",
+          "detail": "The button shows the action available now. This affects the whole track and keeps the words and timing. Visible subtitles become part of the exported picture. Text already burned into a recording cannot be turned off.",
+          "control": "cue-visible"
+        },
+        {
+          "label": "Save a separate file",
+          "instruction": "For optional subtitles, choose SRT or WebVTT in the captions export controls. Check the selected track. Click Export track and save a separate file.",
+          "detail": "A separate subtitle file is called a sidecar. Deliver it with a clean video. Use TTML, SCC or MCC if requested and check any warnings. SCC and MCC use 29.97 drop-frame time.",
+          "control": "cue-export"
+        }
+      ]
+    },
+    {
+      "id": "markers",
+      "label": "Mark a moment or chapter",
+      "question": "How do I add a marker?",
+      "panel": "Tools",
+      "control": "marker",
+      "steps": [
+        {
+          "label": "Go to the moment",
+          "instruction": "Click the time ruler over the picture where you want a reminder. The red line, called the playhead, marks the frame.",
+          "detail": "A marker is a note at a moment in the edit. It helps you find a shot later and does not put words on screen. To show words in the movie, use a title or subtitles.",
+          "control": "ruler",
+          "panel": "Timeline"
+        },
+        {
+          "label": "Name it",
+          "instruction": "In Markers, type a short name like Check the sound. If the button below says Update, cancel the previous edit before entering a new name.",
+          "detail": "Include the action you want to take. A clear label is easy to find later. Music markers stay separate from your own notes.",
+          "control": "marker"
+        },
+        {
+          "label": "Pick the kind",
+          "instruction": "Choose Note for a reminder, Scene for a change of scene, or Chapter for the start of a section.",
+          "detail": "You can turn Chapter markers into a text list of times. Give each chapter a name your audience will understand.",
+          "control": "marker-kind"
+        },
+        {
+          "label": "Save the marker",
+          "instruction": "Leave Length or Duration at zero for one point. To cover a stretch of time, enter its length in frames. Click Add at playhead.",
+          "detail": "A range helps you remember a problem that lasts more than one frame. At 24 frames per second, enter 48 for two seconds.",
+          "control": "marker-save"
+        },
+        {
+          "label": "Find and update",
+          "instruction": "Search in Find markers. Click a result to jump. Resolve marks it done. To change it, click Edit and check the red line before Update at playhead.",
+          "detail": "On Mac, Update at playhead moves the marker to that frame. Use Reopen to revisit a resolved note. Clear the search if other markers seem to be missing.",
+          "control": "marker-search",
+          "editor": "mac"
+        },
+        {
+          "label": "Find and update",
+          "instruction": "Search in Find a note or chapter. Click a result to jump. Resolve marks it done. Use Edit, then Update to change the wording.",
+          "detail": "Update keeps the original frame. Use Reopen to revisit a resolved note. Clear the search if other markers seem to be missing.",
+          "control": "marker-search",
+          "editor": "portable"
+        },
+        {
+          "label": "Save chapter times",
+          "instruction": "For Chapter markers, choose Export chapter times or Export chapters under Share review notes. Check the text file against your movie.",
+          "detail": "This saves a list for a description or handoff. Export review notes makes a different file for feedback.",
+          "control": "notes-chapters"
+        }
+      ]
+    },
+    {
+      "id": "review-files",
+      "label": "Exchange notes with a reviewer",
+      "question": "How do I share review notes?",
+      "panel": "Tools",
+      "control": "notes",
+      "steps": [
+        {
+          "label": "Send matching files",
+          "instruction": "Export your movie. Without changing the edit, use Share review notes to export a notes file too. Send both files to your reviewer.",
+          "detail": "The JSON file carries the revision, project, sequence, frame rate and marker positions. It contains no movie. Export chapters instead for a plain list of chapter times.",
+          "control": "notes-export"
+        },
+        {
+          "label": "Check the returned version",
+          "instruction": "Open the matching sequence. Leave Allow a different revision off. If the edit changed, compare the returned times against your current picture.",
+          "detail": "Turn that option on only if the times still line up. It keeps the supplied frame numbers even when a trim moved the shot. Project, sequence and frame rate still have to match.",
+          "control": "notes-revision"
+        },
+        {
+          "label": "Bring the notes back",
+          "instruction": "Use Import notes to choose the returned JSON file. Import adds markers. Inspect them in Markers and click one to check the frame.",
+          "detail": "The importer skips identical entries and accepts up to 500 markers at a time. A changed entry with the same ID needs to be reconciled first.",
+          "control": "notes-import"
+        },
+        {
+          "label": "Work through feedback",
+          "instruction": "Search for a note, click its timestamp to jump, then choose Resolve once you have addressed it. Use Reopen to mark it for another pass.",
+          "detail": "Clear the search to see the other notes. Recheck the frames before you send a fresh movie and matching notes file.",
+          "control": "marker-search"
+        }
+      ]
+    }
+  ]
+}

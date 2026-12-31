@@ -764,7 +764,7 @@ struct EditorialPanel: View {
       Text("Note").tag("note")
       Text("Scene").tag("scene")
       Text("Chapter").tag("chapter")
-    }.pickerStyle(.segmented)
+    }.pickerStyle(.segmented).helpSpotlight("marker-kind")
     Stepper("Length \(duration) frames", value: $duration, in: 0...100000)
     HStack {
       Button(editing == nil ? "Add at playhead" : "Update at playhead") {
@@ -781,8 +781,8 @@ struct EditorialPanel: View {
           label = ""
         }
       }
-    }
-    TextField("Find markers", text: $query)
+    }.helpSpotlight("marker-save", alignment: 0.34)
+    TextField("Find markers", text: $query).helpSpotlight("marker-search")
     HStack {
       Button("Previous") {
         if let frame = notes.last(where: { $0.value.frame < store.currentFrame })?.value.frame {

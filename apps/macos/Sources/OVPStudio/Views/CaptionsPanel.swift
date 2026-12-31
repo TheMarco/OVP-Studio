@@ -52,6 +52,8 @@ struct CaptionDraft {
 /// engine via `store.motionRequest`, which applies the returned transaction.
 struct CaptionsPanel: View {
   @Bindable var store: StudioStore
+  var guideBar: HelpGuideBar? = nil
+  @Environment(\.helpSpot) private var spot
   @State private var tracks: [[String: Any]] = []
   @State private var trackId: String? = nil
   @State private var draft = CaptionDraft()
@@ -202,7 +204,35 @@ struct CaptionsPanel: View {
     run(body)
   }
 
+  // Keep track, draft and caption text local to the panel. The walkthrough
+  // can reveal a prerequisite, but never selects a cue or performs an edit.
+  private var prerequisite: (control: String, message: String)? {
+    guard let spot, spot.hasPrefix("cue-"), spot != "cue-language" else { return nil }
+    guard let track else {
+      return ("captions", "Import a timed subtitle file first, such as SRT or WebVTT. For a single label, ask how to add a title.")
+    }
+    if spot == "cue-track" || spot == "cue-export" { return nil }
+    if track["locked"] as? Bool == true && spot != "cue-list" {
+      return ("cue-track", "This caption track is locked. Choose a different track or unlock this one in the timeline before editing.")
+    }
+    if spot == "cue-style" || spot == "cue-visible" || spot == "cue-add" { return nil }
+    if cues.isEmpty {
+      return ("cue-add", "This track has no lines. Choose another track or use Import into track to add timed subtitles.")
+    }
+    if spot != "cue-list" && draft.id == nil {
+      return ("cue-list", "Click a line under Cues. The red line jumps to its start and Correct cue appears underneath.")
+    }
+    return nil
+  }
+
   var body: some View {
+    VStack(spacing: 0) {
+      if let guideBar { guideBar.card(prerequisite: prerequisite?.message) }
+      content.environment(\.helpSpot, prerequisite?.control ?? spot)
+    }
+  }
+
+  private var content: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         if busy { ProgressView("Working…").controlSize(.small) }
@@ -210,13 +240,13 @@ struct CaptionsPanel: View {
           Text(message).textSelection(.enabled).foregroundStyle(StudioTheme.studioCyan)
         }
         GroupBox("Caption track") { trackSection }
-        GroupBox("Cues") { cueSection }.disabled(loadedRevision != store.project?.revision)
+        GroupBox("Cues") { cueSection }.helpSpotlight("cue-list", alignment: 0).disabled(loadedRevision != store.project?.revision)
         if loadedRevision != store.project?.revision {
           if !message.isEmpty { Button("Reload captions") { refresh() } }
         } else if draft.id != nil {
           GroupBox("Correct cue") { correctionSection }
         }
-        GroupBox("Import / export") { transferSection }
+        GroupBox("Import / export") { transferSection }.helpSpotlight("cue-export")
       }
       .controlSize(.small).font(.system(size: 11)).padding(10)
       .disabled(busy)
@@ -248,7 +278,7 @@ struct CaptionsPanel: View {
             Text(tracks.first { ($0["trackId"] as? String) == id }?["name"] as? String ?? id).tag(
               id)
           }
-        }
+        }.helpSpotlight("cue-track")
         if let track {
           let enabled = track["enabled"] as? Bool ?? true
           let locked = track["locked"] as? Bool ?? false
@@ -258,7 +288,7 @@ struct CaptionsPanel: View {
               run(["action": "captionVisibility", "trackId": id, "enabled": !enabled])
             }.disabled(locked)
             if locked { Text("Locked").foregroundStyle(.secondary) }
-          }
+          }.helpSpotlight("cue-visible")
           HStack {
             ForEach(["classic", "lower", "center", "highlight"], id: \.self) { mode in
               Button(mode.capitalized) {
@@ -266,7 +296,7 @@ struct CaptionsPanel: View {
                 run(["action": "captionStyle", "trackId": id, "mode": mode])
               }.disabled(locked)
             }
-          }
+          }.helpSpotlight("cue-style")
           Text(
             "Highlight estimates word times. Reapply after text or timing edits. Very short cues stay plain. Sidecars keep the cue text."
           ).foregroundStyle(.secondary)
@@ -275,12 +305,12 @@ struct CaptionsPanel: View {
       HStack {
         TextField("Language", text: $language).frame(width: 80)
         TextField("Label", text: $label)
-      }
+      }.helpSpotlight("cue-language")
       Toggle("Keep SCC/MCC timecodes", isOn: $keepTimecodes)
         .help("Keep the one-hour offset when importing a broadcast file.")
       HStack {
         Button("Import…") { importCaptions(into: nil) }.helpSpotlight("captions")
-        Button("Import into track") { importCaptions(into: trackId) }.disabled(trackId == nil)
+        Button("Import into track") { importCaptions(into: trackId) }.disabled(trackId == nil).helpSpotlight("cue-add")
       }
     }.frame(maxWidth: .infinity, alignment: .leading).padding(5)
   }
@@ -317,19 +347,24 @@ struct CaptionsPanel: View {
           guard let clipId = draft.id else { return }
           run(["action": "mergeCaption", "clipId": clipId])
         }.disabled(draft.id == nil)
-      }
+      }.helpSpotlight("cue-split")
     }.frame(maxWidth: .infinity, alignment: .leading).padding(5)
   }
 
   private var correctionSection: some View {
     VStack(alignment: .leading, spacing: 7) {
-      TextField("Caption text", text: $draft.text, axis: .vertical)
+      TextField("Caption text", text: $draft.text, axis: .vertical).helpSpotlight("cue-text")
       HStack {
-        TextField("Start", text: $draft.start).frame(width: 80)
-        TextField("End", text: $draft.end).frame(width: 80)
-        Text("frames").foregroundStyle(.secondary)
-      }
-      Button("Apply correction", action: applyCorrection)
+        VStack(alignment: .leading) {
+          Text("Start (frames)")
+          TextField("Start", text: $draft.start)
+        }
+        VStack(alignment: .leading) {
+          Text("End (frames)")
+          TextField("End", text: $draft.end)
+        }
+      }.helpSpotlight("cue-time")
+      Button("Apply correction", action: applyCorrection).helpSpotlight("cue-save")
       Text(
         "Remove the marked passage from all tracks, including music, picture and captions. Review before applying."
       ).foregroundStyle(.secondary)
@@ -339,7 +374,7 @@ struct CaptionsPanel: View {
           return
         }
         run(["action": "extractRange", "start": start, "end": end, "previewEdit": true])
-      }
+      }.helpSpotlight("cue-remove")
     }.padding(5)
   }
 

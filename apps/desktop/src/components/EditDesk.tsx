@@ -495,13 +495,13 @@ export function EditDesk({helpTab,revealUse,directory,playing,play,portrait,proj
           </details>
           <h3>Markers</h3>
           <div><input data-help="marker" value={label} placeholder="Marker name" onChange={e=>setLabel(e.target.value)}/>
-            <select aria-label="Marker type" value={kind} onChange={e=>setKind(e.target.value)}>{['note','scene','chapter'].map(x=><option key={x}>{x}</option>)}</select></div>
-          <div>Duration<input aria-label="Marker length" type="number" min={0} value={duration} onChange={e=>setDuration(+e.target.value)}/>
+            <select data-help="marker-kind" aria-label="Marker type" value={kind} onChange={e=>setKind(e.target.value)}>{['note','scene','chapter'].map(x=><option key={x}>{x}</option>)}</select></div>
+          <div data-help="marker-save">Duration<input aria-label="Marker length" type="number" min={0} value={duration} onChange={e=>setDuration(+e.target.value)}/>
             <button disabled={!label.trim() || (!!markerId && !seq.markers[markerId])}
               onClick={()=>void run('marker',{label,kind,length:duration,markerId,
                 at:markerId ? seq.markers[markerId].frame : frame},()=>editNote(''))}>{markerId?'Update':'Add at playhead'}</button>
             {markerId&&<button onClick={()=>editNote('')}>Cancel edit</button>}</div>
-          <div><input type="search" placeholder="Find a note or chapter" value={find} onChange={e=>setFind(e.target.value)}/></div>
+          <div><input data-help="marker-search" type="search" placeholder="Find a note or chapter" value={find} onChange={e=>setFind(e.target.value)}/></div>
           {notes.filter(([,m])=>m.label.toLowerCase().includes(find.toLowerCase())).map(([id,m])=><div key={id}><button onClick={()=>seek(m.frame)}>f{m.frame} · {m.label}</button>
             <button onClick={()=>void run('resolveNote',{markerId:id,resolved:!m.label.startsWith('[resolved] ')})}>{m.label.startsWith('[resolved] ')?'Reopen':'Resolve'}</button>
             <button onClick={()=>editNote(id)}>Edit</button><button aria-label={'Delete '+m.label} onClick={()=>void run('marker',{markerId:id,remove:true},()=>editNote(''))}>×</button></div>)}

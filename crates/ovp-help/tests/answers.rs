@@ -826,3 +826,187 @@ fn vision_setup_does_not_require_importing_footage() {
         assert_eq!(steps[install + 1]["need"], "picture");
     }
 }
+
+#[test]
+fn fixing_subtitles_does_not_suggest_removing_time_from_the_film() {
+    for (question, control, excerpt) in [
+        (
+            "My captions are off by a lot after I switch the frame rate",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "When I turn my captions into an SRT file, they are off by a bit",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "How do I turn captions off by language?",
+            "cue-visible",
+            "Hide track",
+        ),
+        (
+            "Can viewers turn captions off by themselves?",
+            "cue-visible",
+            "Hide track",
+        ),
+        (
+            "When I turn my captions into an SRT file, they are off by two seconds",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "When I turn my captions into an SRT file, they are two seconds off",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "My captions are two seconds off after I switch the frame rate",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "How do I turn off the caption highlight?",
+            "cue-style",
+            "Choose Classic",
+        ),
+        (
+            "How do I turn captions off by default?",
+            "cue-visible",
+            "Hide track",
+        ),
+        (
+            "I have two caption tracks. How do I turn the second off?",
+            "cue-visible",
+            "Hide track",
+        ),
+        ("My captions are two seconds off", "cue-time", "subtract"),
+        ("My subtitles are ten frames off", "cue-time", "subtract"),
+        ("My captions are one second off", "cue-time", "subtract"),
+        (
+            "How do I hide the second caption track?",
+            "cue-visible",
+            "Hide track",
+        ),
+        (
+            "Fix a typo in the second caption",
+            "cue-text",
+            "Apply correction",
+        ),
+        (
+            "How do I make my captions into an SRT file?",
+            "cue-export",
+            "TTML",
+        ),
+        (
+            "How do I make my captions into a TTML file?",
+            "cue-export",
+            "TTML",
+        ),
+        (
+            "How do I fix captions that are off by two seconds?",
+            "cue-time",
+            "subtract",
+        ),
+        (
+            "How do I correct subtitle text before export?",
+            "cue-text",
+            "Apply correction",
+        ),
+        ("Export captions as text", "cue-export", "TTML"),
+        (
+            "How do I turn the captions in my video into a subtitle file?",
+            "cue-export",
+            "TTML",
+        ),
+        (
+            "Fix a typo in my caption translation",
+            "cue-text",
+            "Apply correction",
+        ),
+        ("My subtitles are late after import", "cue-time", "subtract"),
+        (
+            "My subtitles are late in the export",
+            "cue-time",
+            "subtract",
+        ),
+        ("Remove captions", "cue-visible", "Hide track"),
+        ("How do I turn off subtitles?", "cue-visible", "Hide track"),
+        (
+            "I want to change a caption's words",
+            "cue-text",
+            "Apply correction",
+        ),
+        ("My subtitles are late", "cue-time", "subtract"),
+        (
+            "My captions are out of sync",
+            "cue-time",
+            "Enter whole frames",
+        ),
+        ("I need to export TTML", "cue-export", "TTML"),
+    ] {
+        for editor in ["mac", "portable"] {
+            let a = ask(question, json!({"editor":editor,"projectOpen":true}));
+            let d = &a["destinations"][0];
+            assert_eq!(a["source"]["id"], "cue-edit", "{question}");
+            assert!(
+                a["excerpts"].to_string().contains(excerpt),
+                "{question} {}",
+                a["excerpts"]
+            );
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                control,
+                "{question}"
+            );
+            if control == "cue-visible" {
+                let step = &d["steps"][d["start"].as_u64().unwrap() as usize];
+                assert!(step["instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Click Hide track"));
+                assert!(step["instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Click Show track"));
+            }
+            assert!(!d["steps"].to_string().contains("cue-remove"));
+        }
+    }
+}
+
+#[test]
+fn saving_a_chapter_marker_and_exporting_its_time_are_distinct() {
+    for (text, control) in [
+        ("How do I save a chapter marker?", "ruler"),
+        ("How do I export chapter times?", "notes-chapters"),
+    ] {
+        let a = ask(text, json!({"projectOpen":true}));
+        let d = &a["destinations"][0];
+        assert_eq!(
+            d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+            control,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn ambiguous_caption_offset_offers_both_controls_without_an_edit() {
+    for text in [
+        "My subtitles are off",
+        "Subtitles are two seconds off",
+        "Turn subtitles off",
+    ] {
+        let a = ask(text, json!({"projectOpen":true}));
+        let d = a["destinations"].as_array().unwrap();
+        assert_eq!(d.len(), 2, "{text} {}", a["source"]["id"]);
+        for key in ["cue-time", "cue-visible"] {
+            let target = d.iter().find(|t| t["control"] == key).unwrap();
+            assert_eq!(
+                target["steps"][target["start"].as_u64().unwrap() as usize]["control"],
+                key
+            );
+        }
+    }
+}

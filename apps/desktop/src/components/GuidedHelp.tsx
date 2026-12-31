@@ -184,7 +184,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const inside=!!sheet && host?.dataset.guideHost===sheet;
   const inImport=host?.dataset.guideHost==='import';
   const inSheet=inside||inImport;
-  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'ready'>('missing');
+  const [status,setStatus]=useState<'missing'|'setup'|'effect'|'multiple'|'source'|'tracks'|'animation'|'capture'|'shader'|'browse'|'cue'|'captions'|'emptyTrack'|'lockedTrack'|'ready'>('missing');
   useLayoutEffect(()=>{
     const root=anchor.current?.closest('.projects-workspace');
     if(!root)return;
@@ -218,7 +218,10 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       // If the view is one click away, explain how to get there without
       // opening any file or discarding the current Source marks.
       const receiving=control==='animation-destination' && !!find('animation-paste');
-      const node=find(control) ?? (
+      const locked=control.startsWith('cue-') && !['cue-track','cue-language','cue-list','cue-export'].includes(control)
+        && find('cue-track')?.dataset.locked==='true';
+      const node=locked ? find('cue-track') : find(control) ?? (
+        control.startsWith('cue-') ? find('cue-list') ?? find('cue-add') ?? find('captions') :
         control.startsWith('animation-') ? find('animation-keys') :
         control.startsWith('mask-') ? find('compare-current') :
         control.startsWith('shader-') ? find('shader-find') ?? find('shader-browse') :
@@ -237,7 +240,11 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
         if(el instanceof HTMLDetailsElement)el.open=true;
       }
       node.setAttribute('data-help-active','');
-      setStatus(node.dataset.help==='grade-add' ? 'setup'
+      setStatus(locked ? 'lockedTrack'
+        : node.dataset.help==='cue-list' && control!=='cue-list' ? 'cue'
+        : node.dataset.help==='captions' && control!=='captions' ? 'captions'
+        : node.dataset.help==='cue-add' && control!=='cue-add' ? 'emptyTrack'
+        : node.dataset.help==='grade-add' ? 'setup'
         : node.dataset.help==='shader-find' && control!=='shader-find' ? 'shader'
         : node.dataset.help==='shader-browse' ? 'browse'
         : node.dataset.help==='compare-current' && control.startsWith('mask-') ? 'capture'
@@ -254,7 +261,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     }
     locate();
     const observer=new MutationObserver(locate);
-    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help','open']});
+    observer.observe(root,{childList:true,subtree:true,attributeFilter:['data-help','data-locked','open']});
     return ()=>{
       observer.disconnect();
       cancelAnimationFrame(frame);
@@ -281,6 +288,10 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
     status==='browse' ? 'Click Browse to return to the shader gallery.' :
     sheet==='export' && !inside ? 'Click Export at the top right to continue with this step.' :
     inImport && step.control!=='import' ? 'Click Browse to pick a recording. Keep the suggested Asset ID and the copy option, then click Import.' :
+    status==='lockedTrack' ? 'This caption track is locked. Choose another track or unlock this one in the timeline before editing.' :
+    status==='cue' ? 'Click a line under Cues. The red line jumps to its start and Correct cue appears underneath.' :
+    status==='captions' ? 'Import a timed subtitle file first, such as SRT or WebVTT. For a single label, ask how to add a title.' :
+    status==='emptyTrack' ? 'This track has no lines. Choose another track or use Import into track to add timed subtitles.' :
     status==='capture' ? 'Click Grab current to see these controls. For a moving subject use Shot start instead.' :
     status==='animation' ? (step.control==='animation-ease' ? 'Choose a property with two saved keys to see Easing.'
       : step.control==='animation-copy' ? 'Choose a property with saved keys to see the first and last key menus.'

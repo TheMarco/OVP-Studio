@@ -499,6 +499,139 @@ fn wants_model_back(raw: &[String]) -> bool {
     })
 }
 
+enum CaptionConversion {
+    Export,
+    Transcribe,
+}
+
+/// Preserve direction and small words like “make” and “into” that are
+/// intentionally discarded by the general-purpose search index.
+fn caption_conversion(raw: &[String]) -> Option<CaptionConversion> {
+    let i = raw.iter().position(|s| s == "into")?;
+    let (from, to) = raw.split_at(i);
+    if !has(from, &["turn", "convert", "turning", "make"]) {
+        return None;
+    }
+    let captions = &["subtitle", "subtitles", "captions", "caption"];
+    if has(from, captions) {
+        has(to, &["file", "srt", "vtt", "ttml", "mcc", "scc", "sidecar"])
+            .then_some(CaptionConversion::Export)
+    } else {
+        (has(
+            from,
+            &[
+                "interview",
+                "recording",
+                "speech",
+                "audio",
+                "dialogue",
+                "voice",
+                "video",
+            ],
+        ) && (has(to, captions) || has(to, &["transcript"])))
+        .then_some(CaptionConversion::Transcribe)
+    }
+}
+
+/// Route the guide and the manual excerpt to the same caption control.
+pub(crate) fn cue_focus(text: &str, terms: &[String]) -> &'static str {
+    let has = |names: &[&str]| terms.iter().any(|w| names.contains(&w.as_str()));
+    // “Late after import” describes timing. “Typo in a translation”
+    // describes text. Neither is an instruction to import another track.
+    let words = has(&["word", "words", "text"]);
+    let raw = literal(text);
+    // Read the unit next to “off”. “Turn into” and “switch” can be
+    // unrelated to timing, and “the second” can mean another track.
+    let offset = raw.windows(2).enumerate().any(|(i, w)| {
+        let before = i.checked_sub(1).and_then(|n| raw.get(n));
+        let after = raw.get(i + 2);
+        match (w[0].as_str(), w[1].as_str()) {
+            ("off", "by") => {
+                let quantity = raw.iter().skip(i + 2).take(5).any(|s| {
+                    matches!(
+                        s.as_str(),
+                        "frame"
+                            | "frames"
+                            | "second"
+                            | "seconds"
+                            | "ms"
+                            | "milliseconds"
+                            | "minute"
+                            | "minutes"
+                            | "hour"
+                            | "hours"
+                    ) || s.chars().next().is_some_and(|c| c.is_ascii_digit())
+                });
+                let approximate = raw.get(i + 2..).is_some_and(|tail| {
+                    tail.iter().take(3).any(|s| {
+                        matches!(
+                            s.as_str(),
+                            "bit"
+                                | "lot"
+                                | "little"
+                                | "few"
+                                | "much"
+                                | "fraction"
+                                | "amount"
+                                | "half"
+                        )
+                    })
+                });
+                quantity
+                    || approximate
+                    || (!has(&["turn", "switch", "disable", "hide"])
+                        && after.is_none_or(|s| s != "default"))
+            }
+            ("second" | "frame", "off") => before.is_none_or(|s| s != "the"),
+            ("seconds" | "frames" | "ms" | "milliseconds", "off") => true,
+            _ => false,
+        }
+    });
+    if has(&["timing", "delay", "early", "late", "sync", "offset"]) || offset {
+        "cue-time"
+    } else if has(&[
+        "style",
+        "highlight",
+        "highlighting",
+        "center",
+        "font",
+        "color",
+    ]) {
+        "cue-style"
+    } else if has(&["spelling", "typo", "wording"])
+        || (words && has(&["correct", "fix", "change", "edit", "replace"]))
+    {
+        "cue-text"
+    } else if has(&["split", "merge", "join"]) {
+        "cue-split"
+    } else if has(&["hide", "disable", "visible", "show", "off"]) {
+        "cue-visible"
+    } else if matches!(caption_conversion(&raw), Some(CaptionConversion::Export))
+        || has(&["export", "sidecar"])
+        || (has(&["convert", "save"]) && has(&["file", "srt", "vtt", "ttml", "mcc", "scc"]))
+    {
+        "cue-export"
+    } else if words {
+        "cue-text"
+    } else if has(&[
+        "language",
+        "ttml",
+        "label",
+        "translation",
+        "import",
+        "scc",
+        "mcc",
+    ]) {
+        "cue-language"
+    } else if has(&["start", "end"]) {
+        "cue-time"
+    } else if has(&["turn", "switch", "remove"]) {
+        "cue-visible"
+    } else {
+        "cue-track"
+    }
+}
+
 /// Disambiguate workflows whose words overlap. An editing agent and
 /// optional help inference have separate permissions and setup.
 fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
@@ -550,6 +683,37 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         || (contains(&["ai"])
             && (has(raw, &["help", "chat", "ask", "local"]) || asks_to(&["download", "install"])));
     if !model {
+        if let Some(action) = caption_conversion(raw) {
+            return Some(match action {
+                CaptionConversion::Export => "cue-edit",
+                CaptionConversion::Transcribe => "transcribe",
+            });
+        }
+        // Caption corrections keep the recording. Extracting time from
+        // the movie requires a request about the spoken passage itself.
+        if contains(&["caption", "cue", "cues"])
+            && !has(
+                action,
+                &[
+                    "spoken",
+                    "speech",
+                    "sentence",
+                    "passage",
+                    "dialogue",
+                    "voice",
+                    "audio",
+                    "sound",
+                    "automatic",
+                    "transcribe",
+                ],
+            )
+            && (asks_to(&[
+                "remove", "hide", "disable", "correct", "change", "fix", "replace", "edit", "typo",
+                "spelling", "sync", "late", "early",
+            ]) || (asks_to(&["turn", "switch"]) && has(raw, &["on", "off"])))
+        {
+            return Some("cue-edit");
+        }
         // Offer a choice of scopes for two competing sources. A single
         // recording with alternating loud and quiet passages needs leveling.
         let competing =
@@ -1014,6 +1178,16 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         if !(same && navigation)
             && match e.topic.id.as_str() {
                 "remove-clip" => partial_removal,
+                "passage" => {
+                    has(&query, &["caption", "cue", "cues"])
+                        && !has(
+                            object,
+                            &[
+                                "passage", "sentence", "spoken", "dialogue", "speech", "audio",
+                                "sound", "voice", "extract",
+                            ],
+                        )
+                }
                 "undo" => agent_author,
                 "ai-options" => agent_recovery,
                 "agent-recovery" => {

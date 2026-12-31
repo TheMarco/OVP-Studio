@@ -126,9 +126,9 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
       <div>{sources.slice(0,4).map(id=><button key={id} disabled={!track||!hasOut} onClick={()=>void run('angleCut',{videoTrack:track,assetId:id,...range})}>Use {project.assets[id]?.name}</button>)}</div>
     </details>
     <details data-help="notes"><summary>Share review notes</summary>
-      <div><button onClick={()=>save('reviewExport','json')}>Export notes</button><button onClick={()=>save('exportChapters','txt')}>Export chapters</button></div>
-      <label><input type="checkbox" checked={allowStale} onChange={e=>setStale(e.target.checked)}/> Allow a different revision</label>
-      <div>Import notes<input type="file" accept=".json" onChange={e=>{
+      <div><button data-help="notes-export" onClick={()=>save('reviewExport','json')}>Export notes</button><button data-help="notes-chapters" onClick={()=>save('exportChapters','txt')}>Export chapters</button></div>
+      <label data-help="notes-revision"><input type="checkbox" checked={allowStale} onChange={e=>setStale(e.target.checked)}/> Allow a different revision</label>
+      <div data-help="notes-import">Import notes<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';
         if(!file)return;
         if(file.size>16777216){status('Choose a review file under 16 MB.');return}

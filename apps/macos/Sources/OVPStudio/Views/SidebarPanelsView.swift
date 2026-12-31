@@ -37,7 +37,7 @@ struct SidebarPanelsView: View {
             .background(StudioTheme.bgVoid)
             .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
 
-            if let guideBar { guideBar.card() }
+            if let guideBar, store.activeSidebarTab != .captions { guideBar.card() }
             Group {
                 switch store.activeSidebarTab {
                 case .media:
@@ -45,7 +45,7 @@ struct SidebarPanelsView: View {
                         SourcePanel(store: store, viewer: store.sourceViewer)
                     } else { mediaPoolPanel }
                 case .tools:      EditorialPanel(store: store)
-                case .captions:   CaptionsPanel(store: store)
+                case .captions:   CaptionsPanel(store: store, guideBar: guideBar)
                 case .transcript: transcriptPanel
                 case .effects:    effectsBrowserPanel
                 case .cuts:       CutsPanel(store: store)
@@ -394,6 +394,7 @@ struct SidebarPanelsView: View {
                     .tint(StudioTheme.studioBlue)
                     .controlSize(.small)
                     .disabled(store.isTranscribing)
+                    .helpSpotlight("script-record")
 
                     Button {
                         store.importTranscriptPanel()
@@ -403,6 +404,7 @@ struct SidebarPanelsView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .helpSpotlight("script-file")
                 }
 
                 Button {
@@ -420,6 +422,7 @@ struct SidebarPanelsView: View {
                 if !store.transcriptWords.isEmpty {
                     TextField("Filter words…", text: $store.transcriptSearch)
                         .textFieldStyle(.roundedBorder)
+                        .helpSpotlight("script-find")
                         .font(.system(size: 10.5))
                 }
             }
