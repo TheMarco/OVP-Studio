@@ -375,6 +375,51 @@ async function askStudio() {
     await wait(30);
     if(entered.length!==2)throw Error('Blur repeated an arrow edit');
 
+    // A guide can be opened or resumed on any step. Verify the actual
+    // pieces on the video track before pointing at the Remove button.
+    function SplitGuide({lesson,at,ids,chosen,sound}){
+      const piece=(start)=>({source:{kind:'asset',assetId:'take',streamId:'v'},start,length:24,
+        sourceIn:{n:start/24,d:1},speed:{n:1,d:1},trackId:'v',effects:{}});
+      const clips=Object.fromEntries(ids.map(id=>[id,piece(id*24)]));
+      if(sound){
+        clips[at].linkGroup='pair';
+        clips.sound={trackId:'a',linkGroup:'pair',start:sound==='whole'?0:48000,
+          length:sound==='whole'?144000:48000};
+      }
+      const sequence={fps:{n:24,d:1},tracks:{v:{kind:'video'},a:{kind:'audio'}},clips};
+      const remove={control:'remove-clip',panel:'Timeline',instruction:'Remove the unwanted piece'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...remove,lesson,steps:[remove,{...remove,control:'ruler',instruction:'Check the join'}]}}
+          context={{selection:'picture'}} back={()=>{}} done={()=>{}}
+          timeline={{sequence,isVideo:true,selected:at,selection:chosen}}/>
+        <span data-guide-host="timeline"/>
+        <button data-help="timeline">Clips</button>
+        <button data-help="ruler">Ruler</button>
+        <button data-help="remove-clip" onClick={()=>unexpected.push('removed')}>Remove</button>
+      </div>
+    }
+    root.render(<SplitGuide lesson="trim-start" at="0" ids={[0]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="trim-start" at="0" ids={[0,1]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" chosen={['1','2']} ids={[0,1,2]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]} sound="whole"/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]} sound="split"/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at={null} ids={[0,2]}/>);
+    await focused('timeline');
+    await click('Next');
+    await focused('ruler');
+    if(unexpected.length)throw Error('Guide took an editing action');
+
     function ReferenceGuide(){
       const [at,move]=useState(100);
       const sequence={tracks:{a1:{kind:'audio'},a2:{kind:'audio'}},

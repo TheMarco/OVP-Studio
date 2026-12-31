@@ -195,6 +195,56 @@ struct VerifyAskStudio {
         precondition(store.sourceViewer.asset == nil && store.activeSidebarTab == .media)
         precondition(AskStudioModel.reveal("Toolbar", in: store))
         precondition(store.activeSidebarTab == .media && store.project?.revision == revision)
+        // On the disposable example, jump to the deletion step before
+        // either cut, then make real splits and undo the second one.
+        await resumed.ask("How do I cut out the middle of a clip?", context: HelpContext(store))
+        guard let cutting = resumed.turns.last?.answer.destinations.first,
+              let remove = cutting.steps.firstIndex(where: { $0.control == "edit-mode-toggle" }) else {
+            throw StudioError(message: "Missing cut guide")
+        }
+        let middle = GuidedHelp(target: cutting, chat: resumed, startingAt: remove)
+        store.selectedClipId = "opening"
+        precondition(middle.spotlight(in: store) == "timeline")
+        store.splitClip(clipId: "opening", atFrame: 20)
+        guard let segment = store.sequence?.clips.first(where: { $0.value.start == 20 })?.key else {
+            throw StudioError(message: store.errorMessage ?? "First split missing")
+        }
+        store.selectedClipId = segment
+        precondition(middle.preparation(in: store) != nil)
+        store.splitClip(clipId: segment, atFrame: 48)
+        store.selectedClipId = segment
+        precondition(middle.preparation(in: store) == nil)
+        store.otherSelectedClips.insert("opening")
+        precondition(middle.spotlight(in: store) == "timeline")
+        store.selectedClipId = "opening"
+        precondition(middle.spotlight(in: store) == "timeline")
+        store.selectedClipId = segment
+        precondition(middle.spotlight(in: store) == "edit-mode-toggle")
+        // Compare matching and unsplit linked sound without changing the edit.
+        guard var pairProject = store.project, var pair = store.sequence,
+              var linked = pair.clips[segment] else { throw StudioError(message: "Missing middle") }
+        let soundID = "test_sound"
+        let audioLane = "test_audio"
+        var lane = pair.tracks[linked.trackId]!
+        lane.kind = "audio"
+        pair.tracks[audioLane] = lane
+        pair.clips[segment]?.linkGroup = "pair"
+        linked.linkGroup = "pair"
+        linked.trackId = audioLane
+        linked.start = frameSample(20, fps: pair.fps)
+        linked.length = frameSample(48, fps: pair.fps) - linked.start
+        pair.clips[soundID] = linked
+        pairProject.sequences[pairProject.mainSequenceId] = pair
+        let originalSplit = store.project
+        store.project = pairProject
+        precondition(middle.preparation(in: store) == nil)
+        pair.clips[soundID]?.length = frameSample(144, fps: pair.fps)
+        pairProject.sequences[pairProject.mainSequenceId] = pair
+        store.project = pairProject
+        precondition(middle.spotlight(in: store) == "timeline")
+        store.project = originalSplit
+        store.undoLast()
+        precondition(middle.preparation(in: store) != nil)
         // The guide must point to the same prerequisite it asks for. A title
         // on its own gives us a timeline without a recording in the Media Pool.
         let blank = files.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ovp")

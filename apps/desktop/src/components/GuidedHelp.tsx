@@ -25,7 +25,7 @@ export interface HelpDestination extends HelpStep {
 
 interface Tour { target:HelpDestination; chat:AskResume; index:number; preparation?:string }
 // Only GuideBar reads this local snapshot. It is never sent to chat or the model.
-interface GuideTimeline { sequence:Sequence; selected:string|null; frame:number; playing?:boolean; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
+interface GuideTimeline { sequence:Sequence; selected:string|null; selection?:string[]; frame:number; playing?:boolean; isVideo:boolean; isStill?:boolean; inFrame?:number|null; outFrame?:number|null }
 interface HostProps {
   timeline?:GuideTimeline;
   open:boolean;
@@ -103,7 +103,44 @@ function soundSetup(target:HelpDestination, step:HelpStep, {sequence,selected}:G
   }
 }
 
+// A jump in the walkthrough isn't evidence the user made a cut. Only
+// highlight Remove on pieces contiguous in both timeline and source time.
+// This stays local, so Undo, selection and agent edits recheck immediately.
+function pieceReady({sequence,selected,selection,isVideo}:GuideTimeline, middle:boolean) {
+  const clip=selected && sequence.clips[selected];
+  if(!clip || !isVideo || clip.source.kind!=='asset' || sequence.tracks[clip.trackId]?.locked ||
+     selection?.some(id=>id!==selected && sequence.clips[id]))return false;
+  const pieces=Object.values(sequence.clips);
+  const source=clip.source;
+  const fps=sequence.fps.n/sequence.fps.d;
+  const rate=clip.speed.n/clip.speed.d;
+  // A video-only split can leave a longer linked sound clip. Allow a
+  // partial frame at an edge, never another whole frame of sound.
+  if(clip.linkGroup){
+    const edge=frameSample(1,sequence.fps);
+    const from=frameSample(clip.start,sequence.fps);
+    const to=frameSample(clip.start+clip.length,sequence.fps);
+    if(pieces.some(c=>c!==clip && c.linkGroup===clip.linkGroup &&
+        (sequence.tracks[c.trackId]?.kind!=='audio' || sequence.tracks[c.trackId].locked ||
+          Math.abs(c.start-from)>=edge || Math.abs(c.start+c.length-to)>=edge)))return false;
+  }
+  const joins=(a:typeof clip,b:typeof clip)=>a.start+a.length===b.start &&
+    Math.abs(a.sourceIn.n/a.sourceIn.d+a.length*rate/fps-b.sourceIn.n/b.sourceIn.d)<1e-7;
+  const sameTake=pieces.filter(c=>c.trackId===clip.trackId && c.source.kind==='asset' &&
+    c.source.assetId===source.assetId && c.source.streamId===source.streamId &&
+    c.speed.n/c.speed.d===rate && !Object.values(c.effects).some(f=>f.enabled && f.type==='core.timewarp'));
+  return sameTake.includes(clip) && sameTake.some(c=>joins(clip,c)) && (!middle || sameTake.some(c=>joins(c,clip)));
+}
+
 function prepare(target:HelpDestination, step:HelpStep, panel:HelpPanel, context?:HelpContext, timeline?:GuideTimeline) {
+  if(step.control==='remove-clip' && (target.lesson==='trim-start' || target.lesson==='cut-middle')){
+    const middle=target.lesson==='cut-middle';
+    if(!timeline || !pieceReady(timeline,middle)){
+      return {control:'timeline',canSkip:true,message:middle
+        ? 'Select only the middle of three pieces. Check both splits, including linked sound, before you remove anything. Already removed it? Choose Next.'
+        : 'Select only the left of two pieces. Check that linked sound was split too. Already removed it? Choose Next.'};
+    }
+  }
   if(!context)return;
   if(target.control==='collect' && context.onOriginal===false)
     return {control:'current-cut',message:'Collect starts from Original Cut. Switching cuts ends this guide. Reopen the guide on Original to continue.'};
@@ -386,7 +423,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
       <select aria-label="Jump to a step" value={index} onChange={e=>move(Number(e.target.value))}>
         {target.steps?.map((s,i)=>available(i) && <option key={i} value={i}>{i===index?(i+1)+' of '+count:(i+1)+'. '+s.label}</option>)}
       </select>
-      <button type="button" className="btn btn-sm" disabled={!available(index+1) || status!=='ready' || !!preparation}
+      <button type="button" className="btn btn-sm" disabled={!available(index+1) || status!=='ready' || (!!preparation && !setup?.canSkip)}
         onClick={()=>move(index+1)}>Next</button>
     </div>}
     {status==='missing' && !inSheet && reveal && <button type="button" className="btn btn-sm"

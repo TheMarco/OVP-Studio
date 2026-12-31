@@ -162,6 +162,45 @@ struct GuidedHelp {
         return checks[!any ? "empty" : !overlaps ? "gap" : !active ? "muted" : "disabled"]
     }
 
+    var checksMiddlePiece: Bool {
+        target.lesson == "cut-middle" && step.control == "edit-mode-toggle"
+    }
+
+    // A user can jump directly to any step. Before showing the Delete
+    // instruction, verify the selected picture has both matching pieces.
+    // Recheck on Undo, selection changes and edits from another editor.
+    @MainActor private func middlePieceReady(in store: StudioStore) -> Bool {
+        guard let seq = store.sequence, let clip = store.selectedClip,
+              store.allSelectedClipIds().count == 1,
+              let asset = clip.source.assetId, let stream = clip.source.streamId,
+              store.project?.assets[asset]?.streams[stream]?.kind == "video",
+              seq.tracks[clip.trackId]?.locked == false else { return false }
+        if store.linkSelectionEnabled, let group = clip.linkGroup {
+            // The sound may not have been split with the picture. Allow
+            // sub-frame rounding at each end, never another whole frame.
+            let tolerance = frameSample(1, fps: seq.fps)
+            let start = frameSample(clip.start, fps: seq.fps)
+            let end = frameSample(clip.start + clip.length, fps: seq.fps)
+            for (id, member) in seq.clips where id != store.selectedClipId && member.linkGroup == group {
+                guard seq.tracks[member.trackId]?.kind == "audio",
+                      seq.tracks[member.trackId]?.locked == false,
+                      abs(member.start - start) < tolerance,
+                      abs(member.start + member.length - end) < tolerance else { return false }
+            }
+        }
+        func sameTake(_ other: ClipModel) -> Bool {
+            other.trackId == clip.trackId && other.source == clip.source && other.speed == clip.speed
+                && !other.effects.values.contains { $0.enabled && $0.type == "core.timewarp" }
+        }
+        func joins(_ left: ClipModel, _ right: ClipModel) -> Bool {
+            guard left.start + left.length == right.start else { return false }
+            let end = left.sourceIn.seconds + Double(left.length) * left.speed.seconds / seq.fps.seconds
+            return abs(end - right.sourceIn.seconds) < 1e-7
+        }
+        return sameTake(clip) && seq.clips.values.contains { sameTake($0) && joins($0, clip) }
+            && seq.clips.values.contains { sameTake($0) && joins(clip, $0) }
+    }
+
     @MainActor func preparation(in store: StudioStore?) -> String? {
         guard let store else { return nil }
         return setup(in: store)?.message
@@ -170,6 +209,9 @@ struct GuidedHelp {
     // Keep the instruction and its actual prerequisite together. A guide can
     // visit several different panels as selection and playback change.
     @MainActor private func setup(in store: StudioStore) -> (control: String, message: String)? {
+        if checksMiddlePiece && !middlePieceReady(in: store) {
+            return ("timeline", "Select only the middle of three pieces. Check both splits, including linked sound, before you remove anything. Already removed it? Choose Next.")
+        }
         if step.control == "cut-alternates" && store.inspect?.branches.contains(where: { $0 != "main" }) != true {
             return ("cut-create", "There’s only one cut here. Compare is available after you make an alternate. If you create one, reopen this guide there.")
         }
@@ -460,7 +502,7 @@ struct HelpGuideBar: View {
             .fixedSize()
             .help("Jump to a step. This only moves the guide.")
             Button("Next") { move(1) }
-                .disabled(!available.contains(guide.index + 1) || preparation != nil)
+                .disabled(!available.contains(guide.index + 1) || (preparation != nil && !guide.checksMiddlePiece))
         }
         .fixedSize()
     }
