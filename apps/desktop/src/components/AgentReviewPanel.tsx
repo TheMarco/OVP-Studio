@@ -15,7 +15,7 @@ interface AgentReviewPanelProps {
   onPreviewCut?: (proposalId: string, review: ReviewResult) => void;
   onApprove: (proposalId: string, review: ReviewResult) => void;
   onOpenReject: (proposalId: string) => void;
-  onRevertRun: (runId: string) => void;
+  onRevertRun: (runId: string, revision: number) => void;
   onSwitchBranch: (branchId: string) => void;
 }
 
@@ -228,7 +228,7 @@ export function AgentReviewPanel({
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
-                      disabled={activeBranch !== 'main'} onClick={() => onRevertRun(p.runId)}
+                      disabled={activeBranch !== 'main'} onClick={() => onRevertRun(p.runId, p.receipt!.revision)}
                     >
                       Selective Revert Run
                     </button>

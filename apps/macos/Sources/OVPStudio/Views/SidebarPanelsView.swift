@@ -462,11 +462,8 @@ struct SidebarPanelsView: View {
                 Text("Edit history · \(CutName.display(store.activeBranch))")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(StudioTheme.textPrimary)
-                if store.activeBranch != "main" {
-                    Text("Undo and Redo affect only this cut. Restore a revision on the Original Cut.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(StudioTheme.textSecondary)
-                }
+                Button("Undo last agent edit…") { store.recoverHistory(.latest) }
+                    .controlSize(.small)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(9)
@@ -487,23 +484,30 @@ struct SidebarPanelsView: View {
                                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                                         .foregroundStyle(rc.runId != nil ? StudioTheme.pendingAmber : StudioTheme.studioCyan)
                                     Spacer()
-                                    if let rid = rc.runId {
-                                        Menu("Revert…") {
-                                            Button("This revision · r\(rc.revision)") { store.revertRun(rid, part: .revision(rc.revision)) }
-                                            Button("Audio mix in this run") { store.revertRun(rid, part: .audio) }
-                                            Button("Entire run") { store.revertRun(rid) }
+                                    if (rc.branchId ?? "main") != store.activeBranch {
+                                        Text("Inherited from \(CutName.display(rc.branchId ?? "main"))")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(StudioTheme.textSecondary)
+                                    } else {
+                                        Menu("History…") {
+                                            if (rc.actor != "human" && rc.actor != "imported") || (rc.approvedBy == "human" && rc.runId != nil) {
+                                                Button("Undo r\(rc.revision)…") { store.recoverHistory(.revision, revision: rc.revision) }
+                                                if rc.runId != nil {
+                                                    Divider()
+                                                    Button("Compare task") { store.recoverHistory(.compare, revision: rc.revision) }
+                                                    Button("Revert mix…") { store.recoverHistory(.audio, revision: rc.revision) }
+                                                    Button("Revert task…") { store.recoverHistory(.run, revision: rc.revision) }
+                                                    Button("Restore checkpoint…") { store.recoverHistory(.checkpoint, revision: rc.revision) }
+                                                }
+                                                Divider()
+                                            }
+                                            Button("Restore r\(rc.previousRevision)…") {
+                                                store.recoverHistory(.restore, revision: rc.previousRevision)
+                                            }
                                         }
-                                            .disabled(store.activeBranch != "main")
-                                            .help(rid)
-                                            .fixedSize()
-                                            .tint(StudioTheme.dangerRed)
-                                            .controlSize(.mini)
-                                            .accessibilityHint("Selectively reverts this run, keeping later human edits")
-                                    }
-                                    Button("Restore r\(rc.previousRevision)") { store.restoreRevision(rc.previousRevision) }.disabled(store.activeBranch != "main")
-                                        .buttonStyle(.bordered)
+                                        .fixedSize()
                                         .controlSize(.mini)
-                                        .accessibilityHint("Restores the revision before this commit")
+                                    }
                                 }
                                 Text(rc.transactionId)
                                     .font(.system(size: 9.5, design: .monospaced))

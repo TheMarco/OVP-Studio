@@ -65,6 +65,7 @@ fn draft_request(host: &ipc::DesktopHost, grant: &Grant, params: &Value) -> bool
         | "activity_update"
         | "edit_reserve"
         | "edit_release"
+        | "run_revert_preview"
         | "available_actions"
         | "timeline_query"
         | "history_list"

@@ -598,7 +598,7 @@ struct InspectorReviewView: View {
                         .foregroundStyle(StudioTheme.studioCyan)
                     Spacer()
                     Button("Selective Revert") {
-                        store.revertRun(prop.runId)
+                        store.recoverHistory(.run, revision: rc.revision)
                     }
                     .buttonStyle(.bordered)
                     .tint(StudioTheme.dangerRed)

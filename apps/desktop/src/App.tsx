@@ -7,7 +7,7 @@ import { commandFor } from './shortcuts';
 import { useProjectInvoke } from './projectIPC';
 import { cutName, formatOperation, messageFor, sameRate } from './projectFormat';
 import { ProjectWorkspace, type EditorProps, type Panel } from './components/ProjectWorkspace';
-import { CutsPanel, HistoryPanel } from './components/CutsPanel';
+import { CutsPanel, HistoryPanel, type RecoveryAction } from './components/CutsPanel';
 import { ProjectSettings } from './components/ProjectSettings';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { choosePackageHistory } from './api';
@@ -834,31 +834,42 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
     [client, rejectTarget, review, activeBranch, clearReview, refreshState, notify]
   );
 
-  const handleRevertRun = useCallback(
-    async (runId: string, part?: number | 'audio') => {
-      if (!project || activeBranch !== "main") return;
-      const target = part === undefined ? 'run ' + runId : part === 'audio' ? 'audio mix from ' + runId : 'r' + part;
-      const revert = (apply: boolean) => part === undefined
-        ? client.runRevert(runId, project.revision, apply, activeBranch)
-        : invoke<Receipt>('studio_request', {branch: activeBranch, body: {
-            action:'collaboration', command:'revert', projectId: project.projectId, expectedRevision: project.revision,
-            runId, apply, ...(part === 'audio' ? {selection:'audio'} : {selection:'revision', revision:part}),
-          }});
-      try {
-        const preview = await revert(false);
-        const summary = 'Revert ' + target + ' at r' + project.revision + '?\n\n' +
-          (preview.pathCount ?? preview.paths.length) + ' changes\n' + preview.paths.slice(0, 5).join('\n');
-        const ok = client.isTauri ? await confirm(summary, {title:'Preview run reversal', okLabel:'Revert run', cancelLabel:'Keep edits'})
-          : window.confirm(summary);
-        if (!ok || requestedBranch.current !== activeBranch) return;
-        const rc = await revert(true);
-        await refreshState(activeBranch);
-        notify('ok', `Reverted ${target} → r${rc.revision}`);
-      } catch (e) {
-        notify('err', `Selective revert failed: ${String(e)}`);
+  const recoverHistory = useCallback(async (selection: RecoveryAction, revision?: number) => {
+    if (!project || !client.isTauri || requestedBranch.current !== activeBranch) return;
+    const body = {action:'collaboration', command:'recovery', projectId:project.projectId,
+      expectedRevision:project.revision, selection, revision};
+    try {
+      const plan = await invoke<{title:string; summary:string; confirmation?:string}>('studio_request',
+        {branch:activeBranch, body});
+      if (requestedBranch.current !== activeBranch) return;
+      if (!plan.confirmation) {
+        await message(plan.summary, {title:plan.title});
+        return;
       }
+      const ok = await confirm(plan.summary, {title:plan.title, okLabel:plan.title, cancelLabel:'Keep edits'});
+      if (!ok || requestedBranch.current !== activeBranch) return;
+      const rc = await invoke<Receipt>('studio_request', {branch:activeBranch,
+        body:{...body, apply:true, confirmation:plan.confirmation}});
+      if (requestedBranch.current !== activeBranch) return;
+      clearReview();
+      await refreshState(activeBranch);
+      notify('ok', plan.title + ' → r' + rc.revision);
+    } catch (e) { notify('err', String(e)); }
+  }, [client, project, activeBranch, invoke, clearReview, refreshState, notify]);
+
+  const handleRevertRun = useCallback(
+    async (runId: string, revision: number) => {
+      if (!project || activeBranch !== "main") return;
+      if (client.isTauri) return recoverHistory('run',revision);
+      try {
+        const preview = await client.runRevert(runId,project.revision,false,activeBranch);
+        if (!window.confirm('Revert ' + runId + '?\n\n' + preview.paths.slice(0,5).join('\n')) ||
+            requestedBranch.current !== activeBranch) return;
+        await client.runRevert(runId,project.revision,true,activeBranch);
+        await refreshState(activeBranch);
+      } catch (e) { notify('err', String(e)); }
     },
-    [client, project, activeBranch, refreshState, notify, invoke]
+    [client, project, activeBranch, refreshState, notify, recoverHistory]
   );
 
   // Global NLE keyboard shortcuts (Space, J, K, L, arrows, I, O, S, B, Cmd+Z)
@@ -1257,7 +1268,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
                   } catch (e) { notify('err',messageFor(e)); }
                 }}/>
             ) : rightTab === 'history' ? (
-              <HistoryPanel native={client.isTauri} activeBranch={activeBranch} history={history} onRevertRun={handleRevertRun}
+              <HistoryPanel onRecover={recoverHistory} native={client.isTauri} activeBranch={activeBranch} history={history} onRevertRun={handleRevertRun}
                 onRestoreRevision={async (targetRev) => {
                   if (!project || activeBranch !== "main") return;
                   try {

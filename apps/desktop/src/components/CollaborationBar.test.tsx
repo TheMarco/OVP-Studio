@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { CollaborationBar, type Collaborator } from './CollaborationBar';
-import { CutsPanel } from './CutsPanel';
+import { CutsPanel, HistoryPanel } from './CutsPanel';
 import { Timeline } from './Timeline';
 import type { Sequence } from '../types';
 
@@ -80,4 +80,24 @@ it('keeps overlapping targets visible and hides stale or disabled outlines', () 
   expect(render(5)).not.toContain('agent-outline');
   expect(render()).not.toContain('agent-outline');
   expect(noop).not.toHaveBeenCalled();
+});
+
+it('offers task recovery once per run and individual reversals on a draft', () => {
+  const history = ['agent', 'agent', 'human'].map((actor,i) => ({
+    branchId:'rough', revision:i+1, previousRevision:i, status:'committed' as const, transactionId:'edit'+i, actor,
+    timestamp:'', paths:[], resultDigest:'', runId:actor === 'agent' ? 'one' : undefined,
+  }));
+  const html = renderToStaticMarkup(<HistoryPanel native activeBranch="rough" history={history}
+    onRevertRun={vi.fn()} onRecover={vi.fn()} onRestoreRevision={vi.fn()} />);
+  expect(html.match(/Compare task/g)).toHaveLength(1);
+  expect(html).toContain('Restore checkpoint');
+  expect(html).toContain('Undo last agent edit');
+  expect(html).toContain('Undo r1');
+  expect(html).not.toContain('Undo r3');
+  expect(html).not.toContain('disabled');
+  const inherited = renderToStaticMarkup(<HistoryPanel native activeBranch="nested" history={history}
+    onRevertRun={vi.fn()} onRecover={vi.fn()} onRestoreRevision={vi.fn()} />);
+  expect(inherited).toContain('Inherited from rough');
+  expect(inherited).not.toContain('Restore r');
+  expect(inherited).not.toContain('Compare task');
 });

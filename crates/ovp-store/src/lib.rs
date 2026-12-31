@@ -4,6 +4,7 @@
 mod external;
 mod merge;
 mod rebase;
+mod recovery;
 mod run_selection;
 pub use rebase::EditGuards;
 use rebase::Policy;
@@ -1425,6 +1426,7 @@ impl WorkspaceStore {
                 branch_id,
                 rc.run_id.as_deref().or(br.run_id.as_deref()),
             )?;
+            s.remember_checkpoint(&rc, guards)?;
             s.remember_request(actor, branch_id, &tx.transaction_id, &req_canon, &rc)?;
             Ok(rc)
         })
@@ -1557,31 +1559,48 @@ impl WorkspaceStore {
         }
 
         let target_snap = self.snapshot(Some(tgt.head_revision), target_branch)?;
-        // Even individually valid commits can exceed the transaction limit
-        // when concatenated. Rebuild the verified net change as for Undo.
-        if target_snap.schema_version == ovp_format::V5_SCHEMA_VERSION
-            && commands
-                .as_ref()
-                .is_some_and(|ops| ops.len() > ovp_domain::reducer::MAX_OPERATIONS)
-        {
-            commands = None;
-        }
         // A valid replay of a stale absolute edit can still silently replace an
         // independent main edit. Bind the proposal to the three-way result.
-        let (combined_ops, expected) = match commands {
-            None => {
-                let desired = self.merge_snapshots(branch_id, &target_snap, &selected_revs)?;
-                let ops = merge::commands_for(&target_snap, &desired)?;
-                if ops.is_empty() {
-                    merge::require_exact_edit(&target_snap, &desired)?;
-                }
-                (ops, Some(desired))
+        let v5 = target_snap.schema_version == ovp_format::V5_SCHEMA_VERSION;
+        let (expected, required) = if v5 || check_merge || commands.is_none() {
+            let result = self.merge_snapshots(
+                branch_id,
+                &target_snap,
+                &selected_revs,
+                matches!(mode, BranchMergeMode::CherryPick(_)),
+            )?;
+            (Some(result.project), result.inputs)
+        } else {
+            (None, BTreeSet::new())
+        };
+        // Include inferred reads in the size check. A replay may only cross
+        // the limit once those references have been attached.
+        if let (Some(ops), Some(desired)) = (commands.as_mut().filter(|_| v5), expected.as_ref()) {
+            let missing = rebase::replay_inputs(&target_snap, desired, ops, &required);
+            merge::attach_inputs(ops, &missing);
+            if ops.len() > ovp_domain::reducer::MAX_OPERATIONS {
+                commands = None;
             }
-            Some(ops) if check_merge => (
-                ops,
-                Some(self.merge_snapshots(branch_id, &target_snap, &selected_revs)?),
-            ),
-            Some(ops) => (ops, None),
+        }
+        let combined_ops = match commands {
+            Some(ops) => ops,
+            None => {
+                let desired = expected.as_ref().ok_or_else(|| {
+                    OvpError::new(ErrorCode::InvalidInput, "Missing merge snapshot.")
+                })?;
+                let mut ops = merge::commands_for(&target_snap, desired)?;
+                if ops.is_empty() {
+                    merge::require_exact_edit(&target_snap, desired)?;
+                } else if v5 {
+                    merge::attach_inputs(&mut ops, &required);
+                    ovp_domain::reducer::pack_timeline_edits(desired, &mut ops);
+                    if ops.len() > ovp_domain::reducer::MAX_OPERATIONS {
+                        return Err(OvpError::new(ErrorCode::InvalidInput,
+                            "The merged edit and its measured inputs exceed the operation limit. Merge a smaller selection."));
+                    }
+                }
+                ops
+            }
         };
         if combined_ops.is_empty() {
             return Err(OvpError::new(
@@ -1790,6 +1809,7 @@ impl WorkspaceStore {
                 "main",
                 rc.run_id.as_deref(),
             )?;
+            s.remember_checkpoint(&rc, guards)?;
             s.remember_request(actor, "main", &tx.transaction_id, &req_canon, &rc)?;
             Ok(rc)
         })
@@ -1969,7 +1989,7 @@ impl WorkspaceStore {
                     return Ok(parent);
                 }
                 let source = s.snapshot(Some(step.rev), branch)?;
-                rebase::invert_step(s, &plan.later_agents, &source, &parent, &old)
+                rebase::invert_step(s, branch, &plan.later_agents, &source, &parent, &old)
             };
             let mut selected = plan.selected;
             let mut restored = match (invert(selected), plan.fallback) {
@@ -2600,7 +2620,7 @@ impl WorkspaceStore {
             let mut later: BTreeSet<String> = BTreeSet::new();
             let mut later_clip_automation: BTreeSet<(String, String)> = BTreeSet::new();
             let mut later_transition_clips: BTreeSet<(String, String)> = BTreeSet::new();
-            let mut found = false;
+            let mut reverted = Vec::new();
 
             for row in chain.iter().rev() {
                 let changes: Vec<PatchEntry> = serde_json::from_str(&row.patches)
@@ -2627,7 +2647,7 @@ impl WorkspaceStore {
                     continue;
                 }
 
-                found = true;
+                reverted.push(row._rev);
                 for PatchEntry(k, before, after) in changes.iter().rev() {
                     let parts: Vec<&str> = k.split('/').collect();
                     // Semantic read-set guard: clip-local timing under later automation or transitions.
@@ -2707,7 +2727,7 @@ impl WorkspaceStore {
                 }
             }
 
-            if !found {
+            if reverted.is_empty() {
                 if selection==RunSelection::AudioMix {
                     return Err(OvpError::new(ErrorCode::NoUndo,"This run has no separate audio mix transactions."));
                 }
@@ -2740,7 +2760,7 @@ impl WorkspaceStore {
                 branch_id: None,
             };
             if apply {
-                let mut ops_v = serde_json::json!([{"op": "run.revert", "runId": run_id}]);
+                let mut ops_v = serde_json::json!([{"op": "run.revert", "runId": run_id, "revisions": reverted}]);
                 if selection!=RunSelection::All {ops_v[0]["selection"]=serde_json::json!(selection.label());}
                 s.store_commit(&old, next_proj, &rc, actor, &ops_v, "main", None)?;
                 s.remember_request(actor, "main", &tx_id, &req_payload, &rc)?;

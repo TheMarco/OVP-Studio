@@ -53,16 +53,19 @@ export function CutsPanel({branches, activeBranch, agentAccess, toggleAgent, com
   </div>;
 }
 
-export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision,native}: {
+export type RecoveryAction = 'latest' | 'revision' | 'run' | 'audio' | 'compare' | 'checkpoint' | 'restore';
+
+export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision,native,onRecover}: {
   native: boolean;
   history: Receipt[];
   activeBranch: string;
-  onRevertRun: (runId:string, part?: number | 'audio') => void;
+  onRecover: (action:RecoveryAction, revision?:number) => void;
+  onRevertRun: (runId:string, revision:number) => void;
   onRestoreRevision: (revision:number) => void;
 }) {
   return <>
     <div className="panel-title">{cutName(activeBranch)}</div>
-    {activeBranch !== 'main' && <p>Undo and Redo affect only this cut. Restore a revision on the Original Cut.</p>}
+    {native && <button className="btn btn-sm" type="button" onClick={() => onRecover('latest')}>Undo last agent edit…</button>}
       <div className="card">
         <div className="card-title-row">
           <span className="panel-title">Revision History</span>
@@ -80,24 +83,28 @@ export function HistoryPanel({history,activeBranch,onRevertRun,onRestoreRevision
                   r{rc.revision} • {rc.actor}
                   {rc.runId ? ' (' + (rc.runId.startsWith('live_') ? rc.runId.slice(0, 12) : rc.runId) + ')' : ''}
                 </strong>
+                {native && (rc.branchId ?? 'main') !== activeBranch ?
+                  <span>Inherited from {cutName(rc.branchId ?? 'main')}</span> :
                 <div style={{ display: 'flex', gap: '4px', flexWrap:'wrap' }}>
-                  {native && rc.runId && activeBranch === 'main' && <>
-                    <button type="button" className="btn btn-sm" onClick={() => onRevertRun(rc.runId!, rc.revision)}>Revert r{rc.revision}</button>
-                    <button type="button" className="btn btn-sm" title="Revert whole mix-only edits in this run" onClick={() => onRevertRun(rc.runId!, 'audio')}>Revert mix</button>
+                  {native && ((rc.actor !== 'human' && rc.actor !== 'imported') || (rc.approvedBy === 'human' && rc.runId)) && <>
+                    <button type="button" className="btn btn-sm" onClick={() => onRecover('revision',rc.revision)}>Undo r{rc.revision}…</button>
+                    {rc.runId && !history.some(h => (h.branchId ?? 'main') === activeBranch && h.runId === rc.runId && h.actor === rc.actor && h.revision > rc.revision) && <>
+                      <button type="button" className="btn btn-sm" onClick={() => onRecover('compare',rc.revision)}>Compare task</button>
+                      <button type="button" className="btn btn-sm" onClick={() => onRecover('audio',rc.revision)}>Revert mix…</button>
+                      <button type="button" className="btn btn-sm" onClick={() => onRecover('run',rc.revision)}>Revert task…</button>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => onRecover('checkpoint',rc.revision)}>Restore checkpoint…</button>
+                    </>}
                   </>}
-                  {rc.runId && (
-                    <button type="button" className="btn btn-sm btn-danger" disabled={activeBranch !== 'main'} onClick={() => onRevertRun(rc.runId!)}>
+                  {!native && rc.runId && (
+                    <button type="button" className="btn btn-sm btn-danger" disabled={activeBranch !== 'main'} onClick={() => onRevertRun(rc.runId!,rc.revision)}>
                       Revert Run
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={activeBranch !== 'main'} onClick={() => onRestoreRevision(rc.previousRevision)}
-                  >
-                    Restore r{rc.previousRevision}
+                  <button type="button" className="btn btn-sm" disabled={!native && activeBranch !== 'main'}
+                    onClick={() => native ? onRecover('restore',rc.previousRevision) : onRestoreRevision(rc.previousRevision)}>
+                    Restore r{rc.previousRevision}{native ? '…' : ''}
                   </button>
-                </div>
+                </div>}
               </div>
               <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
                 {rc.transactionId} • {rc.paths.slice(0, 3).join(', ')}

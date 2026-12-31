@@ -167,8 +167,7 @@ fn blocked(p: Project, ops: Vec<Operation>, other: Operation) {
     assert_eq!(w.snapshot(None, "main").unwrap().revision, 1);
 }
 
-#[test]
-fn measured_audio_edits_depend_on_the_reference_even_after_review() {
+fn audio_project() -> Project {
     let mut p = project();
     let seq = p.sequences.get_mut("main").unwrap();
     for id in ["take", "voice", "other"] {
@@ -190,6 +189,79 @@ fn measured_audio_edits_depend_on_the_reference_even_after_review() {
         };
         seq.clips.insert(id.into(), clip);
     }
+    p
+}
+
+#[test]
+fn recovery_distinguishes_human_audio_drags_from_sync_measurements() {
+    let p = audio_project();
+    for (actor, require, base, description) in [
+        ("human", false, 1, "Drag"),
+        ("human", false, 0, "Drag"),
+        ("human", true, 1, "Measured"),
+        ("human", false, 1, "Studio • syncAudio"),
+        ("human", false, 1, "Studio • duckMusic"),
+        ("bot", false, 1, "Measured"),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&p)).unwrap();
+        let gain = serde_json::from_value(
+            json!({"op":"effect.put","sequenceId":"main","clipId":"take",
+            "effectId":"trim_gain","index":0,"effect":{"type":"audio.gain","version":"1.0.0",
+            "enabled":true,"params":{"db":-3.0}}}),
+        )
+        .unwrap();
+        w.stage_proposal("mix", "agent", "pass", &tx("gain", 0, vec![gain]))
+            .unwrap();
+        accept(&w, "mix");
+        let mut ops = vec![Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: "voice".into(),
+            track_id: "voice".into(),
+            start: 480,
+        }];
+        if require {
+            ops.push(Operation::ClipRequire {
+                sequence_id: "main".into(),
+                clip_id: "take".into(),
+            });
+        }
+        // v0.5 saved the generated description but had no clip.require.
+        if description == "Studio • duckMusic" {
+            ops = vec![serde_json::from_value(
+                json!({"op":"effect.put","sequenceId":"main","clipId":"voice",
+                "effectId":"duck_legacy","index":0,"effect":{"type":"audio.gain","version":"1.0.0",
+                "enabled":true,"params":{"db":-6.0}}}),
+            )
+            .unwrap()];
+        }
+        let mut movement = tx("offset", base, ops);
+        movement.description = description.into();
+        if actor == "human" {
+            w.direct_commit(&movement, actor).unwrap();
+        } else {
+            w.stage_proposal("sync", actor, "other", &movement).unwrap();
+            accept(&w, "sync");
+        }
+        let preview = w.review_recovery("main", 2, "audio", Some(1), None, "human");
+        if description != "Drag" {
+            let err = preview.unwrap_err();
+            assert_eq!(err.code, ErrorCode::RevertConflict);
+            assert!(err.message.contains("offset"));
+        } else {
+            assert!(preview.is_ok(), "{preview:?}");
+            apply_recovery(&w, "main", "audio", Some(1));
+            let head = w.shared_head("main").unwrap();
+            let clips = &head.sequences["main"].clips;
+            assert!(clips["take"].effects.is_empty());
+            assert_eq!(clips["voice"].start, 480);
+        }
+    }
+}
+
+#[test]
+fn measured_audio_edits_depend_on_the_reference_even_after_review() {
+    let p = audio_project();
     let shift = |id: &str| Operation::ClipMove {
         sequence_id: "main".into(),
         clip_id: id.into(),
@@ -238,7 +310,8 @@ fn measured_audio_edits_depend_on_the_reference_even_after_review() {
         let before = w.snapshot(Some(1), "cut").unwrap();
         let head = w.shared_head("cut").unwrap();
         let plan = w.history_target("cut", false).unwrap();
-        let blocked = invert_step(&w, &plan.later_agents, &voice, &before, &head).unwrap_err();
+        let blocked =
+            invert_step(&w, "cut", &plan.later_agents, &voice, &before, &head).unwrap_err();
         assert_eq!(blocked.code, ErrorCode::RevertConflict);
         assert!(blocked.message.contains("remeasured"));
         // Alternate cuts have no run reversal. Remove the measured edit
@@ -638,6 +711,20 @@ fn selective_revert_respects_atomic_edits_and_keeps_later_human_work() {
     publish("picture", "pass", 1, vec![grade("ending")]);
     w.direct_commit(&tx("human", 2, vec![drag("opening", 4)]), "human")
         .unwrap();
+    let review = |rev, anchor, mode: &str, confirmation: Option<&str>| {
+        w.review_recovery("main", rev, mode, Some(anchor), confirmation, "human")
+    };
+    let audio_plan = review(3, 1, "audio", None).unwrap();
+    assert!(audio_plan["summary"]
+        .as_str()
+        .unwrap()
+        .contains("mix/gainDb"));
+    assert_eq!(
+        w.review_recovery("main", 3, "audio", Some(1), None, "assistant")
+            .unwrap_err()
+            .code,
+        ErrorCode::PermissionDenied
+    );
     let audio = ("pass", RunSelection::AudioMix);
     assert_eq!(
         w.revert_selected(audio, 3, "other", false, None)
@@ -657,6 +744,19 @@ fn selective_revert_respects_atomic_edits_and_keeps_later_human_work() {
     assert_eq!(w.shared_head("main").unwrap().revision, 3);
     let receipt = w.revert_selected(audio, 3, "human", true, None).unwrap();
     assert_eq!(dry.paths, receipt.paths);
+    // Reopen the same record in the format written before concrete
+    // revision IDs were logged. The picture part must remain eligible.
+    w.conn
+        .execute(
+            "UPDATE commits SET ops=json_remove(ops,'$[0].revisions') WHERE rev=4",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        review(4, 1, "revision", None).unwrap_err().code,
+        ErrorCode::NoUndo
+    );
+    assert!(review(4, 2, "run", None).unwrap()["confirmation"].is_string());
     let head = w.shared_head("main").unwrap();
     let seq = &head.sequences["main"];
     assert_eq!(seq.tracks["mix"].mix.as_ref().unwrap().gain_db, 0.);
@@ -669,7 +769,15 @@ fn selective_revert_respects_atomic_edits_and_keeps_later_human_work() {
             .effects
             .is_empty()
     );
+    assert_eq!(
+        review(5, 2, "run", None).unwrap_err().code,
+        ErrorCode::NoUndo
+    );
     publish("together", "mixed", 5, vec![mix(), grade("ending")]);
+    assert_eq!(
+        review(6, 6, "audio", None).unwrap_err().code,
+        ErrorCode::RevertConflict
+    );
     assert_eq!(
         w.revert_selected(("mixed", RunSelection::AudioMix), 6, "human", true, None)
             .unwrap_err()
@@ -738,4 +846,705 @@ fn selective_history_replays_across_reopen_and_ignores_other_cuts() {
     assert!(cut.sequences["main"].clips["ending"]
         .effects
         .contains_key("grade"));
+}
+
+fn apply_recovery(w: &WorkspaceStore, branch: &str, mode: &str, anchor: Option<i64>) -> Value {
+    let rev = w.shared_head(branch).unwrap().revision;
+    let plan = w
+        .review_recovery(branch, rev, mode, anchor, None, "human")
+        .unwrap();
+    w.review_recovery(
+        branch,
+        rev,
+        mode,
+        anchor,
+        Some(plan["confirmation"].as_str().unwrap()),
+        "human",
+    )
+    .unwrap()
+}
+
+fn accept(w: &WorkspaceStore, id: &str) {
+    let review = w.review_proposal(id).unwrap();
+    w.decide_proposal(
+        id,
+        review.expected_revision,
+        &review.review_digest,
+        "accept",
+        "Checked",
+        "human",
+    )
+    .unwrap();
+}
+
+#[test]
+fn recovery_on_draft_still_allows_a_squash_merge() {
+    let tmp = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project())).unwrap();
+    w.branch_create("alt", "main", "agent", None).unwrap();
+    for (rev, op) in [(0, drag("opening", 6)), (1, grade("ending"))] {
+        let mut edit = tx(&format!("step_{rev}"), rev, vec![op]);
+        edit.branch_id = "alt".into();
+        w.branch_commit("alt", &edit, "agent").unwrap();
+    }
+    apply_recovery(&w, "alt", "latest", None);
+    w.branch_stage_merge(
+        "alt",
+        "main",
+        BranchMergeMode::Squash,
+        "proposal",
+        "human",
+        "pass",
+    )
+    .unwrap();
+    accept(&w, "proposal");
+    let p = w.shared_head("main").unwrap();
+    let clips = &p.sequences["main"].clips;
+    assert_eq!(clips["opening"].start, 6);
+    assert!(clips["ending"].effects.is_empty());
+}
+
+#[test]
+fn recovery_allows_selective_revert_of_human_approved_merge() {
+    let tmp = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project())).unwrap();
+    w.branch_create("alt", "main", "human", None).unwrap();
+    let mut edit = tx("other", 0, vec![grade("ending")]);
+    edit.branch_id = "alt".into();
+    w.branch_commit("alt", &edit, "human").unwrap();
+    w.branch_stage_merge(
+        "alt",
+        "main",
+        BranchMergeMode::Squash,
+        "approved",
+        "human",
+        "merge",
+    )
+    .unwrap();
+    accept(&w, "approved");
+    assert_eq!(
+        w.review_recovery("main", 2, "latest", None, None, "human")
+            .unwrap_err()
+            .code,
+        ErrorCode::NoUndo
+    );
+    apply_recovery(&w, "main", "run", Some(2));
+    assert!(
+        w.shared_head("main").unwrap().sequences["main"].clips["ending"]
+            .effects
+            .is_empty()
+    );
+}
+
+#[test]
+fn recovery_considers_external_import_writes_and_names_conflicts() {
+    for conflict in [false, true] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project())).unwrap();
+        w.stage_proposal(
+            "grade",
+            "agent",
+            "pass",
+            &tx("fx", 0, vec![grade("ending")]),
+        )
+        .unwrap();
+        accept(&w, "grade");
+        let path = tmp.path().join("project.json");
+        w.materialize_portable_snapshot(&path).unwrap();
+        let mut external = w.snapshot(None, "main").unwrap();
+        external.name = "External title".into();
+        if conflict {
+            external
+                .sequences
+                .get_mut("main")
+                .unwrap()
+                .clips
+                .get_mut("ending")
+                .unwrap()
+                .start = 101;
+        }
+        fs::write(&path, canonical_serialize(&external).unwrap()).unwrap();
+        let review = w.external_review(&path).unwrap();
+        w.resolve_external(&path, review["digest"].as_str().unwrap(), 1, "import")
+            .unwrap();
+        if conflict {
+            let error = w
+                .review_recovery("main", 2, "latest", None, None, "human")
+                .unwrap_err();
+            assert_eq!(error.code, ErrorCode::RevertConflict);
+            assert!(
+                error.message.contains("external_2") && error.message.contains("r2"),
+                "{error:?}"
+            );
+        } else {
+            apply_recovery(&w, "main", "latest", None);
+            let p = w.shared_head("main").unwrap();
+            assert_eq!(p.name, "External title");
+            assert!(p.sequences["main"].clips["ending"].effects.is_empty());
+        }
+    }
+}
+
+#[test]
+fn recovery_recognises_legacy_whole_run_and_revision_reversals() {
+    for choice in [RunSelection::Revision(2), RunSelection::All] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project())).unwrap();
+        let last_run = if choice == RunSelection::All {
+            "second"
+        } else {
+            "first"
+        };
+        for (rev, id, run, op) in [
+            (0, "move", "first", drag("opening", 5)),
+            (1, "grade", last_run, grade("ending")),
+        ] {
+            w.stage_proposal(id, "agent", run, &tx(id, rev, vec![op]))
+                .unwrap();
+            accept(&w, id);
+        }
+        w.revert_selected((last_run, choice), 2, "human", true, None)
+            .unwrap();
+        // Previous builds recorded the run/selection but no concrete revisions.
+        w.conn
+            .execute(
+                "UPDATE commits SET ops=json_remove(ops,'$[0].revisions') WHERE rev=3",
+                [],
+            )
+            .unwrap();
+        assert_eq!(
+            w.review_recovery("main", 3, "revision", Some(2), None, "human")
+                .unwrap_err()
+                .code,
+            ErrorCode::NoUndo
+        );
+        apply_recovery(&w, "main", "latest", None);
+        assert_eq!(
+            w.shared_head("main").unwrap().sequences["main"].clips["opening"].start,
+            0
+        );
+    }
+}
+
+#[test]
+fn recovery_preserves_surviving_sync_inputs_across_squash() {
+    for (legacy, change, remove_sync) in [
+        (false, "undo", false),
+        (true, "undo", false),
+        (false, "after_stage", false),
+        (false, "before_stage", false),
+        (false, "before_stage", true),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+        let shift = |id: &str, start| Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: id.into(),
+            track_id: id.into(),
+            start,
+        };
+        w.stage_proposal(
+            "reference",
+            "editor_bot",
+            "audio",
+            &tx("take_move", 0, vec![shift("take", 120)]),
+        )
+        .unwrap();
+        accept(&w, "reference");
+        w.branch_create("alt", "main", "assistant", None).unwrap();
+        let mut sync = tx("sync", 1, vec![shift("voice", 480)]);
+        sync.description = "Studio • syncAudio".into();
+        if !legacy {
+            sync.operations.push(Operation::ClipRequire {
+                sequence_id: "main".into(),
+                clip_id: "take".into(),
+            });
+        }
+        sync.branch_id = "alt".into();
+        w.branch_commit("alt", &sync, "human").unwrap();
+        let mut picture = tx("look", 2, vec![grade("ending")]);
+        picture.branch_id = "alt".into();
+        w.branch_commit("alt", &picture, "assistant").unwrap();
+        if remove_sync {
+            w.step_branch_history("alt", false, 3, "human").unwrap();
+            assert_eq!(
+                w.shared_head("alt").unwrap().sequences["main"].clips["voice"].start,
+                0
+            );
+        } else {
+            apply_recovery(&w, "alt", "latest", None);
+        }
+        let change_ref = || {
+            w.direct_commit(&tx("realign", 1, vec![shift("take", 240)]), "human")
+                .unwrap()
+        };
+        if change == "before_stage" {
+            change_ref();
+        }
+        let stage = w.branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::Squash,
+            "squash",
+            "human",
+            "mix",
+        );
+        if change == "before_stage" && !remove_sync {
+            assert_eq!(stage.unwrap_err().code, ErrorCode::RevisionConflict);
+            continue;
+        }
+        stage.unwrap();
+        if change == "after_stage" {
+            change_ref();
+            assert_eq!(
+                w.review_proposal("squash").unwrap().conflict.as_deref(),
+                Some("REVISION_CONFLICT")
+            );
+            continue;
+        }
+        accept(&w, "squash");
+        let p = w.shared_head("main").unwrap();
+        if remove_sync {
+            assert!(p.sequences["main"].clips["ending"]
+                .effects
+                .contains_key("grade"));
+            assert_eq!(p.sequences["main"].clips["take"].start, 240);
+            continue;
+        }
+        assert_eq!(p.sequences["main"].clips["voice"].start, 480);
+        let error = w
+            .review_recovery("main", p.revision, "revision", Some(1), None, "human")
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::RevertConflict);
+        assert!(error.message.contains("r5"), "{error:?}");
+    }
+}
+
+#[test]
+fn recovery_checks_measured_mix_inputs_before_staging() {
+    for unrelated in [true, false] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+        w.branch_create("alt", "main", "agent", None).unwrap();
+        let mut mix = tx(
+            "level",
+            0,
+            vec![Operation::TrackMix {
+                sequence_id: "main".into(),
+                track_id: "take".into(),
+                gain_db: -3.,
+                pan: 0.,
+            }],
+        );
+        mix.branch_id = "alt".into();
+        w.branch_commit("alt", &mix, "agent").unwrap();
+        let id = if unrelated { "other" } else { "take" };
+        let change = Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: id.into(),
+            track_id: id.into(),
+            start: 480,
+        };
+        w.direct_commit(&tx("move", 0, vec![change]), "human")
+            .unwrap();
+        let result = w.branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::Squash,
+            "merge",
+            "human",
+            "sound",
+        );
+        if unrelated {
+            result.unwrap();
+        } else {
+            assert_eq!(result.unwrap_err().code, ErrorCode::RevisionConflict);
+        }
+    }
+}
+
+#[test]
+fn recovery_keeps_implicit_references_when_joining_old_and_new_sync_edits() {
+    let tmp = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+    w.branch_create("alt", "main", "human", None).unwrap();
+    let shift = |id: &str| Operation::ClipMove {
+        sequence_id: "main".into(),
+        clip_id: id.into(),
+        track_id: id.into(),
+        start: 480,
+    };
+    for (i, id) in ["voice", "other"].iter().enumerate() {
+        let mut sync = tx(&format!("sync_{i}"), i as i64, vec![shift(id)]);
+        sync.description = "Studio • syncAudio".into();
+        sync.branch_id = "alt".into();
+        if i > 0 {
+            sync.operations.push(Operation::ClipRequire {
+                sequence_id: "main".into(),
+                clip_id: "voice".into(),
+            });
+        }
+        w.branch_commit("alt", &sync, "human").unwrap();
+    }
+    w.branch_stage_merge(
+        "alt",
+        "main",
+        BranchMergeMode::Squash,
+        "merge",
+        "human",
+        "sync",
+    )
+    .unwrap();
+    w.direct_commit(&tx("move", 0, vec![shift("take")]), "human")
+        .unwrap();
+    assert_eq!(
+        w.review_proposal("merge").unwrap().conflict.as_deref(),
+        Some("REVISION_CONFLICT")
+    );
+}
+
+#[test]
+fn recovery_merge_redo_pick_rechecks_the_original_measurement() {
+    for before_stage in [true, false] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+        w.branch_create("alt", "main", "agent", None).unwrap();
+        let shift = |id: &str, start| Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: id.into(),
+            track_id: id.into(),
+            start,
+        };
+        let mut sync = tx(
+            "sync",
+            0,
+            vec![
+                shift("voice", 480),
+                Operation::ClipRequire {
+                    sequence_id: "main".into(),
+                    clip_id: "take".into(),
+                },
+            ],
+        );
+        sync.branch_id = "alt".into();
+        w.branch_commit("alt", &sync, "agent").unwrap();
+        w.step_branch_history("alt", false, 1, "human").unwrap();
+        w.step_branch_history("alt", true, 2, "human").unwrap();
+        let change = || {
+            w.direct_commit(&tx("move", 0, vec![shift("take", 240)]), "human")
+                .unwrap()
+        };
+        if before_stage {
+            change();
+        }
+        let result = w.branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::CherryPick(vec![3]),
+            "merge",
+            "human",
+            "sync",
+        );
+        if before_stage {
+            assert_eq!(result.unwrap_err().code, ErrorCode::RevisionConflict);
+        } else {
+            result.unwrap();
+            change();
+            assert_eq!(
+                w.review_proposal("merge").unwrap().conflict.as_deref(),
+                Some("REVISION_CONFLICT")
+            );
+        }
+    }
+}
+
+#[test]
+fn recovery_merge_compacts_a_replay_that_grows_past_the_operation_limit() {
+    let tmp = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+    w.branch_create("alt", "main", "agent", None).unwrap();
+    let mut ops: Vec<_> = (0..ovp_domain::reducer::MAX_OPERATIONS - 4)
+        .map(|i| rename("opening", &format!("name_{i}")))
+        .collect();
+    ops.push(Operation::ClipMove {
+        sequence_id: "main".into(),
+        clip_id: "voice".into(),
+        track_id: "voice".into(),
+        start: 480,
+    });
+    let mut draft = tx("big", 0, ops);
+    draft.branch_id = "alt".into();
+    w.branch_commit("alt", &draft, "agent").unwrap();
+    // An explicit read in a different commit disables inference in a
+    // combined replay. Compaction must retain both kinds of dependency.
+    let mut extra = tx(
+        "grade",
+        1,
+        vec![
+            grade("ending"),
+            Operation::ClipRequire {
+                sequence_id: "main".into(),
+                clip_id: "opening".into(),
+            },
+        ],
+    );
+    extra.branch_id = "alt".into();
+    w.branch_commit("alt", &extra, "agent").unwrap();
+    let stage = w
+        .branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::Squash,
+            "merge",
+            "human",
+            "sync",
+        )
+        .unwrap();
+    assert!(stage.operation_count < 20);
+    w.direct_commit(
+        &tx(
+            "reference",
+            0,
+            vec![Operation::ClipMove {
+                sequence_id: "main".into(),
+                clip_id: "take".into(),
+                track_id: "take".into(),
+                start: 240,
+            }],
+        ),
+        "human",
+    )
+    .unwrap();
+    assert_eq!(
+        w.review_proposal("merge").unwrap().conflict.as_deref(),
+        Some("REVISION_CONFLICT")
+    );
+}
+
+fn measured_voice() -> Vec<Operation> {
+    vec![
+        Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: "voice".into(),
+            track_id: "voice".into(),
+            start: 480,
+        },
+        Operation::ClipRequire {
+            sequence_id: "main".into(),
+            clip_id: "take".into(),
+        },
+    ]
+}
+
+#[test]
+fn recovery_input_checks_follow_each_contiguous_cherry_pick() {
+    for stale in [true, false] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+        w.branch_create("alt", "main", "agent", None).unwrap();
+        let movement = |start| Operation::ClipMove {
+            sequence_id: "main".into(),
+            clip_id: "take".into(),
+            track_id: "take".into(),
+            start,
+        };
+        let mut cuts = vec![
+            measured_voice(),
+            vec![movement(if stale { 0 } else { 120 })],
+            vec![grade("ending")],
+        ];
+        if stale {
+            cuts.insert(0, vec![movement(120)]);
+        }
+        for (i, ops) in cuts.into_iter().enumerate() {
+            let mut pick = tx(&format!("change_{i}"), i as i64, ops);
+            pick.branch_id = "alt".into();
+            w.branch_commit("alt", &pick, "human").unwrap();
+        }
+        let picks = if stale { vec![2, 4] } else { vec![1, 3] };
+        let stage = w.branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::CherryPick(picks),
+            "pick",
+            "human",
+            "sync",
+        );
+        if stale {
+            assert_eq!(stage.unwrap_err().code, ErrorCode::RevisionConflict);
+        } else {
+            stage.unwrap();
+            accept(&w, "pick");
+            let main = w.shared_head("main").unwrap();
+            assert_eq!(main.sequences["main"].clips["voice"].start, 480);
+            assert_eq!(main.sequences["main"].clips["take"].start, 0);
+        }
+    }
+}
+
+#[test]
+fn recovery_input_checks_cover_redo_and_undoing_a_reversal() {
+    for (redo, subject) in [
+        (true, "take"),
+        (false, "take"),
+        (true, "other"),
+        (false, "other"),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&audio_project())).unwrap();
+        w.register_pairing(
+            "agent_id",
+            &json!({"actor":"agent","desktopClient":"client",
+            "access":{"mode":"autonomous"},"revoked":false,"expiresAt":"2099-01-01T00:00:00Z"}),
+            None,
+        )
+        .unwrap();
+        let agent = |edit| w.commit_desktop_edit(&edit, "agent", "agent_id").unwrap();
+        let sync = tx("sync", 0, measured_voice());
+        if redo {
+            w.direct_commit(&sync, "human").unwrap();
+            w.step_history(false, 1, "human").unwrap();
+        } else {
+            agent(sync);
+            apply_recovery(&w, "main", "latest", None);
+        }
+        let trim: Operation = serde_json::from_value(json!({"op":"clip.trim","sequenceId":"main",
+            "clipId":subject,"edge":"tail","mode":"place","to":43000}))
+        .unwrap();
+        agent(tx("new_trim", 2, vec![trim]));
+        let result = w.step_history(redo, 3, "human");
+        if subject == "take" {
+            let err = result.unwrap_err();
+            assert_eq!(err.code, ErrorCode::RevertConflict);
+            assert!(err.message.contains("new_trim"), "{err:?}");
+            assert_eq!(w.shared_head("main").unwrap().revision, 3);
+        } else {
+            result.unwrap();
+            let head = w.shared_head("main").unwrap();
+            assert_eq!(head.sequences["main"].clips["other"].length, 43000);
+            assert_eq!(head.sequences["main"].clips["voice"].start, 480);
+        }
+    }
+}
+
+#[test]
+fn recovery_merge_keeps_a_small_move_in_a_thousand_clip_audio_cut() {
+    let mut project = audio_project();
+    let seq = project.sequences.get_mut("main").unwrap();
+    for n in 1..=997 {
+        let mut take = seq.clips["take"].clone();
+        take.start = n * 48_000;
+        seq.clips.insert(format!("take_{n}"), take);
+    }
+    let tmp = TempDir::new().unwrap();
+    let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project)).unwrap();
+    w.branch_create("alt", "main", "agent", None).unwrap();
+    let mut sync = tx("sync", 0, vec![measured_voice().remove(0)]);
+    sync.branch_id = "alt".into();
+    w.branch_commit("alt", &sync, "agent").unwrap();
+    let merged = w
+        .branch_stage_merge(
+            "alt",
+            "main",
+            BranchMergeMode::Squash,
+            "merge",
+            "human",
+            "sync",
+        )
+        .unwrap();
+    assert_eq!(merged.operation_count, 1);
+    let trim: Operation = serde_json::from_value(json!({"op":"clip.trim","sequenceId":"main",
+        "clipId":"take_997","edge":"tail","mode":"place","to":998*48_000-1}))
+    .unwrap();
+    w.direct_commit(&tx("trim", 0, vec![trim]), "human")
+        .unwrap();
+    assert_eq!(
+        w.review_proposal("merge").unwrap().conflict.as_deref(),
+        Some("REVISION_CONFLICT")
+    );
+}
+
+#[test]
+fn recovery_infers_audio_reads_when_the_source_predates_the_moved_clip() {
+    for path in ["direct", "squash", "reverse"] {
+        let mut project = audio_project();
+        let voice = project
+            .sequences
+            .get_mut("main")
+            .unwrap()
+            .clips
+            .remove("voice")
+            .unwrap();
+        let insert = Operation::ClipInsert {
+            sequence_id: "main".into(),
+            clip_id: "voice".into(),
+            clip: voice,
+            mode: EditMode::Place,
+        };
+        let tmp = TempDir::new().unwrap();
+        let w = WorkspaceStore::open(tmp.path().join("history"), Some(&project)).unwrap();
+        let mut sync = tx("sync", 2, vec![measured_voice().remove(0)]);
+        let stage = |id, run, edit| {
+            w.stage_proposal(id, "agent", run, &edit).unwrap();
+            accept(&w, id);
+        };
+        if path == "reverse" {
+            stage("insert", "task", tx("add", 0, vec![insert]));
+            sync.base_revision = 1;
+            stage("sync", "task", sync);
+            apply_recovery(&w, "main", "run", Some(2));
+            assert!(!w.shared_head("main").unwrap().sequences["main"]
+                .clips
+                .contains_key("voice"));
+            w.register_pairing(
+                "agent_id",
+                &json!({"actor":"agent","desktopClient":"client",
+                "access":{"mode":"autonomous"},"revoked":false,"expiresAt":"2099-01-01T00:00:00Z"}),
+                None,
+            )
+            .unwrap();
+            let trim = serde_json::from_value(
+                json!({"op":"clip.trim","sequenceId":"main","clipId":"take",
+                "edge":"tail","mode":"place","to":42000}),
+            )
+            .unwrap();
+            w.commit_desktop_edit(&tx("trim", 3, vec![trim]), "agent", "agent_id")
+                .unwrap();
+            assert_eq!(
+                w.step_history(false, 4, "human").unwrap_err().code,
+                ErrorCode::RevertConflict
+            );
+            continue;
+        }
+        let gain = serde_json::from_value(json!({"op":"effect.put","sequenceId":"main","clipId":"take",
+            "effectId":"gain","index":0,"effect":{"type":"audio.gain","version":"1.0.0","enabled":true,
+            "params":{"db":-3.0}}})).unwrap();
+        stage("gain", "level", tx("level", 0, vec![gain]));
+        w.direct_commit(&tx("add", 1, vec![insert]), "human")
+            .unwrap();
+        if path == "squash" {
+            w.branch_create("alt", "main", "agent", None).unwrap();
+            sync.branch_id = "alt".into();
+            w.branch_commit("alt", &sync, "agent").unwrap();
+            w.branch_stage_merge(
+                "alt",
+                "main",
+                BranchMergeMode::Squash,
+                "merge",
+                "human",
+                "align",
+            )
+            .unwrap();
+            accept(&w, "merge");
+        } else {
+            stage("sync", "align", sync);
+        }
+        let rev = w.shared_head("main").unwrap().revision;
+        let preview = w.review_recovery("main", rev, "revision", Some(1), None, "human");
+        assert_eq!(
+            preview.unwrap_err().code,
+            ErrorCode::RevertConflict,
+            "{path}"
+        );
+    }
 }

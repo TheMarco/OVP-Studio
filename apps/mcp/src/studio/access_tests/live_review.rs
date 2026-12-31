@@ -795,6 +795,20 @@ fn watching_a_draft_keeps_the_owner_live_without_reopening_original() {
     edit["runId"] = start["runId"].clone();
     assert_eq!(s.call("project_commit", edit)["revision"], 3);
     assert_eq!(read(&watch)["status"]["revision"], 3);
+    let preview = s.call(
+        "run_revert_preview",
+        json!({"projectId":"film","branchId":"rough",
+        "expectedRevision":3,"selection":"revision","revision":3,"runId":start["runId"]}),
+    );
+    assert_eq!(preview["status"], "valid", "{preview}");
+    assert_eq!(
+        s.call(
+            "run_revert_preview",
+            json!({"projectId":"film","branchId":"main",
+        "expectedRevision":2,"runId":start["runId"]})
+        )["code"],
+        "CUT_MISMATCH"
+    );
     for args in [
         json!({}),
         json!({"branchId":"main"}),
@@ -1085,4 +1099,166 @@ fn coordination_proposes_protected_original_edits_for_review() {
     );
     assert_eq!(staged["status"], "pending", "{staged}");
     assert_eq!(s.call("project_inspect", json!({}))["revision"], 1);
+}
+
+#[test]
+fn recovery_preview_binds_the_cut_and_preserves_human_work() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    let task = s.call(
+        "activity_update",
+        json!({"projectId":"film","branchId":"main","task":"Grade ending"}),
+    );
+    human(&s, tx("move", 2, mv("shot", 5)));
+    let grade = s.call("project_commit", tx("grade", 3, fx("ending")));
+    assert_eq!(grade["runId"], task["runId"]);
+    let request = |selection: &str, expected, confirmation: Value| {
+        json!({
+        "command":"recovery","projectId":"film","expectedRevision":expected,
+        "selection":selection,"revision":4,"apply":!confirmation.is_null(),"confirmation":confirmation})
+    };
+    let compare = ctl(&s, request("compare", 4, Value::Null));
+    assert_eq!(compare["title"], "Compare r2 → r4");
+    assert!(compare["summary"].as_str().unwrap().contains("shot/start"));
+    assert!(compare["confirmation"].is_null());
+    let preview = ctl(&s, request("latest", 4, Value::Null));
+    assert!(preview["summary"]
+        .as_str()
+        .unwrap()
+        .contains("ending/effects"));
+    let token = preview["confirmation"].clone();
+    assert_eq!(
+        session
+            .collaboration_request(&h, "main", &request("checkpoint", 4, token.clone()))
+            .unwrap_err()
+            .code,
+        ErrorCode::StaleReview
+    );
+    human(&s, tx("adjust", 4, mv("shot", 9)));
+    assert_eq!(
+        session
+            .collaboration_request(&h, "main", &request("latest", 4, token))
+            .unwrap_err()
+            .code,
+        ErrorCode::StaleReview
+    );
+    let apply = |mode: &str, rev| {
+        let preview = ctl(&s, request(mode, rev, Value::Null));
+        ctl(&s, request(mode, rev, preview["confirmation"].clone()))
+    };
+    assert_eq!(apply("run", 5)["revision"], 6);
+    let check = |start, effects| {
+        let p = session.preview_head(&h, "main").unwrap();
+        let clips = &p.sequences["main"].clips;
+        assert_eq!(clips["shot"].start, start);
+        assert_eq!(clips["ending"].effects.len(), effects);
+    };
+    check(9, 0);
+    assert_eq!(
+        session
+            .collaboration_request(&h, "main", &request("revision", 6, Value::Null))
+            .unwrap_err()
+            .code,
+        ErrorCode::NoUndo
+    );
+    session.step_history(&h, "main", false, 6).unwrap();
+    check(9, 1);
+    assert!(ctl(&s, request("revision", 7, Value::Null))["confirmation"].is_string());
+    session.step_history(&h, "main", true, 7).unwrap();
+    check(9, 0);
+    assert_eq!(apply("checkpoint", 8)["revision"], 9);
+    check(0, 0);
+    session.step_history(&h, "main", false, 9).unwrap();
+    check(9, 0);
+}
+
+#[test]
+fn recovery_identifies_the_dependent_human_edit_and_isolates_alternates() {
+    let (s, _) = two();
+    let session = &s.host.session;
+    let h = session.local_reviewer();
+    s.call(
+        "branch_create",
+        json!({"projectId":"film","branchId":"alt","fromBranchId":"main"}),
+    );
+    let mut edit = tx("agent", 2, mv("shot", 3));
+    edit["transaction"]["branchId"] = json!("alt");
+    assert_eq!(s.call("project_commit", edit)["revision"], 3);
+    let req = json!({"command":"recovery","expectedRevision":3,"selection":"latest"});
+    let preview = session.collaboration_request(&h, "alt", &req).unwrap();
+    let mut apply = req.clone();
+    apply["apply"] = json!(true);
+    apply["confirmation"] = preview["confirmation"].clone();
+    assert_eq!(
+        session.collaboration_request(&h, "alt", &apply).unwrap()["revision"],
+        4
+    );
+    assert_eq!(session.preview_head(&h, "main").unwrap().revision, 2);
+    assert_eq!(
+        session.preview_head(&h, "alt").unwrap().sequences["main"].clips["shot"].start,
+        0
+    );
+    assert_eq!(
+        s.call("project_commit", tx("move", 2, mv("shot", 3)))["revision"],
+        5
+    );
+    human(&s, tx("colour", 5, fx("shot")));
+    let mut req = req;
+    req["expectedRevision"] = json!(6);
+    let error = session.collaboration_request(&h, "main", &req).unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevertConflict);
+    assert!(
+        error.message.contains("Your edit")
+            && error.message.contains("colour")
+            && error.message.contains("r6"),
+        "{error:?}"
+    );
+    assert_eq!(session.preview_head(&h, "main").unwrap().revision, 6);
+}
+
+#[test]
+fn recovery_agent_preview_agrees_with_editor_after_partial_reversal() {
+    let (s, _) = two();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let task = s.call("activity_update", scope);
+    let run = &task["runId"];
+    assert_eq!(
+        s.call("project_commit", tx("left", 2, fx("shot")))["revision"],
+        3
+    );
+    assert_eq!(
+        s.call("project_commit", tx("right", 3, fx("ending")))["revision"],
+        4
+    );
+    let mut undo =
+        json!({"command":"recovery","expectedRevision":4,"selection":"revision","revision":4});
+    let plan = ctl(&s, undo.clone());
+    undo["confirmation"] = plan["confirmation"].clone();
+    undo["apply"] = json!(true);
+    assert_eq!(ctl(&s, undo)["revision"], 5);
+    let preview = |expected| {
+        s.call(
+            "run_revert_preview",
+            json!({
+                "projectId":"film","branchId":"main","expectedRevision":expected,"runId":run
+            }),
+        )
+    };
+    let partial = preview(5);
+    assert_eq!(partial["status"], "valid", "{partial}");
+    assert!(partial["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p.as_str().unwrap().contains("/shot/")));
+    assert!(partial.get("confirmation").is_none());
+    let mut remaining =
+        json!({"command":"recovery","expectedRevision":5,"selection":"run","revision":3});
+    remaining["confirmation"] = ctl(&s, remaining.clone())["confirmation"].clone();
+    remaining["apply"] = json!(true);
+    let receipt = ctl(&s, remaining);
+    assert_eq!(partial["paths"], receipt["paths"]);
+    assert_eq!(partial["resultDigest"], receipt["resultDigest"]);
+    assert_eq!(preview(6)["code"], "NO_UNDO");
 }

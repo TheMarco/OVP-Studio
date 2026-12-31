@@ -128,7 +128,13 @@ impl WorkspaceStore {
                 return Err(conflict());
             }
             let patch = delta(&base, &planned)?;
-            if !independent(tx, &patch, [&base, &planned, head], &changes) {
+            if !independent(
+                tx,
+                &patch,
+                [&base, &planned, head],
+                &changes,
+                policy != Policy::Human,
+            ) {
                 return Err(conflict());
             }
             Some(patch)
@@ -439,12 +445,13 @@ fn independent<'a>(
     patch: &'a [PatchEntry],
     projects: [&'a Project; 3],
     changes: &BTreeSet<String>,
+    infer_inputs: bool,
 ) -> bool {
     let mut todo = Vec::new();
     if !tx.operations.iter().all(|op| targets(op, &mut todo)) {
         return false;
     }
-    analysis_roots(&tx.operations, projects, &mut todo);
+    analysis_roots(&tx.operations, projects, &mut todo, infer_inputs);
     for PatchEntry(path, ..) in patch {
         let Some(key) = entity(path) else {
             return false;
@@ -459,9 +466,10 @@ fn analysis_roots<'a>(
     ops: &'a [Operation],
     projects: [&'a Project; 3],
     todo: &mut Vec<Entity<'a>>,
+    infer_inputs: bool,
 ) {
-    // A track mix may have been calculated from any clip on its lane.
-    // Track clips in both snapshots, including ones added or moved away.
+    // Studio declares measured sync and ducking references explicitly in
+    // V5. A direct human drag has no implicit sequence-wide read set.
     for op in ops {
         if let Operation::ClipRequire {
             sequence_id,
@@ -470,6 +478,13 @@ fn analysis_roots<'a>(
         {
             todo.push(Clip(sequence_id, clip_id));
         }
+    }
+    if !infer_inputs && projects[0].schema_version == V5_SCHEMA_VERSION {
+        return;
+    }
+    // A track mix may have been calculated from any clip on its lane.
+    // Track clips in both snapshots, including ones added or moved away.
+    for op in ops {
         if let Operation::TrackMix {
             sequence_id,
             track_id,
@@ -519,7 +534,14 @@ fn analysis_roots<'a>(
         if declared.contains(sid) || checked.contains(sid) {
             continue;
         }
-        let Some(seq) = projects[0].sequences.get(sid) else {
+        // The inverse may predate the measured clip, or the recovery
+        // being undone may have removed it. Use the first state where
+        // the move or duck has a subject.
+        let Some(seq) = projects
+            .iter()
+            .filter_map(|p| p.sequences.get(sid))
+            .find(|seq| seq.clips.contains_key(id))
+        else {
             continue;
         };
         let audio = |clip: &ovp_format::Clip| {
@@ -653,10 +675,162 @@ fn history_entity(path: &str) -> Option<Entity<'_>> {
     }
 }
 
+struct RecordedEdit {
+    revision: i64,
+    actor: String,
+    tx: String,
+    ops: Vec<Operation>,
+    infer_inputs: bool,
+}
+fn recorded_edit(store: &WorkspaceStore, revision: i64) -> OvpResult<RecordedEdit> {
+    let failure = || {
+        OvpError::new(
+            ErrorCode::RevertConflict,
+            format!("Cannot verify the inputs of r{revision}."),
+        )
+    };
+    let mut query = store
+        .conn
+        // Studio 0.5 saved sync moves and ducking gain curves before V5
+        // gained clip.require. Its canonical request still names the action.
+        .prepare_cached("SELECT c.actor,c.tx_id,c.ops,
+                    c.actor!='human' OR json_extract(c.receipt,'$.approvedBy') IS NOT NULL OR
+                    coalesce(json_extract(r.request,'$.description') IN ('Studio • syncAudio','Studio • duckMusic'),0)
+                  FROM commits c LEFT JOIN requests r
+                    ON r.branch=c.branch_id AND r.actor=c.actor AND r.tx=c.tx_id
+                  WHERE c.rev=?1")
+        .map_err(db_err)?;
+    let (actor, tx, ops, infer_inputs): (String, String, String, bool) = query
+        .query_row([revision], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .map_err(db_err)?;
+    // Imports carry verified snapshot deltas, not analysis commands.
+    // Keep the entry to name its actual writes on a collision.
+    let ops = match serde_json::from_str::<Vec<Operation>>(&ops) {
+        Ok(ops) => ops,
+        Err(_) => {
+            let record: Vec<Value> = serde_json::from_str(&ops).map_err(|_| failure())?;
+            if !matches!(record.as_slice(), [r] if
+                    (r["op"] == "external.import" && r["digest"].is_string()) ||
+                    (r["op"] == "history.import" && r["revision"] == revision))
+            {
+                return Err(failure());
+            }
+            vec![]
+        }
+    };
+    Ok(RecordedEdit {
+        revision,
+        actor,
+        tx,
+        ops,
+        infer_inputs,
+    })
+}
+
+// A verbatim audio move already implies its reference clips at review
+// and in history. Don't turn a single move into thousands of operations.
+// If one read is missing, preserve every explicit reference for its
+// sequence: adding a single clip.require suppresses legacy inference there.
+pub(super) fn replay_inputs(
+    base: &Project,
+    desired: &Project,
+    ops: &[Operation],
+    required: &BTreeSet<(String, String)>,
+) -> BTreeSet<(String, String)> {
+    if required.is_empty() {
+        return BTreeSet::new();
+    }
+    let mut explicit = BTreeSet::new();
+    for project in [base, desired] {
+        let mut roots = vec![];
+        analysis_roots(ops, [project; 3], &mut roots, true);
+        let covered = roots
+            .into_iter()
+            .filter_map(|root| match root {
+                Clip(s, c) => Some((s, c)),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+        for (s, c) in required {
+            if !covered.contains(&(s.as_str(), c.as_str())) {
+                explicit.insert(s);
+            }
+        }
+    }
+    required
+        .iter()
+        .filter(|(s, _)| explicit.contains(s))
+        .cloned()
+        .collect()
+}
+
+/// A squash can be reconstructed from net patches after Undo, recovery or
+/// batching. The rebuilt writes alone cannot say which clips were measured.
+/// Preserve live inputs and check them against changes on Original before
+/// staging, as well as at review and any later selective undo.
+pub(super) fn guard_merge_inputs(
+    store: &WorkspaceStore,
+    source: &Project,
+    desired: &Project,
+    edits: &[i64],
+) -> OvpResult<BTreeSet<(String, String)>> {
+    let snapshots = [source, desired, desired];
+    let mut required = BTreeSet::new();
+    let mut reads = BTreeSet::new();
+    // Even with verbatim replay, analyse each revision separately. A new
+    // sync with an explicit reference must not suppress inference for a
+    // different, older sync on the same sequence.
+    for &revision in edits {
+        let edit = recorded_edit(store, revision)?;
+        let (mix, other): (Vec<_>, Vec<_>) = edit
+            .ops
+            .into_iter()
+            .partition(|op| matches!(op, Operation::TrackMix { .. }));
+        // Lane reads protect the interval between forking and staging.
+        // They stay implicit in track.mix at approval, so a large lane
+        // does not require an extra operation per clip in the proposal.
+        for (operations, explicit) in [(&mix, false), (&other, true)] {
+            let mut roots = vec![];
+            analysis_roots(operations, snapshots, &mut roots, edit.infer_inputs);
+            for root in roots {
+                if let Clip(s, c) = root {
+                    let id = (s.to_owned(), c.to_owned());
+                    if explicit
+                        && source
+                            .sequences
+                            .get(s)
+                            .is_some_and(|seq| seq.clips.contains_key(c))
+                    {
+                        required.insert(id.clone());
+                    }
+                    reads.insert(id);
+                }
+            }
+        }
+    }
+    if reads.is_empty() || std::ptr::eq(source, desired) {
+        return Ok(required);
+    }
+    let (a, b) = ovp_domain::diff::project_delta_inputs(source, desired)?;
+    let paths = json_patches(&a, &b)
+        .into_iter()
+        .map(|p| p.0)
+        .collect::<BTreeSet<_>>();
+    let roots = reads.iter().map(|(s, c)| Clip(s, c)).collect();
+    if !disjoint_by(roots, snapshots, &paths, history_entity) {
+        return Err(OvpError::new(ErrorCode::RevisionConflict,
+            "Original changed a clip used for analysis. Compare the cuts and repeat the measurement before merging."));
+    }
+    Ok(required)
+}
+
 /// Invert only the selected step against today's head. Never restore the
 /// whole prior snapshot over a collaborator's later, independent changes.
 pub(super) fn invert_step(
     store: &WorkspaceStore,
+    branch: &str,
     later_agents: &[HistoryStep],
     source: &Project,
     parent: &Project,
@@ -678,42 +852,32 @@ pub(super) fn invert_step(
     }
     let projects = [source, parent, head];
     let inverse_paths: BTreeSet<_> = inverse.iter().map(|p| p.0.clone()).collect();
-    let inverse_roots = inverse_paths
+    let mut inverse_roots = inverse_paths
         .iter()
         .map(|p| history_entity(p))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(failure)?;
+    let reinstated = store
+        .reinstated_edits(branch, source.revision, parent.revision)?
+        .into_iter()
+        .map(|rev| recorded_edit(store, rev))
+        .collect::<OvpResult<Vec<_>>>()?;
+    for edit in &reinstated {
+        analysis_roots(&edit.ops, projects, &mut inverse_roots, edit.infer_inputs);
+    }
     let later_paths: BTreeSet<_> = later.into_iter().map(|p| p.0).collect();
 
     // We are applying an inverse patch, not replaying later requests. Their
     // actual writes are in the net delta, including ripple and track changes.
     // Add the inputs of measured edits separately, even for mixed batches.
-    struct Edit {
-        revision: i64,
-        actor: String,
-        tx: String,
-        ops: Vec<Operation>,
-    }
-    let mut query = store
-        .conn
-        .prepare("SELECT actor,tx_id,ops FROM commits WHERE rev=?1")
-        .map_err(db_err)?;
     let mut edits = Vec::new();
     for step in later_agents.iter().take_while(|s| s.rev > source.revision) {
         let Some(revision) = step.agent_revision else {
             continue;
         };
-        let (actor, tx, ops): (String, String, String) = query
-            .query_row([revision], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .map_err(db_err)?;
-        edits.push(Edit {
-            revision,
-            actor,
-            tx,
-            ops: serde_json::from_str(&ops).map_err(|_| failure())?,
-        });
+        edits.push(recorded_edit(store, revision)?);
     }
-    let independent = |paths: &BTreeSet<String>, edits: &[Edit]| {
+    let independent = |paths: &BTreeSet<String>, edits: &[RecordedEdit]| {
         let Some(mut roots) = paths
             .iter()
             .map(|p| history_entity(p))
@@ -722,7 +886,7 @@ pub(super) fn invert_step(
             return false;
         };
         for edit in edits {
-            analysis_roots(&edit.ops, projects, &mut roots);
+            analysis_roots(&edit.ops, projects, &mut roots, edit.infer_inputs);
         }
         disjoint_by(inverse_roots.clone(), projects, paths, history_entity)
             && disjoint_by(roots, projects, &inverse_paths, history_entity)
@@ -748,15 +912,17 @@ pub(super) fn invert_step(
                 .collect();
             if !independent(&paths, std::slice::from_ref(edit)) {
                 let mut error = failure();
-                let summary = if let [one] = edit.ops.as_slice() {
+                let summary = if edit.ops.is_empty() {
+                    "import".to_string()
+                } else if let [one] = edit.ops.as_slice() {
                     let op = serde_json::to_value(one).unwrap_or_default();
                     op["op"].as_str().unwrap_or("edit").to_owned()
                 } else {
                     format!("{} operations", edit.ops.len())
                 };
                 error.message = format!(
-                    "Agent edit “{}” ({summary}) by {} at r{} depends on this edit. Review it in History.",
-                    edit.tx, edit.actor, edit.revision
+                    "{} edit “{}” ({summary}) by {} at r{} depends on this edit. Review it in History.",
+                    if edit.actor == "human" { "Your" } else { "Agent" }, edit.tx, edit.actor, edit.revision
                 );
                 return Err(error);
             }
@@ -785,6 +951,7 @@ pub struct EditGuards {
     pub clips: BTreeSet<String>,
     pub ranges: Vec<(i64, i64)>,
     pub run_id: Option<String>,
+    pub checkpoint_revision: Option<i64>,
     pub paused: bool,
     /// Only supplied by a paired client opting into a particular activity.
     pub expected_run: Option<String>,
@@ -924,7 +1091,7 @@ impl EditGuards {
         // Check both directions. A nested edit can change the picture in a
         // protected parent even if the edit never names that parent.
         let roots = protected.iter().filter_map(|p| entity(p)).collect();
-        if !independent(tx, &changes, [old, draft, old], &protected)
+        if !independent(tx, &changes, [old, draft, old], &protected, true)
             || !disjoint(roots, [old, draft, old], &written)
         {
             return Err(OvpError::new(ErrorCode::RevisionConflict,

@@ -2379,21 +2379,6 @@ final class StudioStore {
         }
     }
 
-    func restoreRevision(_ targetRev: Int64) {
-        guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to change its history."; return }
-        guard let eng = engine, let proj = project else { return }
-        let raw = callFfiRaw { ovp_restore_revision_on_branch_json(eng, activeBranch, targetRev, proj.revision) }
-        switch decodeFfi(raw, as: ReceiptModel.self) {
-        case .success(let rc):
-            errorMessage = nil
-            statusMessage = "Restored r\(targetRev) → new rev r\(rc.revision)"
-            refreshAll(after: rc)
-            presentCurrentFrame()
-        case .failure(let err):
-            errorMessage = err.message
-        }
-    }
-
     func relinkSelectedClip() {
         guard let eng = engine, let proj = project, let cid = selectedClipId else { return }
         let panel = NSOpenPanel()
@@ -2717,56 +2702,54 @@ final class StudioStore {
         }
     }
 
-    enum RunPart { case whole, revision(Int64), audio }
-    func revertRun(_ runId: String, part: RunPart = .whole) {
-        guard activeBranch == "main" else { errorMessage = "Switch to the Original Cut to change its history."; return }
-        guard let eng = engine, let proj = project else { return }
-        var fields: [String:Any] = ["action":"collaboration", "command":"revert", "projectId":proj.projectId,
-                                    "runId":runId, "expectedRevision":proj.revision]
-        let target: String
-        switch part {
-        case .whole: target = "run \(runId)"
-        case .revision(let rev):
-            target = "revision \(rev)"
-            fields["selection"] = "revision"
-            fields["revision"] = rev
-        case .audio:
-            target = "audio mix from \(runId)"
-            fields["selection"] = "audio"
+    enum Recovery: String { case latest, revision, audio, run, compare, checkpoint, restore }
+
+    func recoverHistory(_ action: Recovery, revision: Int64? = nil) {
+        struct Preview: Decodable {
+            let title: String
+            let summary: String
+            let confirmation: String?
         }
-        func request(_ apply: Bool) -> String {
-            if case .whole = part {
-                return callFfiRaw { ovp_run_revert_on_branch_json(eng, activeBranch, runId, proj.revision, apply) }
-            }
-            fields["apply"] = apply
+        guard let eng = engine, let proj = project else { return }
+        let branch = activeBranch, directory = projectDir
+        var fields: [String:Any] = ["action":"collaboration", "command":"recovery",
+            "selection":action.rawValue, "projectId":proj.projectId, "expectedRevision":proj.revision]
+        if let revision { fields["revision"] = revision }
+        func request() -> String {
             guard let data = try? JSONSerialization.data(withJSONObject: fields),
                   let input = String(data: data, encoding: .utf8) else { return "" }
-            return callFfiRaw { ovp_studio_request_json(eng, input, activeBranch) }
+            return callFfiRaw { ovp_studio_request_json(eng, input, branch) }
         }
-        let preview = request(false)
-        switch decodeFfi(preview, as: ReceiptModel.self) {
+        let plan: Preview
+        switch decodeFfi(request(), as: Preview.self) {
         case .failure(let err): errorMessage = err.message; return
-        case .success(let plan):
-            let alert = NSAlert()
-            alert.messageText = "Revert \(target)?"
-            alert.informativeText = "Later independent edits will be kept. These paths will change.\n\n" + plan.paths.joined(separator: "\n")
-            alert.addButton(withTitle: "Revert")
-            alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        case .success(let result): plan = result
         }
-        guard activeBranch == "main", project?.projectId == proj.projectId, project?.revision == proj.revision else {
-            errorMessage = "The cut changed. Review the revert again."
+        let alert = NSAlert()
+        alert.messageText = plan.title
+        alert.informativeText = plan.summary
+        guard let confirmation = plan.confirmation else {
+            alert.addButton(withTitle: "Done")
+            alert.runModal()
             return
         }
-        let raw = request(true)
-        switch decodeFfi(raw, as: ReceiptModel.self) {
+        alert.addButton(withTitle: "Keep edits")
+        alert.addButton(withTitle: plan.title)
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        guard engine == eng, activeBranch == branch, projectDir == directory,
+              project?.projectId == proj.projectId, project?.revision == proj.revision else {
+            errorMessage = "The cut changed. Review History again."
+            return
+        }
+        fields["apply"] = true
+        fields["confirmation"] = confirmation
+        switch decodeFfi(request(), as: ReceiptModel.self) {
         case .success(let rc):
             errorMessage = nil
             refreshAll(after: rc)
             presentCurrentFrame()
-            statusMessage = "Reverted \(target) → rev r\(rc.revision)"
-        case .failure(let err):
-            errorMessage = err.message
+            statusMessage = "\(plan.title) → r\(rc.revision)"
+        case .failure(let err): errorMessage = err.message
         }
     }
 

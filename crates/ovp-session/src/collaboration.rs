@@ -27,6 +27,7 @@ pub struct ImportActivity {
     actor: String,
     branch: String,
     cancellations: u64,
+    checkpoint_revision: Option<i64>,
     run_id: Option<String>,
 }
 struct Gesture {
@@ -218,6 +219,7 @@ impl Cut {
                 guards.paused = a.paused;
                 guards.minimum_base_revision = a.minimum_base_revision;
                 guards.run_id = Some(a.run.clone());
+                guards.checkpoint_revision = Some(a.checkpoint);
             } else if a.reserved {
                 guards.clips.extend(a.ids.iter().cloned());
                 guards.ranges.extend(a.range);
@@ -296,6 +298,7 @@ impl Collaboration {
         // An approved media import does not depend on timeline analysis.
         guards.minimum_base_revision = None;
         guards.run_id.clone_from(&activity.run_id);
+        guards.checkpoint_revision = activity.checkpoint_revision;
         Ok(guards)
     }
     pub(super) fn check_running(&mut self, branch: &str, grant: &Grant) -> OvpResult<()> {
@@ -331,6 +334,7 @@ struct Request {
     expected_revision: Option<i64>,
     reservation_only: Option<bool>,
     selection: Option<String>,
+    confirmation: Option<String>,
     revision: Option<i64>,
     apply: Option<bool>,
 }
@@ -348,6 +352,7 @@ impl SessionHost {
             branch: branch.into(),
             cancellations: live.cancellations(branch, &grant.actor),
             run_id: guards.run_id,
+            checkpoint_revision: guards.checkpoint_revision,
         })
     }
 
@@ -399,6 +404,58 @@ impl SessionHost {
         }
         let human = grant.actor == "human";
         let command = r.command.as_str();
+        if command == "recovery" {
+            if !human {
+                return Err(denied());
+            }
+            let apply = r.apply.unwrap_or(false);
+            let confirmation = if apply {
+                Some(
+                    r.confirmation
+                        .as_deref()
+                        .ok_or_else(|| invalid("Preview the recovery first."))?,
+                )
+            } else {
+                None
+            };
+            let store = self.store.lock().unwrap();
+            grant.check(store.project_id(), Some(branch), Capability::Revert)?;
+            if let Some(pf) = &self.project_file {
+                store.ensure_portable_current(pf)?;
+            }
+            let response = store.review_recovery(
+                branch,
+                r.expected_revision
+                    .ok_or_else(|| invalid("Supply expectedRevision."))?,
+                r.selection
+                    .as_deref()
+                    .ok_or_else(|| invalid("Choose a recovery action."))?,
+                r.revision,
+                confirmation,
+                &grant.actor,
+            )?;
+            if apply {
+                let rc: Receipt = serde_json::from_value(response.clone())
+                    .map_err(|_| invalid("Invalid recovery receipt."))?;
+                self.collaboration
+                    .lock()
+                    .unwrap()
+                    .recorded(&store, branch, &rc, None);
+                if branch == "main" {
+                    if let Some(pf) = &self.project_file {
+                        self.save_committed(&store, pf);
+                    }
+                }
+                drop(store);
+                self.emit(SessionEvent::ProjectChanged {
+                    parent_revision: rc.previous_revision,
+                    revision: rc.revision,
+                    branch: branch.into(),
+                    paths: rc.paths,
+                });
+            }
+            return Ok(response);
+        }
         if command == "revert" && human && branch == "main" {
             let selection = match r.selection.as_deref() {
                 Some("audio") => ovp_store::RunSelection::AudioMix,
@@ -468,18 +525,22 @@ impl SessionHost {
             }
             return Ok(response);
         }
-        if command == "preview" && !human && branch == "main" {
+        if command == "preview" && !human {
             let run = r.run_id.ok_or_else(|| invalid("Supply runId."))?;
             let revision = r
                 .expected_revision
                 .ok_or_else(|| invalid("Supply expectedRevision."))?;
-            return Ok(json!(store.revert_run(
-                &run,
-                revision,
-                &grant.actor,
-                false,
-                None
-            )?));
+            let selection = match (r.selection.as_deref(), r.revision) {
+                (None | Some("run"), None) => ovp_store::RunSelection::All,
+                (Some("audio"), None) => ovp_store::RunSelection::AudioMix,
+                (Some("revision"), Some(n)) => ovp_store::RunSelection::Revision(n),
+                _ => {
+                    return Err(invalid(
+                        "Choose run, audio, or revision with a revision number.",
+                    ))
+                }
+            };
+            return store.preview_agent_recovery(branch, revision, &run, selection, &grant.actor);
         }
         let now = Instant::now();
         let mut live = self.collaboration.lock().unwrap();

@@ -10,7 +10,7 @@ const TOOLS:[(&str,&str,&str);8]=[
     ("edit_release","release","End your activity and release its reservation. Use reservationOnly:true to keep the task. Supply the returned runId."),
     ("conflict_inspect","inspect","Check a proposed transaction without applying it. Pass runId to check the active task too. Read action, blockers and changes from one snapshot. For alreadyCommitted, use the saved receipt and stop."),
     ("edit_replan","replan","Check the original edit and optional runId. Follow action to commit, propose, wait or replan. For alreadyCommitted, use the saved receipt and stop. Only safe edits return a transaction."),
-    ("run_revert_preview","preview","Preview reversing your own run on Original at expectedRevision. Only the human editor can apply it."),
+    ("run_revert_preview","preview","Preview reversing your own remaining edits at expectedRevision. Select run (default), audio for mix-only edits, or revision with a revision number. Only the human editor can apply it."),
 ];
 fn schema(command: &str) -> Value {
     let mut fields = json!({"projectId":{"type":"string"},"branchId":{"type":"string"}});
@@ -53,6 +53,8 @@ fn schema(command: &str) -> Value {
                 fields["reservationOnly"] = json!({"type":"boolean"});
             } else {
                 fields["expectedRevision"] = json!({"type":"integer","minimum":0});
+                fields["selection"] = json!({"type":"string","enum":["run","audio","revision"]});
+                fields["revision"] = json!({"type":"integer","minimum":1});
                 required.push("expectedRevision");
             }
         }

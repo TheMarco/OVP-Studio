@@ -184,7 +184,9 @@ Imports follow your media folder and approval rules. If the agent starts or fini
 
 **Undo** targets your last edit on this cut, including a proposal you approved. **Redo** keeps independent agent changes too. On Original, if an agent edit depends on yours, Undo stops and names the edit and its revision so you can find it in History. On alternate cuts, Undo can also reach agent edits once yours are undone. If a later agent edit depends on yours, Undo steps back through the newer edits first. On a cut with only agent edits, Undo steps through those edits.
 
-On Original, **History** lets you preview and revert a run, one of its revisions or its separate audio mix edits. A mix reversal covers track mix, audio clip effects and fades. Studio keeps mixed picture and sound transactions together.
+In **History** on either cut, choose **Undo last agent edit** or pick a revision, a task, or its separate audio mix edits. Studio previews the changes and keeps independent work. Mix recovery covers track mix, audio clip effects and fades. Mixed picture and sound transactions stay together.
+
+**Compare task** shows the timeline changes between the task checkpoint and its last save, including other edits in that interval. **Restore checkpoint** rolls back everyone's work on that cut since the checkpoint. Review the warning before confirming.
 
 Both editors and connected agents follow the same stream of events for each cut. Agents can subscribe or poll, then recover missed gestures, conflicts and saved edits after reconnecting. After an editor restart, saved revisions remain available and Studio tells clients to refresh their live state. [Read the live MCP workflow](apps/mcp/src/studio/COLLABORATION.md).
 

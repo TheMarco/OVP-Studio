@@ -20,7 +20,9 @@ pub(super) fn append_commands(
             let imported = matches!(records.as_slice(), [one] if
                 (one["op"] == "history.import" && one["revision"] == rev) ||
                 (one["op"] == "history.restore" && one["targetRevision"].is_i64()) ||
-                (one["op"] == "external.import" && one["digest"].is_string()));
+                (one["op"] == "external.import" && one["digest"].is_string()) ||
+                (one["op"] == "run.revert" && one["revisions"].as_array().is_some_and(|ids|
+                    !ids.is_empty() && ids.iter().all(|id| id.as_i64().is_some_and(|n| n>0 && n<rev)))));
             if !imported {
                 return Err(OvpError::new(
                     ErrorCode::SchemaInvalid,
@@ -33,15 +35,15 @@ pub(super) fn append_commands(
     Ok(())
 }
 
+pub(super) struct Merged {
+    pub project: Project,
+    pub inputs: BTreeSet<(String, String)>,
+}
+
 impl WorkspaceStore {
     // Collapse adjacent picks so that intermediate states do not escape into a
     // squash, and never include a skipped revision in a cherry-pick.
-    pub(super) fn merge_snapshots(
-        &self,
-        branch: &str,
-        target: &Project,
-        selected: &[i64],
-    ) -> OvpResult<Project> {
+    fn merge_ranges(&self, selected: &[i64]) -> OvpResult<Vec<(i64, i64)>> {
         let mut ranges: Vec<(i64, i64)> = Vec::new();
         for &rev in selected {
             let parent = self.parent_of(rev)?.unwrap_or(self.initial.revision);
@@ -51,10 +53,36 @@ impl WorkspaceStore {
                 ranges.push((parent, rev));
             }
         }
+        Ok(ranges)
+    }
+
+    pub(super) fn merge_snapshots(
+        &self,
+        branch: &str,
+        target: &Project,
+        selected: &[i64],
+        cherry_pick: bool,
+    ) -> OvpResult<Merged> {
+        let ranges = self.merge_ranges(selected)?;
+        let by_tip = if target.schema_version == ovp_format::V5_SCHEMA_VERSION {
+            self.merge_inputs_by_range(branch, selected, &ranges, cherry_pick)?
+        } else {
+            Default::default()
+        };
+        let mut inputs = BTreeSet::new();
         let mut merged = target.clone();
         for (parent, tip) in ranges {
             let theirs = self.snapshot(Some(tip), branch)?;
+            // A later pick can include skipped edits in its source snapshot.
+            // Verify each measurement at the point its own range enters the cut.
+            let mut check = |result: &Project| -> OvpResult<()> {
+                if let Some(edits) = by_tip.get(&tip) {
+                    inputs.extend(rebase::guard_merge_inputs(self, &theirs, result, edits)?);
+                }
+                Ok(())
+            };
             if parent == target.revision && &merged == target {
+                check(&theirs)?;
                 merged = theirs;
             } else {
                 let base = self.snapshot(Some(parent), branch)?;
@@ -67,11 +95,45 @@ impl WorkspaceStore {
                     OvpError::new(ErrorCode::RevisionConflict,
                         format!("Cannot merge '{branch}' into main: {why}. Compare the cuts and resolve the conflict first."))
                 })?;
+                check(&merged)?;
             }
             merged.revision = target.revision;
         }
-        Ok(merged)
+        inputs.retain(|(sid, cid)| {
+            merged
+                .sequences
+                .get(sid)
+                .is_some_and(|s| s.clips.contains_key(cid))
+        });
+        Ok(Merged {
+            project: merged,
+            inputs,
+        })
     }
+}
+
+pub(super) fn attach_inputs(ops: &mut Vec<Operation>, required: &BTreeSet<(String, String)>) {
+    if required.is_empty() {
+        return;
+    }
+    let mut missing = required.clone();
+    for op in ops.iter() {
+        if let Operation::ClipRequire {
+            sequence_id,
+            clip_id,
+        } = op
+        {
+            missing.remove(&(sequence_id.clone(), clip_id.clone()));
+        }
+    }
+    ops.extend(
+        missing
+            .into_iter()
+            .map(|(sequence_id, clip_id)| Operation::ClipRequire {
+                sequence_id,
+                clip_id,
+            }),
+    );
 }
 
 pub(super) fn require_exact_edit(actual: &Project, desired: &Project) -> OvpResult<()> {
