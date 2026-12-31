@@ -16,6 +16,7 @@ export interface Collaborator {
   endFrame?: number;
   paused: boolean;
   reserved: boolean;
+  targetsChanged?: boolean;
   colorIndex: number;
   cancelled: boolean;
   pairingId?: string;
@@ -71,9 +72,10 @@ function frameTarget(c: Collaborator): { short: string; full: string } | null {
   return null;
 }
 
-function statusOf(c: Collaborator): 'Working' | 'Paused' | 'Cancelled' {
+function statusOf(c: Collaborator): 'Working' | 'Paused' | 'Cancelled' | 'Targets changed' {
   if (c.cancelled) return 'Cancelled';
   if (c.paused) return 'Paused';
+  if (c.targetsChanged) return 'Targets changed';
   return 'Working';
 }
 
@@ -218,8 +220,11 @@ export function CollaborationBar({ participants, onControl, showPreviews, onTogg
                 {frames.short}
               </span>
             )}
-            {(resumable || c.progress == null) && (
-              <span className={status === 'Cancelled' ? 'pill pill-danger' : 'pill'}>{status}</span>
+            {(resumable || c.targetsChanged || c.progress == null) && (
+              <span className={c.cancelled ? 'pill pill-danger' : c.targetsChanged && !c.paused ? 'pill pill-pending' : 'pill'}
+                title={c.targetsChanged && !resumable ? 'The agent needs to recheck its inputs before continuing.' : undefined}>
+                {status}
+              </span>
             )}
             {c.reserved && (
               <span className="pill pill-pending" title={`${c.actor} has reserved this target`}>

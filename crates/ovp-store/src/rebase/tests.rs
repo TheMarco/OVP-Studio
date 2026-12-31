@@ -500,6 +500,39 @@ fn foreground_drag_crosses_only_independent_agent_writes() {
 }
 
 #[test]
+fn reservations_follow_links_and_use_frame_boundaries_for_audio() {
+    let mut p = project();
+    let sequence = p.sequences.get_mut("main").unwrap();
+    let mut audio = sequence.tracks["v1"].clone();
+    audio.kind = ovp_format::TrackKind::Audio;
+    sequence.tracks.insert("a1".into(), audio);
+    let fps = ovp_time::Rational::from_wire_positive(sequence.fps).unwrap();
+    let voice = sequence.clips.get_mut("ending").unwrap();
+    voice.track_id = "a1".into();
+    voice.start = ovp_time::frame_sample(96, fps).unwrap();
+    voice.length = 48_000;
+    let clip = |name: &str| EditGuards {
+        clips: BTreeSet::from([name.to_string()]),
+        ..Default::default()
+    };
+    let span = |lo, hi| EditGuards {
+        ranges: vec![(lo, hi)],
+        ..Default::default()
+    };
+    assert!(!span(24, 96).overlaps(&clip("ending"), &p).unwrap());
+    assert!(span(96, 97).overlaps(&clip("ending"), &p).unwrap());
+    assert!(!span(96, 97).overlaps(&clip("opening"), &p).unwrap());
+    assert!(!span(96, 97).overlaps(&span(97, 98), &p).unwrap());
+    for c in p.sequences.get_mut("main").unwrap().clips.values_mut() {
+        c.link_group = Some("pair".into());
+    }
+    assert!(span(96, 97).overlaps(&clip("opening"), &p).unwrap());
+    assert!(clip("opening").overlaps(&clip("ending"), &p).unwrap());
+    let changed = BTreeSet::from(["/sequences/main/clips/ending/start".to_owned()]);
+    assert!(clip("opening").inputs_changed(&p, &p, &changed).unwrap());
+}
+
+#[test]
 fn guards_protect_both_sides_of_a_range_but_never_block_a_replay() {
     let dir = TempDir::new().unwrap();
     let store = WorkspaceStore::open(dir.path().join("guard.sqlite"), Some(&project())).unwrap();

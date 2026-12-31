@@ -571,6 +571,27 @@ fn collaboration_two_agents_and_a_human_share_one_editor() {
         .unwrap();
     assert_eq!(task["participants"].as_array().unwrap().len(), 2);
     let run = task["runId"].as_str().unwrap();
+    // An unrelated drag and our own reservation must not appear as blockers.
+    let gesture = |command| {
+        session
+            .collaboration_request(
+                &human,
+                "main",
+                &json!({"command":command,"gestureId":"g","clipIds":["shot"]}),
+            )
+            .unwrap()
+    };
+    gesture("begin");
+    let plan = s.call(
+        "conflict_inspect",
+        json!({"transaction":edit("inspect","ending",2,49)}),
+    );
+    assert_eq!(plan["action"], "wait", "{plan}");
+    assert_eq!(plan["blockers"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["blockers"][0]["kind"], "reservation");
+    assert_eq!(plan["blockers"][0]["runId"], run);
+    assert!(plan["blockers"][0].get("pairingId").is_none());
+    gesture("end");
     // Both requests in each round were measured at the same revision. Either
     // can win the writer lock. Only the second may need a safe rebase.
     for i in 0..16 {

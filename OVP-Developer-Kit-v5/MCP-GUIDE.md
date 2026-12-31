@@ -14,6 +14,8 @@ This guide covers Studio 0.8.0. Check the installed `editor_compile` schema for 
 
 If the desktop advertises `activity_update`, announce your task on the intended cut and report progress and target clips. Consult `ovp://studio/guide` for the live workflow. If `preview` is available, you can show proposed positions for those clips using the revision you inspected. A preview never saves a change.
 
+When the bridge advertises `edit_replan`, check the original transaction and your live `runId` before submitting an edit that overlaps other work. Follow the returned `action` when available. A `wait` decision identifies temporary blockers. A `replan` decision means you need to inspect and rebuild. When `targetsChanged` is set, recheck the clips or frames you measured and send the current `expectedRevision` with the next activity update. Only `edit_reserve` renews a reservation. Human gestures take priority.
+
 Always use the same branch ID for inspection, import, compilation, validation, commit and export. An empty inspection defaults to Original even while Studio displays your alternate. Studio announces a playable alternate in **Cuts**. Tell the editor which cut to open when you finish. When the editor opens your draft, continue working on it with its explicit `branchId`. Access to Original and other cuts can be suspended. On `CUT_MISMATCH`, explain which cut needs attention. Never redirect operations to another project or cut.
 
 ## Make an edit

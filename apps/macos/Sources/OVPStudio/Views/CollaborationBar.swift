@@ -18,6 +18,7 @@ struct Collaborator: Identifiable, Decodable, Equatable {
     let endFrame: Int64?
     let paused: Bool
     let reserved: Bool
+    var targetsChanged: Bool? = nil
     let colorIndex: Int
     let cancelled: Bool
     let pairingId: String?
@@ -35,6 +36,7 @@ struct Collaborator: Identifiable, Decodable, Equatable {
     var status: String {
         if cancelled { return "Cancelled" }
         if paused { return "Paused" }
+        if targetsChanged == true { return "Targets changed" }
         return "Working"
     }
 
@@ -162,7 +164,7 @@ struct CollaborationBar: View {
                 targetPill(frames.short, help: frames.full)
             }
 
-            if c.isResumable || c.progress == nil { statusPill(c) }
+            if c.isResumable || c.targetsChanged == true || c.progress == nil { statusPill(c) }
 
             if c.reserved {
                 Text("Reserved")
@@ -225,12 +227,14 @@ struct CollaborationBar: View {
     private func statusPill(_ c: Collaborator) -> some View {
         Text(c.status)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(c.cancelled ? StudioTheme.dangerRed : c.paused ? StudioTheme.pendingAmber : StudioTheme.textSecondary)
+            .foregroundStyle(c.cancelled ? StudioTheme.dangerRed : (c.paused || c.targetsChanged == true) ? StudioTheme.pendingAmber : StudioTheme.textSecondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioTheme.border, lineWidth: 1))
-            .help("\(c.actor)'s task is \(c.status.lowercased())")
+            .help(c.targetsChanged == true && !c.isResumable
+                  ? "The agent needs to recheck its inputs before continuing."
+                  : "\(c.actor)'s task is \(c.status.lowercased())")
             .accessibilityLabel(c.status)
     }
 

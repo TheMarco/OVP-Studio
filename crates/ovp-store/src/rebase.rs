@@ -36,6 +36,36 @@ impl WorkspaceStore {
         Ok(rc)
     }
 
+    /// Run the same dependency and guard checks as commit. Report only the
+    /// guards that actually block this draft, after ruling out stale inputs.
+    pub fn inspect_edit(
+        &self,
+        tx: &Transaction,
+        actor: &str,
+        protections: &[EditGuards],
+    ) -> OvpResult<(Receipt, Vec<usize>)> {
+        let head = self.shared_head(&tx.branch_id)?;
+        let (draft, receipt) = self.reduce_edit(&head, tx, actor, None, Policy::Agent)?;
+        let mut blockers = Vec::new();
+        for (index, guards) in protections.iter().enumerate() {
+            match guards.check(tx, &head, &draft) {
+                Ok(()) => {}
+                Err(e) if e.code == ErrorCode::RevisionConflict => blockers.push(index),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok((receipt, blockers))
+    }
+
+    /// Receipts abbreviate long ripple edits. The journal holds every path.
+    pub fn committed_paths(&self, rc: &Receipt) -> OvpResult<BTreeSet<String>> {
+        if rc.path_count.unwrap_or(rc.paths.len()) <= rc.paths.len() {
+            return Ok(rc.paths.iter().cloned().collect());
+        }
+        self.paths_since(rc.previous_revision, rc.revision, Policy::Agent)?
+            .ok_or_else(|| OvpError::new(ErrorCode::RevisionConflict, "Missing edit history."))
+    }
+
     pub(super) fn reduce_edit(
         &self,
         head: &Project,
@@ -758,26 +788,12 @@ pub struct EditGuards {
     pub paused: bool,
     /// Only supplied by a paired client opting into a particular activity.
     pub expected_run: Option<String>,
+    /// A task may measure a clip that the resulting write never names.
+    pub minimum_base_revision: Option<i64>,
 }
 
 impl EditGuards {
-    pub(super) fn check(&self, tx: &Transaction, old: &Project, draft: &Project) -> OvpResult<()> {
-        if self.expected_run.is_some() && self.expected_run != self.run_id {
-            return Err(OvpError::new(
-                ErrorCode::RevisionConflict,
-                "The task ended or changed. Inspect the cut before starting new work.",
-            )
-            .with_current_revision(old.revision));
-        }
-        if self.paused {
-            return Err(OvpError::new(
-                ErrorCode::PermissionDenied,
-                "The editor paused this agent. Wait for the editor to resume it.",
-            ));
-        }
-        if self.clips.is_empty() && self.ranges.is_empty() {
-            return Ok(());
-        }
+    fn protected_paths(&self, old: &Project, draft: &Project) -> OvpResult<BTreeSet<String>> {
         let sid = &old.main_sequence_id;
         let path = |id: &str| format!("/sequences/{sid}/clips/{id}");
         let mut protected: BTreeSet<String> = self.clips.iter().map(|id| path(id)).collect();
@@ -815,6 +831,79 @@ impl EditGuards {
                 }
             }
         }
+        Ok(protected)
+    }
+
+    /// A claim on a clip covers its linked and transition partners. Time-only
+    /// claims still use half-open intervals, even over an empty gap.
+    pub fn overlaps(&self, other: &Self, project: &Project) -> OvpResult<bool> {
+        if self
+            .ranges
+            .iter()
+            .any(|&(lo, hi)| other.ranges.iter().any(|&(a, b)| a < hi && lo < b))
+        {
+            return Ok(true);
+        }
+        let touches = |source: &Self, target: &Self| -> OvpResult<bool> {
+            if source.clips.is_empty() || (target.clips.is_empty() && target.ranges.is_empty()) {
+                return Ok(false);
+            }
+            let roots = source
+                .clips
+                .iter()
+                .map(|id| Clip(&project.main_sequence_id, id))
+                .collect();
+            Ok(!disjoint(
+                roots,
+                [project; 3],
+                &target.protected_paths(project, project)?,
+            ))
+        };
+        Ok(touches(self, other)? || touches(other, self)?)
+    }
+
+    /// Use both sides of a move or deletion so that leaving the watched
+    /// range invalidates an analysis just as entering it does.
+    pub fn inputs_changed(
+        &self,
+        old: &Project,
+        head: &Project,
+        paths: &BTreeSet<String>,
+    ) -> OvpResult<bool> {
+        if old.main_sequence_id != head.main_sequence_id {
+            return Ok(true);
+        }
+        let protected = self.protected_paths(old, head)?;
+        let roots = protected.iter().filter_map(|p| entity(p)).collect();
+        Ok(!disjoint_by(roots, [old, head, old], paths, history_entity))
+    }
+
+    pub(super) fn check(&self, tx: &Transaction, old: &Project, draft: &Project) -> OvpResult<()> {
+        if self.expected_run.is_some() && self.expected_run != self.run_id {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "The task ended or changed. Inspect the cut before starting new work.",
+            )
+            .with_current_revision(old.revision));
+        }
+        if self.paused {
+            return Err(OvpError::new(
+                ErrorCode::PermissionDenied,
+                "The editor paused this agent. Wait for the editor to resume it.",
+            ));
+        }
+        if self
+            .minimum_base_revision
+            .is_some_and(|rev| tx.base_revision < rev)
+        {
+            return Err(OvpError::new(ErrorCode::RevisionConflict,
+                "This task's inputs changed. Inspect the cut, repeat affected analysis and rebuild the edit.")
+                .with_current_revision(old.revision));
+        }
+        if self.clips.is_empty() && self.ranges.is_empty() {
+            return Ok(());
+        }
+        let protected = self.protected_paths(old, draft)?;
         let (a, b) = ovp_domain::diff::project_delta_inputs(old, draft)?;
         let changes = json_patches(&a, &b);
         let written = changes.iter().map(|entry| entry.0.clone()).collect();

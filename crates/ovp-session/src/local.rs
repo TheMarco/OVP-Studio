@@ -930,7 +930,14 @@ impl SessionHost {
 
     /// A closed cut remains readable to its owner, but is no longer a commit target.
     pub fn branch_status(&self, grant: &Grant, branch: &str) -> OvpResult<String> {
-        let store = self.store.lock().unwrap();
+        Self::branch_status_locked(&self.store.lock().unwrap(), grant, branch)
+    }
+
+    pub(super) fn branch_status_locked(
+        store: &WorkspaceStore,
+        grant: &Grant,
+        branch: &str,
+    ) -> OvpResult<String> {
         grant.check(store.project_id(), Some(branch), Capability::Read)?;
         if branch == "main" {
             return Ok("active".into());

@@ -1,5 +1,6 @@
 //! Volatile presence belongs to the open editor. Revision cursors, in contrast,
 //! follow the durable parent chain and survive reconnects and editor restarts.
+mod coordination;
 mod events;
 use super::*;
 use ovp_store::EditGuards;
@@ -11,6 +12,8 @@ pub(super) struct Collaboration(BTreeMap<String, Cut>);
 #[derive(Default)]
 struct Cut {
     events: events::Events,
+    // Shared with the store, only while agents are watching specific inputs.
+    observed: Option<Arc<Project>>,
     agents: BTreeMap<String, Activity>,
     gestures: BTreeMap<String, Gesture>,
     // Keep cancellation separate from a task's lease so Resume cannot
@@ -59,8 +62,22 @@ struct Activity {
     ids: BTreeSet<String>,
     range: Option<(i64, i64)>,
     reserved: bool,
+    // Cleared only by an explicit inspection of the new revision.
+    targets_changed: bool,
+    // Keep the floor across heartbeats, re-reservation and acknowledgement.
+    minimum_base_revision: Option<i64>,
     paused: bool,
     cancelled: bool,
+}
+
+impl Activity {
+    fn targets(&self) -> EditGuards {
+        EditGuards {
+            clips: self.ids.clone(),
+            ranges: self.range.into_iter().collect(),
+            ..Default::default()
+        }
+    }
 }
 
 fn invalid(msg: &str) -> OvpError {
@@ -123,7 +140,71 @@ impl Cut {
             }
             true
         });
+        if self.agents.is_empty() {
+            self.observed = None;
+        }
     }
+    // Compute the complete set first. An invalid range must never yield
+    // half of the reservations and then fail to register the gesture.
+    fn yield_to_editor(&mut self, project: &Project, ids: &BTreeSet<String>) -> OvpResult<()> {
+        let gesture = EditGuards {
+            clips: ids.clone(),
+            ..Default::default()
+        };
+        let mut affected = Vec::new();
+        for (actor, a) in &self.agents {
+            if (a.reserved || !a.preview.is_empty()) && gesture.overlaps(&a.targets(), project)? {
+                affected.push(actor.clone());
+            }
+        }
+        for actor in affected {
+            let a = self.agents.get_mut(&actor).unwrap();
+            let action = if a.reserved {
+                "reservationYielded"
+            } else {
+                "previewCleared"
+            };
+            a.reserved = false;
+            a.preview.clear();
+            self.events.activity(&actor, a, action);
+        }
+        Ok(())
+    }
+
+    fn human_clips(&self) -> BTreeSet<&String> {
+        self.gestures.values().flat_map(|g| &g.ids).collect()
+    }
+    fn participants(&self, now: Instant, rev: i64, human: bool) -> Vec<Value> {
+        self.agents.iter().map(|(actor,a)| {
+            let label = actor.strip_prefix("agent_").and_then(|name|name.rsplit_once('_'))
+                .map(|(name, suffix)|format!("{} · {}",name.replace('_', " "),suffix.chars().take(4).collect::<String>()))
+                .unwrap_or_else(||actor.clone());
+            let mut value = json!({"actor":actor,"label":label,"task":a.task,"clipIds":a.ids,"paused":a.paused,"cancelled":a.cancelled,
+                "reserved":a.reserved,"targetsChanged":a.targets_changed,"checkpointRevision":a.checkpoint,"runId":a.run,
+                "expiresInMs":a.expires.saturating_duration_since(now).as_millis(),
+                "reservationExpiresInMs":if a.reserved {a.reserved_until.saturating_duration_since(now).as_millis()} else {0}});
+            if let Some(rev) = a.minimum_base_revision {
+                value["minimumBaseRevision"] = json!(rev);
+            }
+            value["colorIndex"] = json!(a.color_index);
+            value["preview"] = json!(a.preview);
+            if !a.preview.is_empty() {
+                value["previewRevision"] = json!(rev);
+            }
+            if human && a.paired {
+                value["pairingId"] = json!(a.pairing);
+            }
+            if let Some(progress) = a.progress {
+                value["progress"] = json!(progress);
+            }
+            if let Some((lo,hi)) = a.range {
+                value["startFrame"] = json!(lo);
+                value["endFrame"] = json!(hi);
+            }
+            value
+        }).collect()
+    }
+
     fn guards(&self, actor: &str) -> EditGuards {
         let mut guards = EditGuards::default();
         if actor == "human" {
@@ -135,6 +216,7 @@ impl Cut {
         for (key, a) in &self.agents {
             if key == actor {
                 guards.paused = a.paused;
+                guards.minimum_base_revision = a.minimum_base_revision;
                 guards.run_id = Some(a.run.clone());
             } else if a.reserved {
                 guards.clips.extend(a.ids.iter().cloned());
@@ -172,6 +254,9 @@ impl Collaboration {
                 );
                 false
             });
+            if cut.agents.is_empty() {
+                cut.observed = None;
+            }
         }
     }
     pub(super) fn guards(&mut self, branch: &str, grant: &Grant) -> EditGuards {
@@ -208,6 +293,8 @@ impl Collaboration {
         if guards.paused {
             return Err(paused());
         }
+        // An approved media import does not depend on timeline analysis.
+        guards.minimum_base_revision = None;
         guards.run_id.clone_from(&activity.run_id);
         Ok(guards)
     }
@@ -220,7 +307,7 @@ impl Collaboration {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
     #[serde(rename = "action")]
@@ -242,6 +329,7 @@ struct Request {
     since_event: Option<String>,
     run_id: Option<String>,
     expected_revision: Option<i64>,
+    reservation_only: Option<bool>,
     selection: Option<String>,
     revision: Option<i64>,
     apply: Option<bool>,
@@ -290,7 +378,16 @@ impl SessionHost {
     ) -> OvpResult<Value> {
         let r: Request =
             serde_json::from_value(args.clone()).map_err(|e| invalid(&e.to_string()))?;
-        let state = self.branch_status(grant, branch)?;
+        self.collaborate(grant, branch, r, None)
+    }
+
+    fn collaborate(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        r: Request,
+        inspection: Option<&Transaction>,
+    ) -> OvpResult<Value> {
         if r.project_id
             .as_ref()
             .is_some_and(|id| id != &grant.project_id)
@@ -323,6 +420,7 @@ impl SessionHost {
             )?));
         }
         let store = self.store.lock().unwrap();
+        let state = Self::branch_status_locked(&store, grant, branch)?;
         if grant.desktop_client.is_some()
             && !store
                 .pairings()?
@@ -364,6 +462,9 @@ impl SessionHost {
             cut.events.attach(&mut response, r.since_event.as_deref());
             if response["eventsResyncRequired"] == true {
                 response["resyncRequired"] = json!(true);
+            }
+            if let Some(tx) = inspection {
+                return cut.inspect(&store, grant, tx, r.run_id.as_deref(), response);
             }
             return Ok(response);
         }
@@ -433,6 +534,7 @@ impl SessionHost {
                     }
                 }
                 if cut.gestures.get(id).is_none_or(|g| g.ids != ids) {
+                    cut.yield_to_editor(&p, &ids)?;
                     cut.events.gesture("edit.started", id, &ids);
                 }
                 let saved = cut
@@ -517,7 +619,13 @@ impl SessionHost {
                     return Err(paused());
                 }
                 if command == "release" {
-                    if let Some(a) = cut.agents.remove(actor) {
+                    if r.reservation_only == Some(true) {
+                        if let Some(a) = cut.agents.get_mut(actor).filter(|a| a.reserved) {
+                            a.reserved = false;
+                            a.preview.clear();
+                            cut.events.activity(actor, a, "reservationReleased");
+                        }
+                    } else if let Some(a) = cut.agents.remove(actor) {
                         cut.events.push(
                             "agent.activity",
                             actor,
@@ -525,6 +633,11 @@ impl SessionHost {
                         );
                     }
                 } else {
+                    if r.expected_revision.is_some_and(|expected| expected != rev) {
+                        return Err(OvpError::new(ErrorCode::RevisionConflict,
+                            "The cut changed. Inspect the current revision before updating your targets.")
+                            .with_current_revision(rev));
+                    }
                     let ttl = r.ttl_seconds.unwrap_or(TASK_IDLE_SECS);
                     if !(1..=MAX_TASK_SECS).contains(&ttl)
                         || r.progress.is_some_and(|x| !(0.0..=1.0).contains(&x))
@@ -548,6 +661,13 @@ impl SessionHost {
                     } else {
                         old.map(|a| a.ids.clone()).unwrap_or_default()
                     };
+                    if r.expected_revision.is_some()
+                        && ids.iter().any(|id| !sequence.clips.contains_key(id))
+                    {
+                        return Err(invalid(
+                            "A targeted clip was removed. Supply the updated clipIds.",
+                        ));
+                    }
                     let range = match (r.start_frame, r.end_frame) {
                         (Some(a), Some(b)) if a >= 0 && b > a && b <= ovp_time::MAX_SAFE_INT => {
                             // The same bounds must also be representable on audio lanes.
@@ -572,7 +692,7 @@ impl SessionHost {
                             }
                             for item in &items {
                                 let valid = ids.contains(&item.clip_id)
-                                    && seen.insert(&item.clip_id)
+                                    && seen.insert(item.clip_id.clone())
                                     && sequence
                                         .clips
                                         .get(&item.clip_id)
@@ -590,6 +710,21 @@ impl SessionHost {
                                     Rational::from_wire_positive(sequence.fps)?,
                                 )?;
                             }
+                            if !cut.gestures.is_empty() {
+                                let foreground = EditGuards {
+                                    clips: cut.human_clips().into_iter().cloned().collect(),
+                                    ..Default::default()
+                                };
+                                let proposed = EditGuards {
+                                    clips: seen,
+                                    ..Default::default()
+                                };
+                                if foreground.overlaps(&proposed, &p)? {
+                                    return Err(OvpError::new(ErrorCode::RevisionConflict,
+                                        "The editor is working on this clip. Wait before showing a preview.")
+                                        .with_current_revision(rev));
+                                }
+                            }
                             items
                         }
                         Some(_) => vec![],
@@ -601,56 +736,57 @@ impl SessionHost {
                             .map(|a| a.preview.clone())
                             .unwrap_or_default(),
                     };
-                    let reserved = command == "reserve" || old.is_some_and(|a| a.reserved);
-                    if reserved {
+                    // Presence is advisory. A heartbeat must neither silently
+                    // renew exclusivity nor transfer it to a different target.
+                    let reserving = command == "reserve";
+                    let keep = old.filter(|a| a.reserved && a.ids == ids && a.range == range);
+                    let reserved = reserving || keep.is_some();
+                    let reserved_until = if reserving {
+                        now + Lease::from_secs(r.ttl_seconds.unwrap_or(30).min(120))
+                    } else {
+                        keep.map_or(now, |a| a.reserved_until)
+                    };
+                    let targets_changed =
+                        old.is_some_and(|a| a.targets_changed) && r.expected_revision.is_none();
+                    if reserving {
                         if ids.is_empty() && range.is_none() {
                             return Err(invalid("Reserve clips or a frame range."));
                         }
-                        let guards = cut.guards(actor);
-                        let hits = |id: &str, (start, end): (i64, i64)| -> OvpResult<bool> {
-                            let Some(c) = sequence.clips.get(id) else {
-                                return Ok(false);
-                            };
-                            let fps = Rational::from_wire_positive(sequence.fps)?;
-                            let (lo, hi) = if sequence.tracks[&c.track_id].kind == TrackKind::Audio
-                            {
-                                (frame_sample(start, fps)?, frame_sample(end, fps)?)
-                            } else {
-                                (start, end)
-                            };
-                            Ok(c.start < hi && c.start.saturating_add(c.length) > lo)
+                        if targets_changed {
+                            return Err(OvpError::new(
+                                ErrorCode::RevisionConflict,
+                                "Your targets changed. Inspect again and supply expectedRevision.",
+                            )
+                            .with_current_revision(rev));
+                        }
+                        for id in &ids {
+                            let c = sequence
+                                .clips
+                                .get(id)
+                                .ok_or_else(|| invalid("Inspect the current clip IDs."))?;
+                            if sequence.tracks[&c.track_id].locked {
+                                return Err(OvpError::new(
+                                    ErrorCode::TrackLocked,
+                                    "A target track is locked. Ask the editor before continuing.",
+                                ));
+                            }
+                        }
+                        let claim = EditGuards {
+                            clips: ids.clone(),
+                            ranges: range.into_iter().collect(),
+                            ..Default::default()
                         };
-                        let mut conflict = || {
+                        if cut.guards(actor).overlaps(&claim, &p)? {
                             cut.events.push(
                                 "conflict.detected",
                                 actor,
                                 json!({"code":"REVISION_CONFLICT","action":"reserve"}),
                             );
-                            OvpError::new(
+                            return Err(OvpError::new(
                                 ErrorCode::RevisionConflict,
                                 "Another participant is working here. Check collaboration_status.",
                             )
-                            .with_current_revision(rev)
-                        };
-                        if !guards.clips.is_disjoint(&ids) {
-                            return Err(conflict());
-                        }
-                        if let Some((lo, hi)) = range {
-                            if guards.ranges.iter().any(|&(a, b)| a < hi && lo < b) {
-                                return Err(conflict());
-                            }
-                            for id in &guards.clips {
-                                if hits(id, (lo, hi))? {
-                                    return Err(conflict());
-                                }
-                            }
-                        }
-                        for bounds in guards.ranges {
-                            for id in &ids {
-                                if hits(id, bounds)? {
-                                    return Err(conflict());
-                                }
-                            }
+                            .with_current_revision(rev));
                         }
                     }
                     let run = old
@@ -663,6 +799,7 @@ impl SessionHost {
                             || a.ids != ids
                             || a.range != range
                             || a.reserved != reserved
+                            || a.targets_changed != targets_changed
                             || a.progress != progress
                             || a.preview != preview
                     });
@@ -679,8 +816,9 @@ impl SessionHost {
                             valid_until: grant.expires_at,
                             expires: now + Lease::from_secs(ttl),
                             renewal: Lease::from_secs(ttl.max(TASK_IDLE_SECS)),
-                            reserved_until: now
-                                + Lease::from_secs(r.ttl_seconds.unwrap_or(30).min(120)),
+                            reserved_until,
+                            targets_changed,
+                            minimum_base_revision: old.and_then(|a| a.minimum_base_revision),
                             run,
                             checkpoint,
                             task,
@@ -699,32 +837,11 @@ impl SessionHost {
             }
             _ => return Err(denied()),
         }
-        let human_clips: BTreeSet<_> = cut.gestures.values().flat_map(|g| &g.ids).collect();
-        let participants: Vec<_> = cut.agents.iter().map(|(actor,a)| {
-            let label = actor.strip_prefix("agent_").and_then(|name|name.rsplit_once('_'))
-                .map(|(name, suffix)|format!("{} · {}",name.replace('_', " "),suffix.chars().take(4).collect::<String>()))
-                .unwrap_or_else(||actor.clone());
-            let mut value = json!({"actor":actor,"label":label,"task":a.task,"clipIds":a.ids,"paused":a.paused,"cancelled":a.cancelled,
-                "reserved":a.reserved,"checkpointRevision":a.checkpoint,"runId":a.run,
-                "expiresInMs":a.expires.saturating_duration_since(now).as_millis(),
-                "reservationExpiresInMs":if a.reserved {a.reserved_until.saturating_duration_since(now).as_millis()} else {0}});
-            value["colorIndex"] = json!(a.color_index);
-            value["preview"] = json!(a.preview);
-            if !a.preview.is_empty() {
-                value["previewRevision"] = json!(rev);
-            }
-            if human && a.paired {
-                value["pairingId"] = json!(a.pairing);
-            }
-            if let Some(progress) = a.progress {
-                value["progress"] = json!(progress);
-            }
-            if let Some((lo,hi)) = a.range {
-                value["startFrame"] = json!(lo);
-                value["endFrame"] = json!(hi);
-            }
-            value
-        }).collect();
+        if command != "status" {
+            cut.observe_targets(&p);
+        }
+        let participants = cut.participants(now, rev, human);
+        let human_clips = cut.human_clips();
         let mut response = json!({"branchId":branch,"branchStatus":state,"projectId":p.project_id,"revision":rev,
             "actor":grant.actor,"runId":cut.agents.get(&grant.actor).map(|a|&a.run),
             "humanClipIds":human_clips,"participants":participants});
@@ -809,6 +926,53 @@ mod tests {
             update(&agents[4])["participants"][3]["colorIndex"],
             all["participants"][4]["colorIndex"]
         );
+    }
+
+    #[test]
+    fn only_an_explicit_reservation_renews_protection_and_humans_preempt_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let p: Project = serde_json::from_str(include_str!(
+            "../../../OVP-Developer-Kit-v5/examples/project.json"
+        ))
+        .unwrap();
+        let host = SessionHost::open(temp.path().join("timeline"), Some(&p), None).unwrap();
+        let human = host.local_reviewer();
+        let agent = Grant::agent_default("agent", "film", 5);
+        let call = |who: &Grant, args: Value| host.collaboration_request(who, "main", &args);
+        let reserve = json!({"command":"reserve","startFrame":143,"endFrame":150,"ttlSeconds":5});
+        let task = call(&agent, reserve.clone()).unwrap();
+        let update = json!({"command":"update","runId":task["runId"],"progress":0.3});
+        let heartbeat = call(&agent, update.clone()).unwrap();
+        assert!(
+            heartbeat["participants"][0]["reservationExpiresInMs"]
+                .as_u64()
+                .unwrap()
+                <= 5000
+        );
+        let begin = json!({"command":"begin","gestureId":"drag","clipIds":["opening"]});
+        let yielded = call(&human, begin).unwrap();
+        assert_eq!(yielded["participants"][0]["reserved"], false);
+        assert_eq!(
+            call(&agent, update.clone()).unwrap()["runId"],
+            task["runId"]
+        );
+        assert_eq!(
+            call(&agent, reserve.clone()).unwrap_err().code,
+            ErrorCode::RevisionConflict
+        );
+        call(&human, json!({"command":"end","gestureId":"drag"})).unwrap();
+        assert_eq!(
+            call(&agent, update).unwrap()["participants"][0]["reserved"],
+            false
+        );
+        assert_eq!(
+            call(&agent, reserve).unwrap()["participants"][0]["reserved"],
+            true
+        );
+        let release = json!({"command":"release","runId":task["runId"],"reservationOnly":true});
+        let released = call(&agent, release).unwrap();
+        assert_eq!(released["participants"][0]["reserved"], false);
+        assert_eq!(released["runId"], task["runId"]);
     }
 
     #[test]

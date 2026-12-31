@@ -161,7 +161,29 @@ func verify() throws {
         "baseRevision":2,"transactionId":"trim_draft","description":"Trim the draft",
         "operations":[["op":"clip.trim","sequenceId":"main","clipId":"opening","edge":"tail",
                        "mode":"place","delta":-12] as JSON]]
-    let savedDraft = try next.rpc("tools/call", ["name":"project_commit","arguments":["transaction":tx]])
+    guard let run = started["runId"] as? String else { throw Failure("No task for the draft") }
+    let claim = try next.tool("edit_reserve", ["branchId":"rough", "runId":run,
+        "clipIds":["opening"], "expectedRevision":2])
+    try expect((claim["participants"] as? [JSON])?.first?["reserved"] as? Bool == true,
+               "Draft reservation failed")
+    let request: JSON = ["transaction":tx, "runId":run]
+    func plan() throws -> JSON {
+        let reply = try next.rpc("tools/call", ["name":"edit_replan", "arguments":request])
+        guard let result = reply["structuredContent"] as? JSON else { throw Failure("Missing plan") }
+        return result
+    }
+    try unpack(ovp_studio_request_json(engine, #"{"action":"collaboration","command":"begin","gestureId":"watch","clipIds":["opening"]}"#, "rough"))
+    let wait = try plan()
+    try expect(wait["action"] as? String == "wait" && wait["transaction"] == nil &&
+               (wait["blockers"] as? [JSON])?.first?["gestureId"] as? String == "watch" &&
+               (wait["participants"] as? [JSON])?.first?["reserved"] as? Bool == false,
+               "Human gesture did not preempt the reservation")
+    try unpack(ovp_studio_request_json(engine, #"{"action":"collaboration","command":"end","gestureId":"watch"}"#, "rough"))
+    let ready = try plan()
+    try expect(ready["action"] as? String == "commit" &&
+               (ready["transaction"] as? JSON)?["baseRevision"] as? Int == 2,
+               "A cancelled gesture invalidated an independent draft")
+    let savedDraft = try next.rpc("tools/call", ["name":"project_commit","arguments":request])
     let original = try unpack(ovp_snapshot_json(engine, "main")) as? JSON
     try expect((savedDraft["structuredContent"] as? JSON)?["revision"] as? Int == 3 &&
                original?["revision"] as? Int == 2, "Agent draft did not save independently")
@@ -179,7 +201,7 @@ func verify() throws {
     try unpack(ovp_pairing_revoke_json(engine, pairing))
     let cleared = try unpack(ovp_studio_request_json(engine, #"{"command":"status","action":"collaboration"}"#,"main")) as? JSON
     try expect((cleared?["participants"] as? [JSON])?.isEmpty == true, "Disconnected task remained visible")
-    print("Live subscription, suspension, gesture, relay restart with Undo, watching a draft, preview and disconnect passed")
+    print("Live subscription, suspension, gesture, relay restart with Undo, watched draft coordination, preview and disconnect passed")
 }
 
 do { try verify() }

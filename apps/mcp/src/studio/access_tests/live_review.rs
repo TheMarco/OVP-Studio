@@ -613,7 +613,12 @@ fn saved_ripple_uses_the_drag_even_when_its_clip_falls_out_of_the_receipt() {
             .collect(),
     );
     human(&s, seed);
-    let cursor = ctl(&s, json!({"command":"status"}))["eventCursor"].clone();
+    let watching = s.call(
+        "edit_reserve",
+        json!({"projectId":"film","branchId":"main","clipIds":["c199"]}),
+    );
+    assert_eq!(watching["participants"][0]["reserved"], true);
+    let cursor = watching["eventCursor"].clone();
     begin(&s);
     ctl(
         &s,
@@ -644,9 +649,13 @@ fn saved_ripple_uses_the_drag_even_when_its_clip_falls_out_of_the_receipt() {
     assert_eq!(events[4]["scope"], "cut");
     assert_eq!(events[4]["reason"], "truncated");
     assert!(events[4]["inputs"].is_null());
-    assert_eq!(events[5]["event"], "edit.cancelled");
-    assert_eq!(events[5]["gestureId"], "other");
-    assert_eq!(events.len(), 6);
+    assert!(rc.paths.iter().all(|p| !p.contains("c199")));
+    assert_eq!(events[5]["action"], "targetsChanged");
+    assert_eq!(events[5]["runId"], watching["runId"]);
+    assert_eq!(events[5]["reserved"], false);
+    assert_eq!(events[6]["event"], "edit.cancelled");
+    assert_eq!(events[6]["gestureId"], "other");
+    assert_eq!(events.len(), 7);
 }
 
 #[test]
@@ -826,4 +835,153 @@ fn watching_a_draft_keeps_the_owner_live_without_reopening_original() {
     let original = s.call("project_inspect", json!({}));
     assert_eq!(original["revision"], 2);
     assert_eq!(original["access"]["canCommitOriginal"], true);
+}
+
+#[test]
+fn coordination_waits_for_live_work_and_replans_only_stale_inputs() {
+    let (s, _) = two();
+    let scope = json!({"projectId":"film","branchId":"main"});
+    let task = s.call(
+        "edit_reserve",
+        json!({"projectId":"film","branchId":"main",
+        "expectedRevision":2,"clipIds":["shot"],"previewRevision":2,
+        "preview":[{"clipId":"shot","trackId":"v1","startFrame":1,"endFrame":7}]}),
+    );
+    assert_eq!(task["participants"][0]["reserved"], true, "{task}");
+    let run = &task["runId"];
+    let mut edit = tx("grade", 2, fx("shot"));
+    edit["runId"] = run.clone();
+    begin(&s);
+    let blocked = s.call("edit_replan", edit.clone());
+    assert_eq!(blocked["action"], "wait", "{blocked}");
+    assert_eq!(
+        blocked["blockers"],
+        json!([{"kind":"gesture","actor":"human","gestureId":"g"}])
+    );
+    assert_eq!(blocked["participants"][0]["reserved"], false);
+    assert_eq!(blocked["participants"][0]["preview"], json!([]));
+    let late = json!({"projectId":"film","branchId":"main","runId":run,
+        "previewRevision":2,"preview":task["participants"][0]["preview"]});
+    assert_eq!(s.call("activity_update", late)["code"], "REVISION_CONFLICT");
+    assert!(blocked.get("transaction").is_none());
+    assert_eq!(
+        blocked["timeline"]["eventCursor"],
+        ctl(&s, json!({"command":"status"}))["eventCursor"]
+    );
+    let separate = tx("ending_grade", 2, fx("ending"));
+    let ok = s.call("edit_replan", separate.clone());
+    assert_eq!(ok["action"], "commit");
+    assert_eq!(ok["transaction"], separate["transaction"]);
+    assert_eq!(s.call("project_commit", separate)["revision"], 3);
+    ctl(&s, json!({"command":"end","gestureId":"g"}));
+    let ready = s.call("edit_replan", edit.clone());
+    assert_eq!(ready["action"], "commit", "{ready}");
+    assert_eq!(ready["transaction"]["baseRevision"], 2);
+    let claim = |rev| {
+        s.call(
+            "edit_reserve",
+            json!({"projectId":"film","branchId":"main",
+        "runId":run,"expectedRevision":rev,"clipIds":["shot"]}),
+        )
+    };
+    assert_eq!(claim(3)["participants"][0]["reserved"], true);
+    human(&s, tx("move", 3, mv("shot", 10)));
+    let stale = s.call("edit_replan", edit.clone());
+    assert_eq!(stale["action"], "replan", "{stale}");
+    assert_eq!(stale["targetsChanged"], true);
+    assert_eq!(stale["participants"][0]["reserved"], false);
+    assert_eq!(
+        s.call("project_commit", edit.clone())["code"],
+        "REVISION_CONFLICT"
+    );
+    assert_eq!(claim(3)["code"], "REVISION_CONFLICT");
+    assert_eq!(
+        s.call("activity_update", scope.clone())["participants"][0]["targetsChanged"],
+        true
+    );
+    // The timing was measured on the moving shot, even though the write
+    // itself only names the ending. A heartbeat or a re-reservation must not
+    // turn that old measurement into fresh work.
+    let mut measured = tx("matched_grade", 3, mv("ending", 49));
+    measured["runId"] = run.clone();
+    assert_eq!(s.call("edit_replan", measured.clone())["action"], "replan");
+    assert_eq!(claim(4)["participants"][0]["targetsChanged"], false);
+    assert_eq!(s.call("edit_replan", measured.clone())["action"], "replan");
+    assert_eq!(
+        s.call("project_commit", measured.clone())["code"],
+        "REVISION_CONFLICT"
+    );
+    measured.as_object_mut().unwrap().remove("runId");
+    assert_eq!(
+        s.call("project_commit", measured)["code"],
+        "REVISION_CONFLICT"
+    );
+    let mut rebuilt = tx("rebuilt", 4, mv("ending", 50));
+    rebuilt["runId"] = run.clone();
+    assert_eq!(s.call("edit_replan", rebuilt.clone())["action"], "commit");
+    assert_eq!(s.call("project_commit", rebuilt)["revision"], 5);
+    let mut finish = scope;
+    finish["runId"] = run.clone();
+    finish["reservationOnly"] = json!(true);
+    let released = s.call("edit_release", finish.clone());
+    assert_eq!(released["runId"], *run);
+    assert_eq!(released["participants"][0]["reserved"], false);
+    finish["reservationOnly"] = json!(false);
+    assert_eq!(s.call("edit_release", finish)["participants"], json!([]));
+    assert_eq!(s.call("edit_replan", edit)["action"], "taskEnded");
+}
+
+#[test]
+fn coordination_tracks_range_boundaries_locks_and_controls() {
+    let (s, _) = two();
+    let claim = json!({"branchId":"main","projectId":"film","startFrame":8,"endFrame":16});
+    let t = s.call("edit_reserve", claim);
+    let status = || ctl(&s, json!({"command":"status"}))["participants"][0].clone();
+    human(&s, tx("adjacent", 2, fx("shot")));
+    assert_eq!(status()["reserved"], true);
+    human(&s, tx("inside", 3, mv("shot", 8)));
+    assert_eq!(status()["targetsChanged"], true);
+    assert_eq!(status()["reserved"], false);
+    let refresh =
+        json!({"projectId":"film","branchId":"main","expectedRevision":4,"runId":t["runId"]});
+    assert_eq!(
+        s.call("edit_reserve", refresh)["participants"][0]["reserved"],
+        true
+    );
+    human(&s, tx("outside", 4, mv("shot", 0)));
+    assert_eq!(status()["targetsChanged"], true);
+    let lock = json!({"op":"track.lock","sequenceId":"main","trackId":"v1","locked":true});
+    human(&s, tx("lock", 5, lock));
+    let edit = tx("move_on_locked", 6, mv("ending", 50));
+    let result = s.call("conflict_inspect", edit.clone());
+    assert_eq!(result["action"], "locked", "{result}");
+    assert_eq!(result["safe"], false);
+    let locked_claim =
+        json!({"branchId":"main","projectId":"film","expectedRevision":6,"clipIds":["ending"]});
+    assert_eq!(s.call("edit_reserve", locked_claim)["code"], "TRACK_LOCKED");
+    for (cmd, action) in [("pause", "paused"), ("cancel", "cancelled")] {
+        ctl(
+            &s,
+            json!({"command":cmd,"actor":t["actor"],"runId":t["runId"]}),
+        );
+        assert_eq!(s.call("edit_replan", edit.clone())["action"], action);
+    }
+}
+
+#[test]
+fn coordination_proposes_protected_original_edits_for_review() {
+    let s = Studio::new(AccessMode::Trusted);
+    let id = s.import("main")["assets"][0]["assetId"].clone();
+    let edit = s.edit(&id, "main", 1);
+    let plan = s.call("edit_replan", edit.clone());
+    assert_eq!(plan["action"], "propose", "{plan}");
+    assert_eq!(plan["safe"], true);
+    assert_eq!(s.call("project_commit", edit)["code"], "PERMISSION_DENIED");
+    let staged = s.call(
+        "proposal_stage",
+        json!({"proposalId":"check","runId":"review",
+        "transaction":plan["transaction"]}),
+    );
+    assert_eq!(staged["status"], "pending", "{staged}");
+    assert_eq!(s.call("project_inspect", json!({}))["revision"], 1);
 }

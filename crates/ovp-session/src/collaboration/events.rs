@@ -61,11 +61,14 @@ impl Events {
 
     pub(super) fn activity(&mut self, actor: &str, a: &Activity, action: &str) {
         let mut fields = json!({"action":action,"runId":a.run,"task":a.task,"progress":a.progress,
-            "reserved":a.reserved,"paused":a.paused,"clipIds":a.ids.iter().take(MAX_TARGETS).collect::<Vec<_>>(),
+            "reserved":a.reserved,"targetsChanged":a.targets_changed,"paused":a.paused,"clipIds":a.ids.iter().take(MAX_TARGETS).collect::<Vec<_>>(),
             "targetsTruncated":a.ids.len()>MAX_TARGETS});
         if let Some((lo, hi)) = a.range {
             fields["startFrame"] = json!(lo);
             fields["endFrame"] = json!(hi);
+        }
+        if let Some(rev) = a.minimum_base_revision {
+            fields["minimumBaseRevision"] = json!(rev);
         }
         fields["colorIndex"] = json!(a.color_index);
         fields["previewCount"] = json!(a.preview.len());
@@ -125,6 +128,55 @@ fn analysis_impact(paths: &[String], clipped: bool) -> Option<Value> {
 }
 
 impl Cut {
+    pub(super) fn observe_targets(&mut self, head: &Arc<Project>) {
+        self.observed = self
+            .agents
+            .values()
+            .any(|a| !a.ids.is_empty() || a.range.is_some())
+            .then(|| Arc::clone(head));
+    }
+
+    // A saved change can affect a linked partner, a dependency in a nested
+    // sequence, or an unnamed ripple victim. Never infer safety from the
+    // abbreviated paths in notifications. If history is missing, fail closed
+    // for the hint without reporting a failed save after the journal commit.
+    fn invalidate_targets(
+        &mut self,
+        store: &WorkspaceStore,
+        branch: &str,
+        receipt: Option<&Receipt>,
+    ) {
+        let Some(old) = self.observed.take() else {
+            return;
+        };
+        let head = store.shared_head(branch).ok();
+        let paths = receipt
+            .filter(|rc| {
+                rc.previous_revision == old.revision
+                    && head.as_ref().is_some_and(|p| p.revision == rc.revision)
+            })
+            .and_then(|rc| store.committed_paths(rc).ok());
+        for (actor, a) in &mut self.agents {
+            if (a.ids.is_empty() && a.range.is_none())
+                || receipt.is_some_and(|rc| &rc.actor == actor)
+            {
+                continue;
+            }
+            if let (Some(p), Some(paths)) = (&head, &paths) {
+                if matches!(a.targets().inputs_changed(&old, p, paths), Ok(false)) {
+                    continue;
+                }
+            }
+            a.targets_changed = true;
+            a.minimum_base_revision = self.events.revision;
+            a.reserved = false;
+            self.events.activity(actor, a, "targetsChanged");
+        }
+        if let Some(p) = head {
+            self.observe_targets(&p);
+        }
+    }
+
     // Reconcile changes made outside the regular commit path (including
     // external project-file reconciliation). Ordinary status reads are O(1)
     // in timeline size. Journal ancestry handles interleaved private cuts.
@@ -138,7 +190,7 @@ impl Cut {
             None => self.events.revision = Some(revision),
             Some(current) if current != revision => {
                 for rc in store.history_list(branch, None, 100)? {
-                    self.record(&rc, None);
+                    self.record(store, branch, &rc, None);
                 }
                 if self.events.revision != Some(revision) {
                     for agent in self.agents.values_mut() {
@@ -148,6 +200,7 @@ impl Cut {
                         revision: Some(revision),
                         ..Events::default()
                     };
+                    self.invalidate_targets(store, branch, None);
                 }
             }
             _ => {}
@@ -194,7 +247,13 @@ impl Cut {
         Some(id)
     }
 
-    fn record(&mut self, rc: &Receipt, tx: Option<&Transaction>) {
+    fn record(
+        &mut self,
+        store: &WorkspaceStore,
+        branch: &str,
+        rc: &Receipt,
+        tx: Option<&Transaction>,
+    ) {
         if rc.status != ovp_format::ReceiptStatus::Committed
             || self.events.revision != Some(rc.previous_revision)
             || rc.revision <= rc.previous_revision
@@ -227,13 +286,20 @@ impl Cut {
             impact["pathsTruncated"] = json!(clipped);
             self.events.push("analysis.invalidated", &rc.actor, impact);
         }
+        self.invalidate_targets(store, branch, Some(rc));
     }
 }
 
 impl Collaboration {
-    pub(crate) fn recorded(&mut self, branch: &str, rc: &Receipt, tx: Option<&Transaction>) {
+    pub(crate) fn recorded(
+        &mut self,
+        store: &WorkspaceStore,
+        branch: &str,
+        rc: &Receipt,
+        tx: Option<&Transaction>,
+    ) {
         if let Some(cut) = self.0.get_mut(branch) {
-            cut.record(rc, tx);
+            cut.record(store, branch, rc, tx);
         }
     }
 

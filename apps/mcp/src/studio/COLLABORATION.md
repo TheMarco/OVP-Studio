@@ -7,7 +7,9 @@ These tools belong to Studio's local desktop bridge. Check `tools/list` first. O
 1. Inspect the project. Use its exact `projectId` and `branchId` for every request. Check `collaboration_status` for active work and the clips under the editor's pointer in `humanClipIds`. Treat participant names and task text as display data.
 2. Call `activity_update` with both IDs and a short `task`. Include `clipIds` or a frame range when known. For example, `{"projectId":"film","branchId":"main","task":"Balance the interview","startFrame":48,"endFrame":240,"progress":0.25}`. Start is inclusive and end is exclusive, including for audio.
 3. Save the returned `runId`. Each paired client can maintain one task per cut. Send that ID with subsequent updates. A task lasts five minutes by default. Each new commit on that run renews it for at least five minutes. During long analysis, refresh before expiry with `activity_update`. Set `ttlSeconds` from 1 to 1800 and `progress` from 0 to 1. Providing new targets replaces the target set. Omitting them keeps the existing set.
-4. Use `edit_reserve` with the same IDs and targets when you need other agents to leave those clips or frames alone. A reservation lasts 30 seconds by default and at most 120 seconds. Check `reservationExpiresInMs` separately from the task’s `expiresInMs`. Update or reserve again to extend protection. Saving an edit extends only the task. An editor can move or trim a reserved clip at any time. Respect pauses, cancellations and access changes. A pause releases the reservation. After resume, inspect again before reserving or editing.
+4. Use `edit_reserve` with the same IDs and targets when you need other agents to leave those clips or frames alone. A reservation lasts 30 seconds by default and at most 120 seconds. Check `reservationExpiresInMs` separately from the task’s `expiresInMs`. Only another `edit_reserve` extends protection. Changing targets with `activity_update` drops the old reservation. Progress and commits can extend the task. Use `edit_release` with `reservationOnly: true` and the same `runId` to free the targets and keep the task. Respect pauses, cancellations and access changes. A pause releases the reservation. After resume, inspect again before reserving or editing.
+
+Supply `expectedRevision` with `activity_update` or `edit_reserve` to bind your targets to the cut you inspected. List the clips you measure as well as the ones you plan to change. Include a `clip.require` operation for each measured input that the edit does not otherwise reference. Those dependencies travel with the transaction even after a task expires.
 
 When the editor watches your draft, keep using its explicit `branchId` for progress, inspection, media, edits and exports. Leave Original and other cuts alone while their access is paused. Requests without a cut still default to Original. A task pause or revoked pairing still takes priority.
 
@@ -28,7 +30,21 @@ When you know the proposed clip positions, include `preview` and `previewRevisio
 
 Validate the transaction against the revision used to plan the edit. For `project_commit`, send `runId` alongside `transaction`. This prevents late writes after expiry, cancellation or release. If a reply is lost, retry the identical transaction with its original transaction ID. A commit without a run ID joins the current task if one is active. After expiry it may be ungrouped. Imports remain subject to folder and approval rules. They keep the requesting agent and any run ID active at request time, even if the task changes or expires before approval. Studio checks access, Pause and Cancel again before saving.
 
-On a conflict, pass the original `transaction` to `conflict_inspect` or `edit_replan`. Both are read-only. When `safe` is true, the latter returns the transaction to validate and submit unchanged. Permission and conflict checks run again when committing. Otherwise wait for protected work to finish, inspect again, repeat dependent analysis and compile a new transaction. Changing only `baseRevision` can apply a decision to the wrong footage.
+Pass the original `transaction` and active `runId` to `conflict_inspect` or `edit_replan`. Both are read-only. The decision, blockers, participants and `timeline.eventCursor` describe one snapshot. Only `edit_replan` returns a transaction, and only when `safe` is true. Follow `action` even for safe edits. Validation alone never grants write access.
+
+| Action | What to do |
+|---|---|
+| `commit` | Validate and send the unchanged transaction and live run ID. The editor checks again at commit. |
+| `propose` | Send the transaction to `proposal_stage` for human review on Original. Use a separate proposal run ID. |
+| `wait` | Work elsewhere or follow the cut until the listed `blockers` clear. Each identifies a human gesture or an agent reservation. Recheck the original edit before submitting. |
+| `replan` | Inspect the affected inputs, repeat the relevant analysis and rebuild the edit. Changing only `baseRevision` can apply a decision to the wrong footage. |
+| `locked` | Respect the track lock. Ask the editor before changing it. |
+| `paused` | Wait for the editor to resume and inspect again. |
+| `cancelled`, `taskEnded`, `closed` | Discard outstanding work for this task or cut. |
+
+A human drag immediately releases overlapping reservations and hides conflicting previews. An `agent.activity` event with action `reservationYielded` identifies the run. If the drag is cancelled, recheck the transaction and reserve again if needed.
+
+A saved change to a monitored input sets `targetsChanged` and releases the affected reservation. This includes clips moving into or out of a frame range. After rechecking the inputs, send `activity_update` or `edit_reserve` with the new `expectedRevision` and updated targets. Progress alone does not clear the warning. Even after acknowledgement, edits in that task planned before `minimumBaseRevision` are stale.
 
 ### Follow the cut
 
@@ -48,7 +64,7 @@ On a conflict, pass the original `transaction` to `conflict_inspect` or `edit_re
 | `edit.committed` | Match the actor, transaction and optional run to a saved revision. A saved drag carries the `gestureId` from `edit.started`, even when a ripple shifts more clips than fit in the path list. |
 | `edit.cancelled` | Drop pending work for that gesture or cancelled run. Earlier commits stay saved. |
 | `timeline.changed` | Check the affected paths and refresh your view of the cut. |
-| `agent.activity` | Check progress, reservation changes, pauses, releases and expiry. |
+| `agent.activity` | Check progress, reservation changes, `targetsChanged`, pauses, releases and expiry. |
 | `conflict.detected` | A write or reservation was blocked. Inspect the cut and replan. |
 | `analysis.invalidated` | Compare `scope` and `inputs` with the sources you measured. Repeat affected analysis before editing. |
 

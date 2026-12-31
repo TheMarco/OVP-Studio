@@ -47,7 +47,7 @@ export function useCollaboration(native: boolean, projectId: string, branch: str
         const next = status.participants.map((c): Collaborator => ({
           actor: c.actor, label: c.label, runId: c.runId, pairingId: c.pairingId, colorIndex: c.colorIndex,
           task: c.task, progress: c.progress, clipIds: c.clipIds, startFrame: c.startFrame, endFrame: c.endFrame,
-          paused: c.paused, cancelled: c.cancelled, reserved: c.reserved,
+          paused: c.paused, cancelled: c.cancelled, reserved: c.reserved, targetsChanged: c.targetsChanged,
           preview: c.preview, previewRevision: c.previewRevision,
         }));
         setParticipants(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);

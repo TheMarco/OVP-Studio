@@ -48,6 +48,14 @@ it('shows both targets and only offers disconnect for paired agents', () => {
   expect(html).not.toContain('local-only');
 });
 
+it('keeps a change of inputs visible during progress without implying a pause', () => {
+  const html = renderToStaticMarkup(<CollaborationBar participants={[{ ...primary, targetsChanged: true }]}
+    showPreviews onTogglePreviews={vi.fn()} onControl={vi.fn()} />);
+  expect(html).toContain('Targets changed');
+  expect(html).toContain('Pause task for agent_one');
+  expect(html).not.toContain('Resume task');
+});
+
 it('keeps overlapping targets visible and hides stale or disabled outlines', () => {
   const sequence: Sequence = {
     name: 'Main', fps: { n: 24, d: 1 }, width: 1920, height: 1080, markers: {}, transitions: {},

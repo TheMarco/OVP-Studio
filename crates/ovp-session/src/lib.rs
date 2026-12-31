@@ -905,7 +905,7 @@ impl SessionHost {
             self.collaboration
                 .lock()
                 .unwrap()
-                .recorded(&tx.branch_id, &rc, Some(tx));
+                .recorded(&store, &tx.branch_id, &rc, Some(tx));
             if tx.branch_id == "main" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -996,7 +996,7 @@ impl SessionHost {
             self.collaboration
                 .lock()
                 .unwrap()
-                .recorded(branch, &rc, None);
+                .recorded(&store, branch, &rc, None);
             if branch == "main" {
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
@@ -1151,7 +1151,7 @@ impl SessionHost {
                 self.collaboration
                     .lock()
                     .unwrap()
-                    .recorded("main", rc, None);
+                    .recorded(&store, "main", rc, None);
             }
             if decision == "accept" {
                 if let Some(ref pf) = self.project_file {
@@ -1231,7 +1231,7 @@ impl SessionHost {
                 self.collaboration
                     .lock()
                     .unwrap()
-                    .recorded("main", &rc, None);
+                    .recorded(&store, "main", &rc, None);
                 if let Some(ref pf) = self.project_file {
                     self.save_committed(&store, pf);
                 }
