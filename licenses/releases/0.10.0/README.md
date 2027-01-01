@@ -1,5 +1,7 @@
 # OVP Studio 0.10.0 source and notices
 
+The [suite downloads](https://themarco.github.io/NeuralCreativeSuite/#downloads) also include Neural Hub. The kit supplies its own source links, optional help model terms and runtime notices. The separate local model download is optional.
+
 For Studio 0.10.0 use the [Studio source branch](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) and [Neural Hub source](https://github.com/TheMarco/NeuralCreativeSuite). No 0.10.0 installers are published. Build from the project root with the pinned Rust toolchain, `Cargo.lock` and `apps/desktop/package-lock.json`. See the [build instructions](../../../README.md#build-on-apple-silicon) and [platform jobs](../../../.github/workflows/ci.yml) for prerequisites and commands.
 
 ## Shared components

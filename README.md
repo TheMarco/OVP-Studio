@@ -10,9 +10,11 @@ Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in
 
 OVP Studio 0.10.0 connects to [Neural Hub](https://github.com/TheMarco/NeuralCreativeSuite). Open **OVP Studio → Manage Hub Connections…** on Mac. Create a color card or a reference tone and review the file on the selected cut. Media enters the project library only after you accept it. Your V5 project stays portable.
 
-[Download Studio 0.10.0 for Mac](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.0/Install-OVP-Studio-0.10.0-macOS-arm64.zip). Setup includes Neural Hub and installs it if needed. The earlier standalone downloads above install Studio 0.9.0. Keep a backup of your project and close other copies of Studio first.
+**[Windows and Linux with Neural Hub](https://themarco.github.io/NeuralCreativeSuite/#downloads)** · Open **Apps** in Hub and start OVP Studio 0.10.0. [Setup, updates and help](NEURAL-HUB.md#windows-and-linux-with-neural-creative-suite)
 
-[Release notes, Mac setup and rollback](NEURAL-HUB.md)
+[Download Studio 0.10.0 for Mac](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.2/Install-OVP-Studio-0.10.0-macOS-arm64.zip). Setup includes Neural Hub and installs it if needed. The earlier standalone downloads above install Studio 0.9.0. Keep a backup of your project and close other copies of Studio first.
+
+[Release notes, installation and rollback](NEURAL-HUB.md)
 
 Trim a shot while a connected agent lowers the surf. See what it’s working on, pause its edits and undo just the mix while keeping your trim. Studio checks for conflicts at save time. You can also watch an agent work on an alternate cut without giving it access to Original.
 

@@ -6,6 +6,8 @@ This kit targets `5.0.0-draft.1`. It includes a Rust SDK, the `ovp-check` comman
 
 The [offline manual](Studio-Help.html#ask-studio) includes features under development after 0.9.0. Ask Studio searches this manual in the editor. Its optional local model and runtime are independent of the Rust SDK, validator and project format. The SDK ZIP includes the manual and its [editing glossary](Studio-Help.html#glossary). Model weights are an optional download in the editor. Try [Make your first edit](Studio-Help.html#quick-start) or [Find a control](Studio-Help.html#show-me). On Mac, see [Media Pool layouts](Studio-Help.html#media-layout), [timeline placement](Studio-Help.html#place-media) and the [grading walkthrough](Studio-Help.html#color).
 
+The [suite edition](https://themarco.github.io/NeuralCreativeSuite/#downloads) includes Hub on Mac, Windows and Linux. Follow the [Studio installation guide](Studio-Help.html#install) for your platform. Hub provider connections and MCP editor pairing have separate permissions.
+
 ## Quick start
 
 For an assistant editing in Studio, start with the [MCP editing guide](MCP-GUIDE.md). Studio also serves it as `ovp://studio/guide`. The [offline editor manual](Studio-Help.html) walks through the same features in the desktop interface.

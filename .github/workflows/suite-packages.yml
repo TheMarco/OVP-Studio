@@ -1,0 +1,239 @@
+name: Suite packages
+on:
+  push:
+    branches: [codex/suite-desktop-022]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: suite-packages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-cross-platform:
+    name: Ubuntu 24.04 x64 (desktop, media, Debian package)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install FFmpeg, ALSA & Node
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build python3-venv xvfb xauth xdotool dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-webkit2-4.1 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - name: Test core Rust crates, Suite/IO & portable wgpu compile check
+        run: |
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
+          cargo check --locked -p ovp-metal --features wgpu-gpu
+          cargo check --locked -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
+
+      - name: Verify desktop frontend (TypeScript + Vitest + Vite)
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Test titles, proxy export and both monitor modes
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested overlay_track_survives
+
+      - name: Check out the pinned suite SDK source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: TheMarco/NeuralCreativeSuite
+          path: .suite
+          ref: 2eddd13fe9deb782f571c701d2169379c5a3b137
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile the release SDK for this editor
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys, tomllib
+          pin = tomllib.loads(pathlib.Path(".suite/rust-toolchain.toml").read_text())["toolchain"]["channel"]
+          work = pathlib.Path(os.environ["RUNNER_TEMP"]) / "ReleaseSDK"
+          subprocess.run(["rustup", "toolchain", "install", pin, "--profile", "minimal"], check=True)
+          subprocess.run([sys.executable, ".suite/scripts/desktop_release.py", "sdk", str(work)],
+                         env=dict(os.environ, RUSTUP_TOOLCHAIN=pin), check=True)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              print("NEURAL_HUB_SDK=" + str(work / "SDK"), file=f)
+              print("RUSTUP_TOOLCHAIN=" + pin, file=f)
+      - name: Build, install and exercise the Linux package
+        run: |
+          cargo build --release --locked -p ovp-cli -p ovp-mcp -p ovp-desktop -p ovp-ffi
+          cargo test --release --locked -p ovp-mcp -p ovp-ffi --lib
+          python3 -m venv .ci-kit
+          if test -f .ci-kit/Scripts/activate; then source .ci-kit/Scripts/activate; else source .ci-kit/bin/activate; fi
+          python -m pip install jsonschema==4.26.0
+          python scripts/verify_interchange.py
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" OVP_COMPOSITOR=cpu python scripts/verify_shader_workflow.py
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" OVP_COMPOSITOR=cpu python scripts/verify_render_quality.py
+          bash scripts/package_linux.sh target/release
+          sudo apt-get install -y ./apps/desktop/dist-packages/*.deb
+          python scripts/verify_package_notices.py linux /usr/share/doc/ovp-studio
+          cp -R OVP-Developer-Kit-v4/fixture "$RUNNER_TEMP/ovp-fixture"
+          /usr/bin/ovp render export "$RUNNER_TEMP/ovp-fixture" --out "$RUNNER_TEMP/cut.mov"
+          test "$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$RUNNER_TEMP/cut.mov")" = 144
+
+      - name: Verify Vulkan rendering, decoder timing and HD playback
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          # Explicitly exercise WGSL even on Mesa's software Vulkan driver.
+          OVP_REQUIRE_GPU=1 OVP_COMPOSITOR=wgpu cargo test --release --locked -p ovp-metal --features wgpu-gpu -- wgpu_ sdr_single minification identity_lut
+          cargo test --release --locked -p ovp-media --lib
+          cargo build --release --locked -p ovp-plan --example playback_probe
+          python3 scripts/verify_playback.py
+
+      - name: Test camera switches, source monitor, proxy jobs and microphone recovery in WebKitGTK
+        run: /usr/bin/python3 scripts/verify_webkit.py
+
+      - name: Check the installed editor and decline an agent request
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- /usr/bin/python3 scripts/verify_desktop_agent.py /usr/bin
+      - name: Import, approve an agent shader edit and export in the installed editor
+        timeout-minutes: 6
+        env:
+          NO_AT_BRIDGE: "0"
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- /usr/bin/python3 scripts/verify_desktop_editor.py /usr/bin
+      - name: Retain Debian dependencies and the complete application tree
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=(apps/desktop/dist-packages/*.deb)
+          test "${#deb[@]}" -eq 1
+          dpkg-deb -x "${deb[0]}" "$RUNNER_TEMP/SuiteDeb"
+          dpkg-deb -f "${deb[0]}" Depends | tee "$RUNNER_TEMP/SuiteDeb/usr/Ubuntu-Dependencies.txt"
+          python .suite/scripts/desktop_release.py ovp "$RUNNER_TEMP/ReleaseSDK" --payload "$RUNNER_TEMP/SuiteDeb/usr"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovp-${{ runner.os }}
+          path: ${{ runner.temp }}/ReleaseSDK/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  windows-cross-platform:
+    name: Windows x64 (UCRT64, desktop, media, portable package)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Verify desktop frontend
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
+          npm run typecheck
+          npm test
+          npm run build
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-opencolorio
+      - name: Check out the pinned suite SDK source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: TheMarco/NeuralCreativeSuite
+          path: .suite
+          ref: 2eddd13fe9deb782f571c701d2169379c5a3b137
+          persist-credentials: false
+      - name: Link against the Windows GNU edition of the Hub SDK
+        shell: msys2 {0}
+        run: |
+          set -eu
+          "$(cygpath -u "$pythonLocation")/python.exe" .suite/scripts/desktop_release.py sdk "$RUNNER_TEMP/ReleaseSDK"
+          echo "NEURAL_HUB_SDK=$(cygpath -w "$RUNNER_TEMP/ReleaseSDK/SDK")" >> "$GITHUB_ENV"
+      - name: Test native dependencies, build the portable editor and verify export
+        shell: msys2 {0}
+        run: |
+          set -e
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
+          cargo check --locked -p ovp-metal --features wgpu-gpu
+          bash scripts/package_windows.sh
+          cargo build --release --locked -p ovp-ffi
+          cargo test --release --locked -p ovp-mcp -p ovp-ffi --lib
+          python -m venv .ci-kit
+          .ci-kit/Scripts/python.exe -m pip install jsonschema==4.26.0
+          .ci-kit/Scripts/python.exe scripts/verify_interchange.py
+      - name: Test titles, proxy export and both monitor modes
+        shell: msys2 {0}
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          set -e
+          cargo test --release --locked -p ovp-viewer -p ovp-desktop --lib
+          cargo test --release --locked -p ovp-plan --lib -- studio:: shaders:: portable_text title_rendering prores_proxy_preview compare_wipe still_nested overlay_track_survives
+      - name: Verify decoder timing, software compositing and HD playback
+        shell: msys2 {0}
+        timeout-minutes: 12
+        run: |
+          set -e
+          cargo test --release --locked -p ovp-metal --features wgpu-gpu -- sdr_single minification
+          # Avoid competing FFmpeg processes during the Windows still-image probes.
+          cargo test --release --locked -p ovp-media --lib -- --test-threads=1
+          cargo build --release --locked -p ovp-plan --example playback_probe
+          python scripts/verify_playback.py
+      - name: Check the extracted editor, agent permission, private take, approval and undo
+        shell: pwsh
+        run: |
+          Expand-Archive -Path apps/desktop/dist-packages/*.zip -DestinationPath "$env:RUNNER_TEMP/portable"
+          python scripts/verify_package_notices.py windows "$env:RUNNER_TEMP/portable/OVP Studio"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/verify_desktop_agent.py "$env:RUNNER_TEMP/portable/OVP Studio"
+      - name: Exercise shader approval, restoration and export with the extracted Windows tools
+        shell: pwsh
+        env:
+          OVP_COMPOSITOR: cpu
+        run: |
+          $env:OVP_TEST_BIN_DIR = "$env:RUNNER_TEMP/portable/OVP Studio"
+          python -u scripts/verify_shader_workflow.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -u scripts/verify_render_quality.py
+      - name: Collect Windows runtime, application and notices
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $folder = Join-Path $env:RUNNER_TEMP "portable"
+          $app = @(Get-ChildItem $folder -Recurse -File -Filter ovp-desktop.exe)
+          if ($app.Count -ne 1) { throw "Expected exactly one editor executable" }
+          python .suite/scripts/desktop_release.py ovp "$env:RUNNER_TEMP/ReleaseSDK" --payload $app[0].DirectoryName
+          if ($LASTEXITCODE) { throw "Could not stage the editor" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovp-${{ runner.os }}
+          path: ${{ runner.temp }}/ReleaseSDK/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

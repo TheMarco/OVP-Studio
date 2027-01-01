@@ -4,7 +4,9 @@ Read this guide through `resources/read` at `ovp://studio/guide`. It is static a
 
 This guide covers Studio 0.10.0. The downloadable 0.9.0 builds predate Neural Hub integration. On the desktop bridge, check for `collaboration_status`, `activity_update` and `edit_replan` before starting work alongside the editor. Check the installed `editor_compile` schema for `clipUsage`, `copyKeyframes`, `pasteKeyframes`, `previewRange` and `levelAudio`. For custom easing and transitions, look for `controlPoints` and `mask`. Check `available_actions` for the selected cut and clip before proposing an edit.
 
-## Neural Hub in development builds
+## Neural Hub in the suite edition
+
+On Windows and Linux, use **Neural Hub → Manage Hub Connections…** in the Studio toolbar. The [suite installer](https://themarco.github.io/NeuralCreativeSuite/#downloads) registers Studio with Hub. This step does not pair an editing agent. Keep the MCP approval process below for editing projects. Reconnecting a service renews that connection only.
 
 The Mac installer includes a required copy of Neural Hub. **OVP Studio → Manage Hub Connections…** opens the provider list. Installation grants no editing or network permissions.
 
