@@ -97,6 +97,11 @@ pub struct Query {
     pub flags: Vec<String>,
     #[serde(default)]
     pub text: String,
+    #[serde(default)]
+    pub catalog: bool,
+    /// Reading a guide link does not start navigation.
+    #[serde(default)]
+    pub browse: bool,
     pub bookmark: Option<Bookmark>,
     pub topic: Option<String>,
     #[serde(default)]
@@ -110,7 +115,18 @@ pub struct Link<'a> {
 }
 
 #[derive(Serialize)]
+pub struct Outline<'a> {
+    pub label: &'a str,
+    pub instruction: &'a str,
+    pub detail: &'a str,
+}
+
+#[derive(Serialize)]
 pub struct Instruction<'a> {
+    // Reading the full lesson must still be possible before opening a
+    // document. Only the live target below is eligible for navigation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Outline<'a>>,
     pub label: &'a str,
     pub instruction: &'a str,
     pub detail: &'a str,
@@ -245,6 +261,11 @@ impl Book {
             .map(|key| &self.pack.requirements[key]);
         if let Some(prep) = missing {
             Instruction {
+                preview: Some(Outline {
+                    label: &step.label,
+                    instruction: &step.instruction,
+                    detail: &step.detail,
+                }),
                 label: "Get ready",
                 instruction: &prep.instruction,
                 target: &prep.target,
@@ -253,6 +274,7 @@ impl Book {
             }
         } else {
             Instruction {
+                preview: None,
                 label: &step.label,
                 instruction: &step.instruction,
                 target: &step.target,
@@ -291,10 +313,22 @@ impl Book {
     /// All steps stay in authored order. Focus is a reading aid and is never
     /// used to navigate. The editor asks again as its prerequisites change.
     pub fn ask(&self, q: &Query) -> Result<Reply<'_>, &'static str> {
-        if !id(&q.scope)
-            || !q.flags.iter().all(|flag| self.flags.contains(flag))
-            || (q.topic.is_none() && (!crate::valid_question(&q.text) || q.index != 0))
-        {
+        if !id(&q.scope) || !q.flags.iter().all(|flag| self.flags.contains(flag)) {
+            return Err("Invalid editor context");
+        }
+        if q.browse && (q.topic.is_none() || q.index != 0) {
+            return Err("Choose a lesson to read");
+        }
+        if q.catalog {
+            if !q.text.is_empty() || q.bookmark.is_some() || q.topic.is_some() || q.index != 0 {
+                return Err("Ambiguous catalog request");
+            }
+            return Ok(Reply {
+                answer: None,
+                related: self.contents(),
+            });
+        }
+        if q.topic.is_none() && (!crate::valid_question(&q.text) || q.index != 0) {
             return Err("Invalid question");
         }
         let mut related = vec![];
@@ -334,7 +368,7 @@ impl Book {
         let reading = q.topic.is_none() && !follow_up;
         let state = if !current.ready {
             Progress::Blocked
-        } else if q.topic.is_some() {
+        } else if (q.topic.is_some() && !q.browse) || follow_up {
             Progress::Guiding
         } else {
             Progress::Reading

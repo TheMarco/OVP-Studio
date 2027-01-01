@@ -119,9 +119,9 @@ export function mountLocalHelp(root, model, editor) {
   let pendingFocus;
   function draw() {
     const {status, changing, issue} = model.snapshot();
-    const active = document.activeElement;
+    const active = root.getRootNode().activeElement;
     if (root.contains(active)) pendingFocus = active.dataset.local;
-    else if (active !== document.body && active !== root.closest('dialog')) pendingFocus = undefined;
+    else if (active && active !== document.body && active !== root.closest('dialog')) pendingFocus = undefined;
     root.replaceChildren();
     function item(tag, text) {
       const node = document.createElement(tag);
