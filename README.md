@@ -62,6 +62,8 @@ The built-in search works offline immediately. **Add local AI** offers an option
 
 On Windows and Ubuntu x86-64, local AI requires SSE4.2, AVX, AVX2, FMA and F16C. Studio checks the processor before downloading. Manual search remains available on older processors.
 
+The [Ask Studio architecture](docs/ask-studio-architecture.md) traces a beginner’s question from the manual to a highlighted control. It also describes how other apps could share local inference through Neural Hub while keeping their own guides.
+
 ## AI and agent scope
 
 Ask Studio is typed, read-only help. Opening a guide does not edit a clip or give an agent project access. The editor can add hints based on your selection and cut. The optional model receives your question and candidate manual text on your device. The download contacts Hugging Face.
