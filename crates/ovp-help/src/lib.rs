@@ -7,7 +7,7 @@ mod lessons;
 pub mod model;
 pub mod search;
 
-pub use answer::{ask, Answer, Question};
+pub use answer::{ask, ask_with, Answer, Question, Selector};
 pub use guide::Destination;
 use serde::Deserialize;
 use serde_json::{json, Value};

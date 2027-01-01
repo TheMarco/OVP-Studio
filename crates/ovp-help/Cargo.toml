@@ -5,6 +5,8 @@ edition.workspace = true
 license = "GPL-3.0-or-later"
 
 [dependencies]
+# Pinned from Neural Hub with its scripts/sync-help.py. No broker required.
+neural-help = { path = "../neural-help" }
 dirs.workspace = true
 hex.workspace = true
 serde.workspace = true

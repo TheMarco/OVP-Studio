@@ -324,31 +324,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn phrase(text: &[String], pattern: &[String]) -> bool {
-    !pattern.is_empty() && text.windows(pattern.len()).any(|part| part == pattern)
-}
-
-/// Correct only unambiguous one-character typos in longer terms. This leaves
-/// short names such as MCC and SCC distinct.
-fn near(a: &str, b: &str) -> bool {
-    let (a, b) = if a.len() <= b.len() {
-        (a.as_bytes(), b.as_bytes())
-    } else {
-        (b.as_bytes(), a.as_bytes())
-    };
-    if b.len() - a.len() > 1 || !a.is_ascii() || !b.is_ascii() {
-        return false;
-    }
-    let i = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    if i == a.len() {
-        return true;
-    }
-    if a.len() != b.len() {
-        return a[i..] == b[i + 1..];
-    }
-    a[i + 1..] == b[i + 1..]
-        || (i + 1 < a.len() && a[i] == b[i + 1] && a[i + 1] == b[i] && a[i + 2..] == b[i + 2..])
-}
+use neural_help::{near, phrase, term_score};
 
 #[derive(Debug)]
 pub struct Hit {
@@ -1458,6 +1434,29 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
     if let Some(entry) = crate::glossary::lookup(question) {
         return direct(&entry.topic);
     }
+    // A release number also occurs in troubleshooting and installation
+    // instructions. Resolve a change-log request against the section title.
+    let version = question
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|part| part.trim_matches('.'))
+        .find(|part| part.split('.').count() == 3 && !part.contains(".."));
+    if let Some(version) = version {
+        let lower = question.to_lowercase();
+        if ["what changed", "what's new", "what’s new", "release notes"]
+            .iter()
+            .any(|q| lower.contains(q))
+        {
+            for id in ["whats-new", "collaboration-release"] {
+                if topic(id).is_some_and(|t| {
+                    t.title
+                        .split(|c: char| !c.is_ascii_digit() && c != '.')
+                        .any(|part| part.trim_matches('.') == version)
+                }) {
+                    return direct(id);
+                }
+            }
+        }
+    }
     // The manual cannot identify a user's projects, clips, or people.
     let lower = question.trim().to_lowercase();
     if [
@@ -1815,10 +1814,7 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
                 if title || alias {
                     topic_words += 1;
                 }
-                score += weight
-                    * (2.2 * tf / (tf + 1.2 * norm)
-                        + if title { 1.25 } else { 0. }
-                        + if alias { 1.35 } else { 0. });
+                score += weight * term_score(tf, norm, title, alias);
             }
         }
         let matched = e

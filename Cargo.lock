@@ -2878,6 +2878,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "neural-help"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3401,6 +3409,7 @@ version = "0.10.0"
 dependencies = [
  "dirs",
  "hex",
+ "neural-help",
  "serde",
  "serde_json",
  "sha2 0.11.3",

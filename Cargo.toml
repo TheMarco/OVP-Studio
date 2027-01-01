@@ -5,6 +5,7 @@ members = [
     "crates/ovp-time",
     "crates/ovp-format",
     "crates/ovp-help",
+    "crates/neural-help",
     "crates/ovp-domain",
     "crates/ovp-store",
     "crates/ovp-session",

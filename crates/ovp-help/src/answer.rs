@@ -4,6 +4,7 @@ use crate::{
     model,
     search::{search, words, Editor, Topic},
 };
+use neural_help::Selection as Passages;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Deserialize)]
@@ -81,8 +82,21 @@ pub(crate) fn respond(
     question: Question,
     runtime: Option<Result<&model::Runtime, String>>,
 ) -> Result<Answer, String> {
+    match runtime {
+        Some(runtime) => ask_with(
+            question,
+            Some(&mut |input| select(runtime.as_ref().map_err(Clone::clone)?, input)),
+        ),
+        None => ask_with(question, None),
+    }
+}
+
+/// A selector can only pick an entry within a single visible manual section.
+/// Editing, navigation, workflow and the manual fallback remain in Studio.
+pub type Selector<'a> = dyn FnMut(&Passages) -> Result<usize, String> + 'a;
+pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Result<Answer, String> {
     let text = question.text.trim();
-    if text.is_empty() || text.len() > 2048 || text.contains('\0') {
+    if !neural_help::valid_question(&question.text) {
         return Err("Enter a short question about editing in Studio.".into());
     }
     if question.context.project_open {
@@ -157,10 +171,18 @@ pub(crate) fn respond(
         && !prior.is_empty()
         && prior.windows(2).all(|pair| pair[0] < pair[1])
         && prior.iter().all(|i| *i < topic.passages.len());
-    if let Some(runtime) = runtime.filter(|_| !recovery && !first.continuation) {
-        match runtime.and_then(|r| select(r, topic, text, &visible)) {
+    if let Some(choose) = selector.filter(|_| !recovery && !first.continuation) {
+        let input = Passages::new(
+            text.to_owned(),
+            visible.iter().map(|&i| topic.passages[i].clone()).collect(),
+        );
+        match input.map_err(str::to_owned).and_then(|input| {
+            input
+                .choice(choose(&input)?)
+                .ok_or_else(|| "The model could not select a passage.".into())
+        }) {
             Ok(choice) => {
-                focus = choice;
+                focus = visible[choice];
                 mode = "local";
             }
             Err(e) if e == model::CANCELLED => return Err(e),
@@ -509,12 +531,7 @@ fn template_actions(text: &str) -> Vec<(&'static str, &'static str)> {
     }
 }
 
-fn select(
-    runtime: &model::Runtime,
-    topic: &Topic,
-    text: &str,
-    visible: &[usize],
-) -> Result<usize, String> {
+fn select(runtime: &model::Runtime, input: &Passages) -> Result<usize, String> {
     let status = runtime.status();
     if let Some(reason) = status.unavailable {
         return Err(reason.into());
@@ -522,33 +539,10 @@ fn select(
     if !status.installed {
         return Err("The optional help model is not installed.".into());
     }
-    if visible.len() > 23 {
-        return Err("This section is too long for local selection.".into());
-    }
-    const INSTRUCTION: &str =
-        "Answer the multiple-choice question using just the letter of the best answer.";
-    let mut prompt = format!("Which of these excerpts from the OVP Studio manual would best help answer this question: {text}\n\n");
-    for (index, &i) in visible.iter().enumerate() {
-        let passage = &topic.passages[i];
-        prompt.push((b'A' + index as u8) as char);
-        prompt.push_str(". ");
-        prompt.push_str(passage);
-        prompt.push('\n');
-    }
-    prompt.push_str("\nAnswer:");
-    let label = runtime.complete(INSTRUCTION, &prompt, visible.len())?;
-    choice(&label, visible.len())
-        .map(|i| visible[i])
+    let label = runtime.complete(neural_help::SYSTEM, &input.prompt(), input.count())?;
+    input
+        .decode(&label)
         .ok_or_else(|| "The model could not select a passage.".into())
-}
-
-fn choice(label: &str, count: usize) -> Option<usize> {
-    match label.as_bytes() {
-        [letter @ b'A'..=b'W'] if usize::from(*letter - b'A') < count => {
-            Some(usize::from(*letter - b'A'))
-        }
-        _ => None,
-    }
 }
 
 /// Selecting a rollback scope requires the reader's explicit choice.
@@ -822,7 +816,8 @@ mod tests {
     use super::*;
     #[test]
     fn the_model_cannot_supply_text_or_choose_a_nonexistent_passage() {
-        assert_eq!(choice("A", 1), Some(0));
+        let input = Passages::new("How?".into(), vec!["Step".into()]).unwrap();
+        assert_eq!(input.decode("A"), Some(0));
         for s in [
             "B",
             "",
@@ -834,7 +829,7 @@ mod tests {
             "X",
             "🧑",
         ] {
-            assert_eq!(choice(s, 1), None);
+            assert_eq!(input.decode(s), None);
         }
     }
 }
