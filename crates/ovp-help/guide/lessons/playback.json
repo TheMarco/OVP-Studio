@@ -37,7 +37,8 @@
           "detail": "A track is a row of clips. Switching this row on affects all those clips, including the exported mix. Use Undo to reverse a change.",
           "control": "timeline",
           "need": "timeline",
-          "editor": "mac"
+          "editor": "mac",
+          "recovery": "Check the mute switch on this audio row. If another track is playing alone, check Solo in the mixer too."
         },
         {
           "label": "Check the audio row",
@@ -45,7 +46,8 @@
           "detail": "A track is a row of clips. Switching this row on affects all those clips, including the exported mix. Use Undo to reverse a change.",
           "control": "timeline",
           "need": "timeline",
-          "editor": "portable"
+          "editor": "portable",
+          "recovery": "Check the mute switch on this audio row. If another track is playing alone, check Solo in the mixer too."
         },
         {
           "label": "Check the mix",
@@ -68,7 +70,8 @@
           "instruction": "Check the output and volume in your computer’s sound settings. Play a known recording in another app. Restart Studio if you switched outputs.",
           "detail": "Studio uses your system’s default audio device. Make sure your headphones or display are the chosen output. If Studio warns about a pending save, resolve it before restarting.",
           "control": "play",
-          "panel": "Timeline"
+          "panel": "Timeline",
+          "recovery": "Check which device your computer is sending sound to. Try playing a known file through the same headphones or speakers outside Studio."
         }
       ]
     },

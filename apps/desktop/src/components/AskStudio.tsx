@@ -277,7 +277,7 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
         <div><strong>{(bookmark.target.steps?.[bookmark.index]??bookmark.target).label}</strong>
           <p>{bookmark.preparation ?? (bookmark.target.steps?.[bookmark.index]??bookmark.target).instruction}</p>
           {bookmark.target.lesson && <div className="ask-step-questions">
-            {['Where is it?', 'Why this step?', 'What’s next?'].map(prompt=>
+            {['Where is it?', 'Why this step?', 'That didn’t work', 'What’s next?'].map(prompt=>
               <button className="ask-link" type="button" key={prompt} disabled={!!busy}
                 onClick={()=>void ask(prompt,true)}>{prompt}</button>)}
           </div>}

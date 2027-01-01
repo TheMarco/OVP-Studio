@@ -263,7 +263,41 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
                 }
             }
         }
-        (None, None)
+        if topic.id == "trim-choices"
+            && terms
+                .iter()
+                .any(|w| matches!(w.as_str(), "beginning" | "first" | "opening" | "start"))
+        {
+            // If the user names a section and then asks to discard it, put
+            // the matching guide first. Choosing a guide never edits the cut.
+            let names_first = terms
+                .iter()
+                .position(|w| matches!(w.as_str(), "first" | "beginning" | "opening" | "start"));
+            let remove = terms.iter().position(|w| {
+                matches!(
+                    w.as_str(),
+                    "lose" | "cut" | "remove" | "trim" | "chop" | "skip"
+                )
+            });
+            if remove > names_first
+                && !terms.iter().any(|w| {
+                    matches!(
+                        w.as_str(),
+                        "except" | "keep" | "before" | "after" | "only" | "last" | "end"
+                    )
+                })
+            {
+                if let Some(i) = destinations
+                    .iter()
+                    .position(|d| d.lesson == Some("trim-start"))
+                {
+                    destinations[..=i].rotate_right(1);
+                }
+            }
+            (Some("Choose Remove the beginning to start the shot later. Check the linked sound and any gap left behind. Keep a section in a new file exports a copy without changing the cut."), None)
+        } else {
+            (None, None)
+        }
     } else if topic.id == "file-choices" {
         if question.context.project_open {
             for (id, label) in [
@@ -321,6 +355,17 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
         .enumerate()
         .filter_map(|(i, p)| excerpts.contains(&p.as_str()).then_some(i))
         .collect();
+    let hint = if topic.id == "add-subtitles"
+        && terms.iter().any(|s| {
+            matches!(
+                s.as_str(),
+                "voiceover" | "narration" | "missing" | "recording"
+            )
+        }) {
+        Some("Recording a voice does not add captions automatically. First check whether an existing caption track is hidden. If there is none, make a timed SRT or WebVTT with a transcription tool and import it into Captions.")
+    } else {
+        hint
+    };
     let mut highlight = (excerpts.len() > 1 && !recovery && !replay)
         .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
         .flatten();

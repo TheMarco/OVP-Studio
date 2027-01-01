@@ -66,6 +66,8 @@ These changes are in the development build. The public 0.9.0 download still uses
 
 The manual works offline immediately. In the shared help preview, choose **Ask Studio → Local AI → Set up in Neural Hub** to add Liquid AI’s optional LFM3-1.7B. Review [the separate terms](OVP-Developer-Kit-v5/Studio-Help.html#help-license) first. Copy an existing Studio download or download about 1.10 GB once. The original stays in place. Return to **Local AI** and switch on **Use local AI in OVP Studio**. Each editor asks separately.
 
+While a guide is open, choose **Stuck?** for a check you can make at that control. You can also choose **Ask about this** and type “That didn’t work” without losing your place. Try it on a demo clip before changing a project.
+
 Studio shows the full answer first. The model can then highlight a relevant paragraph. It can pick the wrong one and uses extra memory and battery power. Turn it off in Studio or manage the shared copy in Hub. [Setup, troubleshooting and removal](OVP-Developer-Kit-v5/Studio-Help.html#local-help) and the [Ask Studio architecture](docs/ask-studio-architecture.md) explain how this works.
 
 ## AI and agent scope

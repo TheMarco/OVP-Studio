@@ -45,8 +45,8 @@ struct AskStudioView: View {
                                 .font(.callout).foregroundStyle(StudioTheme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             if guide.target.lesson != nil {
-                                HStack(spacing: 14) {
-                                    ForEach(["Where is it?", "Why this step?", "What’s next?"], id: \.self) { prompt in
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), alignment: .leading)], spacing: 5) {
+                                    ForEach(["Where is it?", "Why this step?", "That didn’t work", "What’s next?"], id: \.self) { prompt in
                                         Button(prompt) { submit(prompt, aboutGuide: true) }
                                     }
                                 }

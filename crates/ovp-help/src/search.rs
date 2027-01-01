@@ -593,7 +593,12 @@ pub(crate) fn cue_focus(text: &str, terms: &[String]) -> &'static str {
             _ => false,
         }
     });
-    if has(&["timing", "delay", "early", "late", "sync", "offset"]) || offset {
+    // Text comes before timing in this walkthrough. A combined correction
+    // must not jump past the misspelled words.
+    let timing = offset || has(&["timing", "delay", "early", "late", "sync", "offset"]);
+    if timing && has(&["typo", "spelling", "wording"]) {
+        "cue-text"
+    } else if timing {
         "cue-time"
     } else if has(&[
         "style",
@@ -1074,6 +1079,9 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
         || (contains(&["ai"])
             && (has(raw, &["help", "chat", "ask", "local"]) || asks_to(&["download", "install"])));
     if !model {
+        if clips::missing_take(raw) {
+            return Some("missing-take");
+        }
         if let Some(action) = caption_conversion(raw) {
             return Some(match action {
                 CaptionConversion::Export => "cue-edit",
@@ -1283,6 +1291,15 @@ fn workflow(terms: &[String], raw: &[String]) -> Option<&'static str> {
     }
     if asks_to(&["remove"]) {
         return Some("remove-model");
+    }
+    // Reusing a previous installation is a setup question even when
+    // the user explicitly wants to avoid downloading the model twice.
+    if asks_to(&["model", "lfm3", "llm"])
+        && asks_to(&["copy", "reuse", "transfer", "old", "existing", "already"])
+        && has(avoid, &["download", "downloading", "redownload"])
+        && !asks_to(&["manual", "delete", "clear"])
+    {
+        return Some("local-help");
     }
     if has(
         avoid,
@@ -1704,7 +1721,9 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
         return direct("range-export");
     }
     if !agent_author && !keep_previous {
-        if let Some(id) = clips::part_of_shot(&query, &raw).or_else(|| clips::streams(&query, &raw))
+        if let Some(id) = clips::recording_issue(&raw)
+            .or_else(|| clips::part_of_shot(&query, &raw))
+            .or_else(|| clips::streams(&query, &raw))
         {
             return direct(id);
         }

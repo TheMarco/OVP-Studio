@@ -43,6 +43,8 @@ pub struct Step {
     pub label: String,
     pub instruction: String,
     pub detail: String,
+    #[serde(default)]
+    pub recovery: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<PlaybackChecks>,
     #[serde(default, skip_serializing_if = "String::is_empty")]

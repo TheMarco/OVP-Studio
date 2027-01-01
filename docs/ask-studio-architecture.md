@@ -2,6 +2,8 @@
 
 **Shared help preview.** Studio answers from its own manual and lessons. Neural Hub manages the optional Liquid AI LFM3-1.7B model for the four creative editors. The first useful answer never waits for the model.
 
+Every guide control has a troubleshooting tip in `guide/recovery.json`. A lesson step may override it when two workflows use the same control differently, as sync and ducking do. **Stuck?** and typed recovery questions use authored instructions. A prerequisite still takes priority when a selection is missing. These checks run locally even when Hub is closed.
+
 A beginner asking “How do I do color grading?” needs to know **where to click, what to look for and when to stop**. Studio teaches all three offline.
 
 ```text

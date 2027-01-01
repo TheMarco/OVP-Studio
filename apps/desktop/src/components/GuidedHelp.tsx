@@ -11,6 +11,7 @@ interface HelpStep {
   label:string;
   instruction:string;
   detail?:string;
+  recovery?:string;
   panel?:HelpPanel;
   need?:string;
   checks?:Record<'ready'|'empty'|'gap'|'muted'|'disabled',string>;
@@ -246,7 +247,7 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   const anchor=useRef<HTMLSpanElement>(null);
   const [host,setHost]=useState<HTMLElement|null>(null);
   const [index,setIndex]=useState(start);
-  const [detail,setDetail]=useState<boolean|HelpWord>(false);
+  const [detail,setDetail]=useState<boolean|HelpWord|"recovery">(false);
   const step=target.steps?.[index] ?? target;
   const count=target.steps?.length ?? 0;
   const panel=step.panel ?? target.panel;
@@ -398,12 +399,13 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
   useLayoutEffect(()=>{remember?.(index,blocker)},[index,blocker,remember]);
   useLayoutEffect(()=>{setDetail(false)},[index,blocker,target.lesson]);
   const word=typeof detail==='object' && step.terms?.includes(detail) && !blocker && status==='ready' ? detail : undefined;
-  const showingDetail=(detail===true && status==='ready' && !preparation && !!step.detail) || !!word;
+  const recovery=detail==='recovery' && status==='ready' && !preparation ? step.recovery : undefined;
+  const showingDetail=!!recovery || (detail===true && status==='ready' && !preparation && !!step.detail) || !!word;
   const terms=step.terms;
   const available=(i:number)=> i>=0 && i<count && (!inside || opener(target.steps?.[i]?.control)===sheet);
   const compact=host && host.dataset.guideHost!=='timeline';
   const guide=<aside className={'ask-guide'+(compact?' ask-side-guide':'')} aria-label="Guided help">
-    <strong>{preparation?'Get ready':word?.term??(status==='ready'?step.label:target.label)}</strong>
+    <strong>{preparation?'Get ready':recovery?'What to check':word?.term??(status==='ready'?step.label:target.label)}</strong>
     {terms && terms.length>0 && status==='ready' && !preparation && !showingDetail &&
       (terms.length===1 && terms[0].term.length<=10 ?
         <button type="button" className="btn btn-sm ask-word" onClick={()=>setDetail(terms[0])}>{terms[0].term}?</button> :
@@ -412,10 +414,12 @@ export function GuideBar({target,start=target.start??0,reveal,back,done,context,
           <option value="" disabled>Words</option>
           {terms.map((term,i)=><option key={term.term} value={i}>{term.term}</option>)}
         </select>)}
+    {step.recovery && !showingDetail && status==='ready' && !preparation &&
+      <button type="button" className="btn btn-sm ask-why" onClick={()=>setDetail('recovery')}>Stuck?</button>}
     {(showingDetail || step.detail) && status==='ready' && !preparation &&
       <button type="button" className="btn btn-sm ask-why" aria-pressed={showingDetail}
         onClick={()=>setDetail(!showingDetail)}>{showingDetail?'Show step':'Why?'}</button>}
-    <span role="status">{preparation ?? (status==='missing'?missing:word ? word.meaning+' '+word.example:showingDetail?step.detail:instruction)}
+    <span role="status">{preparation ?? (status==='missing'?missing:recovery?recovery:word ? word.meaning+' '+word.example:showingDetail?step.detail:instruction)}
       {!preparation && status==='ready' && !showingDetail && /^(fx:|key:|grade-(temp|tint|saturation|contrast|lift|gamma|gain)$)/.test(step.control) &&
         ' Press Enter to apply a typed number.'}</span>
     {count>1 && !inImport && <div className="ask-guide-steps">

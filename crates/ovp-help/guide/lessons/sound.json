@@ -358,7 +358,8 @@
           "detail": "Sync means making the same instant line up on two recordings. Use a clap or an obvious word both microphones heard. Leave room for the selected take and any linked picture to shift.",
           "control": "reference",
           "panel": "Tools",
-          "need": "audio"
+          "need": "audio",
+          "recovery": "Missing the other recording? Make sure both recordings are on the timeline as audio clips. Select the one that can move, then pick the other as the reference."
         },
         {
           "label": "Choose how to compare",
@@ -370,15 +371,15 @@
         },
         {
           "label": "Check the change",
-          "instruction": "Click Check sync. Read the proposed shift, confidence and warnings. If it looks wrong or uncertain, skip Align and use the next step.",
-          "detail": "For a good match choose Align once. It can move the linked picture too. Play a visible sound at the beginning and end. A growing delay means the recordings drift and a single shift cannot fix it.",
+          "instruction": "Click Check sync. Read the proposed shift, confidence and warnings. If the shift looks right, click Align once and play a spoken section to check the lips. If unsure, skip Align and try the next step.",
+          "detail": "Align can move the linked picture too. Check a visible sound at the beginning and end. A growing delay means the recordings drift and a single shift cannot fix it.",
           "control": "sync-check",
           "panel": "Tools",
           "need": "audio"
         },
         {
-          "label": "Or line up a clap",
-          "instruction": "Open Align by hand. Enter the clap time from the start of each clip in milliseconds. Choose Align claps only if the two times are correct.",
+          "label": "Optional · Line up a clap by hand",
+          "instruction": "Only if Check sync could not find a good match, open Align by hand. Enter the clap time from the start of each clip in milliseconds. Check both times before clicking Align claps.",
           "detail": "For example, a clap one second into the reference and half a second into the take means 1000 and 500. Check that the clap and the hand movement coincide after alignment.",
           "control": "sync-hand",
           "panel": "Tools",

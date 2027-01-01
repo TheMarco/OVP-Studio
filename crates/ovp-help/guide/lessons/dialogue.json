@@ -10,8 +10,8 @@
       "steps": [
         {
           "label": "Load timed words",
-          "instruction": "Click Import in the captions panel. Choose an SRT or WebVTT file timed to this edit. A new caption track should appear.",
-          "detail": "A subtitle file pairs lines of text with times. If all you have is a recording, ask how to transcribe speech. For a single name or label, ask how to add a title.",
+          "instruction": "First check for a caption track. If one exists, put the playhead inside a line and make sure the track is shown. Otherwise click Import and choose an SRT or WebVTT timed to this edit.",
+          "detail": "Voiceovers do not create subtitles automatically. Without a file, use a transcription tool to create a timed SRT or WebVTT from this cut. A plain text document has no timings.",
           "control": "captions"
         },
         {

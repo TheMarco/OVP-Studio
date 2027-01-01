@@ -15,7 +15,7 @@ Open a project and choose **File → Create in Neural Hub…**. To receive a col
 
 ## Ask Studio
 
-Choose **Help → Ask Studio…**, try “How do I do color grading?” and choose **Show me**. Search, the guide and the full manual work offline. For an optional reading highlight, review the model terms in **Neural Hub → Local AI**, install once or copy the verified Studio model, then turn on **Use local AI** in Ask Studio. Only your question and relevant manual passages go to the shared local model. The original file stays in place.
+Choose **Help → Ask Studio…**, try “How do I do color grading?” and choose **Show me**. Search, the guide and the full manual work offline. Choose **Stuck?** beside the control for a way forward or ask “That didn’t work” about the current step. For an optional reading highlight, review the model terms in **Neural Hub → Local AI**, install once or copy the verified Studio model, then turn on **Use local AI** in Ask Studio. Only your question and relevant manual passages go to the shared local model. The original file stays in place.
 
 ## Compatibility and rollback
 

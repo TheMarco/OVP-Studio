@@ -6,6 +6,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 
+// The same control can appear in several workflows. Author the fallback
+// once, and resolve it only after editor-specific controls have been applied.
+static RECOVERY: LazyLock<std::collections::BTreeMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../guide/recovery.json")).expect("invalid built-in tips")
+});
+
 const BOOKS: &[&str] = &[
     include_str!("../guide/lessons/first.json"),
     include_str!("../guide/lessons/media.json"),
@@ -58,6 +64,11 @@ fn books(editor: Editor) -> Vec<Book> {
                     step.terms = crate::glossary::words(step);
                     if step.control.is_empty() {
                         step.control.clone_from(&lesson.control);
+                    }
+                    if step.recovery.is_empty() {
+                        if let Some(tip) = RECOVERY.get(&step.control) {
+                            step.recovery.clone_from(tip);
+                        }
                     }
                     if step.panel.is_empty() {
                         step.panel.clone_from(&lesson.panel);
@@ -114,4 +125,26 @@ pub(crate) fn find(id: &str, editor: Editor) -> Option<Destination> {
         instruction: &lesson.steps[0].instruction,
         steps: &lesson.steps,
     })
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+    #[test]
+    fn every_live_control_has_a_tip_in_both_editions_and_none_are_orphaned() {
+        let mut seen = std::collections::BTreeSet::new();
+        for editor in [Editor::Mac, Editor::Portable] {
+            for book in library(editor) {
+                for lesson in &book.lessons {
+                    for step in &lesson.steps {
+                        assert!(!step.recovery.trim().is_empty(), "{}", step.control);
+                        seen.insert(&step.control);
+                    }
+                }
+            }
+        }
+        for key in RECOVERY.keys() {
+            assert!(seen.contains(key), "unused recovery tip {key}");
+        }
+    }
 }

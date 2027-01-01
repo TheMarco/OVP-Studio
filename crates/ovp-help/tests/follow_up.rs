@@ -106,3 +106,20 @@ fn every_guide_can_explain_its_last_step_and_stops_there() {
         }
     }
 }
+
+#[test]
+fn trouble_offers_a_check_for_this_control_and_respects_preparation() {
+    for editor in ["mac", "portable"] {
+        let a = follow(editor, "color", 3, "guiding", "That didn’t work");
+        let d = &a["destinations"][0];
+        assert_eq!(d["start"], 3);
+        let tip = &d["steps"][3]["recovery"];
+        assert!(tip.as_str().unwrap().contains("Contrast"));
+        assert_eq!(&a["excerpts"][0], tip);
+        assert!(a["selection"].is_null());
+        let blocked = follow(editor, "color", 3, "blocked", "I can’t click it");
+        assert_eq!(blocked["stepReply"]["waiting"], true);
+        assert_eq!(blocked["destinations"][0]["start"], 3);
+        assert_eq!(blocked["excerpts"], json!([]));
+    }
+}

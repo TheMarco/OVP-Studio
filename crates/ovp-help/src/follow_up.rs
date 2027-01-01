@@ -120,6 +120,11 @@ pub(crate) fn respond(text: &str, place: &Place, editor: Editor) -> Option<Answe
         if intent == Intent::Explain {
             lines.push(step.detail.as_str())
         }
+    } else if intent == Intent::Trouble {
+        hint = Some(
+            "Check this before repeating the edit. Show me will take you back to the same step.",
+        );
+        lines.push(step.recovery.as_str());
     } else if intent == Intent::Explain {
         lines.extend([step.detail.as_str(), step.instruction.as_str()]);
     } else {

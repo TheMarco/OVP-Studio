@@ -66,6 +66,14 @@
       "control": "compare-current",
       "steps": [
         {
+          "label": "Put the new background underneath",
+          "instruction": "In Media, import the background if needed. Place it on the lower picture layer, such as V1. Place the green-screen subject on a higher layer such as V2 at the same time. If both shots are already in place, keep them.",
+          "detail": "The two clips need to overlap in time. The green screen should cover the background in the viewer until you remove the green.",
+          "control": "media",
+          "panel": "Media",
+          "recovery": "If you only see the background before keying, check which picture is in front. The subject should cover the background before you remove the green."
+        },
+        {
           "label": "Pick the top shot",
           "instruction": "Click the foreground video on the upper picture layer. Click the time ruler where that shot and the background overlap. Choose Grab current.",
           "detail": "A cutout lets a lower layer show through. Put the new background underneath first. The small picture in Tools is a snapshot of what the viewer sees. Change a shot and you may need to grab it again.",

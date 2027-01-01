@@ -1517,3 +1517,40 @@ fn ordinary_words_distinguish_which_part_of_a_shot_to_keep() {
         assert_eq!(keys.len(), 4, "{editor} {keys:?}");
     }
 }
+
+#[test]
+fn combined_requests_keep_the_first_needed_step() {
+    for editor in ["mac", "portable"] {
+        let question = |text: &str| {
+            ovp_help::request(
+                &serde_json::json!({"action":"ask","question":{"text":text,
+         "context":{"editor":editor,"projectOpen":true,"hasMedia":true,"hasClips":true}}})
+                .to_string(),
+            )
+            .unwrap()
+        };
+        let a = question(
+            "The first few seconds are just me walking away from the camera. How do I lose them?",
+        );
+        assert_eq!(a["destinations"][0]["lesson"], "trim-start");
+        assert_eq!(a["destinations"].as_array().unwrap().len(), 5);
+        for text in [
+            "One of my subtitles has a typo and pops up too late",
+            "One of my subtitles has a typo and is two seconds off.",
+        ] {
+            let b = question(text);
+            let d = &b["destinations"][0];
+            assert_eq!(
+                d["steps"][d["start"].as_u64().unwrap() as usize]["control"],
+                "cue-text",
+                "{text}"
+            );
+        }
+        let c = question("Why is my voiceover missing captions?");
+        assert!(c["hint"].as_str().unwrap().contains("automatically"));
+        let back = question(
+            "I filmed in front of a bright green sheet and want a beach behind me instead",
+        );
+        assert_eq!(back["destinations"][0]["steps"][0]["control"], "media");
+    }
+}

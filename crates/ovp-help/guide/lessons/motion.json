@@ -196,10 +196,11 @@
         },
         {
           "label": "Pick the starting frame",
-          "instruction": "Click the time ruler where the cover should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "instruction": "Click the time ruler just before the face first appears. Under New layer at playhead, set Duration in frames to cover every frame until the face leaves.",
           "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
           "control": "motion-duration",
-          "panel": "Motion"
+          "panel": "Motion",
+          "recovery": "If the graphic ends too soon, extend it through the last affected frame. Keep extra coverage at both ends and check every frame before sharing."
         },
         {
           "label": "Add a shape",
@@ -234,7 +235,7 @@
         },
         {
           "label": "Follow the movement",
-          "instruction": "Set x for horizontal position and y for height. Click each diamond, move forward in time and set both again as the face moves.",
+          "instruction": "Set x for horizontal position and y for vertical position. Click each diamond, move forward in time and set both again as the face moves.",
           "detail": "Studio fills in the movement between keys. A sudden change of direction may leave a face visible between two covered frames. Add keys along the way as needed.",
           "control": "motion:motion.graphic:x",
           "panel": "Motion",
@@ -246,7 +247,8 @@
           "detail": "Playback can skip frames. Check every visible angle and reflection and listen for spoken names. A successful export does not verify that anyone is anonymous.",
           "control": "play",
           "panel": "Timeline",
-          "need": "timeline"
+          "need": "timeline",
+          "recovery": "Check the exported file one frame at a time. If there is any doubt about coverage, leave the shot out."
         }
       ]
     },

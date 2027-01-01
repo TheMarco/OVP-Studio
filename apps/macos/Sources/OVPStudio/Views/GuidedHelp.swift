@@ -7,7 +7,7 @@ struct HelpWord: Decodable, Equatable, Sendable {
 struct HelpStep: Decodable, Equatable {
     var terms: [HelpWord]?
     let control, label, instruction: String
-    var panel, detail, need: String?
+    var panel, detail, need, recovery: String?
     var checks: [String: String]?
 
     var sheetOpener: String? {
@@ -449,10 +449,12 @@ struct HelpGuideBar: View {
     var inSheet = false
     var showPanel: (() -> Void)?
     @State private var readingDetail = false
+    @State private var readingRecovery = false
     @State private var readingWord: HelpWord?
 
     private func returnToStep() {
         readingDetail = false
+        readingRecovery = false
         readingWord = nil
     }
 
@@ -473,7 +475,8 @@ struct HelpGuideBar: View {
         return readingWord
     }
 
-    private var expanded: Bool { word != nil || (readingDetail && preparation == nil && guide.step.detail != nil) }
+    private var recovery: String? { readingRecovery && preparation == nil ? guide.step.recovery : nil }
+    private var expanded: Bool { recovery != nil || word != nil || (readingDetail && preparation == nil && guide.step.detail != nil) }
 
     private var navigation: some View {
         HStack(spacing: 6) {
@@ -524,6 +527,10 @@ struct HelpGuideBar: View {
                     .fixedSize().help("Explain a word in this step with an example")
                 }
             }
+            if guide.step.recovery != nil {
+                Button("Stuck?") { readingRecovery = true }
+                    .fixedSize().help("Check what might have gone wrong with this step")
+            }
             if guide.step.detail != nil {
                 Button("Why?") { readingDetail = true }
                     .fixedSize().help("Explain this step and what to watch for")
@@ -539,12 +546,12 @@ struct HelpGuideBar: View {
                 .padding(.vertical, 3).padding(.horizontal, 7)
                 .helpSpotlight("redo")
         }
-        Label(preparation == nil ? word?.term ?? guide.step.label : "Get ready", systemImage: word == nil ? "scope" : "book")
+        Label(preparation == nil ? (recovery != nil ? "What to check" : word?.term ?? guide.step.label) : "Get ready", systemImage: word == nil ? "scope" : "book")
             .fontWeight(.semibold).foregroundStyle(StudioTheme.studioCyan)
     }
 
     private var instruction: some View {
-        let body = word.map { $0.meaning + " " + $0.example } ?? (expanded ? guide.step.detail ?? guide.step.instruction : observation ?? guide.step.instruction)
+        let body = recovery ?? word.map { $0.meaning + " " + $0.example } ?? (expanded ? guide.step.detail ?? guide.step.instruction : observation ?? guide.step.instruction)
         return Text(preparation ?? body)
             .foregroundStyle(StudioTheme.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
@@ -569,10 +576,16 @@ struct HelpGuideBar: View {
         Group {
             if compact {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        heading
-                        Spacer(minLength: 2)
-                        detailButton
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            heading.fixedSize()
+                            Spacer(minLength: 2)
+                            detailButton
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            heading
+                            HStack(spacing: 5) { detailButton }
+                        }
                     }
                     instruction
                     if !expanded && preparation == nil && (guide.step.control.hasPrefix("fx:") || guide.step.control.hasPrefix("key:")) {

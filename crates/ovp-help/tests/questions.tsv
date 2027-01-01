@@ -663,3 +663,125 @@ remove-model	How do I stop the download?
 remove-model	Remove for all editors
 remove-model	How do I revoke an editor?
 remove-model	How do I turn off local AI in this editor?
+quick-start	I'm really new to this. How do I start making my first video?
+quick-start	Walk me through a simple movie from scratch
+place-media	The video is on the left, how do I get it down onto the timeline?
+place-media	How do I put my first clip at 00:00?
+place-media	Why won't this drop on top of another clip?
+media-layout	The thumbnails are huge, can I get a list of files?
+media-layout	Can I fit more little previews in the media bin?
+color	How do I do color grading?
+color	I only see colored circles. What are Lift Gamma and Gain?
+color	The colors look too strong. How do I tone them down?
+white-balance	Where are the white balance controls?
+white-balance	My footage is too yellow. How do I cool it down?
+color,exposure	The clip is way too dark. What do I adjust?
+color-scopes	What are those dancing red green and blue graphs under the video?
+color-scopes	What does the RGB parade show me?
+color-lut	Can I apply a .cube file from my camera?
+color-match	My two camera shots don't look the same colour
+cut-middle	There's a bit in the middle I don't want. How do I take it out?
+cut-middle	Cut out where I messed up and close the gap
+trim-start,trim-choices	The first three seconds are boring. How do I lose them?
+shorten,trim-choices	Can I lop a few frames off the end?
+move-clip	How do I move the video all the way to the left?
+move-clip	Drag this shot earlier without cutting it
+snapping	Why is my clip sticking to the edge of the other one?
+linked-sound	When I drag the video it brings the sound along too. Can I stop that?
+keep-sound,hide-picture	Can I keep the interview playing but get rid of the picture?
+volume	The camera audio is really quiet. Can I turn it up?
+dynamic-loudness	Someone keeps moving away from the mic. Can I even out the volume?
+ducking	How do I make the music back off while people are talking?
+ducking	The backing track is drowning out my voice
+music-fit	Can I get the song to finish when the video does?
+sync	My lips move before you hear the words from a second recorder
+clean	There's a hum behind the speech. Can I clean it up?
+fade-audio	I don't want the song to stop suddenly at the end
+add-music	How can I put a soundtrack underneath the video?
+voiceover	Can I talk over the video and record it here?
+mute,sound-choices	I want the video with no sound
+silent-playback	I press play, I see the picture but I hear nothing
+missing-picture,black-gap	My screen goes black between two clips
+close-color	How can I close the colour correction panel at the bottom?
+playhead	How do I play this thing back?
+timeline-zoom	How do I see all the clips at once? The timeline is too zoomed in
+transform	Shrink one clip into a corner of the screen
+overlay-video	How do I put another shot over the top of someone talking?
+crop	Can I cut off the edges of the video?
+portrait	How do I make my landscape video fit my upright phone?
+stabilize	Is there a way to smooth out shaky handheld footage?
+hide-face	Can I hide someone's face in the background?
+speed	Can I make the action happen in slow motion?
+reverse-freeze	I want the movie to run backwards
+reverse-freeze	Can I make it stop on one frame and hold there?
+transitions	Can the first picture slowly blend into the next one?
+keyframe	How do I get something to move gradually across the screen?
+add-subtitles,captions,transcribe	How do I get words along the bottom as people talk?
+cue-edit,practice-captions	The subtitles show too early. Where can I fix the times?
+passage	Can I remove a sentence by deleting the words in the transcript?
+mp4	I'm done. How do I get a video file I can send to a friend?
+mp4	How do I save this as an MP4?
+save-project	How can I carry on editing this tomorrow?
+range-export	I only want to render the last ten seconds
+still-frame	How do I save one frame as a picture?
+relink	I renamed a file and now Studio can't find the original
+proxies	Can I use smaller versions to make playback smoother?
+alternate,cuts	I want to try another ending without ruining this cut
+review,agent-same-cut	Can I keep trimming while an agent works on audio?
+agent-recovery	My agent did a whole bunch of things I don't like. How can I take just those back?
+local-help	Can I use my old model in Neural Hub without another download?
+why-model,local-help,ask-studio	Does the chat still work when I'm offline?
+remove-model	How do I turn off the local model for this editor?
+remove-background	i filmed myself in front of a green sheet, how do i get rid of the green
+cut-middle	there's a boring bit halfway through my clip, how do i take it out and keep both ends
+silent-playback	the video plays but i can't hear anything
+missing-picture	i hear the sound but the screen is just black
+add-subtitles	how do i get the words people are saying to show up at the bottom of the video
+relink	i moved my videos to another drive and now the project says it can't find them
+stabilize	i was walking while filming and it's really wobbly
+ducking	can the song automatically get softer whenever someone talks
+portrait	i filmed it sideways but need it tall for tiktok
+mp4	my movie is done, how do i make a file i can send on whatsapp
+fade-audio	the song stops really suddenly at the end, how do i make it die away gently
+hide-face	there's a kid in the background and i need to cover their face
+sync	i recorded sound on my phone separately and it doesn't line up with their lips
+background-preview	it stutters since i added effects, can it get that section ready ahead of time so it plays smoothly
+missing-take	i recorded myself talking over the video but now i can't find the recording
+linked-sound	when i move the picture the sound goes with it, how do i get them apart
+overlay-video	how do i put a small video of me in the corner while the game plays
+speed	how do i make the jump go in slow motion
+snapping	my clip keeps jumping to the edge of the next one when i drag it, how do i stop that
+voiceover	i want to explain what's happening while the video plays, how do i record myself doing that
+why-model	Can I use the existing help without downloading the model?
+local-help	How do I reuse my existing model without downloading it again?
+add-subtitles	My voiceover is missing captions
+add-subtitles	My narration has missing subtitles
+silent-playback	My narration is missing from the exported video
+silent-playback	The voiceover is gone during playback
+missing-take	My voiceover is missing
+silent-playback	My narration is missing in the finished video
+silent-playback	My voiceover is missing when I play the video
+missing-take	My narration is missing in my project
+missing-take	I finished recording and the narration is gone
+missing-take	My final voiceover is missing
+silent-playback	My narration is missing after exporting
+silent-playback	My voiceover is missing after rendering
+missing-take	I recorded my narration while the video played and now the narration is gone
+silent-playback	I recorded my narration while the video played but my voiceover is missing when I play the video
+silent-playback	I recorded my narration, but while the video plays the narration is missing.
+silent-playback	I recorded my voiceover as instructed. When I play the video, the narration is missing.
+quick-start	I've never edited a video before. What do I do from beginning to end to get one finished?
+trim-choices	The first few seconds are just me walking away from the camera. How do I lose them?
+relink	I moved my clips to another drive and now the project says it can't find them
+stabilize	I filmed while walking and the picture wobbles all over the place
+ducking	Can the background song drop by itself whenever I'm talking and come back up after?
+portrait	I shot this sideways but need a tall one for my phone followers
+hide-face	A kid walks through my shot and I need to cover who it is
+sync	I recorded the sound on a separate gadget and it doesn't match my lips
+silent-playback	The video plays fine but I can't hear anything
+remove-background	I filmed in front of a bright green sheet and want a beach behind me instead
+proxies	My big 4K clips stutter so badly I can't edit. Is there a lighter way to work with them?
+cue-edit	One of my subtitles has a typo and pops up too late
+still-frame	How do I grab one moment of my film as a photo for the thumbnail?
+track-lock	I keep nudging my music by accident while moving other stuff. Can I make it stay put?
+speed	How do I make the jump play in slow motion?
