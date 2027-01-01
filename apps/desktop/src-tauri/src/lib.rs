@@ -1492,6 +1492,17 @@ async fn help_request(request: String) -> Result<serde_json::Value, String> {
         .map_err(|_| "The help worker stopped.".to_owned())?
 }
 
+// The Debian app lives in /usr/bin. A per-user Hub installation has its
+// own bin and share directories, even when a standalone copy is installed.
+#[cfg(any(target_os = "linux", test))]
+fn linux_editor_manual(editor: &std::path::Path) -> Option<PathBuf> {
+    let bin = editor.parent()?;
+    if bin.file_name()? != "bin" {
+        return None;
+    }
+    Some(bin.parent()?.join("share/doc/ovp-studio/Studio-Help.html"))
+}
+
 #[tauri::command]
 fn open_editor_help() -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -1499,7 +1510,10 @@ fn open_editor_help() -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .with_file_name("Studio-Help.html");
     #[cfg(target_os = "linux")]
-    let manual = PathBuf::from("/usr/share/doc/ovp-studio/Studio-Help.html");
+    let manual = std::env::current_exe()
+        .ok()
+        .and_then(|editor| linux_editor_manual(&editor))
+        .unwrap_or_default();
     #[cfg(target_os = "macos")]
     let manual = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../OVP-Developer-Kit-v5/Studio-Help.html");
@@ -2311,6 +2325,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_help_belongs_to_the_running_editor() {
+        for root in ["/usr", "/home/example/.local/share/NeuralHub/packages/ovp-123"] {
+            let prefix = PathBuf::from(root);
+            assert_eq!(
+                linux_editor_manual(&prefix.join("bin/ovp-desktop")),
+                Some(prefix.join("share/doc/ovp-studio/Studio-Help.html"))
+            );
+        }
+        assert!(linux_editor_manual(&PathBuf::from("/tmp/ovp-desktop")).is_none());
+    }
 
     #[test]
     fn help_is_standalone() {

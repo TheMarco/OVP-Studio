@@ -10,6 +10,8 @@ The [Hub integration](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-h
 
 Open **Neural Hub → Apps** and launch OVP Studio. Open **Neural Hub in the editor toolbar**, then choose **Manage Hub Connections…**. Sign in through your browser and check which tools the service offers. You can close and reopen your editor without signing in again. If Hub quits or a provider expires access, reconnect from **Connections**.
 
+The offline manual comes with the editor. On Linux, Studio opens the copy inside your own suite installation, even if a standalone version is also installed.
+
 Use **Hub → Apps → Check for Updates** for this installation. Quit Hub and the editors before installing a newer kit. Existing standalone downloads have separate installers. A test profile or a loose copy cannot enroll itself in your suite. Keep the two editions separate when you test a project.
 
 Maintainers can run the installed executable with `--check-neural-hub` to check that Hub recognizes this copy and can report local help status. A successful check exits with code 0, even without the optional model. It leaves your projects and AI settings alone. The integration workflow checks both the enrolled copy and an identical copy outside the installation. It produces no public download.
