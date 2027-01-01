@@ -216,12 +216,12 @@ def build(args):
                                  if repo and not args.local_mac else "")
     if downloads:
         variables["download"] = "".join(downloads)
-        variables["platforms"] = "Local preview" if args.local_mac else "Desktop previews · Free and open source"
+        variables["platforms"] = "Mac download" if args.local_mac else "Desktop apps · Free and open source"
     else:
         location = repo or "#source"
         label = "Get source on GitHub" if repo else "Build from source"
         variables["download"] = f'<a class="button primary" href="{location}">{{{{code}}}} {label}</a>'
-        variables["platforms"] = "Source preview"
+        variables["platforms"] = "Source code"
     variables["repo_more"] = f'<a href="{repo}#readme">Build requirements</a>' if repo else "See the project README for build requirements."
     for kind, (title, description) in PAGES.items():
         root = "" if kind == "home" else "../"
@@ -249,7 +249,7 @@ if __name__ == "__main__":
     p.add_argument("--repository", default="", help="GitHub OWNER/REPO")
     p.add_argument("--base", default="", help="Published site URL for social previews")
     mac = p.add_mutually_exclusive_group()
-    mac.add_argument("--local-mac", type=Path, help="Copy a local test disk image into this preview")
+    mac.add_argument("--local-mac", type=Path, help="Include a local disk image in the site")
     mac.add_argument("--mac-url", default="", help="Published Mac release asset URL")
     p.add_argument("--windows-url", default="", help="Published Windows release asset URL")
     p.add_argument("--linux-url", default="", help="Published Ubuntu release asset URL")

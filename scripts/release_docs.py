@@ -37,9 +37,9 @@ def source_errors(root, version, *, published=False):
     index = f"licenses/releases/{v}"
     release_links = [f"[Download {v}](https://github.com/TheMarco/OVP-Studio/releases/tag/v{v})"]
     readme = root / "README.md"
-    if not published and readme.is_file() and "[Source preview " in readme.read_text(encoding="utf-8"):
+    if not published and readme.is_file() and "[Source " in readme.read_text(encoding="utf-8"):
         release_links = [
-            f"[Source preview {v}](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub-preview)",
+            f"[Source {v}](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub)",
             "[Download 0.9.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0)",
         ]
     required = {

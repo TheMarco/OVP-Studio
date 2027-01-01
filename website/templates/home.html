@@ -169,13 +169,13 @@
   <div id="whats-new" class="release-notes">
     <p class="kicker">New in Studio 0.10.0</p>
     <h3>Bring sound and images into the cut</h3>
-    <p>In the Neural Creative Suite preview, send a reference tone from Audacity Studio or a color card from NeuralChroma. <a href="manual/index.html#neural-hub-pilot">Review the handoff</a> before it enters your project.</p>
+    <p>In Neural Creative Suite, send a reference tone from Audacity Studio or a color card from NeuralChroma. <a href="manual/index.html#neural-hub">Review the handoff</a> before it enters your project.</p>
     <div class="release-tools">
-      <div><strong>Set up once on Mac</strong><p>The preview installer includes Neural Hub and reuses a compatible copy across all four editors.</p></div>
+      <div><strong>Set up once on Mac</strong><p>The Mac installer includes Neural Hub and reuses a compatible copy across all four editors.</p></div>
       <div><strong>Check the destination</strong><p>Open the intended project and cut. Choose File → Import from Neural Hub… and confirm the file.</p></div>
       <div><strong>Place it yourself</strong><p>Accepted media appears in the library. Drag it to the timeline when you’re ready. Adding a file grants no agent access.</p></div>
     </div>
-    <p>This is a source preview. The <a href="https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0">published Studio 0.9.0 downloads</a> remain available.</p>
+    <p>Studio 0.10.0 is available as source code. The <a href="https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0">published Studio 0.9.0 downloads</a> remain available.</p>
   </div>
   <div id="credits" class="workflow-credits">
     <h3>Open-source credits</h3>
@@ -210,10 +210,10 @@
   <h2>Good to know.</h2>
   <div>
     <details><summary>Is OVP Studio free? {{plus}}</summary><p>Yes. The editor is free and open source under the GPL. You can edit, grade and export offline without signing in. Any external services you choose to use with your agent have their own terms.</p></details>
-    <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
+    <details><summary>Which computers can run it? {{plus}}</summary><p>Studio runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>What’s new in 0.10.0? {{plus}}</summary><p>The source preview adds import from Neural Hub. Mac setup includes the shared companion. Existing projects open independently. <a href="manual/index.html#whats-new">Read the preview guide</a>.</p></details>
+    <details><summary>What’s new in 0.10.0? {{plus}}</summary><p>Studio can import media from Neural Hub. Mac setup includes the shared companion. Existing projects open independently. <a href="manual/index.html#whats-new">Read the guide</a>.</p></details>
     <details><summary>Can I learn with a sample video? {{plus}}</summary><p>Choose <strong>Open Demo</strong> on Recent Projects, then follow <a href="manual/index.html#quick-start">Make your first edit</a>. The <a href="manual/index.html#glossary">glossary</a> explains the words you’ll see. In the development build after 0.9.0, type “I have no idea what to do” in Ask Studio and choose <strong>Show me</strong> to follow along in the editor.</p></details>
     <details><summary>Can Studio show me where a control is? {{plus}}</summary><p>In the development build after 0.9.0, open <a href="manual/index.html#ask-studio">Ask Studio</a> and type “How do I do color grading?” Choose <strong>Show me</strong> to follow the sliders one at a time. Manual search works offline. In the shared help preview, <a href="manual/index.html#local-help">set up LFM3 once in Neural Hub</a> and turn it on separately in each editor. The optional local model has <a href="manual/index.html#help-license">separate terms</a>. In the 0.9.0 download, open the editor manual and search for a topic.</p></details>
     <details><summary>Can I see more clips in the Media Pool? {{plus}}</summary><p>The Mac development build adds <a href="manual/index.html#media-layout">Grid, List and Details</a>. Drag a thumbnail or filename to an empty stretch of timeline. Studio checks room for the picture and linked sound before placing either. In 0.9.0, use the search box or filter to narrow the list.</p></details>
@@ -229,7 +229,7 @@
   <p>@platforms@</p>
   <div class="downloads">@download@</div>
   <div class="text-links"><a href="manual/index.html" class="link">{{book-2}} Read the manual</a><a href="manual/index.html#upgrade" class="link">Upgrade to @studio_version@ {{arrow-right}}</a>@availability@</div>
-  <p class="fine"><a class="link" href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/@studio_version@">@studio_version@ source and license notices {{arrow-up-right}}</a></p>
+  <p class="fine"><a class="link" href="https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub/licenses/releases/@studio_version@">@studio_version@ source and license notices {{arrow-up-right}}</a></p>
   <details id="source"><summary>Build from source {{chevron-down}}</summary>
     <p>On Apple silicon, use macOS 14 or later, Xcode with the Metal toolchain, Rust 1.95 or newer, Python 3.11 or newer and Homebrew. The checkout pins Rust 1.100.0. Run these commands at the root of the project.</p>
     <div class="snippet"><pre><code id="build-code">brew install ffmpeg pkg-config opencolorio

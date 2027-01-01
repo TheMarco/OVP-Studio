@@ -156,9 +156,6 @@ struct OVPStudioApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1460, height: 900)
         .commands {
-            #if canImport(NeuralHub)
-            HubConnectionCommands()
-            #endif
             CommandGroup(replacing: .appInfo) {
                 Button("About OVP Studio") { AboutStudioPanel.shared.present() }
             }
@@ -171,9 +168,13 @@ struct OVPStudioApp: App {
                 }
                 .keyboardShortcut("j", modifiers: .command)
                 Button("OVP Studio Help") {
+                    #if canImport(NeuralHub)
+                    HubManual.ovp.open()
+                    #else
                     let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
                         ?? URL(string: "https://themarco.github.io/OVP-Studio/manual/")!
                     NSWorkspace.shared.open(url)
+                    #endif
                 }
                 .keyboardShortcut("?", modifiers: .command)
                 Button("MCP Editing Guide") {
@@ -182,6 +183,9 @@ struct OVPStudioApp: App {
                     NSWorkspace.shared.open(url)
                 }
             }
+            #if canImport(NeuralHub)
+            HubConnectionCommands()
+            #endif
             // Menu shortcuts bypass the local key monitor. While the sheet
             // is open, let AppKit route Undo and Redo to the text editor.
             if !workspace.showingHelp {
