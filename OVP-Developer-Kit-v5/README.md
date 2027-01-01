@@ -2,6 +2,10 @@
 
 This kit targets `5.0.0-draft.1`. It includes a Rust SDK, the `ovp-check` command, a numbered video fixture and JSON schemas. The validator runs without Studio, a GPU, FFmpeg or an AI account. See the [V5 specification](OVP-Architecture-v5.md) for timing, routing, packaging, history and compatibility rules.
 
+## Editor help in this checkout
+
+The [offline manual](Studio-Help.html#ask-studio) includes features under development after 0.9.0. Ask Studio searches this manual in the editor. Its optional local model and runtime are independent of the Rust SDK, validator and project format. The SDK ZIP includes the manual and its [editing glossary](Studio-Help.html#glossary). Model weights are an optional download in the editor. Try [Make your first edit](Studio-Help.html#quick-start) or [Find a control](Studio-Help.html#show-me). On Mac, see [Media Pool layouts](Studio-Help.html#media-layout), [timeline placement](Studio-Help.html#place-media) and the [grading walkthrough](Studio-Help.html#color).
+
 ## Quick start
 
 For an assistant editing in Studio, start with the [MCP editing guide](MCP-GUIDE.md). Studio also serves it as `ovp://studio/guide`. The [offline editor manual](Studio-Help.html) walks through the same features in the desktop interface.

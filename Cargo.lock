@@ -3320,6 +3320,7 @@ dependencies = [
  "ovp-audio",
  "ovp-domain",
  "ovp-format",
+ "ovp-help",
  "ovp-io",
  "ovp-mcp",
  "ovp-media",
@@ -3361,6 +3362,7 @@ dependencies = [
  "ovp-audio",
  "ovp-domain",
  "ovp-format",
+ "ovp-help",
  "ovp-io",
  "ovp-mcp",
  "ovp-media",
@@ -3391,6 +3393,18 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "ovp-help"
+version = "0.10.0"
+dependencies = [
+ "dirs",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
 ]
 
 [[package]]

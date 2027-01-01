@@ -543,6 +543,21 @@ pub unsafe extern "C" fn ovp_engine_destroy(eng: *mut OvpEngine) {
     }
 }
 
+/// Standalone help can run off the UI thread, even before a project opens.
+/// No editor or project handle is accepted. Use ovp_string_free on the reply.
+///
+/// # Safety
+/// `body` must be null or a valid NUL-terminated string for this call.
+#[no_mangle]
+pub unsafe extern "C" fn ovp_help_request_json(body: *const c_char) -> *mut c_char {
+    guard_json(|| {
+        wrap_result(
+            ovp_help::request(&cstr_or(body, ""))
+                .map_err(|message| OvpError::new(ErrorCode::InvalidInput, message)),
+        )
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ovp_string_free(s: *mut c_char) {
     if !s.is_null() {
@@ -554,46 +569,8 @@ pub unsafe extern "C" fn ovp_string_free(s: *mut c_char) {
 #[no_mangle]
 pub extern "C" fn ovp_inspector_registry_json() -> *mut c_char {
     guard_json(|| {
-        let res = (|| -> OvpResult<Value> {
-            let mut reg: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
-                .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()))?;
-            if let Some(obj) = reg.as_object_mut() {
-                // Merge Studio built-in Track #3 Color Grade & 3D LUT specs without modifying frozen V4 kit
-                obj.insert(
-                    "color.grade".into(),
-                    json!({
-                        "version": "1.0.0",
-                        "target": "video",
-                        "controls": {
-                            "liftR":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "liftG":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "liftB":      { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "gammaR":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gammaG":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gammaB":     { "min": 0.1,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainR":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainG":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "gainB":      { "min": 0.0,  "max": 4.0, "default": 1.0, "step": 0.01, "unit": "" },
-                            "temp":       { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "tint":       { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.01, "unit": "" },
-                            "saturation": { "min": 0.0,  "max": 3.0, "default": 1.0, "step": 0.01, "unit": "×" },
-                            "contrast":   { "min": 0.1,  "max": 3.0, "default": 1.0, "step": 0.01, "unit": "×" }
-                        }
-                    }),
-                );
-                obj.insert(
-                    "color.lut".into(),
-                    json!({
-                        "version": "1.0.0",
-                        "target": "video",
-                        "controls": {
-                            "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.01, "unit": "" }
-                        }
-                    }),
-                );
-            }
-            Ok(reg)
-        })();
+        let res: OvpResult<Value> = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
+            .map_err(|e| OvpError::new(ErrorCode::IoFailure, e.to_string()));
         wrap_result(res)
     })
 }
@@ -1223,6 +1200,26 @@ pub unsafe extern "C" fn ovp_compile_edit_json(
             })
         })();
         wrap_result(res)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ovp_prepare_asset_placement_json(
+    eng: *mut OvpEngine,
+    branch: *const c_char,
+    revision: i64,
+    asset_id: *const c_char,
+) -> *mut c_char {
+    guard_json(|| {
+        if eng.is_null() {
+            return wrap_result::<()>(Err(OvpError::new(ErrorCode::InvalidInput, "null engine")));
+        }
+        let br = cstr_or(branch, "main");
+        let aid = cstr_or(asset_id, "");
+        wrap_result((&*eng).with_ws(|ws| {
+            ws.host
+                .prepare_asset_placement(&ws.human, &br, revision, &aid)
+        }))
     })
 }
 
@@ -3138,6 +3135,19 @@ mod tests {
         let s = CStr::from_ptr(p).to_str().unwrap().to_string();
         ovp_string_free(p);
         serde_json::from_str(&s).unwrap()
+    }
+
+    #[test]
+    fn help_is_standalone() {
+        let body = c"{\"action\":\"ask\",\"question\":{\"text\":\"How do I split a clip?\"}}";
+        let answer = unsafe { take(ovp_help_request_json(body.as_ptr())) };
+        assert_eq!(answer["data"]["source"]["id"], "keys");
+        let edit = unsafe { take(ovp_help_request_json(c"{\"action\":\"commit\"}".as_ptr())) };
+        assert_eq!(edit["ok"], false);
+        assert_eq!(
+            unsafe { take(ovp_help_request_json(std::ptr::null())) }["ok"],
+            false
+        );
     }
 
     #[test]

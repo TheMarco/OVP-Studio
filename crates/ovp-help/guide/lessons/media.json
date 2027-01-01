@@ -1,0 +1,585 @@
+{
+  "group": "Media and source footage",
+  "lessons": [
+    {
+      "id": "media-layout",
+      "label": "Find a recording quickly",
+      "question": "How do I browse my media?",
+      "panel": "Media",
+      "control": "media",
+      "steps": [
+        {
+          "label": "See more files",
+          "instruction": "In Media, choose Grid for small previews or List for filenames and durations. Details shows the larger cards with recording information.",
+          "detail": "Studio remembers your view. Drag the divider beside Media to widen the panel. A wider Grid fits more thumbnails. Hover over a shortened name to see it in full.",
+          "editor": "mac"
+        },
+        {
+          "label": "Find a recording",
+          "instruction": "In Media, type part of a filename into the search box. Try a bin name or a tag to find a group of recordings.",
+          "detail": "A bin groups files inside Studio. A tag is a word you assigned in Source. Search narrows what you see while leaving the project and files untouched.",
+          "editor": "portable"
+        },
+        {
+          "label": "Narrow the results",
+          "instruction": "Choose Used to see footage already in this cut or Unused to find other options. Clear the search and choose All to see everything again.",
+          "detail": "Favorites shows recordings with saved ranges. An empty list can simply mean that a filter or a search is hiding the rest of the bin.",
+          "control": "media-filter"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "creator",
+      "label": "Choose part of a recording",
+      "question": "How do I mark a source range?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Choose where it goes",
+          "instruction": "Click the time ruler above the tracks where the new shot should begin. Look for the vertical line at that moment.",
+          "detail": "The timeline playhead sets the destination. The separate controls in Source will choose which part of a recording goes there. In an empty project, leave the playhead at the start.",
+          "control": "ruler",
+          "panel": "Timeline"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find the beginning",
+          "instruction": "Drag the slider inside Source. Stop where the part you want starts. Try one frame earlier if an action starts too abruptly.",
+          "detail": "A frame is one still picture. Seeing one at a time helps you cut just before a movement or a word. If there is sound, Listen 5s lets you check it from here.",
+          "control": "source-frame",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Keep just the good part",
+          "instruction": "Click In. Move the Source slider to the last frame you want and click Out. Check how many frames are selected.",
+          "detail": "In marks the first frame to keep and Out the last. These are temporary boundaries on the original recording. Reset selects the full take again. Use I and O while Source is active.",
+          "control": "source-marks",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Pick the destination tracks",
+          "instruction": "Choose the picture and sound you want to use, then check each destination track. Only unlocked tracks are available.",
+          "detail": "A track is a row on the timeline. A take with sound can arrive as a linked pair. Choosing just the picture is useful for a cutaway while someone keeps talking.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Place your selection",
+          "instruction": "Try Insert to make room or Overwrite to fill an empty gap. Check the preview before approving. Play through both ends of the new shot.",
+          "detail": "Insert shifts later clips on the chosen tracks. Overwrite can replace material already in that time range. Neither changes your original camera file. Undo can reverse the timeline edit.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Check the result",
+          "instruction": "Click the timeline ruler just before your edit and click Play. Look for a jump and listen for words that start or end too suddenly.",
+          "detail": "If the timing feels wrong, Undo the placement. Choose a little more or less of the original take and try again. The arrow in Source returns you to Media.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "source-modes",
+      "label": "Insert, overwrite or replace",
+      "question": "Should I use Insert or Overwrite?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Make room with Insert",
+          "instruction": "To put a new shot between two others, mark its In and Out. Click the timeline ruler at the cut and try Insert. Review before applying.",
+          "detail": "The following material moves along the chosen tracks. Check music or titles on other tracks to make sure the new timing still works. The next two steps are alternatives.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Keep time with Overwrite",
+          "instruction": "To fill a gap or cover an unwanted section, check the marked length and destination. Preview Overwrite. Cancel if it covers too much.",
+          "detail": "The timeline beyond the range keeps its timing. Overwrite can remove existing picture and sound within the range, so check both destination tracks.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Swap a shot with Replace",
+          "instruction": "Select one clip on the timeline. Mark a starting point in Source. Preview Replace if you want the new material to last exactly as long.",
+          "detail": "The timeline clip sets the duration. If the recording runs out, choose an earlier In point or a longer take. Check that the right sound goes with the new picture.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Check the result",
+          "instruction": "Click the timeline ruler just before your edit and click Play. Look for a jump and listen for words that start or end too suddenly.",
+          "detail": "If the timing feels wrong, Undo the placement. Choose a little more or less of the original take and try again. The arrow in Source returns you to Media.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "favorites",
+      "label": "Organize takes and save favorites",
+      "question": "How do I organize my clips into bins?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Give it a home",
+          "instruction": "In Organize, enter a bin such as Interview and add tags separated by commas, like garden, close-up, morning. Save the details.",
+          "detail": "A bin is a label for a collection of files. Tags are extra words you can search for. You can group footage even when the files live on different drives.",
+          "control": "source-organize",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Find the beginning",
+          "instruction": "Drag the slider inside Source. Stop where the part you want starts. Try one frame earlier if an action starts too abruptly.",
+          "detail": "A frame is one still picture. Seeing one at a time helps you cut just before a movement or a word. If there is sound, Listen 5s lets you check it from here.",
+          "control": "source-frame",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Keep just the good part",
+          "instruction": "Click In. Move the Source slider to the last frame you want and click Out. Check how many frames are selected.",
+          "detail": "In marks the first frame to keep and Out the last. These are temporary boundaries on the original recording. Reset selects the full take again. Use I and O while Source is active.",
+          "control": "source-marks",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Save a useful moment",
+          "instruction": "Type a favorite name, like “best smile”, and save. Look for the new name below Organize. Click it to recall the marked section.",
+          "detail": "A favorite remembers the start and end without making a second file. Save several ranges from a long interview. Use a different name for each one.",
+          "control": "source-favorite",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Find it later",
+          "instruction": "In Media, choose Favorites or search by the bin or tag you entered. Look for your recording in the results.",
+          "detail": "If your recording is missing, clear the search and choose All. A file can belong to a bin without having any favorite ranges yet.",
+          "control": "media-filter",
+          "panel": "Media",
+          "need": "media"
+        },
+        {
+          "label": "Recall the saved range",
+          "instruction": "Open the recording in Source. Under Organize, click your favorite’s name. Check that the start and end marks return to the part you saved.",
+          "detail": "A recording can have several named ranges. Click a different name to change the selection without changing any clips on the timeline.",
+          "control": "source-favorite",
+          "panel": "Source",
+          "need": "media"
+        }
+      ]
+    },
+    {
+      "id": "clip-usage",
+      "label": "Find where a file is used",
+      "question": "Where did I use this clip?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Look up every use",
+          "instruction": "Click Find clip usage. Read the cut, track and time range beside each result. A recording can appear in more than one edit.",
+          "detail": "The end number sits just after the used frames. A result of 32–40 includes frames 32 to 39. Disabled clips and a file used as a mask can count too.",
+          "control": "source-usage",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Go to the right moment",
+          "instruction": "Choose a main sequence result to jump to its clip. This can switch cuts and end the guide. For nested results, use the group as a reference.",
+          "detail": "Jumping selects a clip and moves the line in the timeline. It leaves the edit intact. Run the search again after changing a cut so that you see the latest positions.",
+          "control": "source-usage",
+          "panel": "Source",
+          "need": "media"
+        }
+      ]
+    },
+    {
+      "id": "source-dialogue",
+      "label": "Find a spoken line",
+      "question": "How do I find a spoken line in a recording?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Choose where it goes",
+          "instruction": "Click the time ruler above the tracks where the new shot should begin. Look for the vertical line at that moment.",
+          "detail": "The timeline playhead sets the destination. The separate controls in Source will choose which part of a recording goes there. In an empty project, leave the playhead at the start.",
+          "control": "ruler",
+          "panel": "Timeline"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your recording, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your recording. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Load timed words",
+          "instruction": "Open Find a line in this take. Choose a subtitle file timed to this recording, for example an SRT file.",
+          "detail": "A subtitle file pairs words with start and end times. If the words come from a different edit, the times will be wrong. For captions on your finished video, use the captions panel.",
+          "control": "source-text",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Search for a phrase",
+          "instruction": "Type a few distinctive words and choose Find. Select a result to set the Source marks around the matching line.",
+          "detail": "A phrase may span two captions. Check both ends of the selected interval. If none match, try fewer words or check how the phrase is written in the file.",
+          "control": "source-text",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Listen for a complete line",
+          "instruction": "Use Listen 5s, then adjust the marks to leave a short breath before and after the sentence. Check the speaker is the one you want.",
+          "detail": "Caption times can be approximate. A few extra frames at either end often make a line sound more natural.",
+          "control": "source-frame",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Place your selection",
+          "instruction": "Try Insert to make room or Overwrite to fill an empty gap. Check the preview before approving. Play through both ends of the new shot.",
+          "detail": "Insert shifts later clips on the chosen tracks. Overwrite can replace material already in that time range. Neither changes your original camera file. Undo can reverse the timeline edit.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        }
+      ]
+    },
+    {
+      "id": "visual-search",
+      "label": "Find a similar shot",
+      "question": "How do I find similar shots?",
+      "panel": "Source",
+      "control": "source",
+      "steps": [
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your video, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your video. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find the beginning",
+          "instruction": "Drag the slider inside Source. Stop where the part you want starts. Try one frame earlier if an action starts too abruptly.",
+          "detail": "A frame is one still picture. Seeing one at a time helps you cut just before a movement or a word. If there is sound, Listen 5s lets you check it from here.",
+          "control": "source-frame",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Compare the picture",
+          "instruction": "Open Find similar shots and choose Compare frame. Wait for a list of other takes and their scores.",
+          "detail": "Studio compares colors and the arrangement of shapes locally. You need other picture files to compare. This can find a similar landscape or framing, even with a different subject.",
+          "control": "source-similar",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Check the match",
+          "instruction": "Select a result to see that frame in Source. Compare the subject, camera angle and direction of movement before using it.",
+          "detail": "The score describes visual similarity. It cannot tell whether two people are the same or the action continues naturally across the cut.",
+          "control": "source-similar",
+          "panel": "Source",
+          "need": "media"
+        }
+      ]
+    },
+    {
+      "id": "add-music",
+      "label": "Add music under a video",
+      "question": "How do I add music to my video?",
+      "panel": "Toolbar",
+      "control": "import",
+      "steps": [
+        {
+          "label": "Bring in the recording",
+          "instruction": "Choose Import and pick a music or sound file you can use. Leave it in Media without appending if you want to choose where it starts.",
+          "detail": "Music sits on its own sound track so the speaker can stay on another. If the file is already in Media, continue without importing a second copy."
+        },
+        {
+          "label": "Choose where it goes",
+          "instruction": "Click the time ruler above the tracks where the new shot should begin. Look for the vertical line at that moment.",
+          "detail": "The timeline playhead sets the destination. The separate controls in Source will choose which part of a recording goes there. In an empty project, leave the playhead at the start.",
+          "control": "ruler",
+          "panel": "Timeline"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In Media, click the play rectangle on your music file, or Source in Details. If its own viewer is already open, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Open the recording",
+          "instruction": "In the Media Bin, click Source on your music file. If you can already see the recording in Source, continue.",
+          "detail": "Source lets you inspect one recording before using it. The big viewer still shows the timeline. If your file is hidden, clear the search and choose All.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Leave the voice alone",
+          "instruction": "Choose an unlocked sound track with space, such as A2. Check that the voice is on a separate track. Use In and Out to shorten the music.",
+          "detail": "The destination matters. Putting a song over existing speech on the same track can replace it. A separate row lets you hear and adjust both recordings.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "See the edit before saving",
+          "instruction": "Turn on Preview edits before applying near the top of Source. Leave this on while you try the placement buttons.",
+          "detail": "Studio will show a proposed edit before it is applied. Check the frames, tracks and timing. Cancel if any existing material would be covered or moved by mistake.",
+          "control": "source-preview",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Add it to empty space",
+          "instruction": "Preview Overwrite on the empty track. Check the whole range is free before applying. Cancel if another clip would be covered.",
+          "detail": "Using a free track under the picture keeps the scene and dialogue in place. If the range will not fit, shorten it or pick another track.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media"
+        },
+        {
+          "label": "Listen to the words",
+          "instruction": "Play the part where music and speech overlap. If the words are hard to hear, ask how to lower the music or duck it under speech.",
+          "detail": "Ducking means lowering the music only while someone speaks. Start with a comfortable listening volume and check the result on headphones and speakers.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "proxies",
+      "label": "Make playback smoother",
+      "question": "How do I create proxies?",
+      "panel": "Tools",
+      "control": "proxies",
+      "steps": [
+        {
+          "label": "Choose heavy recordings",
+          "instruction": "In Batch proxies, choose All media or 1080p and up. Tick the video takes that pause or stutter when you play them.",
+          "detail": "A proxy is a smaller viewing copy. It takes extra disk space but can be easier to play. Keep each original accessible for the final export."
+        },
+        {
+          "label": "Make smaller copies",
+          "instruction": "Click Queue selected. Wait for Ready beside a recording. If it fails, check free disk space and reconnect the original before Retry.",
+          "detail": "You can continue editing while the queue works. Cancel remaining lets the current item finish. For a quick test, choose just one recording first."
+        },
+        {
+          "label": "Switch the viewer",
+          "instruction": "Click Proxy above the viewer. Play the same passage again. Choose Orig to check fine detail or judge color.",
+          "detail": "Proxy changes playback only. Checked master exports still read the originals. Switching back is useful when judging sharpness, noise and small lettering.",
+          "control": "proxy-mode",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Switch playback",
+          "instruction": "Turn on Play back with proxies. Play the same passage again. Switch it off to check fine detail or judge color.",
+          "detail": "Proxy changes playback only. Checked master exports still read the originals. Switching back is useful when judging sharpness, noise and small lettering.",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "relink",
+      "label": "Reconnect missing footage",
+      "question": "How do I relink missing files?",
+      "panel": "Media",
+      "control": "media",
+      "steps": [
+        {
+          "label": "Find offline recordings",
+          "instruction": "Open Media. If you see Locate offline assets with a count, click it and choose the folder that now contains your originals.",
+          "detail": "Reconnect any external drive first. If Studio asks for access, check the folder before granting it. If Locate is absent, Studio has no missing originals listed. Continue to check playback.",
+          "control": "relink",
+          "editor": "mac"
+        },
+        {
+          "label": "Find offline recordings",
+          "instruction": "If you see Locate offline media near the top, click it and choose the folder that contains the original recordings. Otherwise continue.",
+          "detail": "Reconnect any external drive first. If Studio asks for access, check the folder before granting it. If Locate is absent, Studio has no missing originals listed. Continue to check playback.",
+          "control": "relink",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Check which files returned",
+          "instruction": "Look in Media for the missing pictures. If something is still offline, find the original recording, even if another file has the same name.",
+          "detail": "Studio checks file contents before reconnecting. A new export can look identical but contain different data. Search an original backup or drive before importing duplicates.",
+          "control": "media-filter",
+          "panel": "Media"
+        },
+        {
+          "label": "Check a recovered moment",
+          "instruction": "Move the line above a recovered clip and play it. Listen for sync. Check another shot from the same drive before exporting.",
+          "detail": "Reconnecting points the existing edit back to its recording. Your cuts and trims should still be there. Leave that drive available for export.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    }
+  ]
+}

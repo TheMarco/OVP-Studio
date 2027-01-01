@@ -841,6 +841,26 @@ impl SessionHost {
         Ok(())
     }
 
+    /// Read-only clip templates at the timeline origin for an editor drag.
+    /// The editor chooses a track and a time, then submits place operations
+    /// through the normal transaction path, including its overlap checks.
+    pub fn prepare_asset_placement(
+        &self,
+        grant: &Grant,
+        branch: &str,
+        expected: i64,
+        asset_id: &str,
+    ) -> OvpResult<Transaction> {
+        let head = self.snapshot(grant, None, branch)?;
+        if head.revision != expected {
+            return Err(OvpError::new(
+                ErrorCode::RevisionConflict,
+                "The cut changed. Drag the media again.",
+            ));
+        }
+        append::template(&head, branch, asset_id)
+    }
+
     /// Both editors append through the same exact frame/sample calculation.
     pub fn append_asset(
         &self,

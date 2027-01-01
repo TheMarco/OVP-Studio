@@ -1,7 +1,10 @@
 import SwiftUI
 
 struct SidebarPanelsView: View {
+    @AppStorage("ovp.mediaPool.layout") private var poolLayout: MediaPoolLayout = .grid
+    @State private var visibleAsset: String?
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +37,7 @@ struct SidebarPanelsView: View {
             .background(StudioTheme.bgVoid)
             .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
 
+            if let guideBar, store.activeSidebarTab != .captions { guideBar.card() }
             Group {
                 switch store.activeSidebarTab {
                 case .media:
@@ -41,11 +45,11 @@ struct SidebarPanelsView: View {
                         SourcePanel(store: store, viewer: store.sourceViewer)
                     } else { mediaPoolPanel }
                 case .tools:      EditorialPanel(store: store)
-                case .captions:   CaptionsPanel(store: store)
+                case .captions:   CaptionsPanel(store: store, guideBar: guideBar)
                 case .transcript: transcriptPanel
                 case .effects:    effectsBrowserPanel
                 case .cuts:       CutsPanel(store: store)
-                case .history:    historyPanel
+                case .history:    historyPanel.helpSpotlight("history")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,7 +80,7 @@ struct SidebarPanelsView: View {
     private func filteredAssets(_ p: ProjectModel) -> [String] {
         let viewer = store.sourceViewer
         let used = ["Used", "Unused"].contains(viewer.filter) ? usedAssets(p) : []
-        return p.assets.keys.sorted().filter { id in
+        return p.assets.keys.filter { id in
             guard let a = p.assets[id] else { return false }
             switch viewer.filter {
             case "Used" where !used.contains(id), "Unused" where used.contains(id),
@@ -85,6 +89,9 @@ struct SidebarPanelsView: View {
             }
             let fields = [a.name, id, a.bin, a.tags] + a.favorites.map { $0.label }
             return viewer.query.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(viewer.query) }
+        }.sorted { lhs, rhs in
+            let order = (p.assets[lhs]?.name ?? lhs).localizedStandardCompare(p.assets[rhs]?.name ?? rhs)
+            return order == .orderedSame ? lhs < rhs : order == .orderedAscending
         }
     }
 
@@ -95,7 +102,7 @@ struct SidebarPanelsView: View {
                 Button("Choose history storage (2 GiB)") { store.chooseHistoryStorage() }.padding(6)
             }
             if let offline = store.inspect?.offlineAssets, !offline.isEmpty {
-                Button("Locate \(offline.count) offline assets…") { store.recoverFolder() }.padding(6)
+                Button("Locate \(offline.count) offline assets…") { store.recoverFolder() }.padding(6).helpSpotlight("relink")
             }
             HStack {
                 Text("MEDIA POOL (\(store.project?.assets.count ?? 0))")
@@ -118,16 +125,18 @@ struct SidebarPanelsView: View {
                 Picker("Show", selection: $viewer.filter) {
                     ForEach(["All", "Used", "Unused", "Favorites"], id: \.self) { Text($0) }
                 }.labelsHidden().frame(width: 90)
-            }.padding(6).controlSize(.small)
+            }.padding(6).controlSize(.small).helpSpotlight("media-filter")
+            Picker("Media Pool view", selection: $poolLayout) {
+                ForEach(MediaPoolLayout.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .helpSpotlight("media")
+            .padding(.horizontal, 7).padding(.bottom, 4)
             ScrollView {
                 VStack(spacing: 8) {
-                    if let proj = store.project {
-                        ForEach(filteredAssets(proj), id: \.self) { aid in
-                            if let asset = proj.assets[aid] {
-                                assetCard(assetId: aid, asset: asset)
-                            }
-                        }
-                    }
+                    if let project = store.project { mediaItems(project) }
 
                     // BS.1770-4 Loudness Analysis Card
                     if let aud = store.audioAnalysis {
@@ -172,6 +181,63 @@ struct SidebarPanelsView: View {
                 }
                 .padding(8)
             }
+            .scrollPosition(id: $visibleAsset, anchor: .top)
+        }
+    }
+
+    @ViewBuilder
+    private func mediaItems(_ project: ProjectModel) -> some View {
+        let ids = filteredAssets(project)
+        if ids.isEmpty {
+            if project.assets.isEmpty {
+                Label("Import a file, then drag it onto the timeline.", systemImage: "film")
+                    .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+            } else {
+                Text("No matches. Try another search or filter.")
+                    .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+            }
+        } else {
+            let items = ForEach(ids, id: \.self) { id in
+                if let asset = project.assets[id] {
+                    Group {
+                        if poolLayout == .details {
+                            assetCard(assetId: id, asset: asset)
+                        } else {
+                            CompactPoolItem(store: store, assetId: id, asset: asset, grid: poolLayout == .grid)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onDrag { store.poolItemProvider(id) } preview: {
+                        Label(asset.name, systemImage: "plus.rectangle.on.rectangle")
+                            .lineLimit(1).truncationMode(.middle).frame(maxWidth: 180)
+                            .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .help("\(asset.name)\nDrag to an empty space on the timeline or use + to append.")
+                    .contextMenu {
+                        Button("Open in Source") { store.sourceViewer.open(id, store: store) }
+                        Button("Append to Timeline") { store.appendAssetToTimeline(assetId: id) }
+                        if asset.streams.values.contains(where: { $0.kind == "video" }) {
+                            Button("Generate Proxy") { store.generateProxy(assetId: id) }
+                                .disabled(store.generatingProxyAssets.contains(id) || store.proxyReadyByAsset[id] == true)
+                        }
+                        if poolLayout != .details {
+                            Button("Show Details") {
+                                poolLayout = .details
+                                visibleAsset = id
+                            }
+                        }
+                    }
+                }
+            }
+            if poolLayout == .grid {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 7)], alignment: .leading, spacing: 10) {
+                    items
+                }.scrollTargetLayout()
+            } else {
+                LazyVStack(spacing: poolLayout == .list ? 0 : 8) { items }
+                    .scrollTargetLayout()
+            }
         }
     }
 
@@ -211,7 +277,7 @@ struct SidebarPanelsView: View {
                     .lineLimit(1)
                 Spacer()
                 Button("Source") { store.sourceViewer.open(assetId, store: store) }
-                    .controlSize(.small).help("View this source and mark a range")
+                    .controlSize(.small).help("View this source and mark a range").helpAction("open-source")
                 Button {
                     store.appendAssetToTimeline(assetId: assetId)
                 } label: {
@@ -222,7 +288,7 @@ struct SidebarPanelsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Append \(asset.name) to timeline")
                 .accessibilityHint("Adds this asset to the end of a compatible track")
-                .help("Append Asset to Timeline")
+                .help("Append Asset to Timeline").helpAction("append")
             }
 
             if asset.assumedColor {
@@ -328,6 +394,7 @@ struct SidebarPanelsView: View {
                     .tint(StudioTheme.studioBlue)
                     .controlSize(.small)
                     .disabled(store.isTranscribing)
+                    .helpSpotlight("script-record")
 
                     Button {
                         store.importTranscriptPanel()
@@ -337,6 +404,7 @@ struct SidebarPanelsView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .helpSpotlight("script-file")
                 }
 
                 Button {
@@ -354,6 +422,7 @@ struct SidebarPanelsView: View {
                 if !store.transcriptWords.isEmpty {
                     TextField("Filter words…", text: $store.transcriptSearch)
                         .textFieldStyle(.roundedBorder)
+                        .helpSpotlight("script-find")
                         .font(.system(size: 10.5))
                 }
             }
@@ -507,6 +576,7 @@ struct SidebarPanelsView: View {
                                         }
                                         .fixedSize()
                                         .controlSize(.mini)
+                                        .helpAction("history-options")
                                     }
                                 }
                                 Text(rc.transactionId)
@@ -617,7 +687,7 @@ private struct CutsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Cuts").font(.system(size: 15, weight: .semibold))
-                Text("Viewing " + CutName.display(store.activeBranch)).bold()
+                Text("Viewing " + CutName.display(store.activeBranch)).bold().helpSpotlight("cut-view")
                 Text(store.originalAgentAccess
                      ? "Agents with permission can work on Original and their own drafts."
                      : "Original access is paused. If an agent created this cut, it can keep working here.")
@@ -637,17 +707,24 @@ private struct CutsPanel: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
                         .foregroundStyle(StudioTheme.bgVoid)
                         .background(StudioTheme.studioCyan, in: RoundedRectangle(cornerRadius: 5))
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).helpSpotlight("cut-create")
 
-                cutRow("main")
-                ForEach((store.inspect?.branches ?? []).filter { $0 != "main" }, id: \.self) { cut in
-                    cutRow(cut)
-                }
+                VStack(alignment: .leading, spacing: 10) {
+                    cutRow("main")
+                    let alternates = (store.inspect?.branches ?? []).filter { $0 != "main" }
+                    if !alternates.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(alternates, id: \.self) { cut in
+                                cutRow(cut)
+                            }
+                        }.helpSpotlight("cut-alternates")
+                    }
+                }.helpSpotlight("cut-versions")
             }
             .font(.system(size: 11))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(11)
-        }
+        }.helpViewport()
     }
 
     private func cutRow(_ cut: String) -> some View {
@@ -694,5 +771,133 @@ private struct CutsPanel: View {
         .padding(10)
         .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? StudioTheme.studioCyan : StudioTheme.border))
+    }
+}
+
+enum MediaPoolLayout: String, CaseIterable {
+    case grid = "Grid"
+    case list = "List"
+    case details = "Details"
+}
+
+private struct CompactPoolItem: View {
+    let store: StudioStore
+    let assetId: String
+    let asset: AssetModel
+    let grid: Bool
+
+    private var visual: String? {
+        asset.streams.keys.filter { asset.streams[$0]?.kind == "video" }.min()
+            ?? asset.streams.keys.filter { asset.streams[$0]?.kind == "still" }.min()
+    }
+
+    private var duration: String {
+        guard let seconds = asset.streams.values.compactMap({ $0.duration?.seconds }).max(),
+              let total = Int(exactly: seconds.rounded()), total >= 0 else {
+            return asset.streams.values.contains { $0.kind == "still" } ? "Still" : "–"
+        }
+        if seconds < 10 { return String(format: "%.1fs", seconds) }
+        return total >= 3600
+            ? String(format: "%ld:%02ld:%02ld", total / 3600, total / 60 % 60, total % 60)
+            : String(format: "%ld:%02ld", total / 60, total % 60)
+    }
+
+    private var icon: String {
+        guard let visual else { return "waveform" }
+        return asset.streams[visual]?.kind == "still" ? "photo" : "film"
+    }
+
+    private var thumbnail: some View {
+        Color.black.opacity(0.86)
+            .aspectRatio(16/9, contentMode: .fit)
+            .overlay {
+                if let visual, let image = store.thumbnails["\(assetId):\(visual)"] {
+                    Image(nsImage: image).resizable().scaledToFit()
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: grid ? 18 : 11))
+                        .foregroundStyle(visual == nil ? Color.mint : Color.white.opacity(0.7))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if grid {
+                    Text(duration).font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white).padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3)).padding(3)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: grid ? 4 : 2))
+            .accessibilityHidden(true)
+    }
+
+    private var name: some View {
+        Text(verbatim: asset.name)
+            .lineLimit(1).truncationMode(.middle)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(StudioTheme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("\(asset.name), \(duration)")
+    }
+
+    @ViewBuilder private var status: some View {
+        if asset.assumedColor {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(StudioTheme.pendingAmber)
+                .help("Color assumed from incomplete tags")
+                .accessibilityLabel("Color assumed")
+        }
+        if store.generatingProxyAssets.contains(assetId) {
+            ProgressView().controlSize(.mini).accessibilityLabel("Generating proxy")
+        } else if store.proxyReadyByAsset[assetId] == true {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioTheme.studioCyan)
+                .accessibilityLabel("Proxy ready").help("ProRes proxy ready")
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 2) {
+            Button { store.sourceViewer.open(assetId, store: store) } label: {
+                Image(systemName: "play.rectangle").frame(width: 19, height: 20).contentShape(Rectangle())
+            }
+            .foregroundStyle(grid ? Color.white : StudioTheme.textSecondary)
+            .help("Open in Source").helpAction("open-source").accessibilityLabel("Open \(asset.name) in Source")
+            Button { store.appendAssetToTimeline(assetId: assetId) } label: {
+                Image(systemName: "plus.square.fill").frame(width: 19, height: 20).contentShape(Rectangle())
+            }
+            .foregroundStyle(grid ? Color.mint : StudioTheme.studioCyan)
+            .help("Append to timeline").helpAction("append").accessibilityLabel("Append \(asset.name) to timeline")
+        }
+        .font(.system(size: 12, weight: .semibold)).buttonStyle(.plain)
+    }
+
+    var body: some View {
+        if grid {
+            VStack(alignment: .leading, spacing: 4) {
+                thumbnail
+                    .overlay(alignment: .topLeading) {
+                        if asset.assumedColor || store.generatingProxyAssets.contains(assetId) || store.proxyReadyByAsset[assetId] == true {
+                            HStack(spacing: 3) { status }
+                                .font(.caption).padding(2)
+                                .background(StudioTheme.bgPanel, in: RoundedRectangle(cornerRadius: 3)).padding(3)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        actions.background(.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 4)).padding(3)
+                    }
+                name
+            }
+        } else {
+            HStack(spacing: 5) {
+                thumbnail.frame(width: 34)
+                name
+                status
+                Text(duration).monospacedDigit().foregroundStyle(StudioTheme.textSecondary)
+                    .fixedSize()
+                actions
+            }
+            .font(.system(size: 10))
+            .frame(height: 29)
+            .overlay(alignment: .bottom) { Divider() }
+        }
     }
 }

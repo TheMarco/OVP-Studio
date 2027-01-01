@@ -22,6 +22,7 @@ final class StudioWorkspace {
     private(set) var active: StudioStore?
     private(set) var recent: [RecentProject]
     var message: String?
+    var showingHelp = false
     var current: StudioStore { active ?? home }
 
     init(defaults: UserDefaults = .standard, connectAgents: Bool = true) {

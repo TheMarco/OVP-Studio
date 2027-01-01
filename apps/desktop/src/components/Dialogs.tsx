@@ -246,6 +246,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
 
   return (
     <NativeModal open onClose={() => onClose(!!preflightError)} busy={!!busy} title="Checked Master & Interchange Export">
+      <div data-guide-host="export"/>
       <form onSubmit={e => { e.preventDefault(); void exportMaster(); }}>
         <div className="dialog-body">
           {preflight ? (
@@ -272,13 +273,14 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
               : <div className="card">Checking project media…</div>
           )}
 
-          {client.isTauri&&marks&&<label><input type="checkbox" checked={marked} disabled={!!busy} onChange={e=>setMarked(e.target.checked)}/> Render In to Out · f{marks[0]}–{marks[1]-1} inclusive</label>}
+          {client.isTauri&&marks&&<label data-help="delivery-range"><input type="checkbox" checked={marked} disabled={!!busy} onChange={e=>setMarked(e.target.checked)}/> Render In to Out · f{marks[0]}–{marks[1]-1} inclusive</label>}
+          {client.isTauri&&!marks&&<small data-help="delivery-range">Full movie. To export a section, close Export and mark In and Out.</small>}
           <div className="field-group">
             <label htmlFor="export-preset" className="field-label">
               Delivery Preset
             </label>
             <select
-              id="export-preset"
+              id="export-preset" data-help="delivery-preset"
               className="select-input"
               value={preset}
               disabled={!!busy}
@@ -325,7 +327,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
                   type="button"
                   className="btn btn-sm"
                   disabled={!!busy}
-                  onClick={() => void chooseMaster().catch(reason => setError(mediaMessage(reason)))}
+                  data-help="delivery-file" onClick={() => void chooseMaster().catch(reason => setError(mediaMessage(reason)))}
                 >
                   Browse…
                 </button>
@@ -333,7 +335,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             </div>
           </div>
 
-          <div className="card">
+          <div className="card" data-help="delivery-interchange">
             <div className="card-title-row">
               <span className="panel-title">Editorial interchange</span>
             </div>
@@ -373,8 +375,8 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             </div>
           )}
         </div>
-        {client.isTauri&&<div className="card">
-          {client.renderAudio&&<div className="card-title-row">
+        {client.isTauri&&<div className="card" data-help="delivery-jobs">
+          {client.renderAudio&&<div className="card-title-row" data-help="delivery-audio">
             <select aria-label="Queued audio source" value={selectedAudio} onChange={e=>selectAudio(+e.target.value)}>
               {wavOptions.map((opt,i)=><option key={i} value={i}>{opt.label}</option>)}
             </select>
@@ -387,8 +389,8 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             {job.state==='failed'&&<button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>void drain([job])}>Retry</button>}
             <button type="button" className="btn btn-sm" disabled={!!busy} onClick={()=>setDeliveries(list=>list.filter(x=>x!==job))}>Remove</button>
           </div>)}
-          <button className="btn btn-sm" type="button" disabled={!!busy||!preflight||!!incompatible} onClick={()=>void enqueue()}>Add to queue…</button>
-          <button className="btn btn-sm" type="button" disabled={!!busy||!deliveries.some(j=>j.state==='queued')} onClick={()=>void drain(deliveries.filter(j=>j.state==='queued'))}>Run queue</button>
+          <button className="btn btn-sm" type="button" data-help="delivery-add" disabled={!!busy||!preflight||!!incompatible} onClick={()=>void enqueue()}>Add to queue…</button>
+          <button className="btn btn-sm" type="button" data-help="delivery-run" disabled={!!busy||!deliveries.some(j=>j.state==='queued')} onClick={()=>void drain(deliveries.filter(j=>j.state==='queued'))}>Run queue</button>
         </div>}
         <div className="dialog-footer">
           {busy === 'master' && <>
@@ -396,7 +398,7 @@ export function ExportDialog({ sequence, storageKey, client, sequenceId, format,
             {client.cancelExport && <button type="button" className="btn"
               onClick={() => void client.cancelExport!().catch(reason => setError(mediaMessage(reason)))}>Cancel export</button>}
           </>}
-          <button type="submit" className="btn btn-primary" disabled={!!busy || !preflight || !!incompatible}>
+          <button type="submit" data-help="delivery-render" className="btn btn-primary" disabled={!!busy || !preflight || !!incompatible}>
             {busy === 'master' ? 'Rendering master…' : client.isTauri && !confirmed ? 'Save master as…' : 'Render master'}
           </button>
         </div>
@@ -477,6 +479,7 @@ export function ImportDialog(props: {
 
   return (
     <NativeModal open={props.open} onClose={props.onClose} busy={busy} title="Import Media">
+      <div data-guide-host="import"/>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -493,7 +496,7 @@ export function ImportDialog(props: {
               <input id="import-path" type="text" className="text-input mono" style={{ flex: 1 }}
                 value={mediaPath} disabled={busy} onChange={(e) => selectPath(e.target.value)} required />
               {isTauriEnv() && (
-                <button type="button" className="btn btn-sm" disabled={busy}
+                <button type="button" className="btn btn-sm" data-help="import-select" disabled={busy}
                   onClick={async () => {
                     try {
                       const picked = await openFileDialog({ multiple: true, title: 'Add files to Media' });

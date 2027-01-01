@@ -1,7 +1,31 @@
 import SwiftUI
 
 struct ProjectWorkspaceView: View {
+    @State private var guide: GuidedHelp?
     @Bindable var workspace: StudioWorkspace
+
+    private var guideBar: HelpGuideBar? {
+        guard let guide, !workspace.showingHelp, let store = workspace.active else { return nil }
+        let away = !guide.isShowing(in: store)
+        return HelpGuideBar(guide: guide,
+                            preparation: away ? "Return to \(guide.panel) to follow this step." : guide.preparation(in: store),
+                            observation: guide.step.checks == nil || store.playing ? nil : store.sequence.flatMap {
+                                guide.playbackCheck(in: $0, frame: store.currentFrame)
+                            },
+                            move: { offset in
+                                self.guide?.move(by: offset)
+                                if let next = self.guide, next.panel != guide.panel || !next.isShowing(in: store) {
+                                    AskStudioModel.reveal(next.panel, in: store)
+                                }
+                            },
+                            back: { workspace.showingHelp = true }, done: { self.guide = nil },
+                            showPanel: away ? { AskStudioModel.reveal(guide.panel, in: store) } : nil)
+    }
+
+    private var spotlight: String? {
+        guard !workspace.showingHelp, let guide, let store = workspace.active, guide.isShowing(in: store) else { return nil }
+        return guide.spotlight(in: store)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +43,7 @@ struct ProjectWorkspaceView: View {
                 .padding(10).background(StudioTheme.dangerRed.opacity(0.2))
             }
             if let store = workspace.active {
-                StudioRootView(store: store)
+                StudioRootView(store: store, guideBar: guideBar)
                     .id(ObjectIdentifier(store))
                     .onChange(of: store.activeBranch) { workspace.rememberCut() }
             } else {
@@ -27,6 +51,34 @@ struct ProjectWorkspaceView: View {
             }
         }
         .background(StudioTheme.bgVoid)
+        .environment(\.helpSpot, spotlight)
+        .sheet(isPresented: $workspace.showingHelp) {
+            AskStudioView(store: workspace.active, resuming: guide) { next in guide = next }
+                .onAppear { guide = nil }
+        }
+        .onChange(of: workspace.active?.showSettingsSheet) { _, open in
+            if open == true { guide?.didOpenSheet("settings") }
+        }
+        .onChange(of: workspace.active?.showExportSheet) { _, open in
+            if open == true { guide?.didOpenSheet("export") }
+        }
+        .onChange(of: workspace.active?.showPairingSheet) { _, open in
+            // Help stays out of every live permission decision.
+            if open == true, workspace.active?.agentRequests.isEmpty == true {
+                guide?.didOpenSheet("connect")
+            }
+        }
+        .onChange(of: workspace.active?.showShaderSheet) { _, open in
+            if open == true { guide?.didOpenSheet("shaders") }
+        }
+        .onChange(of: workspace.active?.workspaceMode) { _, mode in
+            if (guide?.panel == "Color" && mode != .color)
+                || (guide?.target.control == "edit-mode" && mode == .edit) {
+                guide = nil
+            }
+        }
+        .onChange(of: workspace.active?.selfID) { guide = nil; workspace.showingHelp = false }
+        .onChange(of: workspace.active?.activeBranch) { guide = nil; workspace.showingHelp = false }
     }
 }
 
@@ -51,7 +103,7 @@ private struct ProjectTabs: View {
                         }
                         Button { workspace.newPanel() } label: {
                             Image(systemName: "plus").frame(width: 30, height: 30).contentShape(Rectangle())
-                        }.help("New Project (⌘N)").accessibilityLabel("New Project")
+                        }.help("New Project (⌘N)").accessibilityLabel("New Project").helpSpotlight("project-new")
                     }
                 }
                 .onChange(of: workspace.active?.selfID, initial: true) { _, value in
@@ -59,12 +111,15 @@ private struct ProjectTabs: View {
                 }
             }
             Button { workspace.openPanel() } label: { Label("Open…", systemImage: "folder") }
-                .help("Open Project (⌘O)").accessibilityLabel("Open Project")
+                .help("Open Project (⌘O)").accessibilityLabel("Open Project").helpSpotlight("project-open")
             if let store = workspace.active {
                 Divider().frame(height: 17)
                 Button { store.openProjectSettings() } label: {
                     Label("Project Settings", systemImage: "gearshape")
-                }
+                }.helpSpotlight("settings")
+                Button { workspace.showingHelp = true } label: {
+                    Label("Ask Studio", systemImage: "questionmark.circle")
+                }.help("Ask Studio (⌘J)")
             }
         }
         .font(.system(size: 11, weight: .medium))
@@ -73,6 +128,7 @@ private struct ProjectTabs: View {
         .padding(.horizontal, 11)
         .frame(height: 39)
         .background(StudioTheme.bgVoid)
+        .helpSpotlight("project-tabs")
     }
 
     private func projectTab(_ tab: StudioStore) -> some View {
@@ -141,7 +197,8 @@ private struct RecentProjectsView: View {
                     action("New Project", "plus", primary: true) { workspace.newPanel() }
                     action("Open Project", "folder") { workspace.openPanel() }
                     action("Open Demo", "play.rectangle") { workspace.openDemo() }
-                }.padding(.horizontal, 43).padding(.top, 34)
+                    action("Ask Studio", "questionmark.circle") { workspace.showingHelp = true }
+                }.padding(.horizontal, 43).padding(.top, 18)
                 Spacer()
                 Button("About OVP Studio") { AboutStudioPanel.shared.present() }
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.68))

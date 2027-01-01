@@ -1,0 +1,82 @@
+agent-recovery	Revert mix	Keep my video cuts but take out the audio work my agent did
+agent-recovery	Revert mix	How do I remove just the mix changes a connected agent made and keep the trim?
+dynamic-loudness	Apply leveling	My voice recording is loud one moment and quiet the next. What should I try?
+ducking	voice clip	How can I hear the dialogue better without turning the entire soundtrack down?
+trim-tools	Ripple	My trim leaves a hole. How do I bring everything after it earlier?
+review	Connect Agent	How do I connect Codex so it can work on a draft?
+voiceover	Voiceover	How do I record a voice over?
+media-transitions	transparen	How do I make a wipe with a PNG, and what happens with transparency?
+clip-usage	Find clip usage	How can I tell where else the same take appears?
+keys	Press B	How do I cut a clip at the current position?
+stems	Track WAV	Can I export a separate wav for one track?
+trim-tools	Close gap before	How can I get rid of the gap before a selected clip?
+keys	Press B	What letter splits my footage?
+review	Pause	How do I stop the next agent change?
+agent-recovery	Compare task	How do I see all work done during that run?
+agent-recovery	Restore checkpoint	What does Restore checkpoint do?
+review	Trusted	Is there a way to keep the agent from touching my original cut?
+agent-recovery	independent	Can I reverse a bot edit without erasing my own changes?
+review	Disconnect	How do I kick an agent off this project?
+dynamic-loudness	pause	Will leveling crank up the room tone between sentences?
+relink	Relink	My source drive letter changed and the files are missing
+music-fit	Check fit	Can I shorten a song to match the pictures?
+copy-keys	Paste at playhead	How do I put the same motion curve on another shot?
+sync	Waveform	I have a camera track and good audio from a field recorder. How do I line them up?
+practice-captions	Import	How do I load captions someone sent as SRT?
+range-export	In and Out	I want a movie of only the part between my marks
+trim-tools	Slip	I need to replace the frames in a shot without changing its length
+trim-tools	Roll	Can I shift the cut point and keep the total runtime?
+proxies	Batch proxies	My computer struggles with these huge camera originals. What will help?
+queue	Retry	Can I restart one failed export without doing the rest again?
+background-preview	Clear all project previews	Can I clear out the previews I rendered?
+keys	Editing shortcuts	Where can I change my key bindings?
+timeline-zoom	Tracks	I'm in Accessible List and can't find the zoom bar
+appearance	Appearance	Does the Mac UI have a light theme?
+interchange	Premiere	Can I bring in a Premiere sequence?
+review	Reinstall	I moved the app and my Codex connection broke
+color	Temp and Tint	how do I do color grading?
+color	Lift for shadows	How do I grade a clip on Mac?
+color	color.grade	How do I grade a clip on Windows?
+color-lut	LUT Mix	How do I apply a .cube file?
+place-media	both outlines	How do I drag a video from the Media Pool to the timeline on Mac?
+place-media	Append to Timeline	How do I add footage to the timeline on Windows?
+media-layout	List	How can I see more files in the Mac Media Pool?
+move-clip	00:00:00:00	How do I move the clip to the beginning of the timeline on my Mac?
+undo	Command-Z	How do I undo?
+transitions	Dissolve	How do I crossfade two video clips?
+overlay-video	core.transform	How do I do picture in picture?
+keyframe	diamond	How can I add a keyframe?
+volume	audio.gain	My voiceover is too quiet
+speed	core.timewarp	How can I change the speed of a video?
+transform	scale	How do I zoom into a shot?
+crop	core.crop	How do I crop a video?
+background-preview	Render preview	How do I make preview playback smoother?
+why-model	optional	Why would I install LFM3?
+why-model	manual	What is a local model?
+local-help	Explore LFM3	How do I download the model?
+help-license	commercial	Is the local model free?
+remove-model	Clear partial download	How can I cancel the model download?
+talk-to-studio	no built-in voice commands	Can I edit with my voice?
+ai-options	Connect Agent	Does this app use AI?
+review	Connect Agent	How do I enable an agent?
+review	Pause	How do I stop the agent?
+model-trouble	Clear partial download	Why won't the model download?
+model-trouble	Clear partial download	Why can't I install LFM3?
+background-preview	1,800 frames	How many preview frames can Studio keep?
+linked-sound	Disabled	How do I remove all sound from a shot?
+trim-tools	Close gap before	How do I remove the space before my first clip?
+transcribe	timed	How do I get subtitles automatically?
+help-privacy	on your device	Do questions go to a server?
+mov	.mov	How do I output a QuickTime file?
+still-frame	Still PNG	How can I export a single frame?
+manage-effects	Inspector	How can I remove an effect from a video clip?
+white-balance	bottom center	Where is white balance on Mac?
+white-balance	Temp a little right	What is white balance?
+white-balance	Tint a little right	Why do my whites look green?
+close-color	top left beside	How do I hide the color panel on Mac?
+color	color fades	How can I learn color grading?
+quick-start	New Project	I have no idea what to do
+playhead	line	What’s a playhead?
+playhead	row of time numbers	How do I move the play head?
+snapping	Press S	Which shortcut lets me turn off that magnetic drag?
+cut-middle	middle piece	How do I remove the middle of a clip?

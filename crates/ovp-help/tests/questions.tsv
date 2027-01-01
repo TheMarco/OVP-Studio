@@ -1,0 +1,650 @@
+install	What do I need to run this on an Apple silicon Mac?
+install	Do I need WebView2 on my Windows laptop?
+install	How do I install the deb on Ubuntu?
+whats-new	What changed in 0.9.0?
+upgrade	Can I upgrade without converting my old project?
+first-pass	How do I try North Atlantic?
+finder	Can I open a movie straight from Finder?
+missing-picture	No picture on Linux, what should I check?
+demo	How can I keep the changes to my demo?
+new-project	Where do I create a blank project?
+tabs	Can I have two projects open at once?
+settings	Where can I change the frame rate?
+settings	How do I switch to a 4K canvas?
+cuts,alternate	How do I make an alternate edit?
+alternate,cuts	I’d like to try a different ending without losing this one.
+import-files	Can I import several videos together?
+favorites	Where do I organize clips into bins?
+favorites	Can I save a favorite part of a take?
+clip-usage	How do I find all cuts using this take?
+clip-usage	Where else is this source used?
+proxies	Can I make lightweight copies to play back my 4K footage?
+proxies	How do I generate a proxy?
+relink	I moved the media to another drive and Studio can’t find it.
+relink	How can I relink offline files?
+source-modes	Insert versus overwrite, what changes?
+source-dialogue,captions	How can I search for a line of dialogue?
+visual-search	Can I find another shot that looks like this?
+trim-tools	What’s the difference between a slip and a slide?
+trim-tools	How do I ripple trim a shot?
+copy-edit	Can I copy just the grade from another clip?
+groups	How do I change just one copy of a group?
+keys	Which keyboard shortcut splits the clip?
+snapping	How do I turn off snapping?
+keys	Can I remap the blade shortcut?
+beat-edit	Can I cut every four beats?
+angles	How do I line up multiple cameras?
+camera-pass	Can I switch cameras while playing?
+scenes	Can I detect scene cuts in a flattened movie?
+background-preview	How do I render a busy section in advance?
+background-preview	Preview storage is full. How do I clear it?
+stabilize	Can I smooth out shaky handheld footage?
+stabilize	Where is optical flow?
+transitions	How do I add a dissolve?
+media-transitions	Can I use a PNG as a transition?
+media-transitions	Will a transparent area in my wipe turn black?
+templates	Can I save a title as a template?
+custom-easing	How do I adjust a Bezier curve?
+custom-easing	My animation stops abruptly. Where are the easing handles?
+copy-keys	How do I paste keyframes at the playhead?
+masks,tracking	Where do I draw a polygon mask?
+cue-edit	Does Studio read MCC or SCC captions?
+captions,practice-captions	Where do I import an SRT file?
+cue-edit	How do I fix subtitle timing?
+cue-edit	How do I change the language of my captions?
+passage	Can I cut out a spoken sentence using the transcript?
+voiceover	How do I record a voice-over?
+missing-take	Where did the recording go after the app crashed?
+sync	I clapped at the start. Can I align the external mic with the camera?
+sync	How do I sync audio automatically?
+dynamic-loudness	How do I bring quiet speech up without making loud lines too hot?
+dynamic-loudness	Where can I set a LUFS target?
+music-fit	How do I fit a song to the length of my edit?
+music-fit	Can the music end exactly with the picture?
+ducking	How can I make music softer whenever someone talks?
+ducking	How do I duck background music?
+ducking	How do I duck the music?
+clean	Can I clean up a noisy voice?
+mix	How can I route audio through a bus?
+stems,queue	Can I export separate WAVs for each track?
+portrait	Can I make a vertical version for my phone?
+portrait,settings	How do I make a 9:16 cut?
+motion,layers	How do I add a motion layer?
+afterglow	Where should I start with Afterglow?
+karaoke	Can I highlight the lyrics one word at a time?
+adjustments	Where can I add an adjustment layer?
+shaders	How do I share a shader I wrote?
+beats	How do I link glow to audio?
+masks,tracking	How can I track a moving mask?
+vision	Do I need to set up a local vision model?
+review	How do I connect Claude Code?
+review	Where do I pair Codex?
+review	Can I make my agent ask before editing Original?
+review	What does the Trusted setting allow?
+review	Can I pause an agent’s edits?
+review	Why is there a dotted outline on a clip?
+review	What does Targets changed mean?
+agent-same-cut	Can my agent mix the sound while I trim a clip?
+agent-same-cut	Can I talk to Studio in the promo?
+agent-recovery	How do I undo only the agent’s mix?
+agent-recovery	How can I roll back one AI task?
+agent-recovery	Will restoring a checkpoint also undo my edits?
+agent-first-cut,review	How do I preview an agent proposal?
+markers	How can I leave a note at one frame?
+review-files	Can I share review notes?
+range-export	How do I export only the marked range?
+presets,range-export	Can I output a ProRes movie?
+queue	Can I queue a few exports and restart later?
+interchange	Can I import a Premiere Pro project?
+interchange	How do I send a timeline via AAF?
+collect	How do I send a project and all media to someone else?
+collect	Will a collected copy include private cuts?
+missing-tools	Why is the tool I need missing?
+restore-revision	How do I restore an old revision?
+credits,workflow-credits	Which parts came from FilmCraft?
+workflow-credits	What did Kdenlive inspire?
+component-credits,credits	Where are the open source license notices?
+agent-recovery	I sent my assistant off to fix dialogue, can I undo everything it did in one go?
+agent-recovery	I was cutting while Claude changed the track. Can I back out just what Claude did?
+agent-same-cut	While I shorten the first shot, can Codex take 6 dB off my surf?
+review	What if I don't trust an agent with my original edit?
+review	Can the bot keep editing when I'm looking at its draft?
+agent-recovery	Is it safe to press Restore checkpoint?
+review	If I click Cancel does my previous work disappear?
+dynamic-loudness	The interview goes from whispering to shouting. Can I even it up?
+ducking	My score is drowning out the dialogue, what can I do?
+sync	My zoom recorder starts late. How can I match it to the camera audio?
+sync	Someone recorded the sound separately on a recorder. Can Studio align it?
+clean	My speaker is hard to hear over a hiss.
+voiceover	I need to narrate over the opening titles.
+music-fit	I have four minutes of music and a two minute cut. Can it shorten the song?
+relink	I renamed the folder containing the rushes, now they're offline
+interchange	I have a .prproj. Will that work here?
+interchange	How much will transfer to Resolve?
+media-transitions	Can I reveal one still with another image?
+media-transitions	The wipe has a different shape from my timeline, will the sides fill?
+custom-easing	How can I make the motion ease to a stop?
+copy-keys	How do I reuse one clip’s animation on a second shot?
+clip-usage	Before deleting this source how do I check which edits reference it?
+queue	My render failed halfway through. Do I have to start it over?
+collect	I want to hand my whole film to someone with another computer for more editing.
+portrait	How do I go from widescreen to a phone reel?
+playback,proxies	Playback on my laptop is dropping frames.
+background-preview	The little section with loads of effects won't play in real time.
+cameras,angles	Can I edit a scene recorded from three different angles?
+agent-recovery	So what does Revert mix keep?
+keys	What key makes a cut under the red line?
+snapping	Which shortcut lets me turn off that magnetic drag?
+stabilize	My hand held clip wobbles.
+source-dialogue	Find a quote before I put a take on the timeline.
+captions,practice-captions	Can I import my subtitles?
+cue-edit	Does Studio retain German in a TTML import?
+passage	I want to get rid of a word and the corresponding video.
+range-export	Do I have to render the entire timeline?
+stems,queue	My sound engineer wants the sound by itself.
+proxies	On this laptop my originals are too heavy. How do I switch to proxies?
+install	Does Studio run on an Intel Mac?
+silent-playback	How do I change the playback output?
+silent-playback	I DON'T hear any sound output.
+relink	I moved my media to an SSD and now it's offline.
+range-export	How do I export a movie to an SSD?
+queue	My export WON'T start
+agent-same-cut	Can I talk to Studio?
+timeline-zoom	How do I zoom back out?
+timeline-zoom	How do I zoom the timeline back out?
+timeline-zoom	Zooming back out
+color	How do I colour correct my footage?
+white-balance	How do I change the white balance?
+color	Where are the color wheels?
+exposure	How do I make the shot brighter?
+color-match	How do I match the colors between two shots?
+color-lut	Can I use a LUT?
+color-scopes	Where can I find the vectorscope?
+quick-start	What can this editor do?
+quick-start	I'd like to learn the basics.
+save-project	Where do I open a project?
+place-media	How do I drag an asset from my Media Pool to the timeline?
+place-media	Can I drop a take into free space?
+media-layout	Is there a compact grid view for all those media cards?
+media-layout	How can I see more files in Media?
+move-clip	How do I get a clip to the beginning of my timeline?
+move-clip	I can drag a clip right but not left
+remove-clip	How do I delete a clip?
+undo	How do I undo?
+undo	How do I undo my last change?
+tracks	How do I add a video track?
+speed	How do I slow a video down?
+transform	Can I zoom in on the picture?
+crop	How do I crop a video?
+overlay-video	How can I make a picture in picture?
+overlay-video	Can I insert B-roll?
+keyframe	How do I add a keyframe?
+transitions	How can I crossfade two video clips?
+transcribe	How do I transcribe speech?
+volume	How do I turn up the volume?
+fade-audio	How do I fade out music?
+ask-studio	Where can I get help?
+why-model	What does local model mean?
+why-model	Why do I need to download the model?
+local-help	How do I download the model?
+ai-options	Does this app use AI?
+help-license	Can I use LFM3 for a paid job?
+remove-model	How do I remove LFM3?
+talk-to-studio	Can I edit with my voice?
+review	How do I stop an AI agent?
+ai-options	Can I edit without an agent?
+local-help	How do I install LFM3?
+help-answers	How do I use the built-in manual without the LLM?
+model-trouble	Why isn't the LLM downloading?
+model-trouble	Why is the model download stuck?
+remove-model	How do I turn off AI in the help chat?
+linked-sound	How do I delete my audio without deleting my video?
+media-layout	Can I get a thumbnail view of my footage?
+watermark	How do I put a watermark on a picture?
+white-balance	Can I make this footage warmer?
+still-frame	Can I export just one frame?
+model-trouble	The model download keeps failing.
+model-trouble	How do I resume the model download?
+vision	How do I install the model dependencies?
+remove-clip	How do I delete a music clip?
+remove-clip	How do I delete a clip without leaving a gap?
+trim-tools	How do I remove a gap without deleting the clip?
+local-help	How do I restore the AI model I removed?
+remove-model	How do I stop the model download?
+model-trouble	Why does the model download stop?
+why-model	Can I use Ask Studio without downloading the model?
+model-trouble	How do I recover from a failed model download?
+model-trouble	Why can't I reinstall the model?
+remove-model	How do I stop the model download without losing my project?
+review	How do I restore Claude's connection?
+review	How do I get my agent connection back?
+help-privacy	How do I clear the AI chat?
+local-help	How do I restore the AI model without losing my edits?
+remove-model	How do I undo the AI model download?
+review	How do I restore Claude's access to edit my video?
+remove-model	How do I remove the AI model but keep my chat history?
+remove-model	How do I remove AI from the help chat?
+review	How do I restore Claude's edit access?
+review	How do I get my agent's edit access back?
+local-help	I deleted the AI model. How do I restore it?
+local-help	How do I restore the deleted AI model?
+model-trouble	How do I recover from an interrupted AI model download?
+help-privacy	How do I clear the history of my AI chat?
+help-privacy	How do I clear my AI help chats?
+local-help	I deleted the AI model. How do I get it back?
+local-help	How do I get back the AI model I deleted?
+remove-model	Can I remove the model and get my disk space back?
+help-privacy	How do I clear the AI model's chat history?
+import-files	How do I import files?
+stabilize	How do I stabilize a clip?
+local-help	How do I get the deleted AI model back?
+local-help	How do I get the AI model I deleted back?
+white-balance	as a video beginner I don't know what to do now. "start with white balance"? What / where ?
+white-balance	What is white balance?
+white-balance	Where is the Temp slider?
+white-balance	Why do my whites look green?
+close-color	Also how do I even get rid of that color grade panel at the bottom?
+close-color	How do I get back to Edit?
+close-color	How do I hide the color wheels without losing changes?
+color	Where is saturation?
+color	I am new to this, how do I grade a clip?
+quick-start	How do I make my first video?
+quick-start	I’m completely new to video editing
+quick-start	I am a complete beginner.
+quick-start	I've never edited a video before!
+quick-start	Where do I even start?
+quick-start	Please help me get started
+quick-start	I have no idea what to do
+quick-start	I'm lost
+quick-start	What do I do now?
+quick-start	What's next?
+playhead	What is a playhead?
+playhead	What is the vertical line on my timeline?
+playhead	How do I play my video?
+playhead	What is a track?
+place-media	How do I put a video on the timeline?
+clip-usage	Where did I use this clip?
+clip-usage	Where have I used this file?
+trim-tools	What does ripple mean?
+trim-tools	How do I slip a clip?
+move-clip	Why can't I drag my video to the left?
+keys	How do I cut my video in half?
+cut-middle	I want to cut out the middle.
+cut-middle	How do I remove the middle of my video?
+selection	How do I de-select everything?
+add-music	How do I add background music?
+ducking	The music is drowning out the person talking
+ducking	How do I hear the voice over the music?
+volume	Can I just turn this clip up?
+volume	How do I make my voice louder?
+volume	How do I lower just one clip?
+volume	I can barely hear her
+dynamic-loudness	The sound keeps jumping up and down
+dynamic-loudness	The volume is too quiet then too loud
+mute	I don't want any sound in this clip
+mute	Can you turn off the audio on one part?
+fade-audio	How do I fade the music at the end?
+fade-audio	The music stops suddenly
+voiceover	How do I hear myself record?
+voiceover	I want to talk over my video
+voiceover	Can I record myself reading my script?
+mute	How do I silence the whole track?
+sync	How do I line up my sound with the picture?
+sync	Why aren't the lips matching what I hear?
+clean	Can I remove the humming?
+music-fit	The song is longer than my clip
+mix	How do I balance the whole track?
+mix	What is a bus?
+volume	What does dB mean?
+volume	My voice is too quiet, how do I make it louder?
+volume	The audio is quiet. Can I make this recording louder?
+audio-balance	The music is too loud and my voice is too quiet
+volume	My voice is too quiet, it isn't loud enough
+audio-balance	The music is too quiet and my voice is too loud
+volume	My voice is not loud enough
+audio-balance	My voice is loud and the music is too quiet
+audio-balance	The music is too loud, my voice is too quiet
+audio-balance	My voice is quiet because the music is too loud
+audio-balance	The music isn't loud enough and my voice is too loud
+audio-balance	The music isn't too loud but my voice is too quiet
+audio-balance	The music is not too loud but my voice is too quiet
+audio-balance	The soundtrack wasn’t loud, but the voice was too quiet
+audio-balance	The music is so loud I can't hear my voice, it is too quiet
+audio-balance	I can't hear my voice when the music is too loud, it is too quiet
+audio-balance	The music is so loud that my voice is too quiet
+audio-balance	My voice is too quiet when the music is loud
+audio-balance	My voice is too loud over the music, which is too quiet
+audio-balance	I can not hear my voice when the music is too loud, it is too quiet
+audio-balance	I don't hear my voice when the music is too loud, it is too quiet
+audio-balance	How do I balance music and speech?
+audio-balance	The music is louder than my voice
+audio-balance	My voice is quieter than the music
+audio-balance	How do you want to balance the voice and music?
+ducking	Make the music quieter when someone talks
+exposure	How do I make my shot lighter
+exposure	It's way too dark, how do I fix that?
+exposure	The picture looks blown out
+transform	My phone video is on its side
+transform	Can I turn this shot the right way around
+transform	I need to straighten the horizon
+crop	How do I cut the black edges off
+crop	I only want to see the middle of the picture
+crop	I want to crop out the sides
+overlay-video	Can I make a small video in the corner?
+overlay-video	How can I make my face appear over a screen recording
+watermark	How do I overlay a logo
+templates	Can I have my company name in the corner
+manage-effects	How do I get rid of a filter?
+speed	I want a replay in slow motion
+stabilize	My video is shaky. Can I fix it?
+transitions	I want to make my clips blend into each other
+transitions	How do I fade one shot into another?
+transitions	What does needs six extra frames mean?
+transitions	My transition says it needs handles
+background-preview	My effects are lagging
+background-preview	Why is my preview so slow?
+portrait	Can I post this vertically on Instagram?
+color-match	Can I make my two shots look the same?
+scenes	I have one long movie can you find where the shots change?
+speed	Can I turn 10 minutes into one minute?
+portrait	How can I make a TikTok version?
+overlay-video	Can I add some B roll?
+mp4	How do I export my video to upload to YouTube?
+presets	What settings should I use for uploading to YouTube?
+portrait	How do I make a vertical video to upload to TikTok?
+transform	How do I position video on the right side?
+presets	What resolution should I use for uploading to YouTube?
+presets	What quality is best to upload to Vimeo?
+portrait	How do I make Reels to upload to Instagram?
+transform	My phone video isn't right side up
+transform	My video is not the right way up
+transform	How do I move my video to the top right?
+transform	How do I move the picture higher?
+transform	How do I move the picture up?
+transform	I need help rotating my video to the right
+transform	My video is rotated to the left
+transform	I'm zooming in on the right side of the picture
+transform	I'm shifting my video to one side
+transform	I'm repositioning the picture up.
+transform	How do I enlarge the right side of my picture?
+transform	Can I enlarge one side of the picture?
+templates	Can I put my name at the bottom of the video?
+templates	How do I put words on screen?
+templates	How do I write on the video?
+templates	Can I add an end card?
+keyframe	How do I make the text move?
+keyframe	How can I animate a title?
+keyframe	What does the little diamond do?
+keyframe	Can I make text slide in?
+fade-picture	How do I fade my video in from black?
+fade-picture	How do I fade to black at the end?
+fade-picture	Can I make a video see through?
+fade-audio	How do I fade my music out at the end?
+custom-easing	How do I make my animation less robotic?
+copy-keys	Can I copy the keys to another clip?
+layers	How can I put an arrow on my video?
+layers	How can I add a shape?
+adjustments	Can I darken the corners?
+adjustments	How do I put the same effect over several clips?
+beats	I want the glow to pulse to the music
+beats	Can you detect the beat of my song?
+beats	How do I mark beats in my music?
+karaoke	I want the words to light up one by one
+hide-face	How can I blur out a face?
+hide-face	I need to protect someone's identity
+templates	How do I load a saved title?
+templates	Can I reuse a title preset?
+templates	Where do I save a title preset?
+adjustments	How do I change the blend mode?
+adjustments	How can I blend two layers?
+masks	I only want to brighten one area
+masks	Can I draw around an object?
+masks	How do I feather the edges of a mask?
+remove-background	How do I get rid of the green background?
+remove-background	Can I key out a color?
+remove-background	How do I remove my green screen?
+tracking	Can I put a video on a phone screen?
+tracking	I want to follow a face
+tracking	Can I use an imported matte?
+vision	How can I install Vision?
+beat-edit	How can I cut in time with music?
+angles	How can I line up two angles?
+angles	Where do I set the camera offset?
+camera-pass	I want to switch cameras while playing
+camera-pass	How do I record switches?
+skill	Where can I open edl.json and song.json?
+skill	How do I run a visual quality check?
+shaders	How do I apply a shader?
+shaders	Where do I find Velvet Bloom?
+add-subtitles	How do I put captions on my video?
+transcribe	Can you generate captions automatically?
+transcribe	Can I turn speech into words?
+cue-edit	My subtitles are late
+cue-edit	How do I hide captions?
+cue-edit	Can I export an SRT?
+cue-edit	How do I correct subtitle text?
+cue-edit	What if the captions are out of sync?
+cue-edit	How do I highlight words in subtitles?
+cue-edit	How do I split a caption?
+passage	How can I take a sentence out of the video?
+passage	How do I remove a spoken passage using captions?
+markers	Can I mark a spot on my timeline?
+markers	How can I make a chapter list?
+markers	How do I export chapter times?
+review-files	How do I send notes to a reviewer?
+review-files	How can I import their review notes?
+transcribe	How do I turn my recording into subtitles?
+transcribe	Turn this interview into captions
+cue-edit	How do I switch on the subtitles?
+review	How do I disconnect an agent from my project?
+review	Can I change my agent's access?
+review	Where do I install the Codex connection?
+review	How do I resume the agent's task?
+agent-same-cut	Can I edit at the same time as my agent?
+agent-same-cut	How can we work on the same timeline?
+agent-prompt	What should I ask my agent?
+agent-first-cut,review	How do I review proposed edits?
+restore-revision	Can I return to an earlier revision?
+mp4	How do I make a video I can send to someone?
+range-export	How do I save just a section as MP4?
+range-export	How do I export just one video clip?
+range-export	How do I export the first 10 seconds of my video?
+presets	How do I make a file small enough to email?
+collect	How do I back up my project?
+collect	How do I make a backup?
+collect	How do I transfer this project to my laptop?
+queue	How do I queue a WAV?
+handoff	How can I send a picture to NeuralChroma?
+still-frame	How can I save a screenshot from a video?
+mov	How do I export as mov?
+interchange	How do I export my timeline to Premiere Pro?
+interchange	How do I open my timeline in Resolve?
+range-export,mp4	How do I export all my clips as one video?
+save-project	How do I restore my project from a backup?
+save-project	How do I open my saved backup?
+collect	How do I make a backup I can restore later?
+collect	How do I back up my project so I can open it on another computer?
+alternate	How do I make a copy of this edit?
+save-project	Is my work saved automatically?
+save-project	I'm not sure my edits were saved
+save-project	Do I have to save?
+collect	Can I save as a new project?
+restore	I can't find my edits
+restore	My changes disappeared
+settings	How do I change to 60fps?
+settings	What does fps mean?
+restore-revision	How do I see my past changes?
+cuts	How do I go back to the original?
+alternate	How can I compare cuts?
+silent-playback	I don't hear anything
+silent-playback	Where did my audio go?
+silent-playback	Why is my movie silent?
+silent-playback	I can see the picture but can't hear anything
+silent-playback	How do I unmute one audio clip?
+silent-playback	How do I unmute the whole track?
+silent-playback	Which speakers is Studio using?
+silent-playback	no sound
+silent-playback	why is the audio muted?
+missing-picture	I can hear the video but I can't see it
+missing-picture	The screen is black
+missing-picture	Black preview
+playback	Why does the picture look blurry during playback?
+playback	How can I check video decoding?
+silent-playback	Why can't I hear anything?
+missing-picture	Why can't I see my video?
+mute	How do I make this clip have no sound?
+mute	I want this track muted
+black-gap	How do I add a black screen between clips?
+black-gap	Put black between shots
+mute	I don't want any sound
+mute	How do I make this clip silent?
+silent-playback	Why is my track muted?
+silent-playback	I want to hear my muted clip again
+silent-playback	I don't want this track muted
+missing-picture	I don't want a black screen between clips
+silent-playback	There is no sound when I add a clip
+missing-picture	When I add a video the screen is black
+missing-picture	I want to keep audio but my screen is black
+color	How do I make this clip black and white?
+color	Black and white screen
+templates	How do I add a title on a black screen?
+templates	How do I put text on a black screen?
+black-gap	How do I add a black screen after this clip?
+black-gap	How do I add a black screen when the song ends?
+black-gap	How do I put a black screen between two still images?
+mute	How do I make this clip silent but keep the video?
+mute	I want to keep the video but with no sound.
+templates	How do I put white text on a black screen?
+templates	How do I add a white title on a black screen?
+missing-picture	How do I make the black screen go away?
+missing-picture	How do I keep the screen from going black?
+silent-playback	How do I keep my clip from being muted?
+add-music	How do I add sound to a silent video?
+add-music	How do I add music to a silent clip?
+silent-playback	I add a clip and there is no sound
+missing-picture	If I add a video the screen is black.
+keep-sound	I don't want to lose the sound
+keep-sound	I don't want to change the audio
+black-gap	I don't know how to add a black screen between clips
+mute	I can't figure out how to make this clip silent.
+add-music	How do I add background music to a silent video?
+add-music	How do I add a song to a silent clip?
+silent-playback	When I add music there is no sound
+mute	I want to keep the picture but with no sound
+mute	I want these tracks muted
+black-gap	How do I make the screen black between clips?
+missing-picture	When I add a title the screen is black.
+mute	I don't want to delete the video, just the sound.
+track-lock	How do I lock a track?
+track-lock	How do I unlock the audio track?
+track-lock	What is the padlock on the track?
+undo	How do I redo my last change?
+quick-start	I don’t know anything about making a video
+quick-start	I just opened this app. Now what?
+quick-start	Can you show me around?
+quick-start	Where do I even begin?
+first-pass	Do you have a practice project I can play with?
+file-choices	Where do my files go?
+import-files	How do I get my iPhone videos in here
+media-layout	Can I see my footage as a list?
+place-media	I imported my video. Now what?
+missing-picture	There’s a black bit between the two videos
+place-media	Can I glue these videos end to end?
+trim-start	How do I trim the start of a clip?
+trim-choices	How can I get rid of the first ten seconds?
+shorten	I want to chop the end off
+cut-middle	How do I cut out a mistake?
+cut-middle	Cut out a cough
+undo	Bring back the bit I just deleted
+playhead	Where’s the play button?
+playback	Why is playback so jumpy?
+fade-audio	Can the music come in slowly?
+sync	My audio is ahead of the picture
+color	The picture looks washed out
+white-balance	Why is everything orange
+color	What are the three circles at the bottom?
+transform	It’s sideways
+transform	I want to zoom in on a face
+speed	Make this part go faster
+transitions	How do I go smoothly from one shot to another
+templates	How do I add my name below my face?
+cue-edit	How do I make the subtitles bigger?
+add-subtitles	How can deaf people read what I’m saying?
+remove-background	How do I get rid of this green wall
+save-project	How do I make sure I don’t lose my work?
+mp4	How do I turn this into one file?
+mp4	How can I watch it on my phone?
+still-frame	Can I get one picture out of my video?
+collect	How do I send the whole thing to another editor?
+agent-same-cut	Can I keep working while Codex edits?
+talk-to-studio	Can you do it for me?
+help-privacy	Can you see what I'm doing?
+help-privacy	Does any of my video go to the internet?
+quick-start	I just downloaded Studio. I'm lost.
+playhead	Can I inch forward a frame?
+playhead	How do I stop it playing?
+playhead	How can I watch what I've done so far?
+playback	My movie keeps stuttering when I hit play
+place-media	There's a thumbnail in the top left but nothing else happened
+import-files	Where can I drop an mp4 from my desktop?
+media-layout	Those little images are huge, is there a way to see them in rows?
+move-clip	It starts with two seconds of nothing
+trim-choices	I just want to lose the first 3 seconds of this clip
+trim-choices	Can I throw away the first 10 seconds?
+trim-choices	I left my camera running too long, can I trim the last few seconds?
+cut-middle	My dog barked halfway through. How can I cut that part out?
+undo	I accidentally erased something, can I get it back?
+linked-sound	I want to keep video but not the original audio
+linked-sound	Keep sound but delete the picture
+sync	I hear the talking before I see the lips move
+clean	My voice sounds like there's a fan blowing into the mic
+voiceover	Can I add my voice after I filmed it?
+practice-captions	I have a subtitles file already, how do I use it?
+color-scopes	What does the rainbow graph mean?
+close-color	How can I make the color wheels go away
+exposure	The sun is so bright you can't see anything
+hide-face	Can I hide a license plate in this?
+reverse-freeze	How do I pause a shot and hold it there for 2 seconds?
+range-export	Where is Export?
+range-export	Can I keep only the first ten seconds?
+range-export	I only need the first 5s of my clip
+range-export	Export the last ten seconds without deleting the rest
+still-frame	How do I save just the first frame as a picture?
+relink	I moved a file and now it won't play
+mp4	What do I do to turn my project into an actual video?
+review	Can I stop the AI from changing things
+trim-choices	Trim my clip to the first 10 seconds
+trim-choices	Trim the video down to the last 15 seconds
+trim-choices	Remove everything except the first 10 seconds
+trim-choices	Cut everything after the first 10 seconds
+trim-choices	Cut everything before the last 5 seconds
+trim-choices	Shorten it to the last 30 seconds
+trim-choices	Remove all but the first few seconds
+linked-sound	Keep the video without losing the audio
+linked-sound	Keep the sound without removing the picture
+linked-sound	Keep the video and don't remove the sound
+linked-sound	Keep the video without sound
+mute	I just want to mute the video
+linked-sound	I just want to remove the video audio
+linked-sound	Remove the video sound without losing the picture
+linked-sound	Keep only the video sound
+trim-choices	Delete the second clip from the end
+trim-choices	Remove the second clip from the start
+trim-choices	Trim the end of the second clip
+add-music	I just want to add music
+quick-start	I just want to make a video
+volume	I just want to make the music quieter
+trim-choices	Delete the second to last clip
+trim-choices	Remove the first and second clips
+trim-choices	Delete the second clip from the end of the timeline
+beat-edit	How do I cut my video to the music?
+range-export	I only want the middle 10 seconds
+range-export	I just need the opening 10 seconds
+range-export	I only want the first 10 seconds of the timeline
+range-export	I only need the first thirty seconds
+range-export	I only want the last couple of seconds
+range-export	I just need the first several seconds
+range-export	I only want the first half minute
+range-export	I only want ten seconds from the middle
+range-export	I just need ten seconds at the end
+range-export	I only want the first minute or two

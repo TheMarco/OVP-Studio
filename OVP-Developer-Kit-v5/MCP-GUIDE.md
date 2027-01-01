@@ -10,6 +10,10 @@ The Mac pilot installer includes a required copy of Neural Hub. **OVP Studio →
 
 Only the person in Studio can accept an offer. The companion adds no agent tools or permissions. After acceptance, inspect the active grant and branch again and resolve the new asset with `media_list`. Use its asset ID for placement. Do not import it twice. For separately approved local files use the existing `media_import` and `media_import_status` sequence below. Pause, revocation and Original Cut protections still apply.
 
+## Help and editing requests
+
+In development builds after 0.9.0, Ask Studio answers typed questions from the local manual. Guides explain editing terms and Show me can reveal a control. Asking about a step keeps the current walkthrough in the editor. None of these actions authorizes a project edit, approves an import or grants MCP access. The optional local help model cannot run editing tools. A person who wants an agent to edit still pairs that agent and asks in its own client. In 0.9.0, use the searchable editor manual.
+
 ## First request
 
 1. On the desktop bridge (`ovp-mcp --stdio`), call `project_inspect` with `{}`. The bridge follows the active project tab. The Recent Projects screen has no editing target. Studio checks the existing grant or asks the user to connect. If Studio is unavailable, ask them to open the intended project and retry inspection. Never infer authorization from discovery. A headless grant instead needs its explicit project and branch IDs.

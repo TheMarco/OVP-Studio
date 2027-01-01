@@ -9,10 +9,15 @@ on:
       - 'ROADMAP.md'
       - 'THIRD_PARTY_NOTICES.md'
       - 'licenses/README.md'
+      - 'licenses/ask-studio/**'
+      - 'scripts/help_runtime.py'
       - 'licenses/releases/**'
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
       - 'scripts/studio_help.py'
+      - 'scripts/help_index.py'
+      - 'scripts/guide_content.py'
+      - 'crates/ovp-help/guide/**'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -31,10 +36,15 @@ on:
       - 'ROADMAP.md'
       - 'THIRD_PARTY_NOTICES.md'
       - 'licenses/README.md'
+      - 'licenses/ask-studio/**'
+      - 'scripts/help_runtime.py'
       - 'licenses/releases/**'
       - 'scripts/release_docs.py'
       - 'scripts/check_versions.py'
       - 'scripts/studio_help.py'
+      - 'scripts/help_index.py'
+      - 'scripts/guide_content.py'
+      - 'crates/ovp-help/guide/**'
       - 'crates/ovp-time/src/**'
       - 'crates/ovp-format/src/**'
       - 'crates/ovp-domain/src/**'
@@ -64,11 +74,13 @@ jobs:
           sparse-checkout: |
             website
             licenses/releases
+            licenses/ask-studio
             apps/macos/scripts
             apps/desktop/src-tauri
             OVP-Developer-Kit-v5
             OVP-Shader-SDK
             OVP-Developer-Kit-v4/docs
+            crates/ovp-help/guide
             crates/ovp-time/src
             crates/ovp-format/src
             crates/ovp-domain/src

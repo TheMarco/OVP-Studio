@@ -2,6 +2,12 @@
 
 Start with the [0.10.0 source and notice index](releases/0.10.0/README.md) for the preview. Earlier records include the [0.9.0 index](releases/0.9.0/README.md), the [0.8.0 index](releases/0.8.0/README.md) and the [0.6.1 supplement](releases/0.6.1/README.md) for the earlier downloads. The files here are inputs for packaging and for the source index. See [Third-party notices](../THIRD_PARTY_NOTICES.md) for Studio’s licensing and component credits.
 
+## Ask Studio development builds
+
+[Runtime notices and model terms](ask-studio/README.md) are separate. The packaged GPL helper statically links MIT-licensed llama.cpp and ggml. The optional model has a separate license and is downloaded directly from Liquid AI on request. All search and reading features work without it. Keep weights, partial downloads and private model directories out of releases.
+
+Build with `python3 scripts/help_runtime.py`. The matching source asset is the unchanged `llama.cpp-<commit>.tar.gz` in `target/help-runtime-source/`. Its SHA-256 must match [runtime.json](ask-studio/runtime.json). Run `python3 scripts/test_release_notices.py` and check the installed licenses with the platform checks below. Review any new static components and original notices when changing the runtime pin.
+
 ## Rust
 
 `scripts/generate_inventory.py` collects notice files from each locked registry archive. [The supplemental map](cargo/supplements.json) covers exact name/version pairs where the published crate lacks those files. It records a license available under the crate's declaration and points to the corresponding text. Crates offering Apache-2.0 as an alternative use the bundled Apache text when that option is selected.

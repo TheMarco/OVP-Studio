@@ -236,14 +236,15 @@ export function Timeline({
   }
 
   return (
-    <section className="timeline-region" aria-label="Sequence Timeline">
+    <section className="timeline-region" aria-label="Sequence Timeline" data-help="timeline">
+      <div data-guide-host="timeline"/>
       <div className="timeline-toolbar">
         <div className="toolbar-group">
           <h2 className="panel-title" title={sequence.name}>Timeline • {cutLabel}</h2>
           <button
             type="button"
             className={`btn btn-sm ${editMode === 'ripple' ? 'btn-primary' : ''}`}
-            onClick={onToggleEditMode}
+            data-help="edit-mode-toggle" onClick={onToggleEditMode}
             title="Toggle Ripple vs Place edit mode"
           >
             Mode: {editMode === 'ripple' ? 'Ripple' : 'Place'}
@@ -251,7 +252,7 @@ export function Timeline({
           <button
             type="button"
             className={`btn btn-sm ${snapEnabled ? 'btn-active' : ''}`}
-            onClick={onToggleSnap}
+            data-help="snap" onClick={onToggleSnap}
             title="Toggle cut snapping (S)"
           >
             Snap: {snapEnabled ? 'On' : 'Off'}
@@ -261,7 +262,7 @@ export function Timeline({
             className="btn btn-sm"
             disabled={!selectedClipId}
             onClick={onSplitAtPlayhead}
-            title="Split selected clip at playhead (B)"
+            data-help="split" title="Split selected clip at playhead (B)"
           >
             Split at Playhead (B)
           </button>
@@ -269,7 +270,7 @@ export function Timeline({
             type="button"
             className="btn btn-sm"
             disabled={!selectedClipId}
-            onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', -12)}
+            data-help="trim-tail" onClick={() => selectedClipId && onTrimClip(selectedClipId, 'tail', -12)}
           >
             Trim Tail -12f
           </button>
@@ -285,7 +286,7 @@ export function Timeline({
             type="button"
             className="btn btn-sm btn-danger"
             disabled={!selectedClipId}
-            onClick={() => selectedClipId && onDeleteClip(selectedClipId)}
+            data-help="remove-clip" onClick={() => selectedClipId && onDeleteClip(selectedClipId)}
           >
             Remove
           </button>
@@ -308,7 +309,7 @@ export function Timeline({
                 Zoom
               </label>
               <input
-                id="timeline-zoom"
+                data-help="zoom" id="timeline-zoom"
                 type="range"
                 min={1.5}
                 max={12}
@@ -324,7 +325,7 @@ export function Timeline({
             <button
               type="button"
               className={`btn btn-sm ${viewMode === 'canvas' ? 'btn-active' : ''}`}
-              onClick={() => setViewMode('canvas')}
+              data-help="tracks-view" onClick={() => setViewMode('canvas')}
             >
               Tracks
             </button>
@@ -431,7 +432,7 @@ export function Timeline({
         </div>
       ) : (
         <div className="timeline-body">
-          <div className="track-headers">
+          <div className="track-headers" data-help="track-lock">
             <div className="ruler-corner">
               <span>TRACK</span>
               <span>UNITS</span>
@@ -460,9 +461,12 @@ export function Timeline({
                     <button
                       type="button"
                       className={`btn btn-sm ${tr.locked ? 'btn-danger' : ''}`}
+                      aria-label={'Lock '+tr.name}
+                      aria-pressed={tr.locked}
+                      title={tr.locked?'Unlock this track to edit it':'Lock this track to protect it from edits'}
                       onClick={() => onToggleTrackState(tid, 'locked')}
                     >
-                      {tr.locked ? 'Locked' : 'Unlock'}
+                      {tr.locked ? 'Locked' : 'Lock'}
                     </button>
                   </div>
                 </div>
@@ -478,7 +482,7 @@ export function Timeline({
             <div style={{ width: `${canvasWidth}px`, position: 'relative', minHeight: '100%' }}>
               {/* Ruler */}
               <div
-                className="timeline-ruler"
+                className="timeline-ruler" data-help="ruler"
                 onMouseDown={(e) => {
                   handleRulerPointer(e.clientX, e.altKey);
                   const onMove = (ev: MouseEvent) => handleRulerPointer(ev.clientX, ev.altKey);

@@ -19,6 +19,8 @@ for program in ovp ovp-mcp ovp-desktop; do
     install -s -m 755 "$bin_dir/$program" "$root/usr/bin/"
     if ldd "$root/usr/bin/$program" | grep -F 'not found'; then exit 1; fi
 done
+python3 scripts/help_runtime.py --install "$root/usr/bin" "$doc"
+strip "$root/usr/bin/ovp-help-model"
 install -m 644 apps/desktop/src-tauri/icons/128x128.png "$root/usr/share/icons/hicolor/128x128/apps/ovp-studio.png"
 python3 scripts/npm_notices.py "$doc/NpmNotices.txt"
 python3 scripts/generate_inventory.py --notices "$doc/CargoNotices.txt"
@@ -59,7 +61,7 @@ Architecture: $arch
 Section: video
 Priority: optional
 Maintainer: OVP Studio <TheMarco@users.noreply.github.com>
-Depends: $deps, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils, gstreamer1.0-plugins-good, gstreamer1.0-pulseaudio
+Depends: $deps, curl, ffmpeg, python3 (>= 3.9), bubblewrap, xdg-utils, gstreamer1.0-plugins-good, gstreamer1.0-pulseaudio
 Recommends: libvulkan1, vulkan-icd
 Description: OVP Studio video editor
  Local OVP timeline editor, command line interface and stdio MCP adapter.

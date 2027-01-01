@@ -7,6 +7,7 @@ struct TimelineIndex {
         let id: String
         let start: Int64
         let end: Int64
+        let units: Range<Int64>
     }
     private struct Edge {
         let frame: Int64
@@ -31,12 +32,12 @@ struct TimelineIndex {
                 ? audioEndFrame(clip.start + clip.length, fps: sequence.fps) : end
             duration = max(duration, last)
             if let group=clip.linkGroup {linkedStarts[group]=min(linkedStarts[group] ?? start,start)}
-            lanes[clip.trackId, default: []].append(Span(id: id, start: start, end: end))
+            lanes[clip.trackId, default: []].append(Span(id: id, start: start, end: end, units: clip.start..<(clip.start + clip.length)))
             edges.append(Edge(frame: start, id: id, group: clip.linkGroup))
             edges.append(Edge(frame: end, id: id, group: clip.linkGroup))
         }
         for track in Array(lanes.keys) {
-            lanes[track]?.sort { ($0.start, $0.end, $0.id) < ($1.start, $1.end, $1.id) }
+            lanes[track]?.sort { $0.units.lowerBound < $1.units.lowerBound }
             var previous:Int64=0
             for span in lanes[track] ?? [] {
                 if span.start>previous {gapBefore[span.id]=span.start-previous}
@@ -53,6 +54,14 @@ struct TimelineIndex {
             if matches(items[mid]) { high = mid } else { low = mid + 1 }
         }
         return low
+    }
+
+    // Compare native units. Two audio intervals can share a display
+    // frame without overlapping any of the same samples.
+    func overlaps(_ clip: ClipModel) -> Bool {
+        guard let lane = lanes[clip.trackId] else { return false }
+        let i = firstIndex(lane) { $0.units.upperBound > clip.start }
+        return i < lane.count && lane[i].units.lowerBound < clip.start + clip.length
     }
 
     func visible(_ track: String, in frames: Range<Int64>) -> ArraySlice<Span> {

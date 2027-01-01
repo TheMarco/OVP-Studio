@@ -218,7 +218,7 @@ if ($('#sample')) {
 }
 
 // The tall view and its guide share the same position within the available travel.
-const crop = $('#crop');
+const crop = $('input#crop[type="range"]');
 if (crop) {
   function reframe() {
     $('.crop-pair').style.setProperty('--framing', crop.value + '%');

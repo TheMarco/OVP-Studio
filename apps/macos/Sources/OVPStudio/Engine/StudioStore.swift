@@ -114,6 +114,7 @@ final class StudioStore {
             if projectDir != oldValue { transcriptWords = []; transcriptSearch = ""; selectedClipId = nil; agentRequests = []; grants = []; agentFeedback = nil; agentError = nil }
         }
     }
+    @ObservationIgnored var mediaDrag: MediaPlacement?
     private(set) var timelineIndex = TimelineIndex(nil)
     var project: ProjectModel? {
         didSet { timelineIndex = TimelineIndex(sequence) }
@@ -519,6 +520,10 @@ final class StudioStore {
     var loopEnabled: Bool = false
     var inFrame: Int64?
     var outFrame: Int64?
+    var markedFrameCount: Int64? {
+        guard let start = inFrame, let end = outFrame, start <= end else { return nil }
+        return end - start + 1
+    }
     var peakL: Float = -96
     var peakR: Float = -96
     var holdL: Float = -96
@@ -625,10 +630,12 @@ final class StudioStore {
     var shaderToReview: ShaderReview?
     var showSettingsSheet = false
     var showExportSheet: Bool = false
+    var showShaderSheet = false
     var showPairingSheet: Bool = false
     var showNewBranchSheet: Bool = false
     var rejectTargetProposalId: String?
     var preflight: PreflightModel?
+    private(set) var exportCheckFailure: String?
     var exportReport: ExportReportModel?
     var isExporting: Bool = false
     var statusMessage: String = "Ready"
@@ -758,6 +765,7 @@ final class StudioStore {
     }
 
     func shutdownEngine() {
+        mediaDrag = nil
         _ = audioSummaryTicket.issue()
         importTimer?.invalidate()
         importTimer = nil
@@ -1057,6 +1065,7 @@ final class StudioStore {
     }
 
     private func switchProject(to directory: String, snapshot: ProjectModel, details: InspectModel, demo: Bool = false) {
+        mediaDrag = nil
         isDemo = demo
         projectDir = directory
         project = snapshot
@@ -2354,6 +2363,20 @@ final class StudioStore {
         ]])
     }
 
+    func beginMediaDrag(_ assetId: String) -> MediaPlacement? {
+        mediaDrag = nil
+        guard let engine, let project, let asset = project.assets[assetId], let sequence else { return nil }
+        let raw = callFfiRaw { ovp_prepare_asset_placement_json(engine, activeBranch, project.revision, assetId) }
+        switch decodeFfi(raw, as: MediaPlacement.Template.self) {
+        case .success(let template):
+            mediaDrag = MediaPlacement(assetId: assetId, asset: asset, fps: sequence.fps, template: template)
+            return mediaDrag
+        case .failure(let error):
+            errorMessage = error.message
+            return nil
+        }
+    }
+
     func appendAssetToTimeline(assetId: String) {
         guard let eng = engine, let proj = project else { return }
         let raw = callFfiRaw { ovp_append_asset_json(eng, activeBranch, proj.revision, assetId) }
@@ -2802,6 +2825,7 @@ final class StudioStore {
         sourceViewer.copied = []
         sourceViewer.keyCopy = [:]
         participants = []
+        mediaDrag = nil
         activeBranch = branch
         project = snapshot
         restorePlayhead(from: previous)
@@ -3429,6 +3453,7 @@ final class StudioStore {
         guard let eng = engine, let proj = project else { return }
         exportReport = nil
         preflight = nil
+        exportCheckFailure = nil
         showExportSheet = true
         let address = UInt(bitPattern: eng), branch = activeBranch, sid = proj.mainSequenceId, revision = proj.revision
         fileTasks += 1
@@ -3443,7 +3468,9 @@ final class StudioStore {
                 }
                 switch self.decodeFfi(raw, as: PreflightModel.self) {
                 case .success(let pf): self.preflight = pf
-                case .failure(let err): self.errorMessage = err.message
+                case .failure(let err):
+                    self.exportCheckFailure = err.message
+                    self.errorMessage = err.message
                 }
             }
         }

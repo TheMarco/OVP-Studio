@@ -54,7 +54,25 @@ ovp-check validate --package Film.ovp
 
 For a history transfer, add `--history` to the package command. On the receiving system, run `ovp project restore-package-history Film.ovp` before opening the copy. The [standalone SDK guide](OVP-Developer-Kit-v5/README.md) also covers semantic diff, three-way merge and loading a sequence by ID. A successful save reuses unchanged chunks and removes obsolete chunks after publishing the index. The journal keeps the edit history independently. A full `project.json` remains available for interchange.
 
+## In development after 0.9.0
+
+These changes are in the development build. The public 0.9.0 download still uses the searchable editor manual. Existing V5 projects use the same format. Make a backup before trying a development build.
+
+- **New to editing?** Choose **Open Demo** to practice, or open a project and ask “I have no idea what to do.” Choose **Show me · Make my first video**. The guide starts with importing, placing a shot on the timeline or watching the edit, depending on what’s already there. It ends with making a movie you can share.
+- **Ask Studio** opens with Command-J on Mac or F1 on Windows and Ubuntu. Type a question like “How do I do color grading?” and check the source in the [offline manual](OVP-Developer-Kit-v5/Studio-Help.html#ask-studio). Choose **Guides** to browse tasks, or **Show me** in an answer to find the control in your editor. **Ask about this** keeps your place while you ask “Where is it?” or “What’s next?” Choose **Resume guide** to return. **Done** clears the chat and ends the guide.
+- **Learn as you go.** Choose **Why?** for an example or open **Words** to explain a term in the current step. You can also ask “What’s a playhead?” or browse the [editing glossary](OVP-Developer-Kit-v5/Studio-Help.html#glossary). When several outcomes are possible, the guide offers choices such as keeping the sound or keeping the picture.
+- **A first color grade** starts with Temp, Tint, Saturation and Contrast, then shows how to adjust shadows, middle tones and highlights and check the whole shot. If whites already look natural, skip Temp and Tint. Use **Next** and **Previous** to move the outline without changing the picture. On Mac, **Close** on the color panel or **Edit** at the top hides the controls and keeps your grade.
+- **Mac Media Pool** opens in Grid and remembers your choice of Grid, List or Details. Drag a thumbnail or filename onto an empty stretch of track. Check both outlines for a take with sound. A blocked drop leaves the existing clips in place. **+** still appends. The beginning of a short timeline now lines up with the zero mark on the ruler.
+
+The built-in search works offline immediately. **Add local AI** offers an optional 1.10 GB download of Liquid AI’s LFM3-1.7B Q4_K_M. It can choose which retrieved passage to emphasize. The answers come from the manual. Running the model costs time, memory and battery, and it can choose the wrong passage. Review the [separate model terms and eligibility](licenses/ask-studio/README.md) before downloading. You can turn the model off or remove it and keep using search.
+
+On Windows and Ubuntu x86-64, local AI requires SSE4.2, AVX, AVX2, FMA and F16C. Studio checks the processor before downloading. Manual search remains available on older processors.
+
+The [Ask Studio architecture](docs/ask-studio-architecture.md) traces a beginner’s question from the manual to a highlighted control. It also describes how other apps could share local inference through Neural Hub while keeping their own guides.
+
 ## AI and agent scope
+
+Ask Studio is typed, read-only help. Opening a guide does not edit a clip or give an agent project access. The editor can add hints based on your selection and cut. The optional model receives your question and candidate manual text on your device. The download contacts Hugging Face.
 
 Use an external agent such as Claude Code or Codex for AI-assisted editing. [Pair the agent over MCP](#pair-an-agent) to create playable edits in Studio or request a proposal for review. The agent handles model selection, provider credentials, external generation and billing. Studio can import the resulting media and preserve its provenance.
 
@@ -62,10 +80,10 @@ Studio excludes direct AI provider connections, in-app provider accounts and spe
 
 ## Build on Apple Silicon
 
-Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.95 or newer (this checkout pins 1.100.0), Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies.
+Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.95 or newer (this checkout pins 1.100.0), Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies. Development builds of Ask Studio also require CMake 3.24 or newer, Ninja and a C++17 compiler. Packaging builds the offline helper from pinned source and leaves the model download to the user.
 
 ```sh
-brew install ffmpeg pkg-config opencolorio
+brew install ffmpeg pkg-config opencolorio cmake ninja
 apps/macos/scripts/package_dmg.sh
 open "apps/macos/dist/OVP Studio.app"
 ```
@@ -74,7 +92,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 ## Build the desktop packages
 
-Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter.
+Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter. To build the local help helper, install CMake 3.24 or newer, Ninja and a C++17 compiler. Run `python3 scripts/help_runtime.py` to build the helper alone. For an offline rebuild, set `OVP_LLAMA_ARCHIVE` to the [verified source archive](licenses/README.md) before packaging.
 
 - On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local x86-64 package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.10.0-1_amd64.deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
@@ -303,6 +321,8 @@ Without `OVP_TEST_APP`, the harnesses use `target/release`. The [CI workflow](.g
 Open **About OVP Studio → Credits** in either editor. The [0.10.0 source index](licenses/releases/0.10.0/README.md) links the matching source, packaging instructions and supplemental notices for the published downloads.
 
 ### Libraries and test material
+
+The development build uses llama.cpp and ggml for local inference. Liquid AI supplies the optional LFM3-1.7B download. See the [runtime notices, model terms and source references](licenses/ask-studio/README.md).
 
 Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://github.com/storytold/filmcraft) and [craft-libs](https://github.com/storytold/craft-libs) for sharing their work.
 

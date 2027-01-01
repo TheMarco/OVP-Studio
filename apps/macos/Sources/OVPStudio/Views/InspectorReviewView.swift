@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InspectorReviewView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
     @State private var showEntityJson: Bool = false
 
     var body: some View {
@@ -41,11 +42,12 @@ struct InspectorReviewView: View {
             .background(StudioTheme.bgVoid)
             .overlay(alignment: .bottom) { Rectangle().fill(StudioTheme.border).frame(height: 1) }
 
+            if let guideBar { guideBar.card() }
             Group {
                 switch store.activeRightTab {
-                case .inspector: inspectorBody
-                case .motion: MotionPanel(store: store)
-                case .review:    agentReviewBody
+                case .inspector: inspectorBody.helpViewport()
+                case .motion: MotionPanel(store: store).helpViewport().helpSpotlight("motion")
+                case .review:    agentReviewBody.helpSpotlight("review")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,9 +105,9 @@ struct InspectorReviewView: View {
                                 HStack {
                                     Button(clip.speed.n == 0 ? "Resume 1×" : (clip.speed.n < 0 ? "Play Forward" : "Reverse Video")) {
                                         store.setClipPlayback(cid, freeze: false)
-                                    }
-                                    Button("Freeze at Playhead") { store.setClipPlayback(cid, freeze: true) }
-                                }.controlSize(.small)
+                                    }.helpSpotlight("reverse")
+                                    Button("Freeze at Playhead") { store.setClipPlayback(cid, freeze: true) }.helpSpotlight("freeze")
+                                }.controlSize(.small).helpSpotlight("playback-speed")
                             }
                         }
 
@@ -118,6 +120,7 @@ struct InspectorReviewView: View {
                             }
                             .buttonStyle(.bordered)
                             .tint(clip.enabled ? StudioTheme.studioCyan : .gray)
+                            .helpSpotlight("clip-enable")
                             .controlSize(.small)
 
                             Button(showEntityJson ? "Hide JSON" : "Entity JSON") {
@@ -148,6 +151,7 @@ struct InspectorReviewView: View {
                     }
 
                     ClipTimingEditorCard(store: store, clipId: cid, clip: clip, seq: seq, track: tr, isAudio: isAudio)
+                        .helpSpotlight("timing")
 
                     // Inline CoreText Vector Title Editor when selected clip is a Text clip
                     if clip.source.kind == "text", let sid = clip.source.styleId {
@@ -182,7 +186,7 @@ struct InspectorReviewView: View {
                             }
                             .controlSize(.mini)
                             .fixedSize()
-                        }
+                        }.helpSpotlight("effects")
 
                         if clip.effectOrder.isEmpty {
                             Text("No effects attached. Add a linear-light video or audio effect above.")
@@ -262,7 +266,7 @@ struct InspectorReviewView: View {
                         rawParam: effect.params[paramKey],
                         ctrl: ctrl,
                         localFrame: localF
-                    )
+                    ).helpSpotlight("parameter:\(effectId):\(paramKey)")
                 }
             }
         }

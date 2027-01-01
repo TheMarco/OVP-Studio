@@ -57,13 +57,13 @@ struct BottomTransportView: View {
                     active: store.playing && store.playbackRate > 0,
                     activeColor: StudioTheme.meterGreen
                 ) { store.togglePlayPause() }
-                .help("Play / Pause (Space / K)")
+                .help("Play / Pause (Space / K)").helpSpotlight("play")
                 transportBtn(icon: "forward.fill", label: "Shuttle forward", active: store.playing && store.playbackRate > 1, activeColor: StudioTheme.studioBlue) {
                     store.jog(direction: 1)
                 }
                 .help("Shuttle Forward (L)")
                 transportBtn(icon: "chevron.right", label: "Step forward one frame", active: false) { store.seek(to: store.currentFrame + 1) }
-                    .help("Step Forward 1 Frame (→)")
+                    .help("Step Forward 1 Frame (→)").helpSpotlight("step-frame")
                 transportBtn(icon: "repeat", label: "Loop playback", active: store.loopEnabled, activeColor: StudioTheme.studioCyan) {
                     store.loopEnabled.toggle()
                 }
@@ -77,7 +77,7 @@ struct BottomTransportView: View {
                     hudField("IN", store.inFrame.map { "f\($0)" } ?? "—")
                 }
                 .buttonStyle(.plain)
-                .help("Mark In (I)")
+                .help("Mark In (I)").helpSpotlight("mark-in")
                 .accessibilityLabel("Mark in point")
                 .accessibilityValue(store.inFrame.map { "frame \($0)" } ?? "Not set")
 
@@ -85,13 +85,11 @@ struct BottomTransportView: View {
                     hudField("OUT", store.outFrame.map { "f\($0)" } ?? "—")
                 }
                 .buttonStyle(.plain)
-                .help("Mark Out (O)")
+                .help("Mark Out (O)").helpSpotlight("mark-out")
                 .accessibilityLabel("Mark out point")
                 .accessibilityValue(store.outFrame.map { "frame \($0)" } ?? "Not set")
 
-                let durF = (store.inFrame != nil && store.outFrame != nil && store.outFrame! > store.inFrame!)
-                    ? (store.outFrame! - store.inFrame!)
-                    : store.totalFrames
+                let durF = store.markedFrameCount ?? store.totalFrames
                 hudField("DUR", "\(durF)f")
             }
             .padding(.horizontal, 8)
@@ -146,7 +144,7 @@ struct BottomTransportView: View {
                 Slider(value: $store.pixelsPerFrame, in: 1.2...14.0)
                     .frame(width: 80)
                     .controlSize(.mini)
-                    .accessibilityLabel("Timeline zoom")
+                    .accessibilityLabel("Timeline zoom").helpSpotlight("zoom")
                     .accessibilityValue(String(format: "%.1f pixels per frame", store.pixelsPerFrame))
                 Button { store.pixelsPerFrame = min(14.0, store.pixelsPerFrame * 1.28) } label: {
                     Image(systemName: "plus.magnifyingglass").font(.system(size: 11))

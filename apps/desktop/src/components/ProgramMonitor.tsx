@@ -117,7 +117,7 @@ export function ProgramMonitor({
           )}
           <button
             type="button"
-            className="btn btn-sm view-options-btn"
+            data-help="monitor-options" className="btn btn-sm view-options-btn"
             popoverTarget="monitor-view-popover"
             aria-label="Viewer display and playback options"
           >
@@ -309,7 +309,7 @@ export function ProgramMonitor({
           <button
             type="button"
             className={`btn btn-sm ${playing && rate > 0 ? 'btn-primary' : ''}`}
-            onClick={onTogglePlay}
+            data-help="play" onClick={onTogglePlay}
             title="Play / Pause (Space / K)"
           >
             {playing ? '⏸ Pause' : '▶ Play'}
@@ -326,17 +326,17 @@ export function ProgramMonitor({
             type="button"
             className="btn btn-sm"
             onClick={() => onSeek(Math.min(totalFrames, frame + 1))}
-            title="Step forward 1 frame (→)"
+            data-help="step-frame" title="Step forward 1 frame (→)"
           >
             1f ▶
           </button>
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className="btn btn-sm" onClick={onMarkIn} title="Mark In (I)">
+          <button type="button" className="btn btn-sm" data-help="mark-in" onClick={onMarkIn} title="Mark In (I)">
             In {inFrame !== null ? `f${inFrame}` : '—'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={onMarkOut} title="Mark Out (O)">
+          <button type="button" className="btn btn-sm" data-help="mark-out" onClick={onMarkOut} title="Mark Out (O)">
             Out {outFrame !== null ? `f${outFrame}` : '—'}
           </button>
         </div>

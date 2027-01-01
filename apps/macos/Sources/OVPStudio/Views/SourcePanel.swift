@@ -304,19 +304,19 @@ struct SourcePanel: View {
     if let id = viewer.asset, let asset = store.project?.assets[id], let seq = store.sequence {
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
-          Toggle("Preview edits before applying", isOn: $viewer.previewEdits)
+          Toggle("Preview edits before applying", isOn: $viewer.previewEdits).helpSpotlight("source-preview")
           HStack {
             Button {
               viewer.close()
             } label: {
               Label("Media", systemImage: "chevron.left")
-            }
+            }.helpSpotlight("source")
             Text("SOURCE").tracking(1).foregroundStyle(StudioTheme.studioCyan)
             Spacer()
             Button("Match") { store.editAction("matchFrame") }.help("Match frame (F)")
           }
           Text(asset.name).fontWeight(.semibold).lineLimit(2)
-          UsageList(store: store, asset: id).id("\(id)/\(store.activeBranch)/\(store.project?.revision ?? -1)")
+          UsageList(store: store, asset: id).id("\(id)/\(store.activeBranch)/\(store.project?.revision ?? -1)").helpSpotlight("source-usage")
           if let image = viewer.image {
             Image(nsImage: image).resizable().scaledToFit().accessibilityLabel("Source preview")
           }
@@ -336,7 +336,7 @@ struct SourcePanel: View {
               }), in: 0...Double(max(1, viewer.length - 1, viewer.frame)), step: 1
           )
           .disabled(viewer.length == 0)
-          .accessibilityLabel("Source frame")
+          .accessibilityLabel("Source frame").helpSpotlight("source-frame")
           HStack {
             Button("−1") {
               viewer.stop()
@@ -358,28 +358,30 @@ struct SourcePanel: View {
               viewer.lower = 0
               viewer.upper = viewer.length
             }
-          }
+          }.helpSpotlight("source-marks")
           Text("I / O to mark · J / K / L to skim").foregroundStyle(.secondary)
           if asset.streams.values.contains(where: { $0.kind != "audio" }) {
             SimilarShots(store: store, viewer: viewer, id: id).id(id)
           }
           SourceTranscript(store: store, viewer: viewer).id(id)
           Divider()
-          if asset.streams.values.contains(where: { $0.kind == "audio" })
-            && asset.streams.values.contains(where: { $0.kind == "video" })
-          {
-            Picker("Use", selection: $viewer.media) {
-              Text("Both").tag("both")
-              Text("Picture").tag("video")
-              Text("Sound").tag("audio")
-            }.pickerStyle(.segmented)
-          }
-          if viewer.media != "audio" {
-            lane("Picture", kind: "video", id: $viewer.videoTrack, seq: seq)
-          }
-          if viewer.media != "video" {
-            lane("Sound", kind: "audio", id: $viewer.audioTrack, seq: seq)
-          }
+          VStack(alignment: .leading, spacing: 8) {
+            if asset.streams.values.contains(where: { $0.kind == "audio" })
+              && asset.streams.values.contains(where: { $0.kind == "video" })
+            {
+              Picker("Use", selection: $viewer.media) {
+                Text("Both").tag("both")
+                Text("Picture").tag("video")
+                Text("Sound").tag("audio")
+              }.pickerStyle(.segmented)
+            }
+            if viewer.media != "audio" {
+              lane("Picture", kind: "video", id: $viewer.videoTrack, seq: seq)
+            }
+            if viewer.media != "video" {
+              lane("Sound", kind: "audio", id: $viewer.audioTrack, seq: seq)
+            }
+          }.helpSpotlight("source-lanes")
           Text("At frame \(store.currentFrame) in \(CutName.display(store.activeBranch))")
             .foregroundStyle(.secondary)
           HStack {
@@ -390,12 +392,12 @@ struct SourcePanel: View {
             Button("Replace") { viewer.place("replace", store) }.disabled(
               store.selectedClipId == nil
             ).help("Keep the selected clip’s duration and effects")
-          }.disabled(viewer.length == 0 || viewer.upper <= viewer.lower)
+          }.disabled(viewer.length == 0 || viewer.upper <= viewer.lower).helpSpotlight("source-place")
           Divider()
           Text("Organize").fontWeight(.semibold)
-          TextField("Bin", text: $viewer.bin)
+          TextField("Bin", text: $viewer.bin).helpSpotlight("source-organize")
           TextField("Tags, separated by commas", text: $viewer.tags)
-          TextField("Favorite range name (optional)", text: $viewer.favorite)
+          TextField("Favorite range name (optional)", text: $viewer.favorite).helpSpotlight("source-favorite")
           Button(viewer.favorite.isEmpty ? "Save details" : "Save favorite range") {
             viewer.organize(store)
           }
@@ -421,7 +423,7 @@ struct SourcePanel: View {
             }
           }
         }.controlSize(.small).font(.system(size: 11)).padding(10)
-      }.onDisappear { viewer.stop() }
+      }.helpViewport().onDisappear { viewer.stop() }
     }
   }
   private func lane(_ label: String, kind: String, id: Binding<String>, seq: SequenceModel)
@@ -497,7 +499,7 @@ struct EditorialPanel: View {
               store.editAction("compound", ["clipIds": store.allSelectedClipIds()])
             }
             if c.source.kind == "sequence" { Button("Unpack") { store.editAction("unpack") } }
-          }
+          }.helpSpotlight("group")
           if let child = c.source.sequenceId {
             GroupPanel(store: store, id: id, child: child).id(id + "/" + child)
           }
@@ -507,7 +509,7 @@ struct EditorialPanel: View {
             Button("Duplicate") {
               store.duplicateSelection()
             }
-          }
+          }.helpSpotlight("copy-clip")
           if let origin = store.sourceViewer.copied.first {
             HStack {
               Picker("Paste", selection: $category) {
@@ -524,19 +526,15 @@ struct EditorialPanel: View {
                     "category": category, "clipIds": store.allSelectedClipIds(), "linked": false,
                   ])
               }
-            }
+            }.helpSpotlight("copy-effects")
           }
-          Stepper("Adjustment  \(amount) frames", value: $amount, in: 1...240)
-          ForEach(["Slip", "Roll", "Slide"], id: \.self) { action in
-            HStack {
-              Text(action)
-              Spacer()
-              Button("−\(amount)") { store.editAction(action.lowercased(), ["delta": -amount]) }
-              Button("+\(amount)") { store.editAction(action.lowercased(), ["delta": amount]) }
-            }
-          }
+          Stepper("Adjustment  \(amount) frames", value: $amount, in: 1...240).helpSpotlight("edit-amount")
+          // ForEach supplies its own row IDs, hiding the scroll targets.
+          adjustment("Slip").helpSpotlight("edit-slip")
+          adjustment("Roll").helpSpotlight("edit-roll")
+          adjustment("Slide").helpSpotlight("edit-slide")
           HStack {
-            Button("Close gap before") { store.editAction("closeGap") }
+            Button("Close gap before") { store.editAction("closeGap") }.helpSpotlight("close-gap")
             Button("Match frame") { store.editAction("matchFrame") }
           }
           if store.sequence?.tracks[c.trackId]?.kind == "audio" {
@@ -549,9 +547,9 @@ struct EditorialPanel: View {
         }
         if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
         Divider()
-        DisclosureGroup("Batch proxies") { ProxyBatchPanel(store: store) }
+        HelpDisclosure("Batch proxies", "proxies") { ProxyBatchPanel(store: store) }
         CreativeTools(store: store)
-        DisclosureGroup("Mixer and delivery") {
+        HelpDisclosure("Mixer and delivery", "mixer", reveals: ["still", "buses"]) {
           if let seq = store.sequence {
             ForEach(seq.trackOrder, id: \.self) { tid in
               if let t = seq.tracks[tid], let mix = t.mix {
@@ -563,21 +561,30 @@ struct EditorialPanel: View {
           BusMixer(store: store)
           HStack {
             Button("Full mix WAV…") { store.printOutput("mix") }
-            Button("Still PNG…") { store.printOutput("still") }
+            Button("Still PNG…") { store.printOutput("still") }.helpSpotlight("still")
           }
           Text("Mix and track files start at zero and run to the final picture boundary.")
             .foregroundStyle(.secondary)
         }
-        DisclosureGroup("Record voiceover") { VoiceoverPanel(store: store) }
+        HelpDisclosure("Record voiceover", "voiceover") { VoiceoverPanel(store: store) }
         markers
       }.padding(10).font(.system(size: 11)).controlSize(.small)
-    }.onChange(of: store.selectedClipId) { _, _ in
+    }.helpViewport().onChange(of: store.selectedClipId) { _, _ in
       cuts = []
       message = ""
       reference = ""
     }.onChange(of: store.project?.revision) { _, _ in cuts = [] }
       .onChange(of: store.activeBranch) { _, _ in cuts = [] }
   }
+  private func adjustment(_ action: String) -> some View {
+    HStack {
+      Text(action)
+      Spacer()
+      Button("−\(amount)") { store.editAction(action.lowercased(), ["delta": -amount]) }
+      Button("+\(amount)") { store.editAction(action.lowercased(), ["delta": amount]) }
+    }
+  }
+
   @ViewBuilder private func sound(_ id: String) -> some View {
     Divider()
     Text("Sound").fontWeight(.semibold)
@@ -586,12 +593,12 @@ struct EditorialPanel: View {
       Button("Original") { store.sourceViewer.auditionVoice(store, id: id, clean: false) }
       Button("Clean") { store.sourceViewer.auditionVoice(store, id: id, clean: true) }
       Button("Stop") { store.sourceViewer.stop() }
-    }
-    Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }
+    }.helpSpotlight("clean")
+    Button("Save cleaned voice WAV…") { store.printOutput("clean", id: id) }.helpSpotlight("clean-save")
     Text("Isolate this clip, cut below 80 Hz, match −16 LUFS and limit peaks to −1 dB.")
       .foregroundStyle(.secondary)
     if let clip = store.sequence?.clips[id], clip.source.assetId != nil {
-      DisclosureGroup("Dynamic loudness") {
+      HelpDisclosure("Dynamic loudness", "level", reveals: ["level-check", "level-apply"]) {
         Text("Even out quiet and loud passages before your gain and fades. Up to 10 minutes per clip.")
           .foregroundStyle(.secondary)
         Text("Target \(Int(targetLufs)) LUFS")
@@ -606,17 +613,17 @@ struct EditorialPanel: View {
                 message = String(format: "Gain %.1f to %.1f dB", lo, hi)
               }
             }
-          }
+          }.helpSpotlight("level-check")
           Button(hasLevel ? "Update leveling" : "Apply leveling") {
             store.editAction("levelAudio", ["targetLufs": targetLufs, "maxGainDb": maxGainDb, "apply": true])
-          }
+          }.helpSpotlight("level-apply")
         }
         if hasLevel {
           Button("Remove leveling") { store.editAction("levelAudio", ["remove": true, "apply": true]) }
         }
       }
     }
-    DisclosureGroup("Fit music to length") {
+    HelpDisclosure("Fit music to length", "remix", reveals: ["remix-check", "remix-apply"]) {
       Text("Keep the intro and ending. Join similar beats with editable crossfades.")
         .foregroundStyle(.secondary)
       HStack {
@@ -632,11 +639,11 @@ struct EditorialPanel: View {
             message = "\(frames) frames · \(joins) joins"
             if joins > 0 { remixCheck = key }
           }
-        }.disabled(remixLength <= 0)
+        }.disabled(remixLength <= 0).helpSpotlight("remix-check")
         Button("Apply fit") {
           remixCheck = ""
           store.editAction("remixMusic", ["length": remixLength, "apply": true])
-        }.disabled(remixCheck != key)
+        }.disabled(remixCheck != key).helpSpotlight("remix-apply")
       }
     }
     Picker("Voice / reference", selection: $reference) {
@@ -648,11 +655,11 @@ struct EditorialPanel: View {
           }
         }
       }
-    }
+    }.helpSpotlight("reference")
     Picker("Sync by", selection: $syncMethod) {
       Text("Waveform").tag("waveform")
       Text("Timecode").tag("timecode")
-    }.pickerStyle(.segmented)
+    }.pickerStyle(.segmented).helpSpotlight("sync-method")
     HStack {
       Button("Check sync") {
         store.editAction("syncAudio", ["referenceId": reference, "method": syncMethod]) { r in
@@ -671,8 +678,8 @@ struct EditorialPanel: View {
         store.editAction(
           "syncAudio", ["referenceId": reference, "method": syncMethod, "apply": true])
       }
-    }.disabled(reference.isEmpty)
-    DisclosureGroup("Align by hand") {
+    }.disabled(reference.isEmpty).helpSpotlight("sync-check")
+    HelpDisclosure("Align by hand", "sync-hand") {
       Text("Enter the clap time from the start of each audio clip.")
       HStack {
         Text("Reference ms")
@@ -709,12 +716,12 @@ struct EditorialPanel: View {
     }.disabled(reference.isEmpty)
       .onChange(of: "\(reference)/\(attack)/\(release)/\(duck)/\(store.project?.revision ?? -1)") {
         _, _ in envelope = []
-      }
+      }.helpSpotlight("duck-preview")
     if envelope.count > 1 { CurvePreview(keys: envelope) }
-    Slider(value: $duck, in: 1...24, step: 1).accessibilityLabel("Music reduction in dB")
+    Slider(value: $duck, in: 1...24, step: 1).accessibilityLabel("Music reduction in dB").helpSpotlight("duck-amount")
     Button("Duck music by \(Int(duck)) dB") {
       store.editAction("duckMusic", ducking)
-    }.disabled(reference.isEmpty)
+    }.disabled(reference.isEmpty).helpSpotlight("duck-apply")
   }
   @ViewBuilder private var picture: some View {
     Divider()
@@ -724,11 +731,11 @@ struct EditorialPanel: View {
       Button("Blend") { store.editAction("interpolation", ["mode": "blend"]) }
       Button("Optical flow") { store.editAction("interpolation", ["mode": "flow"]) }.help(
         "Estimate motion between frames on the CPU. Inspect fast motion and occlusions.")
-    }
+    }.helpSpotlight("retime")
     Text("Shot detection").fontWeight(.semibold)
     Slider(value: $shotSensitivity, in: 0...1).accessibilityLabel("Cut sensitivity").onChange(
       of: shotSensitivity
-    ) { _, _ in cuts = [] }
+    ) { _, _ in cuts = [] }.helpSpotlight("scenes")
     Button("Detect scenes") {
       let id = store.selectedClipId
       let sensitivity = shotSensitivity
@@ -738,26 +745,26 @@ struct EditorialPanel: View {
         let warnings = r["warnings"] as? [String] ?? []
         message = (["\(cuts.count) possible cuts"] + warnings).joined(separator: " · ")
       }
-    }
+    }.helpSpotlight("scenes-find")
     if !cuts.isEmpty {
       SceneDecisions(store: store, cuts: cuts, sensitivity: shotSensitivity)
         .id(cuts)
     }
-    Slider(value: $strength, in: 0...1).accessibilityLabel("Stabilization strength")
+    Slider(value: $strength, in: 0...1).accessibilityLabel("Stabilization strength").helpSpotlight("stabilize")
     Button("Stabilize at \(Int(strength*100))%") {
       store.editAction("stabilize", ["strength": strength]) { r in
         message = "Crop \(r["cropPercent"] ?? "–")%"
       }
-    }
+    }.helpSpotlight("stabilize-apply")
   }
   @ViewBuilder private var markers: some View {
     Text("Markers").fontWeight(.semibold)
-    TextField("Marker name", text: $label)
+    TextField("Marker name", text: $label).helpSpotlight("marker")
     Picker("Kind", selection: $markerKind) {
       Text("Note").tag("note")
       Text("Scene").tag("scene")
       Text("Chapter").tag("chapter")
-    }.pickerStyle(.segmented)
+    }.pickerStyle(.segmented).helpSpotlight("marker-kind")
     Stepper("Length \(duration) frames", value: $duration, in: 0...100000)
     HStack {
       Button(editing == nil ? "Add at playhead" : "Update at playhead") {
@@ -774,8 +781,8 @@ struct EditorialPanel: View {
           label = ""
         }
       }
-    }
-    TextField("Find markers", text: $query)
+    }.helpSpotlight("marker-save", alignment: 0.34)
+    TextField("Find markers", text: $query).helpSpotlight("marker-search")
     HStack {
       Button("Previous") {
         if let frame = notes.last(where: { $0.value.frame < store.currentFrame })?.value.frame {
@@ -918,7 +925,7 @@ private struct SimilarShots: View {
   @State private var searching = false
   @State private var message = ""
   var body: some View {
-    DisclosureGroup("Find similar shots") {
+    HelpDisclosure("Find similar shots", "source-similar") {
       Text("Compare colors and layout across your sources. Select a match to see the frame.")
       Button(searching ? "Comparing…" : "Compare frame \(viewer.frame)") {
         viewer.stop()

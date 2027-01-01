@@ -38,6 +38,7 @@ struct ShaderStudioSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: StudioStore
     var initialImport: URL? = nil
+    var guideBar: HelpGuideBar? = nil
     @State private var editorPreview: NSImage?
     @State private var previewVersion = 0
     @State private var plugins: [ShaderPlugin] = []
@@ -100,12 +101,19 @@ struct ShaderStudioSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+                .environment(\.helpSpot, guideBar?.guide.step.control == "shader-find" ? "shader-search" : nil)
+            if let guideBar {
+                let needsLook = selected == nil && guideBar.guide.step.control != "shader-find"
+                guideBar.card(inSheet: true, prerequisite: needsLook
+                    ? "Select a look in the list on the left. Clear Search and Favorites if the list is empty." : nil)
+            }
             if busy { ProgressView("Working…").controlSize(.small) }
             if !message.isEmpty { Text(message).foregroundStyle(.secondary).textSelection(.enabled) }
             HSplitView {
-                browserPane.frame(minWidth: 260)
-                detailPane.frame(minWidth: 300)
+                browserPane.frame(minWidth: 260).helpSpotlight("shader-find")
+                detailPane.frame(minWidth: 300).helpViewport()
             }
+            .environment(\.helpSpot, guideBar == nil ? nil : selected == nil ? "shader-find" : guideBar?.guide.step.control)
             if let c = store.selectedClip { missingRow(clip: c) }
             pendingPane
         }
@@ -134,7 +142,7 @@ struct ShaderStudioSheet: View {
         HStack {
             Text("Shader Studio").font(.headline)
             Spacer()
-            TextField("Search", text: $search).frame(width: 130)
+            TextField("Search", text: $search).frame(width: 130).helpSpotlight("shader-search")
             Picker("Type", selection: $category) {
                 ForEach(categories, id: \.self) { Text($0) }
             }.frame(width: 120)
@@ -160,11 +168,11 @@ struct ShaderStudioSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     detailHeader(p)
                     if !enableNewLayer { effectPicker(p) }
-                    previewView(p)
+                    previewView(p).helpSpotlight("shader-preview")
                     presetRow(p)
-                    mixRow
+                    mixRow.helpSpotlight("shader-mix")
                     controlsList(p)
-                    applyRow(p)
+                    applyRow(p).helpSpotlight("shader-apply")
                 }.padding(6)
             } else {
                 Text("Pick a shader to preview and apply.").foregroundStyle(.secondary).padding()
@@ -254,7 +262,7 @@ struct ShaderStudioSheet: View {
                         .disabled((!enableNewLayer && videoClipId == nil) || (p.type == "transition" && auxClip.isEmpty))
                 }
                 Button("Edit…") { openEditor(p) }
-                Button("Export…") { exportPackage(p) }
+                Button("Export…") { exportPackage(p) }.helpSpotlight("shader-share")
             }
             if p.type == "transition" {
                 Picker("Second clip", selection: $auxClip) {

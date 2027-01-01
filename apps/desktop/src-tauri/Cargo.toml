@@ -27,6 +27,7 @@ ovp-format = { path = "../../../crates/ovp-format" }
 ovp-domain = { path = "../../../crates/ovp-domain" }
 ovp-store = { path = "../../../crates/ovp-store" }
 ovp-session = { path = "../../../crates/ovp-session" }
+ovp-help = { path = "../../../crates/ovp-help" }
 ovp-media = { path = "../../../crates/ovp-media" }
 ovp-metal = { path = "../../../crates/ovp-metal" }
 ovp-audio = { path = "../../../crates/ovp-audio" }

@@ -53,7 +53,7 @@ echo "==> [1/6] Signing bundled libraries, helpers and OVP Studio.app..."
 find "${APP_BUNDLE}/Contents/Frameworks" -type f -name "*.dylib" -print0 | while IFS= read -r -d '' lib; do
     codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "${lib}"
 done
-for helper in ovp ovp-check ovp-mcp ffmpeg ffprobe; do
+for helper in ovp ovp-check ovp-mcp ovp-help-model ffmpeg ffprobe; do
     if [[ -f "${APP_BUNDLE}/Contents/MacOS/${helper}" ]]; then
         codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "${APP_BUNDLE}/Contents/MacOS/${helper}"
     fi

@@ -1,7 +1,16 @@
+import inspectorRegistry from '../../../OVP-Developer-Kit-v5/schemas/inspector.json';
 // Run by scripts/verify_webkit.py with the packaged media policy.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import motionCatalog from '../../../crates/ovp-domain/src/motion.json';
+import { MotionPanel } from '../src/components/MotionPanel';
+import { Inspector } from '../src/components/Inspector';
+import { GuideBar, HelpHost } from '../src/components/GuidedHelp';
+import { AgentDialogs } from '../src/components/AgentDialogs';
+import { AskStudio } from '../src/components/AskStudio';
+import { ProjectSettings } from '../src/components/ProjectSettings';
+import { NativeModal } from '../src/components/Dialogs';
 import { Timeline } from '../src/components/Timeline';
-import { HistoryPanel } from '../src/components/CutsPanel';
+import { CutsPanel, HistoryPanel } from '../src/components/CutsPanel';
 import { CollaborationBar } from '../src/components/CollaborationBar';
 import { BezierEditor } from '../src/components/BezierEditor';
 import { AngleGrid } from '../src/components/AngleGrid';
@@ -132,6 +141,604 @@ async function collaborationTimeline() {
   if (events.join('|') !== 'start shot|6 shot 6 drag|end') throw Error('Drag blocked after scrolling back');
 }
 
+async function askStudio() {
+  const saved=window.__TAURI_INTERNALS__;
+  let counter=0, stopped=false, finish;
+  const calls=[];
+  const model={name:'LiquidAI LFM3-1.7B',license:'Test terms',licenseSha256:'current',bytes:1099627808,summary:'Optional'};
+  const gamma={term:'Gamma',meaning:'Middle tones.',example:'Watch a face.'};
+  const starter={id:'quick-start',label:'Make my first video',question:'How do I make my first video?',count:4,group:'Start here'};
+  const status={installed:false,unavailable:null,incomplete:false,work:null};
+  window.__TAURI_INTERNALS__={invoke:async (name,args)=>{
+    if (name!=='help_request') throw Error('Help sent an editor command');
+    const req=JSON.parse(args.request);
+    calls.push(req);
+    if(req.action==='info') return {model,lessons:[starter],glossary:[{term:gamma.term,aliases:['midtones']}],licenseText:'full test terms',status};
+    if(req.action==='status') return status;
+    if(req.action==='install'){
+      if(req.licenseSha256!=='current') throw Error('Wrong license');
+      return new Promise((_,reject)=>{finish=reject});
+    }
+    if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
+    if(req.action==='ask'){
+      if(req.question.text==='Explain “Gamma”')return {mode:'guide',source:{id:'color',title:'Color grading',chapter:'Picture',passages:['Open Color.']},
+        definition:gamma,excerpts:['Open Color.'],scopes:[],related:[],passageIds:[0],destinations:[]};
+      if(req.question.text==='Brew espresso?')return {mode:'unknown',source:null,notice:'Unknown question',
+        passageIds:[],destinations:[],excerpts:[],scopes:[],related:[]};
+      if(req.question.text===starter.question || req.question.step?.lesson===starter.id){
+        const step=req.question.step;
+        const waiting=step?.state==='blocked';
+        const title='Guide answer at '+step?.index+' · '+step?.state;
+        return {mode:'guide',stepReply:step?{title,button:waiting?'Show me how to get ready':'Show me this step',waiting}:undefined,source:{id:starter.id,title:starter.label,chapter:'Start',passages:['Start here.']},
+          passageIds:[0],excerpts:['Start here.'],hint:null,highlight:null,scopes:[],related:[],panel:'Timeline',
+          destinations:[{panel:'Timeline',control:'first-video',lesson:starter.id,offset:0,start:step?.index??1,label:starter.label,steps:[
+            {panel:'Media',control:'append',label:'Append',instruction:'Click Append.',need:'media'},
+            {panel:'Timeline',control:'ruler',label:'Find a moment',instruction:'Click the ruler.',need:'timeline'},
+            {panel:'Toolbar',control:'export',label:'Make a movie',instruction:'Click Export.',need:'timeline'},
+            {panel:'Toolbar',control:'delivery-preset',label:'Choose a size',instruction:'Choose Share.'},
+          ]}]};
+      }
+      if(req.question.text==='Save a single frame?'){
+        return {mode:'guide',source:{id:'still-frame',title:'Save a still',chapter:'Export',passages:['Use Still PNG.']},
+          passageIds:[0],excerpts:['Use Still PNG.'],hint:null,highlight:null,scopes:[],related:[],panel:'Tools',
+          destinations:[{panel:'Tools',control:'still',label:'Still PNG',instruction:'Choose a filename.'}]};
+      }
+      if(req.question.text==='Where can I record a voiceover?'){
+        return {mode:'guide',source:{id:'voiceover',title:'Record a voiceover',chapter:'Sound',passages:['Choose Voiceover.']},
+          passageIds:[0],excerpts:['Choose Voiceover.'],hint:'Original selection',highlight:null,scopes:[],related:[],panel:'Tools',
+          destinations:[{panel:'Tools',control:'voiceover',label:'Voiceover',instruction:'Set your start frame.'}]};
+      }
+      if(counter++ && (req.question.previousTopic!=='trim-tools' || req.question.previousPassages[0]!==2)) throw Error('Lost follow-up');
+      return {mode:'guide',source:{id:'trim-tools',title:'Trim',chapter:'Edit',passages:['First','Roll','Ripple']},
+        passageIds:[2],excerpts:['Ripple'],highlight:null,scopes:[],related:[],panel:'Tools'};
+    }
+    throw Error('Unexpected request');
+  }};
+  let opened;
+  try {
+    root.render(<AskStudio onClose={()=>{}} onReveal={panel=>{opened=panel}}/>);
+    await until(()=>document.querySelector('.ask-invite'),'Local model invitation');
+    if(!document.querySelector('.ask-invite').textContent.includes('1.10 GB'))throw Error('Model size missing');
+    await click('Maybe later');
+    await until(()=>!document.querySelector('.ask-invite'),'Dismissed model invitation');
+    await click('Add local AI');
+    const download=await until(()=>document.querySelector('.ask-setup .btn-primary'),'License screen');
+    if(!download.disabled || calls.some(q=>q.action!=='info')) throw Error('Download before opt-in');
+    document.querySelector('.ask-setup input').click();
+    await click('Download model');
+    await click('Cancel');
+    await until(()=>stopped&&!document.querySelector('.ask-progress'),'Download cancelled');
+    if(!download.disabled || document.querySelector('.ask-setup input').checked) throw Error('License decision retained');
+    await click('Back to chat');
+    for(const [i,q] of ['How do I ripple trim?', 'Where is that on Windows?'].entries()){
+      type(document.querySelector('.ask-studio form input'),q);
+      await click('Ask');
+      await until(()=>document.querySelectorAll('.ask-reply h3').length===i+1,'Manual reply');
+    }
+    await click('Open Tools');
+    if(opened!=='Tools')throw Error('Wrong help destination');
+
+    const project = {projectId:'guide',revision:2,assets:{},mainSequenceId:'main',
+      sequences:{main:{fps:{n:24,d:1},tracks:{},trackOrder:[],clips:{},markers:{}}}};
+    const unexpected=[];
+    const invoke=async (key,args)=>{
+      if(key==='proxy_status')return {ready:{},useProxies:false};
+      if(key==='studio_request' && args.body.action==='catalog')return {report:motionCatalog};
+      if(key==='studio_request' && args?.body?.action==='previewRange' && args.body.command==='status')return {};
+      unexpected.push(key+' '+JSON.stringify(args));
+      throw Error(key);
+    };
+    function Guided(){
+      const [open,setOpen]=useState(true);
+      const [selected,selectClip]=useState(false);
+      const tab=useRef(null);
+      return <div className="projects-workspace">
+        <HelpHost open={open} onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)} onReveal={panel=>tab.current(panel)}
+          context={{projectOpen:true,selection:selected?'picture':'none',taskActive:false,locked:false,onOriginal:true}}/>
+        <button onClick={()=>selectClip(true)}>Select test clip</button>
+        <ProjectIPC.Provider value={invoke}>
+          <EditDesk helpTab={tab} directory="doc" project={project} branch="main" frame={0} selection={[]}
+            pause={()=>{}} commit={()=>unexpected.push('commit')}>{()=>null}</EditDesk>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<Guided/>);
+    await until(()=>document.querySelector('.projects-workspace dialog[open]'),'Guided help');
+    const field=document.querySelector('.ask-studio form input');
+    type(field,'Where can I record a voiceover?');
+    await click('Ask');
+    await until(()=>document.querySelector('.ask-show'),'Specific voiceover link');
+    type(field,'Follow-up draft');
+    await click('Show me · Voiceover');
+    const section=await until(()=>document.querySelector('details[data-help-active]'),'Highlighted recording section');
+    if(!section.open || !section.querySelector('summary')?.textContent.includes('Voiceover'))throw Error('Wrong section');
+    await click('Select test clip');
+    await click('Ask about this');
+    await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Return to help draft');
+    if(!document.querySelector('.ask-reply') || document.querySelector('[data-help-active],.ask-hint'))throw Error('Lost answer or stale highlight');
+    await click('Resume guide');
+    await until(()=>document.querySelector('details[data-help-active=""]')?.open,'Return to the same control');
+    await click('Ask about this');
+    await until(()=>document.querySelector('.ask-studio form input')?.value==='Follow-up draft','Saved draft after resume');
+    type(document.querySelector('.ask-studio form input'),'Save a single frame?');
+    await click('Ask');
+    await until(()=>document.querySelector('.ask-show')?.textContent.includes('Still PNG'),'New guided answer');
+    await click('Show me · Still PNG');
+    const still=await until(()=>document.querySelector('button[data-help-active=""]'),'Highlighted nested control');
+    if(!still.closest('details')?.open || still.dataset.help!=='still') throw Error('Still PNG not revealed');
+    await click('Done');
+    if(document.querySelector('.ask-guide,[data-help-active],.ask-studio')||unexpected.length)throw Error('Guide leaked state or took action '+unexpected);
+    // A guide can explain adding an effect, but only the user can add it.
+    // Once available, the same guide should follow the individual sliders.
+    const controls=['temp','tint','saturation','contrast','lift','gamma','gain'];
+    const target={control:'color',panel:'Color',label:'Color grading',steps:controls.map(name=>({
+      control:'grade-'+name,label:name,instruction:'Look at '+name,detail:'Why adjust '+name,
+      terms:name==='temp'?[{term:'Temp',meaning:'Temperature.',example:'Watch white.'},gamma]:[gamma]
+    }))};
+    const registry={'color.grade':inspectorRegistry['color.grade'],'color.lut':inspectorRegistry['color.lut']};
+    let adds=0;
+    function GradeGuide(){
+      const [added,add]=useState(false);
+      const clip={name:'Take', trackId:'v1', source:{kind:'generator'},enabled:true,start:0,length:48,
+        sourceIn:{n:0,d:1},speed:{n:1,d:1},effects:added?{grade:{type:'color.grade',params:{}}}:{},effectOrder:added?['grade']:[]};
+      const sequence={tracks:{v1:{kind:'video',name:'Picture'}},clips:{take:clip}};
+      return <div className="projects-workspace">
+        <GuideBar target={target} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
+        <Inspector sequence={sequence} clip={clip} selection={['take']} clipId="take" registry={registry}
+          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={()=>unexpected.push('parameter change')}
+          onRemoveEffect={()=>unexpected.push('effect removal')}/>
+      </div>
+    }
+    root.render(<GradeGuide/>);
+    const focused=id=>until(()=>document.querySelector('[data-help-active]')?.dataset.help===id,id);
+    await focused('grade-add');
+    if(document.querySelector('#add-effect-select option[value="color.lut"]'))throw Error('Cannot create a LUT without a file');
+    if(adds || !document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Skipped required grade setup');
+    await click('+ Add');
+    await focused('grade-temp');
+    if(!document.querySelector('[data-guide-host="right"] .ask-guide'))throw Error('Guide is away from the inspector');
+    const words=document.querySelector('select[aria-label="Explain a word in this step"]');
+    words.value='1';
+    words.dispatchEvent(new Event('change',{bubbles:true}));
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('Watch a face.'),'Inline example');
+    await click('Show step');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Look at temp'),'Resume after word');
+    await click('Why?');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Why adjust temp'),'Explain this step');
+    for(const next of controls.slice(1)){
+      await click('Next');
+      await focused('grade-'+next);
+      if(document.querySelectorAll('[data-help-active]').length!==1)throw Error('Stale highlight');
+    }
+    await click('Previous');
+    await focused('grade-gamma');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('Look at gamma'))throw Error('Explanation carried over');
+    await click('Gamma?');
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('Middle tones.'),'One-click definition');
+    await click('Next');
+    await focused('grade-gain');
+    if(document.querySelector('.ask-guide')?.innerText.includes('Watch a face.'))throw Error('Word carried over');
+    if(adds!==1 || unexpected.length)throw Error('Guide changed the grade');
+
+    const gain={control:'fx:audio.gain:db',label:'Clip volume',panel:'Inspector',instruction:'Find db'};
+    const entered=[];
+    function GainGuide(){
+      const [added,add]=useState(false);
+      const [multiple,multi]=useState(true);
+      const fx={type:'audio.gain',enabled:true,params:{db:0}};
+      const effects={ovp_level:fx, duck_voice:fx, curve:{...fx,params:{db:{keys:[{at:0,value:2}]}}},
+        ...(added ? {manual:fx} : {})};
+      const clip={name:'Music', trackId:'a', source:{kind:'asset'}, enabled:true,start:0,length:96000,
+        sourceIn:{n:0,d:1},speed:{n:1,d:1},effects,effectOrder:Object.keys(effects)};
+      const sequence={tracks:{a:{kind:'audio',name:'Music'}},clips:{song:clip,other:clip}};
+      return <div className="projects-workspace">
+        <GuideBar target={gain} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
+        <button onClick={()=>multi(false)}>Choose one</button>
+        <Inspector sequence={sequence} clip={clip} selection={multiple?['song','other']:['song']} clipId="song"
+          registry={{'audio.gain':inspectorRegistry['audio.gain']}}
+          onAddEffect={()=>{adds++;add(true)}} onUpdateParam={(...args)=>entered.push(args)}
+          onRemoveEffect={()=>unexpected.push('effect removal')}/>
+      </div>
+    }
+    root.render(<GainGuide/>);
+    await focused('effects-many');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('just one clip'),'Guard multi-clip effect');
+    await click('Choose one');
+    await focused('effects');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('choose audio.gain'),'Offer a separate gain');
+    await click('+ Add');
+    await focused('fx:audio.gain:db');
+    if(!document.querySelector('[data-help-active] #fx-manual-db')||adds!==2||unexpected.length)
+      throw Error('Guide pointed at an existing curve or took action');
+
+    const numeric=document.querySelector('#fx-manual-db');
+    numeric.focus();
+    // A number input is empty while the first minus or decimal is incomplete.
+    for(const text of ['', '-2', '-2.5']){type(numeric,text);await wait(20)}
+    if(entered.length)throw Error('Partial gain value saved '+JSON.stringify(entered));
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await until(()=>entered.length===1,'Apply typed gain once');
+    if(entered[0].join()!=='song,manual,db,-2.5')throw Error('Typed gain sent to wrong control');
+    numeric.focus();type(numeric,'5');
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await wait(30);
+    if(entered.length!==1)throw Error('Saved cancelled number');
+
+    if(!document.querySelector('.ask-guide').textContent.includes('Press Enter'))throw Error('Missing number instruction');
+    numeric.focus();
+    numeric.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    await until(()=>entered.length===2,'Step value with arrow key');
+    if(document.activeElement!==numeric || !(entered[1][3]<0))throw Error('Stepping lost focus or failed to change the value');
+    numeric.blur();
+    await wait(30);
+    if(entered.length!==2)throw Error('Blur repeated an arrow edit');
+
+    // A guide can be opened or resumed on any step. Verify the actual
+    // pieces on the video track before pointing at the Remove button.
+    function SplitGuide({lesson,at,ids,chosen,sound}){
+      const piece=(start)=>({source:{kind:'asset',assetId:'take',streamId:'v'},start,length:24,
+        sourceIn:{n:start/24,d:1},speed:{n:1,d:1},trackId:'v',effects:{}});
+      const clips=Object.fromEntries(ids.map(id=>[id,piece(id*24)]));
+      if(sound){
+        clips[at].linkGroup='pair';
+        clips.sound={trackId:'a',linkGroup:'pair',start:sound==='whole'?0:48000,
+          length:sound==='whole'?144000:48000};
+      }
+      const sequence={fps:{n:24,d:1},tracks:{v:{kind:'video'},a:{kind:'audio'}},clips};
+      const remove={control:'remove-clip',panel:'Timeline',instruction:'Remove the unwanted piece'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...remove,lesson,steps:[remove,{...remove,control:'ruler',instruction:'Check the join'}]}}
+          context={{selection:'picture'}} back={()=>{}} done={()=>{}}
+          timeline={{sequence,isVideo:true,selected:at,selection:chosen}}/>
+        <span data-guide-host="timeline"/>
+        <button data-help="timeline">Clips</button>
+        <button data-help="ruler">Ruler</button>
+        <button data-help="remove-clip" onClick={()=>unexpected.push('removed')}>Remove</button>
+      </div>
+    }
+    root.render(<SplitGuide lesson="trim-start" at="0" ids={[0]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="trim-start" at="0" ids={[0,1]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" chosen={['1','2']} ids={[0,1,2]}/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]}/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]} sound="whole"/>);
+    await focused('timeline');
+    root.render(<SplitGuide lesson="cut-middle" at="1" ids={[0,1,2]} sound="split"/>);
+    await focused('remove-clip');
+    root.render(<SplitGuide lesson="cut-middle" at={null} ids={[0,2]}/>);
+    await focused('timeline');
+    await click('Next');
+    await focused('ruler');
+    if(unexpected.length)throw Error('Guide took an editing action');
+
+    function ReferenceGuide(){
+      const [at,move]=useState(100);
+      const sequence={tracks:{a1:{kind:'audio'},a2:{kind:'audio'}},
+        clips:{music:{trackId:'a1',start:0,length:100},voice:{trackId:'a2',start:at,length:100}}};
+      const first={control:'reference',panel:'Tools',need:'audio',instruction:'Choose speech'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...first,steps:[first,{control:'duck-apply'}]}} back={()=>{}} done={()=>{}}
+          context={{selection:'audio'}} timeline={{sequence,selected:'music'}}/>
+        <button data-help="timeline" onClick={()=>move(80)}>Overlap</button>
+        <select data-help="reference"><option>Voice</option></select>
+      </div>;
+    }
+    root.render(<ReferenceGuide/>);
+    await focused('timeline');
+    if(!document.querySelector('.ask-guide').textContent.includes('same time'))throw Error('No overlap check');
+    await click('Overlap');
+    await focused('reference');
+
+    function FadeGuide(){
+      const [mode,set]=useState(0);
+      const mix={type:'motion.blend',enabled:mode===2,params:{mode:'normal',mix:1}};
+      const clip={name:'Intro',trackId:'v',start:0,length:48,source:{kind:'asset'},enabled:true,
+        effects:mode ? {blend:mix} : {},effectOrder:mode?['blend']:[]};
+      const sequence={tracks:{v:{kind:'video',enabled:true}},clips:{take:clip}};
+      const step={control:'motion:motion.blend:mix',panel:'Motion',need:'picture',instruction:'Check the mix value'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}
+          context={{selection:'picture',hasClips:true}} timeline={{sequence,selected:'take',frame:8,isVideo:true}}/>
+        <button onClick={()=>set(mode+1)}>Next test layer</button>
+        <div data-guide-host="right"/>
+        <ProjectIPC.Provider value={invoke}>
+          <MotionPanel project={{...project,sequences:{main:sequence}}} selected="take" frame={8} branch="main" snap="Off"/>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<FadeGuide/>);
+    await focused('motion-effects');
+    if(!document.querySelector('.motion-panel [data-help="shaders"]') || !document.querySelector('[data-help="vision-setup"]'))
+      throw Error('Motion panel is missing the Shader Studio or Vision setup anchor');
+    if(!document.querySelector('.ask-guide').textContent.includes('Layer blend'))throw Error('No blend setup hint');
+    await click('Next test layer');
+    await focused('motion-toggle:blend');
+    if(!document.querySelector('[data-help-active]').closest('details')?.open)throw Error('Disabled blend hidden');
+    await click('Next test layer');
+    await focused('motion-row:blend:mix');
+    if(!document.querySelector('[data-help-active] [aria-label="mix"]')||unexpected.length)
+      throw Error('Motion guide did not reveal mix without making a change');
+
+    // Exercise the production connection dialog. A real permission
+    // request must take precedence, even halfway through a setup tour.
+    let requests=[];
+    const pairing=async(name,args)=>{
+      if(name==='agent_requests')return {requests};
+      if(name==='agent_configure' && args?.install===false)return false;
+      if(name==='pairing_list_grants')return [];
+      unexpected.push(name);throw Error(name);
+    };
+    function AgentGuide(){
+      const [open,setOpen]=useState(false);
+      const steps=['connect','pair-install','pair-prompt','pair-access'].map(control=>({
+        control,panel:'Toolbar',instruction:'Check '+control,label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <button data-help="connect" onClick={()=>setOpen(true)}>Open test setup</button>
+        <ProjectIPC.Provider value={pairing}>
+          <AgentDialogs open={open} onClose={()=>setOpen(false)} notify={()=>{}} onChanged={()=>{}} onDraft={()=>{}}/>
+        </ProjectIPC.Provider>
+      </div>;
+    }
+    root.render(<AgentGuide/>);
+    await focused('connect');
+    await click('Open test setup');
+    await focused('pair-install');
+    await click('Next');
+    await focused('pair-prompt');
+    await click('Next');
+    await focused('pair-access');
+    requests=[{id:'request1',name:'Example',launcher:'Test',project:'Demo'}];
+    await until(()=>document.querySelector('dialog[open]')?.textContent.includes('Allow project access?'),'Access request');
+    if(document.querySelector('dialog[open] .ask-guide,dialog[open] [data-help-active]')||unexpected.length)
+      throw Error('Guide interfered with access review '+unexpected);
+    requests=[];
+    await focused('pair-access');
+    if(unexpected.length)throw Error('Guide answered an access request '+unexpected);
+
+    function AdvancedGuide({mask}){
+      const [open,setOpen]=useState(false), [loaded,load]=useState(false);
+      const steps=(mask ? ['mask-frame'] : ['shaders','shader-find','shader-mix']).map(control=>({
+        control,panel:mask?'Tools':'Motion',instruction:'Check '+control,label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/><div data-guide-host="left"/>
+        <button data-help="shaders" onClick={()=>setOpen(true)}>Shader gallery</button>
+        <button data-help="compare-current" onClick={()=>load(true)}>Grab the frame</button>
+        {mask && loaded && <div data-help="mask-frame">Outline the shot</div>}
+        {open && <NativeModal open title="Looks" onClose={()=>setOpen(false)}>
+          <div data-guide-host="shaders"/>
+          <button data-help="shader-find" onClick={()=>load(true)}>Pick a look</button>
+          {loaded && <div data-help="shader-mix">Mix</div>}
+          <button onClick={()=>setOpen(false)}>Close gallery</button>
+        </NativeModal>}
+      </div>;
+    }
+    root.render(<AdvancedGuide/>);
+    await focused('shaders');
+    if(document.querySelector('dialog[open]'))throw Error('Help opened the shader gallery without a click');
+    await click('Shader gallery');
+    await focused('shader-find');
+    if(!document.querySelector('dialog[open] .ask-guide')?.textContent.includes('End guide'))throw Error('Ambiguous shader close button');
+    if(!document.querySelector('dialog[open] .ask-guide'))throw Error('Shader help behind the modal');
+    await click('Next');
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Open a look'),'Choose a shader first');
+    await click('Pick a look');
+    await focused('shader-mix');
+    await click('Close gallery');
+    await focused('shaders');
+    await click('Shader gallery');
+    await focused('shader-mix');
+    root.render(<AdvancedGuide key="mask" mask/>);
+    await focused('compare-current');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('Grab current'))throw Error('No frame setup');
+    await click('Grab the frame');
+    await focused('mask-frame');
+
+    function ListenGuide({frame=0,absent,muted,disabled,second,playing,picture}){
+      const step={control:'ruler',panel:'Timeline',instruction:'Pause first',detail:'Explanation',
+        checks:{empty:'No recording',gap:'In a gap',muted:'Row off',disabled:'Clip off',ready:'Recording here'}};
+      const tick={trackId:'a1',start:picture?0:2001,length:1,enabled:!disabled,effects:{}};
+      const layer={...tick,enabled:true,effects:{a:{enabled:true,type:'motion.adjustment'}}};
+      const sequence={fps:{n:24000,d:1001},tracks:{a1:{kind:picture?'video':'audio',enabled:!muted}},
+        clips:{...(picture?{layer}:{}),...(absent?{}:{tick}),...(second?{second:{...tick,enabled:true}}:{})}};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,control:picture?'check-picture':'check-sound',steps:[step]}} timeline={{frame,sequence,playing}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="timeline"/><button data-help="ruler">Time ruler</button>
+      </div>;
+    }
+    for(const [props,expected] of [[{absent:true},'No recording'],[{},'Recording here'],[{frame:1},'In a gap'],
+      [{muted:true},'Row off'],[{disabled:true},'Clip off'],[{disabled:true,second:true},'Recording here'],[{playing:true},'Pause first'],
+      [{picture:true,absent:true},'No recording'],[{picture:true,disabled:true},'Clip off'],[{picture:true},'Recording here']]){
+      root.render(<ListenGuide {...props}/>);
+      await until(()=>document.querySelector('.ask-guide [role="status"]')?.textContent===expected,'Playback advice '+expected);
+    }
+
+    function CompareGuide({branches}){
+      const step={panel:'Cuts',control:'cut-alternates',instruction:'Check the comparison.'};
+      return <div className="projects-workspace">
+        <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}/>
+        <div data-guide-host="right"/>
+        <CutsPanel branches={branches} activeBranch="main" onNew={()=>unexpected.push('Created alternate')}/>
+      </div>;
+    }
+    root.render(<CompareGuide branches={['main']}/>);
+    await focused('cut-create');
+    if(!document.querySelector('.ask-guide')?.textContent.includes('only one cut'))throw Error('Missing alternate prerequisite');
+    root.render(<CompareGuide branches={['main','alternate']}/>);
+    await focused('cut-alternates');
+    if(!document.querySelector('[data-help-active]')?.textContent.includes('Compare Cuts') || unexpected.length)
+      throw Error('Compare points at wrong cut');
+
+    function FormatGuide({revision}) {
+      const [open,show]=useState(false);
+      const steps=['settings','format-size','format-rate','format-apply'].map(control=>({
+        control,panel:'Toolbar',instruction:'Check this control',label:control,
+      }));
+      return <div className="projects-workspace">
+        <GuideBar target={{...steps[0],steps}} back={()=>{}} done={()=>{}}/>
+        <button data-help="settings" onClick={()=>show(true)}>Project Settings</button>
+        {open && <ProjectSettings project={{...project,revision,schemaVersion:'5.0',name:'Practice',
+          sequences:{main:{...project.sequences.main,width:1920,height:1080,transitions:{}}}}} branch="main"
+          onClose={()=>show(false)} onApply={()=>unexpected.push('Applied settings')}/>}
+      </div>;
+    }
+    root.render(<FormatGuide revision={2}/>);
+    await focused('settings');
+    await click('Project Settings');
+    await focused('format-size');
+    if(!document.querySelector('[data-guide-host="settings"] .ask-guide'))throw Error('Settings guide behind dialog');
+    await click('Next');
+    await focused('format-rate');
+    root.render(<FormatGuide revision={3}/>);
+    await until(()=>document.querySelector('.ask-guide')?.textContent.includes('Read the warning'),'Changed settings guard');
+    if(!document.querySelector('.ask-guide-steps button:last-child').disabled || unexpected.length)throw Error('Stale settings could be applied');
+    await click('Cancel');
+    await focused('settings');
+
+    function PreviewGuide({movie=false}){
+      const [inFrame,setIn]=useState(null),[outFrame,setOut]=useState(1);
+      const step={control:movie?'export':'preview-render',panel:movie?'Toolbar':'Tools',need:'timeline',instruction:'Render the section'};
+      return <div className="projects-workspace">
+        <div data-guide-host="timeline"/>
+        <GuideBar target={{...step,steps:movie?[step,{control:'delivery-range',panel:'Toolbar'}]:[step]}} back={()=>{}} done={()=>{}}
+          context={{selection:'none',hasClips:true}} timeline={{inFrame,outFrame}}/>
+        <button data-help="mark-in" onClick={()=>setIn(2)}>Mark start</button>
+        <button data-help="mark-out" onClick={()=>setOut(2)}>Mark end</button>
+        <button data-help={step.control}>Render</button>
+      </div>;
+    }
+    for(const movie of [false,true]){
+      root.render(<PreviewGuide key={String(movie)} movie={movie}/>);
+      await focused('mark-in');
+      if(!document.querySelector('[data-guide-host="timeline"] .ask-guide'))throw Error('Range guidance missing near timeline');
+      await click('Mark start');
+      await focused('mark-out');
+      await click('Mark end');
+      await focused(movie?'export':'preview-render');
+    }
+
+    function Starter(){
+      const [visible,setVisible]=useState(true);
+      const [open,setOpen]=useState(true);
+      const [exporting,show]=useState(false);
+      const [hasClips,setClips]=useState(true);
+      const [hasMedia,setMedia]=useState(true);
+      const [importing,pick]=useState(false);
+      return <div className="projects-workspace">
+        <HelpHost open={open} onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)}
+          context={{projectOpen:true,selection:'none',hasMedia,hasClips,onOriginal:true,taskActive:false,locked:false}}/>
+        <div data-guide-host="left"/><button data-help="append" onClick={()=>setClips(true)}>Append video</button>
+        <div data-guide-host="timeline"/>{visible && <button data-help="ruler">Time ruler</button>}
+        <button onClick={()=>setVisible(!visible)}>Toggle test ruler</button>
+        <button onClick={()=>setOpen(true)}>Open test help</button>
+        <button onClick={()=>setClips(false)}>Clear test timeline</button>
+        <button onClick={()=>setMedia(false)}>Empty test bin</button>
+        <button data-help="import" onClick={()=>pick(true)}>Import video</button>
+        {importing && <NativeModal open title="Import" onClose={()=>pick(false)}>
+          <div data-guide-host="import"/>
+          <button data-help="import-select" onClick={()=>{pick(false);setMedia(true)}}>Browse for a recording</button>
+        </NativeModal>}
+        <button data-help="export" onClick={()=>show(true)}>Export video</button>
+        {exporting && <NativeModal open title="Export" onClose={()=>show(false)}>
+          <div data-guide-host="export"/><select aria-label="Preset" data-help="delivery-preset"><option>Share</option></select>
+        </NativeModal>}
+      </div>
+    }
+    root.render(<Starter/>);
+    await click('Guides');
+    const lookup=await until(()=>document.querySelector('.ask-guides input'),'Find a word');
+    type(lookup,'midtones');
+    await click('Gamma');
+    await until(()=>document.querySelector('.ask-reply')?.innerText.includes('Watch a face.'),'Glossary answer with example');
+    await click('Guides');
+    const search=await until(()=>document.querySelector('.ask-guides input'),'Find a guide');
+    type(search,'nothing');
+    await until(()=>!document.querySelector('.ask-guides button'),'Filter guide list');
+    type(search,'first');
+    await click('Make my first video');
+    await click('Show me · Make my first video');
+    await focused('ruler');
+    if(!document.querySelector('[data-guide-host="timeline"] .ask-guide'))throw Error('Guide away from the ruler');
+    await click('Toggle test ruler');
+    await until(()=>document.querySelector('.ask-guide')?.innerText.includes('isn’t visible'),'Hidden test ruler');
+    await click('Ask about this');
+    await click('What’s next?');
+    await until(()=>document.querySelector('.ask-show')?.textContent==='Show me how to get ready','Blocked step action');
+    await click('Show me how to get ready');
+    await click('Toggle test ruler');
+    await focused('ruler');
+    await click('Open test help');
+    await until(()=>document.querySelector('.ask-show')?.textContent==='Show me this step','No stale action');
+    if(document.querySelector('article:last-child .ask-reply')?.innerText.includes('isn’t visible'))
+      throw Error('Stale advice with same selection');
+    await click('Resume guide');
+    await focused('ruler');
+    await click('Clear test timeline');
+    await focused('append');
+    if(!document.querySelector('.ask-guide-steps button:last-child').disabled)throw Error('Missing prerequisite');
+    await click('Ask about this');
+    await until(()=>document.querySelector('.ask-resume p')?.textContent.includes('Append'),'Actual prerequisite in chat');
+    type(document.querySelector('.ask-studio form input'),'A question in progress');
+    await click('What’s next?');
+    await until(()=>document.querySelector('article:last-child h3')?.textContent==='Guide answer at 1 · blocked','Question respects prerequisites');
+    if(!document.querySelector('article:last-child .ask-reply').textContent.includes('Append') ||
+        document.querySelector('.ask-studio form input').value!=='A question in progress' ||
+        JSON.stringify(calls.at(-1)).includes('Append'))throw Error('Step lost a draft or sent editor details');
+    await click('Resume guide');
+    await focused('append');
+    await click('Empty test bin');
+    await focused('import');
+    await click('Import video');
+    await focused('import-select');
+    const hint=await until(()=>document.querySelector('dialog[open] .ask-guide'),'Import guidance');
+    if(!hint.innerText.includes('Click Browse') || hint.innerText.includes('ruler') || hint.querySelector('.ask-why'))
+      throw Error('Prerequisite import showed the timeline instructions');
+    await click('Browse for a recording');
+    await focused('append');
+    await click('Append video');
+    await focused('ruler');
+    await click('Next');
+    await focused('export');
+    await click('Open test help');
+    await until(()=>document.querySelector('.ask-resume strong')?.textContent==='Make a movie','F1 kept current guide step');
+    type(document.querySelector('.ask-studio form input'),'Brew espresso?');
+    await click('Ask');
+    await until(()=>document.querySelector('article:last-child')?.textContent.includes('Unknown question'),'Unknown in guide');
+    type(document.querySelector('.ask-studio form input'),'What’s next?');
+    await click('Ask');
+    await until(()=>document.querySelector('article:last-child h3')?.textContent==='Guide answer at 2 · guiding','Typed step question');
+    await click('Show me this step');
+    await focused('export');
+    if(document.querySelector('dialog[open]'))throw Error('Guide opened export automatically');
+    await click('Export video');
+    await focused('delivery-preset');
+    await until(()=>document.querySelector('dialog[open] .ask-guide'),'Guide must move inside the export dialog');
+    if(!document.querySelector('.ask-guide-steps button:first-child').disabled)throw Error('Leaving modal through guide');
+    await click('Close');
+    await focused('export');
+    await click('Done');
+    if(document.querySelector('.ask-guide,[data-help-active]'))throw Error('Export highlight leaked');
+
+  } finally {
+    root.render(null);
+    await wait(50);
+    if(saved===undefined)delete window.__TAURI_INTERNALS__;
+    else window.__TAURI_INTERNALS__=saved;
+  }
+}
+
 async function collaborationPanels() {
   const selected = [];
   const item = {actor:'agent',runId:'run',paths:[],transactionId:'sync',branchId:'rough'};
@@ -185,10 +792,10 @@ async function captionCorrections() {
   const first = {clipId:'cue1', text:'Hello', start:2, end:12};
   const next = {clipId:'cue2', text:'world', start:12, end:31};
   let cues = [first, next];
-  let correction;
+  let correction, tracks=[];
   const request = async body => {
     switch(body.action) {
-      case 'captions': return {tracks:[{trackId:'cc', name:'English', enabled:true, cues}]};
+      case 'captions': return {tracks:tracks.map(t=>({...t,cues}))};
       case 'mergeCaption': cues = [{...first, text:'Hello\nworld', end:31}]; break;
       case 'splitCaption': cues = [first, next]; break;
       case 'editCaption': correction = body; break;
@@ -196,10 +803,24 @@ async function captionCorrections() {
     }
     return {applied:true};
   };
-  const render = revision => root.render(<CaptionsPanel request={request} revision={revision}
-    frame={12} seek={()=>{}}/>);
+  const step={control:'cue-time',panel:'Captions',label:'Timing',instruction:'Adjust Start'};
+  const render = revision => root.render(<div className="projects-workspace">
+    <GuideBar target={{...step,steps:[step]}} back={()=>{}} done={()=>{}}/>
+    <div data-guide-host="left"/>
+    <CaptionsPanel request={request} revision={revision} frame={12} seek={()=>{}}/>
+  </div>);
+  const focused=id=>until(()=>document.querySelector('[data-help-active]')?.dataset.help===id,id);
+  render(0);
+  await focused('captions');
+  if(correction || document.querySelector('textarea'))throw Error('Caption help started an edit');
+  tracks=[{trackId:'cc', name:'English', enabled:true,locked:true}];
   render(1);
+  await focused('cue-track');
+  tracks[0].locked=false;
+  render(2);
+  await focused('cue-list');
   await click('f2–f12');
+  await focused('cue-time');
   await click('Merge with next');
   await click('Apply correction');
   if (correction?.text !== 'Hello\nworld' || correction.start !== 2 || correction.end !== 31)
@@ -210,11 +831,12 @@ async function captionCorrections() {
     throw Error('Correction reused pre-split fields');
   const field = document.querySelector('textarea');
   type(field, 'Unsaved');
-  render(2);
+  render(3);
   await wait(100);
   if (document.querySelector('textarea')?.value !== 'Unsaved') throw Error('Unrelated revision overwrote draft');
   cues = [next];
-  render(3);
+  render(4);
+  await focused('cue-list');
   await until(()=>!document.querySelector('textarea'), 'Deleted cue cleared');
 }
 
@@ -574,7 +1196,7 @@ async function proxies(cancel) {
 
 window.addEventListener('error', e => { document.title = 'FAILED ' + e.message; });
 (async () => {
-  const tests = [collaborationTimeline, collaborationPanels, bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
+  const tests = [collaborationTimeline, collaborationPanels, askStudio, bezierDecimal, previewAndLeveling, captionCorrections, repeatedMatchFrame, () => repeatedMatchFrame(true), noteOnMusicSection, retryVoicePlacement];
   const failures = [];
   for(const test of tests) {
     try { await test(); } catch(error) { failures.push(String(error)); }

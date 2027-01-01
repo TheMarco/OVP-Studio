@@ -68,7 +68,7 @@ struct ProgramMonitorView: View {
                 .help("Toggle VideoToolbox ProRes 422 Proxy playback (checked master exports always use original verified media)")
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Playback media")
-                .accessibilityValue(store.useProxies ? "Proxy" : "Original")
+                .accessibilityValue(store.useProxies ? "Proxy" : "Original").helpSpotlight("proxy-mode")
 
                 Spacer()
 
@@ -96,6 +96,8 @@ struct ProgramMonitorView: View {
                 .padding(2)
                 .background(StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.borderSubtle, lineWidth: 1))
+
+                .helpSpotlight("monitor-mode")
 
                 if let tel = store.gpuTelemetry {
                     HStack(spacing: 5) {

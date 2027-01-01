@@ -1,0 +1,800 @@
+{
+  "group": "Cutting and arranging",
+  "lessons": [
+    {
+      "id": "editing",
+      "label": "Learn the basic cuts",
+      "question": "How do I edit the cut?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Pick one clip",
+          "instruction": "Click the middle of a picture or sound strip on the timeline. Check which clip is outlined. If it has linked sound, find the matching strip.",
+          "detail": "The strips represent pieces of recordings. Click without dragging to select. A linked pair can move, split or shorten together, keeping picture and sound in time.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Move or shorten",
+          "instruction": "Drag a clip to change when it starts. To shorten it, select the clip and use Trim Tail -12f. Play through the edit.",
+          "detail": "Moving changes the time. Trimming changes the amount of footage used. Tail means the end. The original file is untouched. Undo once to reverse your last change.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Move or shorten",
+          "instruction": "Drag the middle to change when a clip starts. Drag its right edge left to shorten it. Try one movement, then play across that point.",
+          "detail": "Moving changes the position. Trimming changes the amount of footage used. Both leave the original recording intact. Undo once to reverse your last change.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Put the line inside the shot",
+          "instruction": "Click a clip, then click the time ruler where you want the cut. The red line must be between the two ends. Check any linked sound.",
+          "detail": "Split makes two pieces you can edit separately. It leaves all the footage in place. At the very start or end there would be no second piece.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Put the line inside the shot",
+          "instruction": "Click a clip, then click the time ruler where you want the cut. The line must be between the two ends. Check any linked sound.",
+          "detail": "Split makes two pieces you can edit separately. It leaves all the footage in place. At the very start or end there would be no second piece.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Make one cut",
+          "instruction": "Choose Split in the toolbar. Look for two touching clips where there used to be one. Play across the join.",
+          "detail": "The picture should play as before. If you split a linked pair, check both sound clips too. For a section in the middle, make a second cut at its other end.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Make one cut",
+          "instruction": "Click Split at Playhead above the timeline. Look for two touching clips where there used to be one. Play across the join.",
+          "detail": "The picture should play as before. If you split a linked pair, check both sound clips too. For a section in the middle, make a second cut at its other end.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Check both sides",
+          "instruction": "Click the ruler just before the change. Play through it. Listen for a clipped word, a sudden silence or sound that no longer matches the picture.",
+          "detail": "Check the time of the next shot too. If the result surprises you, use Undo once and look at what changed before trying again.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "Split a clip in two",
+      "question": "How do I split a clip?",
+      "panel": "Toolbar",
+      "control": "split",
+      "steps": [
+        {
+          "label": "Put the line inside the shot",
+          "instruction": "Click a clip, then click the time ruler where you want the cut. The red line must be between the two ends. Check any linked sound.",
+          "detail": "Split makes two pieces you can edit separately. It leaves all the footage in place. At the very start or end there would be no second piece.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Put the line inside the shot",
+          "instruction": "Click a clip, then click the time ruler where you want the cut. The line must be between the two ends. Check any linked sound.",
+          "detail": "Split makes two pieces you can edit separately. It leaves all the footage in place. At the very start or end there would be no second piece.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Make one cut",
+          "instruction": "Choose Split in the toolbar. Look for two touching clips where there used to be one. Play across the join.",
+          "detail": "The picture should play as before. If you split a linked pair, check both sound clips too. For a section in the middle, make a second cut at its other end.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Make one cut",
+          "instruction": "Click Split at Playhead above the timeline. Look for two touching clips where there used to be one. Play across the join.",
+          "detail": "The picture should play as before. If you split a linked pair, check both sound clips too. For a section in the middle, make a second cut at its other end.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Check both sides",
+          "instruction": "Click the ruler just before the change. Play through it. Listen for a clipped word, a sudden silence or sound that no longer matches the picture.",
+          "detail": "Check the time of the next shot too. If the result surprises you, use Undo once and look at what changed before trying again.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "cut-middle",
+      "label": "Cut out the middle",
+      "question": "How do I cut out the middle of a clip?",
+      "panel": "Timeline",
+      "control": "ruler",
+      "steps": [
+        {
+          "label": "Find the start",
+          "instruction": "Play the shot and pause at the first frame to remove. Click the picture clip. Use the time ruler to position the line precisely.",
+          "detail": "A cut sits between frames. Put the line just before the unwanted part. On a movie with speech, listen for a natural pause. Check which sound is linked before continuing.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Split once",
+          "instruction": "Choose Split. Select the new piece to the right of the line. Move the line inside that piece to the first frame you want to keep again.",
+          "detail": "Each part is now an independent clip. Your first cut leaves the running time unchanged. The right piece still contains the mistake and everything that follows.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Split once",
+          "instruction": "Choose Split. Select the new piece to the right of the line. Move the line inside that piece to the first frame you want to keep again.",
+          "detail": "Each part is now an independent clip. Your first cut leaves the running time unchanged. The right piece still contains the mistake and everything that follows.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Split a second time",
+          "instruction": "Choose Split again. Find the small section between the two cuts. Click only that middle section and check its start and end.",
+          "detail": "You should see three pieces. Play just the middle one to check it contains everything you want to remove. If either boundary is wrong, use Undo and try that cut again.",
+          "control": "split",
+          "panel": "Toolbar",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Split a second time",
+          "instruction": "Choose Split again. Find the small section between the two cuts. Click only that middle section and check its start and end.",
+          "detail": "You should see three pieces. Play just the middle one to check it contains everything you want to remove. If either boundary is wrong, use Undo and try that cut again.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Decide whether to close up",
+          "instruction": "Choose Ripple to bring later shots up, or Place to leave a gap. Check the linked sound. With only the middle selected, press Delete.",
+          "detail": "Check other tracks after a ripple edit. Music or titles elsewhere may need adjusting. For a sound-only problem, use volume or mute instead of removing picture.",
+          "control": "edit-mode-toggle",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Decide whether to close up",
+          "instruction": "Choose Mode: Ripple to close up or Place to leave a gap. Check the linked sound. With only the middle selected, click Remove.",
+          "detail": "Check other tracks after a ripple edit. Music or titles elsewhere may need adjusting. For a sound-only problem, use volume or mute instead of removing picture.",
+          "control": "remove-clip",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Listen across the join",
+          "instruction": "Play from a moment before the first cut. If a word vanishes or the picture jumps too soon, Undo the removal and check the pieces.",
+          "detail": "The two splits are separate edits. Undo once for the deletion before deciding whether you also want to undo the splits.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "move-clip",
+      "label": "Move a clip to the start",
+      "question": "How do I move a clip to the beginning?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Pick one clip",
+          "instruction": "Click the middle of a picture or sound strip on the timeline. Check which clip is outlined. If it has linked sound, find the matching strip.",
+          "detail": "The strips represent pieces of recordings. Click without dragging to select. A linked pair can move, split or shorten together, keeping picture and sound in time.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Drag from the middle",
+          "instruction": "Grab the middle of the picture strip and drag left. Aim its left edge at 00:00:00:00. Release when the outline reaches the start.",
+          "detail": "A clip cannot start before zero. Leave room for linked sound too. When Linked Selection is on, moving the picture keeps its sound with it. Dragging an edge trims instead.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Drag from the middle",
+          "instruction": "Grab the middle of a clip and drag left on the same track. Aim the left edge at the first time mark. Release at the start.",
+          "detail": "Leave room for linked sound. To put a new copy on a different track, open the recording in Source, mark the range and choose your destination.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Check for unwanted gaps",
+          "instruction": "Move the playhead to the start of the timeline. Check that the first picture is visible and the sound plays at the right time.",
+          "detail": "If the clip snaps to a nearby cut, hold Option on Mac or Alt on Windows and Ubuntu while dragging. Check the picture and sound have room. Zero is the earliest start.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "selection",
+      "label": "Select or deselect clips",
+      "question": "How do I deselect a clip?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Start with one",
+          "instruction": "Click a clip once without dragging. Look for its outline and the clip information in Inspector.",
+          "detail": "A selection tells Studio what a command will act on. If your selection contains several clips, click just one to start a new selection.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Add or remove a clip",
+          "instruction": "Hold Command and click another clip to add it. Command-click an outlined clip to remove it from the selection. Repeat to clear all.",
+          "detail": "Removing an outline is safe. The clip stays in the timeline. Pressing Delete would remove the material instead.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Add or remove a clip",
+          "instruction": "Hold Ctrl and click another clip to add it. Ctrl-click an outlined clip to remove it from the selection. Repeat to clear all.",
+          "detail": "Removing an outline is safe. The clip stays in the timeline. Pressing Remove would take the material out of the edit.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "snapping",
+      "label": "Control snapping",
+      "question": "How do I turn off snapping?",
+      "panel": "Timeline",
+      "control": "snap",
+      "steps": [
+        {
+          "label": "Find the snap switch",
+          "instruction": "Look for the button next to the chain in the toolbar. Click it to turn snapping off if it is on. The default shortcut is S.",
+          "detail": "Snapping helps edges meet precisely by pulling them to nearby cuts. Turn it off for a tiny gap or when you want to move past a nearby cut.",
+          "control": "snap",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the snap switch",
+          "instruction": "Above the timeline, click Snap: On to switch it off. If it reads Snap: Off you are ready. The default shortcut is S.",
+          "detail": "Snapping helps edges meet precisely by pulling them to nearby cuts. Turn it off for a tiny gap or when you want to move past a nearby cut.",
+          "control": "snap",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Try a precise move",
+          "instruction": "Move a clip by its middle. To ignore snapping for just one drag, leave it on and hold Option on Mac or Alt on Windows and Ubuntu.",
+          "detail": "Zoom in to check for a one-frame gap. Snapping cannot make room in a filled track. If the clip will not fit, check its full length and any linked sound.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "timeline-zoom",
+      "label": "See a cut more closely",
+      "question": "How do I zoom the timeline?",
+      "panel": "Timeline",
+      "control": "zoom",
+      "steps": [
+        {
+          "label": "Change the time scale",
+          "instruction": "Move the zoom slider at the bottom right. Drag right for more detail. Drag left to fit more of the movie on screen.",
+          "detail": "The ruler numbers move apart when you zoom in. A one-second shot occupies more space, making its edge easier to grab. Its real length stays the same.",
+          "control": "zoom",
+          "panel": "Timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Change the time scale",
+          "instruction": "Choose Tracks above the timeline. Drag Zoom right to see more detail or left to fit more of the movie on screen.",
+          "detail": "The ruler numbers move apart when you zoom in. A one-second shot occupies more space, making its edge easier to grab. Its real length stays the same.",
+          "control": "zoom",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Find a precise moment",
+          "instruction": "Click the time ruler above the shot. Tap the left or right arrow to move the playhead one frame at a time.",
+          "detail": "A frame is a single picture. This is useful for finding the instant a ball leaves a hand or a speaker begins to smile. Make sure you are on the timeline, outside any text box.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "trim-tools",
+      "label": "Ripple, roll, slip and slide",
+      "question": "How do I ripple trim a shot?",
+      "panel": "Timeline",
+      "control": "edit-mode-toggle",
+      "steps": [
+        {
+          "label": "Choose how time moves",
+          "instruction": "Look near the top left for Ripple or Place. Click to switch. Choose Ripple to bring later shots closer or Place to keep their timing.",
+          "detail": "Imagine three shots in a row. If you shorten the first with Ripple, the next two move up on that track. Place keeps them in place and can leave a gap.",
+          "control": "edit-mode-toggle",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose how time moves",
+          "instruction": "Above the timeline, click Mode to switch. Choose Ripple to bring later shots closer or Place to keep their timing.",
+          "detail": "Imagine three shots in a row. If you shorten the first with Ripple, the next two move up on that track. Place keeps them in place and can leave a gap.",
+          "control": "edit-mode-toggle",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Choose Ripple. Pull the right edge of a clip a little left. Watch the next shot move up. Check linked sound and Undo if needed.",
+          "detail": "Use Place instead when the next shot must stay at a fixed time. The remaining steps describe different edits. Choose just the one you need with the step menu.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Choose Mode: Ripple. Select one clip. Try Trim Tail -12f above the timeline to end it 12 frames earlier. Skip this if it already ends well.",
+          "detail": "Tail means the end. At 24 frames per second this removes half a second. Use Undo if that was too much. For a precise cut, split at the first unwanted frame and remove just the extra piece.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Set a small adjustment",
+          "instruction": "In Tools, select a clip. Set Adjustment to one frame for a small change. Choose the minus or plus button for the edit you want.",
+          "detail": "Minus moves the adjustment earlier. Plus moves it later. Extra footage must be available on the side that gets longer. Check the result each time.",
+          "control": "edit-amount",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Set a small adjustment",
+          "instruction": "In Tools, select a clip and set Frames to 1 for a later change or -1 for an earlier one. Choose the type of edit below.",
+          "detail": "A negative number moves the adjustment earlier. A positive number moves it later. Extra footage must be available on the side that gets longer.",
+          "control": "edit-amount",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Slip the contents",
+          "instruction": "Set the adjustment to 1 frame. Use Slip to show a different moment in the same space. Compare the first and last pictures.",
+          "detail": "The clip stays in place for the same duration. You are looking through the same window at a different part of the recording. You need unused footage to move into.",
+          "control": "edit-slip",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Roll the cut",
+          "instruction": "Select the first of two touching shots. Try Roll by 1 frame to show more of one and less of the other. Watch where the second shot now starts.",
+          "detail": "The cut between them moves. Their total duration stays the same. This is useful when a reaction appears a little too early.",
+          "control": "edit-roll",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Slide the middle shot",
+          "instruction": "Select the middle of three touching shots. Try Slide by 1 frame to move it. Play through both joins.",
+          "detail": "The middle shot keeps its length and content. The shots on either side change length to make room. Leave enough unused footage for the neighbor that gets longer.",
+          "control": "edit-slide",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close gap before. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close previous gap. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Check both sides",
+          "instruction": "Click the ruler just before the change. Play through it. Listen for a clipped word, a sudden silence or sound that no longer matches the picture.",
+          "detail": "Check the time of the next shot too. If the result surprises you, use Undo once and look at what changed before trying again.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "remove-clip",
+      "label": "Remove a clip safely",
+      "question": "How do I delete a clip from the timeline?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Pick one clip",
+          "instruction": "Click the middle of a picture or sound strip on the timeline. Check which clip is outlined. If it has linked sound, find the matching strip.",
+          "detail": "The strips represent pieces of recordings. Click without dragging to select. A linked pair can move, split or shorten together, keeping picture and sound in time.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose how time moves",
+          "instruction": "Look near the top left for Ripple or Place. Click to switch. Choose Ripple to bring later shots closer or Place to keep their timing.",
+          "detail": "Imagine three shots in a row. If you shorten the first with Ripple, the next two move up on that track. Place keeps them in place and can leave a gap.",
+          "control": "edit-mode-toggle",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose how time moves",
+          "instruction": "Above the timeline, click Mode to switch. Choose Ripple to bring later shots closer or Place to keep their timing.",
+          "detail": "Imagine three shots in a row. If you shorten the first with Ripple, the next two move up on that track. Place keeps them in place and can leave a gap.",
+          "control": "edit-mode-toggle",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Check before deleting",
+          "instruction": "Check the outlined clips and the chain button for linked sound. Press Delete only when you want the whole selection gone.",
+          "detail": "This removes uses of the recording from the edit. It keeps your original files. To silence a voice without losing the picture, ask about muting sound instead.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Check before deleting",
+          "instruction": "Check the outlined clips and any linked sound. Click Remove above the timeline only when you want that material gone.",
+          "detail": "Removing a linked clip can remove its partner too. Your original files stay untouched. To keep the picture, ask how to mute the sound instead.",
+          "control": "remove-clip",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Check what remains",
+          "instruction": "Play across the change. If you removed the wrong part or the timeline looks unexpectedly empty, click Undo once and check the selection.",
+          "detail": "Undo reverses your last edit. If the deleted clip was the only one, a blank timeline is expected. You can still find the recording in Media.",
+          "control": "undo",
+          "panel": "Toolbar"
+        }
+      ]
+    },
+    {
+      "id": "undo",
+      "label": "Undo or redo an edit",
+      "question": "How do I undo my last edit?",
+      "panel": "Toolbar",
+      "control": "undo",
+      "steps": [
+        {
+          "label": "Undo your last change",
+          "instruction": "Click Undo, the curved arrow near Import, or press Command-Z. Look at the timeline before undoing anything else.",
+          "detail": "Click outside a text field first. Otherwise the shortcut may undo typing. Undo can leave independent work from an agent in place. For an agent’s task use History.",
+          "editor": "mac"
+        },
+        {
+          "label": "Undo your last change",
+          "instruction": "Click Undo near the top or press Ctrl-Z. Look at the timeline before undoing anything else.",
+          "detail": "Click outside a text field first. Otherwise the shortcut may undo typing. Undo can leave independent work from an agent in place. For an agent’s task use History.",
+          "editor": "portable"
+        },
+        {
+          "label": "Change your mind",
+          "instruction": "Click outside any text field. Choose Edit → Redo in the menu bar or press Shift-Command-Z to put back the edit you just undid.",
+          "detail": "If a later edit relies on yours, Studio may block Undo. Review the named change in History before removing anything. Restoring an older revision has a wider effect.",
+          "editor": "mac",
+          "control": "redo"
+        },
+        {
+          "label": "Change your mind",
+          "instruction": "Use Ctrl-Shift-Z or click Redo to put back your edit. Check which version you prefer before making another change.",
+          "detail": "If a later edit relies on yours, Studio may block Undo. Review the named change in History before removing anything. Restoring an older revision has a wider effect.",
+          "control": "redo",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "copy-edit",
+      "label": "Copy clips or a look",
+      "question": "How do I copy and paste clips?",
+      "panel": "Tools",
+      "control": "copy-clip",
+      "steps": [
+        {
+          "label": "Start with the original",
+          "instruction": "Select a clip on the timeline, then click Copy in Tools. Decide whether you want another shot or just its settings.",
+          "detail": "Copy remembers the selection. Duplicate places another copy after it immediately and may shift later material. The next two steps are alternatives.",
+          "control": "copy-clip",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Paste another shot",
+          "instruction": "To reuse the clip, move the timeline line to the new position. Use Paste in Tools. Watch the timing of shots that follow.",
+          "detail": "Paste can move later material to make room. It preserves linked relationships. If it lands in the wrong place, Undo once and reposition the playhead.",
+          "control": "copy-clip",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Reuse just the look",
+          "instruction": "To transfer a grade instead, copy one graded clip. Select a different picture, choose Color beside Paste effects, then click Paste effects.",
+          "detail": "Make sure you want to apply these settings to every selected recipient. The same grade can look different on a brighter shot. Compare before keeping it.",
+          "control": "copy-effects",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Reuse just the look",
+          "instruction": "To transfer a grade instead, copy one graded clip. Select a different picture, choose color under Attributes and click Paste attributes.",
+          "detail": "Check the recipient clips first. The same grade can look different on a brighter shot. Compare before keeping it.",
+          "control": "copy-effects",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "groups",
+      "label": "Group picture layers",
+      "question": "How do I group clips?",
+      "panel": "Tools",
+      "control": "group",
+      "steps": [
+        {
+          "label": "Pick the layers",
+          "instruction": "Select a picture clip. Hold Command and click the other picture clips you want to treat as one unit. Check the outlines.",
+          "detail": "Grouping places the pictures inside a smaller sequence with its own timeline. Linked sound stays on the main timeline and follows the group.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Pick the layers",
+          "instruction": "Select a picture clip. Hold Ctrl and click the other picture clips you want to treat as one unit. Check the outlines.",
+          "detail": "Grouping places the pictures inside a smaller sequence with its own timeline. Linked sound stays on the main timeline and follows the group.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Make the group",
+          "instruction": "Click Group picture in Tools. Find the new group on the timeline and click it to see what is inside.",
+          "detail": "You can move the stack as one shot. The group has its own duration. Choose Unpack if you want to rearrange the layers individually again.",
+          "control": "group",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Choose which copies change",
+          "instruction": "Select the group. If it has copies, choose Make this instance independent before editing only this copy. Check another copy afterwards.",
+          "detail": "Duplicating a group can leave both copies pointing at the same sequence. Editing all linked instances changes every copy. Check the other one after you finish.",
+          "control": "group-options",
+          "panel": "Tools",
+          "need": "picture"
+        }
+      ]
+    },
+    {
+      "id": "linked-sound",
+      "label": "Separate sound and picture",
+      "question": "How do I separate picture and sound?",
+      "panel": "Timeline",
+      "control": "linked",
+      "steps": [
+        {
+          "label": "Work on one part",
+          "instruction": "Click the chain button near Ripple to turn off Linked Selection if it is on. Click only the strip you want to change. Check its outline before editing.",
+          "detail": "To keep the audio where it is, change the picture strip on V1. To edit the sound, select its strip on A1. Moving only one part can put voices out of time with lips.",
+          "control": "linked",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Put linking back on",
+          "instruction": "After the separate adjustment, turn the chain button on again. Play across the change and watch a speaking face.",
+          "detail": "If sound has slipped out of time, Undo the move. Turning the chain back on keeps the current relationship and will not repair a shift you already made.",
+          "control": "linked",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Start with Source",
+          "instruction": "For an existing pair, linked timeline moves and trims affect both parts. Open the original in Source to place just one stream.",
+          "detail": "Importing a file once is enough. You can take its picture or sound separately, or place each on its own track. Keep the old pair until you have checked the new copy.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Choose one stream",
+          "instruction": "For a movie with sound, choose Video only or Audio only in Source. Mark the section with In and Out and choose a free destination.",
+          "detail": "Video only is useful for a silent cutaway over speech. Audio only lets you use the sound of a different take without changing the picture.",
+          "control": "source-lanes",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the space",
+          "instruction": "Turn on Preview edits before applying. Try Overwrite in a free range. Check the planned change before accepting to protect existing clips.",
+          "detail": "This places another copy of the selected part. If there is no space, cancel and choose a different track. Listen to the result before removing an older pair.",
+          "control": "source-place",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "tracks",
+      "label": "Add space for a new layer",
+      "question": "How do I add an audio track?",
+      "panel": "Timeline",
+      "control": "new-track",
+      "steps": [
+        {
+          "label": "Add one empty row",
+          "instruction": "Open the + menu next to Timeline. Choose Add Audio Track for sound or Add Video Track for pictures. Look for the new row.",
+          "detail": "Tracks are horizontal lanes. An extra sound track lets music play under speech. An extra picture track can put a logo or a second shot over the main image.",
+          "control": "new-track",
+          "panel": "Timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose the new row",
+          "instruction": "Open a recording from Media in Source. Find the new track under Picture or Sound and choose it before placing your selection.",
+          "detail": "Check the destination has space for the marked range. The new track starts empty, so creating it alone will not change what you see or hear.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Check the available rows",
+          "instruction": "Look for an empty row of the right kind on the timeline. This editor can place a recording on an existing unlocked track.",
+          "detail": "An extra sound row lets you play music under speech. If you need a brand-new track, a connected editing agent can add one. The portable editor has no manual Add Track control.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Pick a destination",
+          "instruction": "Open the recording in Source. Mark the part you need with In and Out. Pick a free track of the right type before placing it.",
+          "detail": "If there is no free destination, keep the existing clips safe. An agent can be asked to add one empty track and leave all clips in place.",
+          "control": "open-source",
+          "panel": "Source",
+          "need": "media",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "track-lock",
+      "label": "Lock or unlock a track",
+      "question": "How do I lock a track?",
+      "panel": "Timeline",
+      "control": "track-lock",
+      "steps": [
+        {
+          "label": "Find the padlock",
+          "instruction": "Look to the left of the track you want to protect. A closed red padlock means the track is locked. Click the padlock to change it.",
+          "detail": "The lock protects the whole row from edits. You can still watch or hear it. The visibility and sound buttons are separate.",
+          "editor": "mac"
+        },
+        {
+          "label": "Find the lock button",
+          "instruction": "On the left of the row, click Lock to protect it. If the red button says Locked, click it to allow changes.",
+          "detail": "The lock protects the whole row from edits. You can still watch or hear it. The On and Mute control is separate.",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the linked track",
+          "instruction": "If a move is still blocked, check the lock on the linked picture or sound track too. Leave finished tracks locked if they should stay put.",
+          "detail": "A linked edit can affect two rows at once. Moving just one side can put words out of sync with a speaker’s lips."
+        }
+      ]
+    },
+    {
+      "id": "reverse-freeze",
+      "label": "Reverse or freeze a shot",
+      "question": "How do I freeze a frame?",
+      "panel": "Inspector",
+      "control": "playback-speed",
+      "steps": [
+        {
+          "label": "Find the moment",
+          "instruction": "Select a picture clip and click inside its time range on the ruler. In Inspector find Reverse and Freeze. Choose one of the next two steps.",
+          "detail": "Freeze holds a single picture. Reverse plays all the pictures backwards. Both leave linked audio moving forward. Choose a recording or a group, rather than a title.",
+          "control": "playback-speed",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Hold one frame",
+          "instruction": "Choose Freeze at Playhead. Play the clip and listen to the original sound. Use Undo if you only wanted to hold part of the shot.",
+          "detail": "Freeze holds the frame across that clip. For a shorter hold, split the clip on both sides first and select the middle piece. Resume 1× returns to normal playback.",
+          "control": "freeze",
+          "panel": "Inspector",
+          "need": "picture"
+        },
+        {
+          "label": "Play backwards",
+          "instruction": "Select a video clip and choose Reverse video. Check the sound, which keeps playing forward. Play forward switches the picture back.",
+          "detail": "A reversed shot can look convincing with water, clouds or a simple action. Check any voices carefully because the audio still moves forward.",
+          "control": "reverse",
+          "panel": "Inspector",
+          "need": "picture"
+        }
+      ]
+    }
+  ]
+}

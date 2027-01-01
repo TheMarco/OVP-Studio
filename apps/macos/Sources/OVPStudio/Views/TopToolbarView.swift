@@ -2,6 +2,16 @@ import SwiftUI
 
 struct TopToolbarView: View {
     @Bindable var store: StudioStore
+    @Environment(\.helpSpot) private var helpSpot
+
+    // Leave the name of the highlighted button legible on small displays.
+    private func actionLabel(_ text: String, icon: String, control: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Label(text, systemImage: icon).fixedSize()
+            Label(text, systemImage: icon).labelStyle(.iconOnly)
+        }
+        .fixedSize(horizontal: helpSpot == control, vertical: true)
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -41,6 +51,7 @@ struct TopToolbarView: View {
                         .background(active ? StudioTheme.studioCyan : Color.clear, in: RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
+                    .helpSpotlight(mode == .edit ? "edit-mode" : "mode-" + mode.rawValue)
                 }
             }
             .padding(3)
@@ -88,7 +99,7 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Toggle Ripple vs Place Edit Mode")
+                .help("Toggle Ripple vs Place Edit Mode").helpSpotlight("edit-mode-toggle")
 
                 Button {
                     store.linkSelectionEnabled.toggle()
@@ -104,7 +115,7 @@ struct TopToolbarView: View {
                 .help("Linked Selection (Move/Trim/Split Video & Audio Together)")
                 .accessibilityLabel("Linked selection")
                 .accessibilityValue(store.linkSelectionEnabled ? "On" : "Off")
-                .accessibilityHint("Move, trim, or split video and audio together")
+                .accessibilityHint("Move, trim, or split video and audio together").helpSpotlight("linked")
 
                 Button {
                     store.snapEnabled.toggle()
@@ -120,14 +131,14 @@ struct TopToolbarView: View {
                 .help("Snap to Cuts (S)")
                 .accessibilityLabel("Snapping")
                 .accessibilityValue(store.snapEnabled ? "On" : "Off")
-                .accessibilityHint("Snap edits to cuts")
+                .accessibilityHint("Snap edits to cuts").helpSpotlight("snap")
 
                 Button {
                     if let cid = store.selectedClipId {
                         store.splitClip(clipId: cid, atFrame: store.currentFrame)
                     }
                 } label: {
-                    Label("Split", systemImage: "scissors")
+                    actionLabel("Split", icon: "scissors", control: "split")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -137,7 +148,7 @@ struct TopToolbarView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(store.selectedClipId == nil)
-                .help("Split Selected Clip at Playhead (⌘K)")
+                .help("Split Selected Clip at Playhead (⌘K)").helpSpotlight("split")
 
                 Button {
                     store.showAddTitleSheet = true
@@ -199,7 +210,7 @@ struct TopToolbarView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .frame(minWidth: 100, maxWidth: 148)
-                .help("Current cut · " + CutName.display(store.activeBranch))
+                .help("Current cut · " + CutName.display(store.activeBranch)).helpSpotlight("current-cut")
             }
 
             Spacer(minLength: 8)
@@ -214,13 +225,13 @@ struct TopToolbarView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(store.history.isEmpty ? StudioTheme.textMuted : StudioTheme.textPrimary)
                 .disabled(store.history.isEmpty)
-                .help("Restore Previous Revision (⌘Z)")
-                .accessibilityLabel("Undo, restore previous revision")
+                .help("Undo your last edit (⌘Z)")
+                .accessibilityLabel("Undo your last edit").helpSpotlight("undo")
 
                 toolbarDivider
 
                 Button { store.importMediaPanel() } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
+                    actionLabel("Import", icon: "square.and.arrow.down", control: "import")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -228,10 +239,10 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Import Media Files (⇧⌘I)")
+                .help("Import Media Files (⇧⌘I)").helpSpotlight("import")
 
                 Button { store.showPairingSheet = true } label: {
-                    Label("Connect Agent", systemImage: "link")
+                    actionLabel("Connect Agent", icon: "link", control: "connect")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .frame(height: 24)
@@ -239,10 +250,10 @@ struct TopToolbarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(StudioTheme.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("Connect Claude, Cursor or Codex and manage project access (MCP)")
+                .help("Connect Claude, Cursor or Codex and manage project access (MCP)").helpSpotlight("connect")
 
                 Button { store.openExportSheet() } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    actionLabel("Export", icon: "square.and.arrow.up", control: "export")
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 10)
                         .frame(height: 24)
@@ -250,7 +261,7 @@ struct TopToolbarView: View {
                         .background(StudioTheme.studioBlue, in: RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
-                .help("Checked Master Export (⇧⌘E)")
+                .help("Checked Master Export (⇧⌘E)").helpSpotlight("export")
 
                 toolbarDivider
 

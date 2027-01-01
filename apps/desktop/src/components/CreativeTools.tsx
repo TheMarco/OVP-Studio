@@ -51,12 +51,12 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
   }
   return <>
     <LookPanel frame={frame} start={clip?.start} revision={project.revision} selected={selected} run={run}/>
-    <details><summary>Transitions</summary>
+    <details data-help="transitions"><summary>Transitions</summary>
       <p>Select the shot before a cut. Both shots need extra source frames.</p>
       <div><select aria-label="Transition" value={transition} onChange={e=>setTransition(e.target.value)}>
         {['dissolve','dip','wipe','push','zoom','mask'].map(k=><option key={k}>{k}</option>)}
       </select>
-      <input aria-label="Transition frames" type="number" min={2} max={600} value={length} onChange={e=>setLength(+e.target.value)}/> frames</div>
+      <input data-help="transition-length" aria-label="Transition frames" type="number" min={2} max={600} value={length} onChange={e=>setLength(+e.target.value)}/> frames</div>
       {transition==='mask'&&<>
         <select aria-label="Mask media" value={selectedMask?mask.assetId+'/'+mask.streamId:''} onChange={e=>{
           const [assetId,streamId]=e.target.value.split('/');
@@ -78,57 +78,57 @@ export function CreativeTools({playing,play,pause,portrait,branch,project,frame,
         </>}
       </>}
       <p>Needs {Math.ceil(length/2)} more frames after the outgoing shot and {Math.floor(length/2)} before the next.</p>
-      <button disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
+      <button data-help="transition-apply" disabled={!clip||length<2||length>600||(transition==='mask'&&!selectedMask)} onClick={()=>void run('transition',{kind:transition,length,...(transition==='mask'?{mask}:{})},r=>{localStorage.setItem('ovp.transitionLength',String(length));status('Transition at frame '+r.cut)})}>Apply at end of shot</button>
     </details>
-    <details><summary>Portrait cut</summary>
+    <details data-help="portrait"><summary>Portrait cut</summary>
       <p>Make a 1080 × 1920 alternate. Existing transforms stay editable. Check titles against safe guides.</p>
       <label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/> Follow faces with local Vision when available</label>
       <div><button disabled={creating||Object.values(seq.tracks).some(t=>t.locked)} onClick={()=>{setCreating(true);void portrait(follow).finally(()=>setCreating(false))}}>{creating?'Creating portrait…':'Create portrait alternate'}</button></div>
       {Object.values(seq.tracks).some(t=>t.locked)&&<p>Unlock all tracks to change resolution.</p>}
     </details>
-    <details><summary>Check interchange</summary>
-      <div><select aria-label="Interchange format" value={format} onChange={e=>setFormat(e.target.value)}>
+    <details data-help="interchange"><summary>Check interchange</summary>
+      <div><select data-help="interchange-format" aria-label="Interchange format" value={format} onChange={e=>setFormat(e.target.value)}>
         {['otio','fcpxml','edl','aaf'].map(k=><option key={k} value={k}>{k==='aaf'?'AAF manifest':k.toUpperCase()}</option>)}
-      </select><button onClick={()=>void run('interchangeCheck',{format},r=>setLoss({revision:project.revision,format,text:[r.clips+' clips · '+r.transitions+' transitions · '+r.issues+' issues',...Object.entries(r.counts as Record<string,number>).map(([k,n])=>n+' × '+k)].join('\n')}))}>Preview losses</button></div>
+      </select><button data-help="interchange-check" onClick={()=>void run('interchangeCheck',{format},r=>setLoss({revision:project.revision,format,text:[r.clips+' clips · '+r.transitions+' transitions · '+r.issues+' issues',...Object.entries(r.counts as Record<string,number>).map(([k,n])=>n+' × '+k)].join('\n')}))}>Preview losses</button></div>
       {loss?.revision===project.revision&&loss.format===format&&<p style={{whiteSpace:'pre-wrap'}}>{loss.text}</p>}
       <p>Send a reference movie and a subtitle sidecar when the receiving editor cannot reproduce the cut.</p>
     </details>
-    <details><summary>Titles and animation</summary>
+    <details data-help="titles"><summary>Titles and animation</summary>
       <div><select value={preset} aria-label="Title template" onChange={e=>setPreset(e.target.value)}>
         <option value="lowerThird">Lower third</option><option value="intro">Intro</option><option value="endCard">End card</option>
       </select><input type="color" aria-label="Brand color" value={brand} onChange={e=>setBrand(e.target.value)}/></div>
-      <div><input value={text} placeholder="Title" onChange={e=>setText(e.target.value)}/></div>
+      <div><input data-help="template-text" value={text} placeholder="Title" onChange={e=>setText(e.target.value)}/></div>
       <div><input aria-label="Duration" type="number" value={duration} min={1} max={3600} onChange={e=>setDuration(+e.target.value)}/> frames
-      <button disabled={!text.trim()} onClick={()=>void run('template',{text,brand,preset,start:frame,end:frame+duration})}>Add title</button></div>
+      <button data-help="template-add" disabled={!text.trim()} onClick={()=>void run('template',{text,brand,preset,start:frame,end:frame+duration})}>Add title</button></div>
       <p>Save a title, generator or still with its effects. To reuse it, enter replacement text or select a still on the timeline.</p>
-      <button disabled={!clip} onClick={()=>save('exportTemplate','json')}>Save layer…</button>
-      <div>Load layer<input type="file" accept=".json" onChange={e=>{
+      <button data-help="template-file" disabled={!clip} onClick={()=>save('exportTemplate','json')}>Save layer…</button>
+      <div data-help="template-load">Load layer<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';
         if(!file)return;
         if(file.size>16777216){status('Choose a layer preset under 16 MB.');return}
         void file.text().then(raw=>run('importTemplate',{text:raw,label:text,assetId:clip?.source.kind==='asset'?clip.source.assetId:undefined})).catch(e=>status(String(e)));
       }}/></div>
-      {clip&&<AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/>}
+      {clip&&<section data-help="animation-keys"><AnimationControls clip={clip} audio={seq.tracks[clip.trackId]?.kind==='audio'} run={run} clipboard={clipboard} setClipboard={setClipboard}/></section>}
     </details>
-    <details><summary>Beat edit and camera angles</summary>
-      <div><select aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
+    <details data-help="beats"><summary>Beat edit and camera angles</summary>
+      <div><select data-help="assembly-track" aria-label="Picture track" value={track} onChange={e=>setTrack(e.target.value)}>
         <option value="">Choose picture track</option>
         {seq.trackOrder.filter(t=>seq.tracks[t].kind==='video'&&!seq.tracks[t].locked).map(t=><option key={t} value={t}>{seq.tracks[t].name}</option>)}
       </select></div>
       <p>Check shots in playback order. Beat edits prefer favorite ranges and leave sound alone.</p>
-      <div><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find shots"/></div>
+      <div><input data-help="assembly-shots" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find shots"/></div>
       {Object.entries(project.assets).filter(([,a])=>Object.values(a.streams).some(s=>s.kind!=='audio')&&a.name.toLowerCase().includes(search.toLowerCase())).map(([id,a])=>
         <div key={id}><label><input type="checkbox" checked={sources.includes(id)} onChange={e=>setSources(e.target.checked?[...sources,id]:sources.filter(s=>s!==id))}/> {a.name}</label></div>)}
-      <div>Cut every <input type="number" aria-label="Beat spacing" value={every} min={1} max={64} onChange={e=>setEvery(+e.target.value)}/> beats</div>
-      <button disabled={!track||!sources.length} onClick={()=>void run('beatCut',{videoTrack:track,assetIds:sources,every,...range})}>Build on an empty picture range</button>
+      <div>Cut every <input data-help="assembly-every" type="number" aria-label="Beat spacing" value={every} min={1} max={64} onChange={e=>setEvery(+e.target.value)}/> beats</div>
+      <button data-help="assembly-build" disabled={!track||!sources.length} onClick={()=>void run('beatCut',{videoTrack:track,assetIds:sources,every,...range})}>Build on an empty picture range</button>
       <AngleGrid playing={playing} play={play} pause={pause} branch={branch} project={project} frame={frame} out={out} track={track} ids={sources} run={run}/>
       <p>Or use a zero-offset shot from the playhead through Out.</p>
       <div>{sources.slice(0,4).map(id=><button key={id} disabled={!track||!hasOut} onClick={()=>void run('angleCut',{videoTrack:track,assetId:id,...range})}>Use {project.assets[id]?.name}</button>)}</div>
     </details>
-    <details><summary>Share review notes</summary>
-      <div><button onClick={()=>save('reviewExport','json')}>Export notes</button><button onClick={()=>save('exportChapters','txt')}>Export chapters</button></div>
-      <label><input type="checkbox" checked={allowStale} onChange={e=>setStale(e.target.checked)}/> Allow a different revision</label>
-      <div>Import notes<input type="file" accept=".json" onChange={e=>{
+    <details data-help="notes"><summary>Share review notes</summary>
+      <div><button data-help="notes-export" onClick={()=>save('reviewExport','json')}>Export notes</button><button data-help="notes-chapters" onClick={()=>save('exportChapters','txt')}>Export chapters</button></div>
+      <label data-help="notes-revision"><input type="checkbox" checked={allowStale} onChange={e=>setStale(e.target.checked)}/> Allow a different revision</label>
+      <div data-help="notes-import">Import notes<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';
         if(!file)return;
         if(file.size>16777216){status('Choose a review file under 16 MB.');return}
@@ -161,7 +161,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
     </select>
     {anchors.length>1&&<>
       <Curve keys={keys}/>
-      <div>Easing <select aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
+      <div>Easing <select data-help="animation-ease" aria-label="Easing" value={curve} onChange={e=>setCurve(e.target.value)}>
         <option value="both">Ease both</option><option value="in">Ease in</option><option value="out">Ease out</option>
         <option value="linear">Linear</option><option value="bezier">Custom Bézier</option>
       </select></div>
@@ -170,7 +170,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
     </>}
     {anchors.length>0&&<>
       <p>Copy a key or range in {audio?'audio samples':'clip frames'}</p>
-      <div><select aria-label="First key" value={firstKey} onChange={e=>{setFirst(+e.target.value);setLast(undefined)}}>
+      <div data-help="animation-copy"><select aria-label="First key" value={firstKey} onChange={e=>{setFirst(+e.target.value);setLast(undefined)}}>
         {anchors.map(k=><option key={k.at} value={k.at}>{k.at} · {+k.value.toFixed(3)}</option>)}
       </select> to <select aria-label="Last key" value={lastKey} onChange={e=>setLast(+e.target.value)}>
         {anchors.filter(k=>k.at>=firstKey).map(k=><option key={k.at} value={k.at}>{k.at}</option>)}
@@ -178,7 +178,7 @@ function AnimationControls({clip,audio,run,clipboard,setClipboard}:Pick<Props,'r
       <button onClick={()=>void run('copyKeyframes',{effectId,param,firstKey,lastKey},r=>setClipboard({keyframes:r.keyframes as unknown[],keyRate:r.keyRate}))}>Copy</button></div>
     </>}
     {clipboard&&<div>
-      <button onClick={()=>void run('pasteKeyframes',{effectId,param,...clipboard})}>Paste at playhead</button>
+      <button data-help="animation-paste" onClick={()=>void run('pasteKeyframes',{effectId,param,...clipboard})}>Paste at playhead</button>
       <button onClick={()=>setClipboard(undefined)}>Clear copy</button>
       <p>Choose a numeric property on this or another clip. Keys at matching frames are replaced.</p>
     </div>}

@@ -1,0 +1,485 @@
+{
+  "group": "Start here",
+  "lessons": [
+    {
+      "id": "quick-start",
+      "label": "Make my first video",
+      "question": "How do I make my first video?",
+      "panel": "Toolbar",
+      "control": "first-video",
+      "steps": [
+        {
+          "label": "Bring in one video",
+          "instruction": "Click Import at the top right. Choose a short video. Keep “Copy media into the project” on and click Open. Wait for a thumbnail in Media.",
+          "detail": "Import makes the file available to Studio. The original stays untouched. Copying takes more space but keeps the project together. If you also chose to append, skip the next step.",
+          "control": "import",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Bring in one video",
+          "instruction": "Click Import, then Browse. Pick a short video. Keep the suggested Asset ID and the copy option, then click Import.",
+          "detail": "Import adds the file to your Media Bin. The Asset ID is its unique name inside this project. If that name is already taken, choose a different one. The original recording stays untouched.",
+          "control": "import",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Add the shot",
+          "instruction": "In Media on the left, click the + on your video once. Look for a strip of pictures on the timeline below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. The + adds a copy to the end. A movie with sound usually creates a picture strip and a linked sound strip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Add the shot",
+          "instruction": "In the Media Bin on the left, click + Append to Timeline once. Look for the clip below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. Append means put this recording at the end of the current edit. Movies with sound usually add a picture and a sound clip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find a moment",
+          "instruction": "Click the row of time numbers above your clip. The vertical line is the playhead. Move it near the start of the clip and look at the viewer.",
+          "detail": "The playhead marks the exact instant you are watching. Moving it does not edit the movie. If the viewer is black, check that the line crosses a picture clip and is not sitting in a gap.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Watch and listen",
+          "instruction": "Click Play or press Space. Watch the preview and listen to the sound. Press Space again to pause.",
+          "detail": "If you see a black screen, move the playhead over a picture clip. If you cannot hear anything, look for a sound clip underneath and check that its track is on.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Click a picture clip. Grab its right edge and drag it a little left. Release to end the shot earlier. Leave it alone if it already ends well.",
+          "detail": "Trimming changes how much of the recording you use. It keeps the original. Dragging the middle moves the whole clip. If that happens, use Undo and try again closer to the edge.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Select one picture clip. Try Trim Tail -12f above the timeline to end it 12 frames earlier. Skip this if it already ends well.",
+          "detail": "Tail means the end. At 24 frames per second this removes half a second. Use Undo if that was too much. For a precise cut, split at the first unwanted frame and remove just the extra piece.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Check your cut",
+          "instruction": "Move the playhead just before the new end and play. Did you cut off a word or a movement? Give the shot a little more room.",
+          "detail": "Drag the right edge back out if there is room and unused footage. Undo reverses the last edit you made. Studio saves your project as you work. To share a movie you still need to export it.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Make a movie file",
+          "instruction": "Click Export at the top right. Wait for Studio to check that the original files are available.",
+          "detail": "Export turns the timeline into a single file you can play or share. The editable project stays separate. If Studio reports missing media, reconnect its drive or locate the missing original first.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose a size",
+          "instruction": "Choose Share in the preset list for a small, high-quality copy. Leave the In to Out option off for the entire movie.",
+          "detail": "Share uses H.264, a widely supported video format. It keeps your picture shape and limits the output to 1080p. Review is smaller. In to Out means only the part between two markers.",
+          "control": "delivery-preset",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Name your movie",
+          "instruction": "Click Choose. Pick a folder you can find again and give the file a new name ending in .mp4. Check the path before rendering.",
+          "detail": "Try My first edit.mp4 in Movies. A new name keeps other versions safe. If you see a .mov ending, replace it with .mp4 for a Share video. Do not use the name of an original recording.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Name your movie",
+          "instruction": "Click Browse. Choose a folder and a new filename ending in .mp4. Check that the path is right before rendering.",
+          "detail": "Try My first edit.mp4 in Videos. A new name keeps other versions safe. If you see a .mov ending, replace it with .mp4 for a Share video. Do not use the name of an original recording.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "Click Render Checked Master. Wait for Export Verified. Use Reveal in Finder and play the file, including the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it has verified the result. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "After choosing the destination, click Render master. Wait for verification. Open the saved file and play it through the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it is done. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "import-files",
+      "label": "Import a recording",
+      "question": "How do I import files?",
+      "panel": "Toolbar",
+      "control": "import",
+      "steps": [
+        {
+          "label": "Bring in one video",
+          "instruction": "Click Import at the top right. Choose a short video. Keep “Copy media into the project” on and click Open. Wait for a thumbnail in Media.",
+          "detail": "Import makes the file available to Studio. The original stays untouched. Copying takes more space but keeps the project together. If you also chose to append, skip the next step.",
+          "control": "import",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Bring in one video",
+          "instruction": "Click Import, then Browse. Pick a short video. Keep the suggested Asset ID and the copy option, then click Import.",
+          "detail": "Import adds the file to your Media Bin. The Asset ID is its unique name inside this project. If that name is already taken, choose a different one. The original recording stays untouched.",
+          "control": "import",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Find your recording",
+          "instruction": "Open Media. Look for your filename or thumbnail. Clear the search or switch the filter to All if you cannot see it.",
+          "detail": "This is your collection of source files. Each can be used more than once. Importing and placing are separate, so the viewer can still be blank at this point.",
+          "control": "media",
+          "panel": "Media"
+        },
+        {
+          "label": "Add the shot",
+          "instruction": "In Media on the left, click the + on your video once. Look for a strip of pictures on the timeline below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. The + adds a copy to the end. A movie with sound usually creates a picture strip and a linked sound strip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Add the shot",
+          "instruction": "In the Media Bin on the left, click + Append to Timeline once. Look for the clip below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. Append means put this recording at the end of the current edit. Movies with sound usually add a picture and a sound clip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find a moment",
+          "instruction": "Click the row of time numbers above your clip. The vertical line is the playhead. Move it near the start of the clip and look at the viewer.",
+          "detail": "The playhead marks the exact instant you are watching. Moving it does not edit the movie. If the viewer is black, check that the line crosses a picture clip and is not sitting in a gap.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "place-media",
+      "label": "Put a clip on the timeline",
+      "question": "How do I put a video on the timeline?",
+      "panel": "Media",
+      "control": "media",
+      "steps": [
+        {
+          "label": "Add the shot",
+          "instruction": "In Media on the left, click the + on your video once. Look for a strip of pictures on the timeline below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. The + adds a copy to the end. A movie with sound usually creates a picture strip and a linked sound strip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Add the shot",
+          "instruction": "In the Media Bin on the left, click + Append to Timeline once. Look for the clip below. Already there? Choose Next.",
+          "detail": "The timeline is where you arrange what viewers will see and hear, from left to right. Append means put this recording at the end of the current edit. Movies with sound usually add a picture and a sound clip.",
+          "control": "append",
+          "panel": "Media",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Choose an exact spot",
+          "instruction": "For another shot, drag its thumbnail or filename from Media to empty space on a picture track. Check the outlined positions before dropping.",
+          "detail": "The left edge of the outline is the new start. To line it up with the beginning, aim for zero. Video with sound needs room on both tracks. A blocked drop protects the material already there.",
+          "control": "media",
+          "panel": "Media",
+          "need": "media",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose an exact spot",
+          "instruction": "For a specific part of a take, click Source. Find the first and last moments you want, then set the range and choose the destination tracks.",
+          "detail": "Insert and overwrite can change existing clips. Read the planned edit and check your tracks before committing. Append is the simplest way to add a whole recording after what you have.",
+          "control": "open-source",
+          "panel": "Media",
+          "need": "media",
+          "editor": "portable"
+        },
+        {
+          "label": "Find a moment",
+          "instruction": "Click the row of time numbers above your clip. The vertical line is the playhead. Move it near the start of the clip and look at the viewer.",
+          "detail": "The playhead marks the exact instant you are watching. Moving it does not edit the movie. If the viewer is black, check that the line crosses a picture clip and is not sitting in a gap.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "playhead",
+      "label": "Understand the timeline",
+      "question": "What is a playhead?",
+      "panel": "Timeline",
+      "control": "ruler",
+      "steps": [
+        {
+          "label": "Find a moment",
+          "instruction": "Click the row of time numbers above your clip. The vertical line is the playhead. Move it near the start of the clip and look at the viewer.",
+          "detail": "The playhead marks the exact instant you are watching. Moving it does not edit the movie. If the viewer is black, check that the line crosses a picture clip and is not sitting in a gap.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Watch and listen",
+          "instruction": "Click Play or press Space. Watch the preview and listen to the sound. Press Space again to pause.",
+          "detail": "If you see a black screen, move the playhead over a picture clip. If you cannot hear anything, look for a sound clip underneath and check that its track is on.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Move one frame",
+          "instruction": "Pause. Click the single right chevron to see the next picture, or the single left chevron to go back one. Watch the time change.",
+          "detail": "A frame is one picture in a movie. At 24 frames per second, 24 small steps take you one second forward. Use this to find the exact moment a shot should end.",
+          "control": "step-frame",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Move one frame",
+          "instruction": "Pause. Below the viewer, click 1f ▶ to see the next picture or ◀ 1f to go back one. Watch the time change.",
+          "detail": "A frame is one picture in a movie. At 24 frames per second, 24 small steps take you one second forward. Use this to find the exact moment a shot should end.",
+          "control": "step-frame",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        },
+        {
+          "label": "Read the tracks",
+          "instruction": "Look at the rows below the ruler. Picture clips show images. Sound clips can show peaks where the sound is louder.",
+          "detail": "Each row is a track. A clip is one use of a recording on a track. A higher picture layer can cover another. The sound and picture from one recording can be linked so they move together.",
+          "control": "timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "shorten",
+      "label": "Shorten a shot",
+      "question": "How do I shorten a clip?",
+      "panel": "Timeline",
+      "control": "timeline",
+      "steps": [
+        {
+          "label": "Find a moment",
+          "instruction": "Click the row of time numbers above your clip. The vertical line is the playhead. Move it near the start of the clip and look at the viewer.",
+          "detail": "The playhead marks the exact instant you are watching. Moving it does not edit the movie. If the viewer is black, check that the line crosses a picture clip and is not sitting in a gap.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Click a picture clip. Grab its right edge and drag it a little left. Release to end the shot earlier. Leave it alone if it already ends well.",
+          "detail": "Trimming changes how much of the recording you use. It keeps the original. Dragging the middle moves the whole clip. If that happens, use Undo and try again closer to the edge.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "mac"
+        },
+        {
+          "label": "Trim the end",
+          "instruction": "Select one picture clip. Try Trim Tail -12f above the timeline to end it 12 frames earlier. Skip this if it already ends well.",
+          "detail": "Tail means the end. At 24 frames per second this removes half a second. Use Undo if that was too much. For a precise cut, split at the first unwanted frame and remove just the extra piece.",
+          "control": "trim-tail",
+          "panel": "Timeline",
+          "need": "clip",
+          "editor": "portable"
+        },
+        {
+          "label": "Set a precise length",
+          "instruction": "For an exact duration, select a picture clip and open Inspector. In Timing type the desired number of frames in Length and press Return.",
+          "detail": "At 24 frames per second, 48 frames last two seconds. Length changes the end. Extending a clip needs unused footage. Press Escape to discard a number before committing it.",
+          "control": "timing",
+          "panel": "Inspector",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Check your cut",
+          "instruction": "Move the playhead just before the new end and play. Did you cut off a word or a movement? Give the shot a little more room.",
+          "detail": "Drag the right edge back out if there is room and unused footage. Undo reverses the last edit you made. Studio saves your project as you work. To share a movie you still need to export it.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "trim-start",
+      "label": "Trim the beginning",
+      "question": "How do I trim the start of a clip?",
+      "panel": "Timeline",
+      "control": "ruler",
+      "steps": [
+        {
+          "label": "Find the first good picture",
+          "instruction": "Click the time numbers above your clip where the good part starts. Watch the viewer. Stop on the first picture you want to keep.",
+          "detail": "The red line is the playhead. Everything in this clip to its left will be trimmed away. Check that you aren’t cutting into the first word.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Move the left edge",
+          "instruction": "Select the picture. Grab its left edge and drag it right toward the red line. Check the linked sound before releasing.",
+          "detail": "The left edge changes where the shot begins. If the whole shot moved, use Undo and try closer to the edge. Hold Option if the edge jumps past your mark.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "mac"
+        },
+        {
+          "label": "Split at the first good picture",
+          "instruction": "Select just the picture you want to shorten. With the playhead inside it, click Split at Playhead once. Look for two pieces.",
+          "detail": "The right piece should start with the first picture you want to keep. If you don’t see two pieces, stop and check where you placed the line.",
+          "control": "split",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Keep the right piece",
+          "instruction": "Check that you see two pieces. Click only the unwanted piece on the left and check its linked sound. Choose Mode: Ripple to close up or Place to leave room.",
+          "detail": "Make sure the highlighted section ends at the red line. If it continues to the right or a different clip is selected, stop and reselect.",
+          "control": "edit-mode-toggle",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Remove only the opening",
+          "instruction": "With just the unwanted left piece selected, click Remove. If you don’t see the separate piece on the right, stop and check the split.",
+          "detail": "Remove changes the timeline and keeps the original recording. If you removed too much, Undo once and check the two pieces.",
+          "control": "remove-clip",
+          "panel": "Timeline",
+          "need": "picture",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the new start",
+          "instruction": "Play from just before the first picture you kept. If you cut off a word, use Undo. If there’s an unwanted gap, select the clip after it and continue.",
+          "detail": "The picture and sound should start together. If the pacing is right and there’s no gap to close, choose Done.",
+          "control": "ruler",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close gap before. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "mac"
+        },
+        {
+          "label": "Close an empty gap",
+          "instruction": "Select the first clip after the gap. In Tools choose Close previous gap. Check the sound as well as the picture.",
+          "detail": "A gap is empty time between clips. Closing it moves material earlier. If the gap was intentional or another track loses sync, Undo.",
+          "control": "close-gap",
+          "panel": "Tools",
+          "need": "clip",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "mp4",
+      "label": "Export an MP4",
+      "question": "How do I export an MP4?",
+      "panel": "Toolbar",
+      "control": "export",
+      "steps": [
+        {
+          "label": "Make a movie file",
+          "instruction": "Click Export at the top right. Wait for Studio to check that the original files are available.",
+          "detail": "Export turns the timeline into a single file you can play or share. The editable project stays separate. If Studio reports missing media, reconnect its drive or locate the missing original first.",
+          "control": "export",
+          "panel": "Toolbar",
+          "need": "timeline"
+        },
+        {
+          "label": "Choose a size",
+          "instruction": "Choose Share in the preset list for a small, high-quality copy. Leave the In to Out option off for the entire movie.",
+          "detail": "Share uses H.264, a widely supported video format. It keeps your picture shape and limits the output to 1080p. Review is smaller. In to Out means only the part between two markers.",
+          "control": "delivery-preset",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Name your movie",
+          "instruction": "Click Choose. Pick a folder you can find again and give the file a new name ending in .mp4. Check the path before rendering.",
+          "detail": "Try My first edit.mp4 in Movies. A new name keeps other versions safe. If you see a .mov ending, replace it with .mp4 for a Share video. Do not use the name of an original recording.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Name your movie",
+          "instruction": "Click Browse. Choose a folder and a new filename ending in .mp4. Check that the path is right before rendering.",
+          "detail": "Try My first edit.mp4 in Videos. A new name keeps other versions safe. If you see a .mov ending, replace it with .mp4 for a Share video. Do not use the name of an original recording.",
+          "control": "delivery-file",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "Click Render Checked Master. Wait for Export Verified. Use Reveal in Finder and play the file, including the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it has verified the result. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "mac"
+        },
+        {
+          "label": "Render and watch",
+          "instruction": "After choosing the destination, click Render master. Wait for verification. Open the saved file and play it through the last few seconds.",
+          "detail": "Render means create the finished file. Leave Studio open until it is done. Check picture, sound and the ending in a separate player before you send it to anyone.",
+          "control": "delivery-render",
+          "panel": "Toolbar",
+          "editor": "portable"
+        }
+      ]
+    }
+  ]
+}

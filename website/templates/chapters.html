@@ -3,6 +3,15 @@
 <p>This manual covers Studio <a href="#whats-new">@studio_version@</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
+<h3 id="quick-start">Make your first edit</h3>
+<p>Start with one short video. You’ll put it on the timeline, watch it, trim the ending and save a movie you can share. Studio can also add titles and captions, adjust color and sound or let you <a href="#review">invite an editing agent</a>.</p>
+<ol>
+<li>Choose <strong>Open Demo</strong> on Recent Projects to practice. For your own footage, choose <strong>New Project</strong>, set the resolution and frame rate, then <a href="#import-files">import your files</a>. In Media, use <strong>+</strong> or <strong>Append to Timeline</strong>. On Mac you can also <a href="#place-media">drag the take to an empty spot</a>.</li>
+<li>Look for the strip of pictures on the timeline. Click the row of time numbers just above it to move the <a href="#playhead">playhead</a>. Press Space to play or pause. On Mac, drag the right edge of the picture strip left to shorten it. On Windows and Ubuntu, select the clip and click <strong>Trim Tail -12f</strong> to remove 12 frames from the end.</li>
+<li>Choose <strong>Undo</strong> to try again. Studio saves your edits as you go. When the cut plays the way you want, <a href="#range-export">export a movie</a>.</li>
+</ol>
+<h3 id="studio-cost">Is OVP Studio free?</h3>
+<p>Yes. You can download Studio, edit and export without a subscription or an editing agent. Studio is open source under the GNU GPL. An external agent service may charge for its own use. The optional local help model has <a href="#help-license">separate terms</a>.</p>
 <h3 id="install">Install OVP Studio</h3>
 <p>For the 0.10.0 Mac preview, open <strong>Install OVP Studio</strong>. Choose <strong>Install Both</strong> if prompted. The installer verifies Neural Hub before installing Studio. Canceling leaves the new editor uninstalled. The current bundled media tools require an Apple silicon Mac running macOS 27. Use copies of projects and keep your previous app.</p>
 <p>The following instructions apply to standalone downloads. Use the exact version shown with your download.</p>
@@ -22,6 +31,7 @@
 <li><a href="#agent-recovery">Undo one agent edit, a task or its separate mix edits</a>. Preview what will change before confirming.</li>
 </ul>
 <p>Studio protects the clip you’re dragging. If you change a clip the agent was measuring, it may need to inspect your new edit and try again.</p>
+<p><strong>In development after 0.9.0.</strong> Type a question in <a href="#ask-studio">Ask Studio</a> and choose <a href="#show-me">Show me</a> for a guided step. Try the <a href="#white-balance">white balance walkthrough</a>. On Mac, switch <a href="#media-layout">Media Pool views</a> and <a href="#place-media">drag a take</a> onto empty timeline space. The Close button on the color panel is also new. These features use the existing V5 project format.</p>
 <h3 id="upgrade">Upgrade to @studio_version@</h3>
 <p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 or later before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
@@ -37,9 +47,27 @@
 <p>Double-click an <code>.ovp</code> package to open it in a tab. For a movie, recording or image, choose <strong>Open With → OVP Studio</strong>. Studio copies the file into the active project and adds it to the timeline. If the Projects screen is showing, choose a name and location for a new project first.</p>
 <p>Open an AAF, OTIO or FCPXML timeline to create a separate project. For editable subtitles, open the project and use <a href="#captions">CC → Import…</a>. To search a single take, use <a href="#source-dialogue">Source</a>. Select a clip before opening a <code>.cube</code> lookup table. Shader packages open for review before installation.</p>
 <p>The screenshots show the Mac editor. On Windows and Ubuntu, look for project and import actions in the toolbar. The three editions share the V5 format and Connect Agent.</p>
-<h3 id="playback">Check playback on Windows and Linux</h3>
-<p>Studio automatically uses compatible graphics hardware. In the program monitor, open <strong>View Options</strong> to see which device combines the layers, which decoder is reading your clip and how long the last frame took. A software decoder is normal for clips your hardware cannot read.</p>
-<p>The embedded preview fits inside 1280 × 720 to reduce playback work. Your exported video keeps the project dimensions.</p>
+<h3 id="playback">Check playback performance</h3>
+<p>Play the same few seconds twice. If just one section stutters, <a href="#background-preview">render a preview</a> there. If large recordings are slow throughout the cut, try <a href="#proxies">proxies</a>, which are lighter copies for editing.</p>
+<p data-editor="mac">On Mac, use <strong>Orig</strong> above the viewer to check the original picture. Try <strong>Proxy</strong> for smoother playback when a proxy is available.</p>
+<p data-editor="portable">On Windows and Ubuntu, open <strong>View Options</strong> above the picture. Look for Video decoding and Frame time. A software decoder is normal for some clips. A time above the target means that picture took too long. The embedded preview fits inside 1280 × 720. Your export keeps the size chosen for delivery.</p>
+<h3 id="sound-choices">What do you want to hear?</h3>
+<p>If you expected sound, <a href="#silent-playback">check playback</a> first. To change the soundtrack, you can <a href="#mute">silence part of it</a> or <a href="#add-music">add a different recording</a>. You can also <a href="#keep-sound">keep the existing sound safe</a> while you try an edit.</p>
+<h3 id="picture-choices">What should appear on screen?</h3>
+<p>If you expected to see your footage, <a href="#missing-picture">check the picture</a> first. For an intentional pause, <a href="#black-gap">leave black between shots</a>. To show words over black, <a href="#templates">add a title</a> where there’s no other picture.</p>
+<h3 id="keep-sound">Keep the original sound while you experiment</h3>
+<p>Look for the sound strip below the picture. If the two are linked, moving, cutting or deleting one can change both. Play the section before you edit so you know what to listen for.</p>
+<p>In Cuts, check which cut you’re viewing. Choose New Alternate Cut to try a change on a separate timeline. Check the new cut name before editing. Play the change and listen for missing words or a voice that no longer matches the picture. You can return to the earlier cut in Cuts.</p>
+<h3 id="silent-playback">I can’t hear anything</h3>
+<p>Find a sound strip on a row like <strong>A1</strong>. Click the time ruler over that strip. Pause, then press <strong>Play</strong> to return to normal speed. Fast and reverse playback are silent.</p>
+<p>Check the row switch at the left of the timeline. <strong>On</strong> means the track is active. In <strong>Tools → Mixer and delivery</strong>, look for <strong>Unmute</strong> on that row. If it says Mute, leave it alone. Check the gain and any tracks silenced by Solo.</p>
+<p>For one quiet clip, click its sound strip and check <strong>Enabled</strong> in Inspector. If it says Disabled, click once to bring it back. Check the <a href="#volume">volume</a> and try a different moment in the recording.</p>
+<p>Studio uses the default output device. Check your computer’s sound settings, headphones and speaker volume. Play a known recording in another app. If you changed outputs, make sure your project has saved and restart Studio.</p>
+<h3 id="missing-picture">I can’t see my picture</h3>
+<p>Click the time ruler above a picture strip, away from the ends. The red line needs to cross a clip on a video track like <strong>V1</strong>. Look for a gap, a fade to black or a layer covering your shot.</p>
+<p data-editor="mac">On Mac, <strong>VIS</strong> at the left of the video row means visible. <strong>MUTE</strong> means the track is off. Click MUTE to show the row again.</p>
+<p data-editor="portable">On Windows and Ubuntu, <strong>On</strong> at the left of the picture row means visible. Click <strong>Mute</strong> to turn a hidden row back on.</p>
+<p>Check the clip in Inspector. Click <strong>Disabled</strong> to enable that clip. Both clip and track switches change what you export. If Studio reports missing media, <a href="#relink">relink the recording</a>.</p>
 <h3 id="demo">Keep edits to the demo</h3>
 <p>Choose <strong>Open Demo</strong> to resume your previous demo. To keep a permanent copy, use <strong>Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Linux. Save the copy somewhere you can find it again.</p>
 <p>Reset Demo starts a fresh project. Studio keeps the previous one in a dated <code>OVP Studio Demo (Previous …).ovp</code> folder beside the new demo. On Mac, both folders are in temporary storage and macOS can clear them. On Windows and Linux, look in the local application data folder for <code>org.ovp.studio</code>.</p>
@@ -52,6 +80,9 @@
 </ol>
 <p>On Mac, choosing <strong>Replace</strong> starts a blank project under the selected name. You can reopen the original beside it as <code>Film (Previous).ovp</code>. Studio numbers additional backups.</p>
 <p>Automatic saves happen after 750 milliseconds of inactivity or five seconds of continuous editing.</p>
+<h3 id="save-project">Save and reopen a project</h3>
+<p>Studio saves edits and keeps local history as you work. To save immediately, press <strong>Command-S</strong> on Mac or <strong>Ctrl-S</strong> on Windows or Ubuntu. To make a video you can share, <a href="#range-export">export the film</a>.</p>
+<p>Choose your project in <strong>Recent Projects</strong> or choose <strong>Open Project</strong> and select the .ovp project. Keep its media with it. To move it between computers, <a href="#collect">collect the project</a>.</p>
 <h3 id="tabs">Switch projects</h3>
 <p>Each open project has a tab at the top of the editor. Click its name or use <kbd>Control-Tab</kbd> and <kbd>Control-Shift-Tab</kbd> to move between projects. Studio pauses playback and remembers the cut, playhead and selection for each open tab. Opening the same folder again selects its tab.</p>
 <p>Click <strong>Projects</strong> for the recent list. Tabs stay open, and connected agents have no active project on this screen. Click the × beside a tab to close it. Closing a tab or clearing the recent list leaves the project on disk.</p>
@@ -61,6 +92,54 @@
 <p>For H.264 and HEVC export, use even numbers for width and height. ProRes and Lossless PNG-in-MOV can keep an odd size such as 181 × 321.</p>
 <p>Try a new format on an <a href="#cuts">alternate cut</a> to keep both versions. Unlock locked tracks first. If another sequence uses this timeline, remove that reference first. If a shot would disappear, two keys would collide or media runs short, Studio leaves the edit unchanged.</p>
 </section>
+<section id="ask-studio">
+<h2>Ask Studio in development builds</h2>
+<p>Ask Studio is available in the Mac, Windows and Ubuntu development builds for the next release. In the public 0.9.0 preview, open the editor manual and use its search box.</p>
+<p>Choose <strong>Ask Studio</strong> on Recent Projects or in an open project. Press <strong>Command-J</strong> on Mac or <strong>F1</strong> on Windows and Ubuntu. On Mac you can also use <strong>Help → Ask Studio…</strong>. Type a question and press Return. Try “How do I do color grading?” and then “And on Windows?”</p>
+<p>New to editing? Open a project or choose <strong>Open Demo</strong> to practice. Open Ask Studio, type “I have no idea what to do” and choose <strong>Show me · Make my first video</strong>. If your project is empty, start with Import. If you already have a recording in Media, put it on the timeline. If there’s a clip on the timeline, start by watching it.</p>
+<p>To explore, choose <strong>Guides</strong>. Pick a task or switch to <strong>Glossary</strong> and type a word like “playhead”. Each <a href="#glossary">glossary entry</a> has an example. You can ask about a word directly, too.</p>
+<h3 id="help-answers">How answers and sources work</h3>
+<p><strong>Studio manual</strong> means the built-in search found the instructions locally. It works immediately, even without an account, model or internet connection. Expand <strong>Source</strong> to read the full section. If a match looks wrong, name the tool or the result you want, or choose <strong>Manual</strong> to browse all the chapters.</p>
+<p><strong>LFM3 · Local selection</strong> means the optional model picked a passage from the matching section. The text still comes from the manual, so the answer can be identical with or without LFM3. When you ask about undoing agent work, you choose which changes to keep before you see instructions. Asking a question never applies an edit.</p>
+<h3 id="show-me">Find a control in the editor</h3>
+<p>Open a project, ask about a task such as color grading or recording a voiceover, then choose <strong>Show me</strong> in the answer. Studio opens the panel and outlines the control. If it needs a clip, select one of the requested kind. You decide whether to change a value or start recording.</p>
+<p>For a first color grade, choose <strong>Show me · Color grading</strong>. Follow the outline from Temp to Tint, Saturation and Contrast. Choose <strong>Next</strong> to skip a slider or <strong>Previous</strong> to revisit it. These buttons only move the outline. You can finish without changing anything.</p>
+<p>Choose <strong>Why?</strong> for an example or a reason to make the adjustment. When a step uses an editing term, look for a button with the word on it or open <strong>Words</strong>. Choose <strong>Show step</strong> to return to the instruction.</p>
+<p>Read the outcome on each button. To keep a shorter copy without changing your edit, choose <strong>Keep a section in a new file</strong>. To take out a mistake, choose <strong>Remove the middle</strong>. Check both cuts and the linked sound before removing anything. If the guide can’t confirm the splits, it points back to the timeline.</p>
+<p>Choose <strong>Ask about this</strong> or the small <strong>Ask</strong> button to return to your question and any text you started typing. Your current step stays at the top. Choose <strong>Where is it?</strong> to find the control, <strong>Why this step?</strong> to understand the result, or <strong>What’s next?</strong> to look ahead. You can type the question too.</p>
+<p>For example, after adjusting Tint, ask “What’s next?” to try Saturation. <strong>Show me this step</strong> moves the outline there. <strong>Resume guide</strong> takes you back to Tint. If you see <strong>Get ready</strong>, follow that instruction first. Studio can tell when a control needs a clip, but only you can decide how the picture looks.</p>
+<p>Use the numbered menu to jump to another step. <strong>Done</strong> ends the guide and clears the conversation. Switching projects or cuts also clears it. Some answers only have a source or a panel link.</p>
+<h3 id="ai-options">Where Studio uses AI</h3>
+<p>You can edit and export without AI. <a href="#ask-studio">Ask Studio</a> searches the manual locally. Add the optional LFM3 model if you want help picking a relevant passage. It cannot edit your project.</p>
+<p>To have an agent work on the timeline, choose <a href="#review">Connect Agent</a> and set access for a separate tool such as Claude or Codex. Review what that service can see before you connect. You don’t need LFM3 to use an editing agent.</p>
+<h3 id="talk-to-studio">Voice commands and typed instructions</h3>
+<p>Studio has no built-in voice commands. In the collaboration demo, the editor types a request in the connected agent’s chat. To edit the timeline that way, <a href="#review">connect your agent</a> and choose its permissions. The microphone in <a href="#voiceover">Voiceover</a> records audio for your film.</p>
+<p>Ask Studio accepts typed help questions. It can explain a step and open the relevant controls when you choose <strong>Show me</strong>. It cannot change a clip, grant agent access or send instructions to another app.</p>
+<h3 id="help-privacy">What Ask Studio can see</h3>
+<p>Studio uses your editor, whether a project is open, whether you have recordings or clips, whether you are on Original, the kind of clip selected, its track lock and whether an agent task is active. During a guide, it can use the current step and whether it’s ready. Help receives no footage, filenames, transcript or project title from the editor.</p>
+<p>The editor can check what’s on the timeline to tell you which control you need. For example, if you pause and ask why there’s no sound, the first step can check the clips and track switches at the red line. These checks stay in the editor. The model receives only your typed question and possible answers from the manual.</p>
+<p>Questions and answers stay on your device. Studio keeps up to ten exchanges in the open chat. Choose <strong>Clear chat</strong> or close the panel to forget them. A guided step keeps the chat in memory until you return or select <strong>Done</strong>. The model download contacts Hugging Face. A connected editing agent runs separately and has its own data policy.</p>
+<h3 id="why-model">Do I need to download LFM3?</h3>
+<p>Downloading the model is optional. Studio searches the manual on your device either way. Liquid AI’s LFM3-1.7B can then pick the passage that best fits your wording. It can help with a longer question or a section with several steps. If the manual lacks a topic, downloading a model cannot fill that gap.</p>
+<p>The download uses about 1.10 GB of disk space. Running the model can take more time, memory and battery power. It can pick the wrong step. Check the source and keep using manual search whenever you prefer. <a href="#local-help">Set up LFM3</a> when you’re ready.</p>
+<h3 id="local-help">Set up the optional local model</h3>
+<p>On Windows and Ubuntu x86-64, the model needs a processor with SSE4.2, AVX, AVX2, FMA and F16C. Studio checks before downloading. If your processor is unsupported, keep using the built-in manual search.</p>
+<ol>
+<li>Open <strong>Ask Studio → Add local AI…</strong> or choose <strong>Explore LFM3</strong> on the invitation. Liquid AI’s LFM3-1.7B Q4_K_M download is about 1.10 GB. The model runs on Apple silicon or on x64 processors with SSE4.2, AVX, AVX2, FMA and F16C. Manual search remains available on other supported computers.</li>
+<li>Expand <strong>LFM Open License v1.0 · Full terms</strong> and <a href="#help-license">check eligibility</a>. If you agree and are eligible, tick the box and choose <strong>Download model</strong>. Studio fetches the file from Liquid AI on Hugging Face and verifies it before use.</li>
+<li>Choose <strong>Back to chat</strong>. When the header says <strong>LFM3 · On device</strong>, ask a new question. The model works offline. Earlier answers stay as they were.</li>
+</ol>
+<h3 id="help-license">Can I use the model for paid work?</h3>
+<p>Studio is free under the GPL. Downloading the model has no fee for eligible users. The optional model has a separate <a href="https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE">LFM Open License v1.0</a>. Commercial use includes direct or indirect commercial advantage. Count total annual revenue across the legal entity, including entities that control it, that it controls or that share common control.</p>
+<p>For commercial use at or above US$10 million, check with Liquid AI before proceeding. Above the threshold you need separate commercial rights. The definition in section 1 starts at US$10 million and section 5 uses “exceeds”. Confirm the boundary with sales@liquid.ai. You can keep using manual search without accepting this license.</p>
+<h3 id="model-trouble">Troubleshoot a failed LFM3 download</h3>
+<p>Check your connection and make room for the 1.10 GB model. Open <strong>Ask Studio → Download options</strong> if shown. Choose <strong>Clear partial download… → Confirm removal</strong> if offered, then try the download again. It starts from the beginning.</p>
+<p>If verification fails, open the model settings, remove the damaged copy and <a href="#local-help">download LFM3 again</a>. If the app says this computer cannot run the model, keep using the built-in manual search. It works offline and needs no model.</p>
+<h3 id="remove-model">Disable or remove the help model</h3>
+<p>Open <strong>LFM3 · On device</strong> and turn off <strong>Use LFM3 for this chat</strong> to use search alone. Choose <strong>LFM3 · Off</strong> to turn it back on. To reclaim disk space, choose <strong>Remove model… → Confirm removal</strong>. Studio keeps your projects and the manual.</p>
+<p>Choose <strong>Cancel</strong> to stop a download. After an interruption, open <strong>Download options</strong> and choose <strong>Clear partial download… → Confirm removal</strong> if offered. A fresh download starts at the beginning. If model verification fails, remove the model and download it again.</p>
+</section>
+
 <section id="cuts">
 <h2>Projects and alternate cuts</h2>
 <p>Use a <strong>project tab</strong> for a separate film with its own folder and media. Use <strong>Cuts</strong> for versions of the same film, such as a trailer and a full edit. Use <strong>History</strong> to revisit earlier revisions.</p>
@@ -80,12 +159,28 @@
 <p>The separate Mac pilot installer includes a required copy of Neural Hub. Use <strong>OVP Studio → Manage Hub Connections…</strong> for provider setup. To import media, open the destination project and select the cut. Choose <strong>Create in Neural Hub…</strong> for a color card or reference tone. To receive a file sent from Hub Activity, choose <strong>Import from Neural Hub…</strong> within ten minutes. Check the media type, project and cut, then select <strong>Import Media</strong>. If the destination changes, review the offer again.</p>
 <p>Studio copies the media into the project. Drag the new asset to the timeline when ready. You can keep working with local media while the companion is offline. These controls are specific to the development pilot.</p>
 
+<h3 id="file-choices">Where are my files?</h3>
+<p><strong>Recordings</strong> appear in Media after you import them. Clear the search and choose All to see the full collection. A missing recording may need to be reconnected.</p>
+<p><strong>Your editable project</strong> is the .ovp project you named when you started. Look for it in Recent Projects. Keep its media with it.</p>
+<p><strong>A movie you can play outside Studio</strong> is a separate export. Look in the location you chose in Export. Saving the project alone leaves the movie for you to export.</p>
 <h3 id="import-files">Bring in a batch</h3>
 <ul>
 <li><strong>Mac</strong> · Choose <strong>File → Import Media Files…</strong> and select one or more files. Leave <strong>Also append to the timeline</strong> off to sort your takes first. Opening a movie directly from Finder also places it on the timeline.</li>
 <li><strong>Windows and Ubuntu</strong> · Choose <strong>Import Media → Browse…</strong>, select the files and click <strong>Import</strong>. Studio suggests an unused asset ID, even when two takes have the same filename.</li>
 </ul>
-<p>Keep the copy option selected for project-local media. If you reference external originals, keep their drive available. To place a complete take, use the plus or append button in Media. For just part of a take, open <a href="#creator">Source</a>.</p>
+<p>Keep the copy option selected for project-local media. If you reference external originals, keep their drive available. You can <a href="#place-media">place a complete take</a> or open <a href="#creator">Source</a> to use just part of it.</p>
+<h3 id="media-layout">Browse more files in the Media Pool</h3>
+<p data-editor="mac">On Mac, open <strong>Media</strong>. Above your files, choose <strong>Grid</strong> for compact thumbnails, <strong>List</strong> to compare filenames and durations, or <strong>Details</strong> for the large cards with stream and proxy information. Studio remembers the view. Widen the sidebar for a third column in Grid.</p>
+<p data-editor="mac">Hover to read a full filename. In Grid or List, the play icon opens <strong>Source</strong>. Use <strong>+</strong> to append, or drag a take to empty timeline space. Right-click a video to generate a proxy. Search by name, bin or tag, or filter to Used, Unused or Favorites.</p>
+<p data-editor="portable">On Windows and Ubuntu, open the <strong>Media Bin</strong> and use its search and filters to narrow the files shown. Grid, List and Details are available in the Mac Media Pool.</p>
+<h3 id="place-media">Put a take on the timeline</h3>
+<p data-editor="mac">On Mac, <a href="#import-files">import the file</a>, then drag its thumbnail or name from <strong>Media</strong> to an empty spot on the timeline. For the start, line up the left edge with <strong>00:00:00:00</strong>. Drop picture on V1 and sound-only files on A1. Hold Option to ignore snapping.</p>
+<p data-editor="mac">For a movie with sound, check both outlines. V1 pairs with A1, V2 with A2 and so on. If there’s no matching number, check the first companion track. Both tracks must be unlocked and clear for the full take. A blocked drop leaves every clip in place. If sound starts before the picture, Studio preserves that lead at the beginning of the timeline.</p>
+<p data-editor="mac">Use <strong>+</strong> to append instead. Dragging a file from Finder directly onto the timeline imports and appends it. To choose just part of a take, open <a href="#source-modes">Source</a>.</p>
+<p data-editor="portable">On Windows and Ubuntu, <a href="#import-files">import the file</a>, then choose <strong>+ Append to Timeline</strong> in the Media Bin to add it at the end. To choose a different position, put the playhead there, open <strong>Source</strong> and select the destination tracks. Press <strong>I</strong> and <strong>O</strong> to mark part of a take. <a href="#source-modes">Insert</a> shifts later material. <strong>Overwrite</strong> replaces anything in the way.</p>
+<h3 id="add-music">Add music or a sound effect</h3>
+<p>Import the audio file and find it in <strong>Media</strong>. Move the timeline playhead to where the sound should begin. Open <strong>Source</strong> for the file and choose an unlocked audio track with space for it.</p>
+<p>Press <strong>I</strong> and <strong>O</strong> to select part of the recording or leave the whole take selected. Use <strong>Overwrite</strong> in an empty range. If sound is already there, use another track to keep both recordings. Adjust <a href="#volume">volume</a> or <a href="#ducking">duck the music</a> under speech.</p>
 <h3 id="favorites">Bins, tags and favorite ranges</h3>
 <ol>
 <li>Choose <strong>Source</strong> on a take. Under <strong>Organize</strong>, type a bin name and comma-separated tags. A bin is a label inside the project. Your source files stay where they are.</li>
@@ -131,15 +226,75 @@
 <img class="guide-shot" src="../assets/edit.webp" width="2960" height="1840" alt="The edit workspace showing three clips on the picture track" loading="lazy">
 <p>Build the sequence in the timeline and use the inspector for fine adjustments. When clips carry different values for one control, the inspector shows <strong>Mixed</strong> and your edit applies to clips carrying that effect.</p>
 <ol>
-<li>Select a clip, then drag an edge to trim it. For an exact edit, set the head, tail or length in the inspector. In the sample, the first cut is at frame 96.</li>
+<li>Select a clip and <a href="#shorten">shorten the end</a>. On Mac, drag the edge or enter Length in Inspector. On Windows and Ubuntu use Trim Tail -12f above the timeline. In the sample, the first cut is at frame 96.</li>
 <li>To split linked picture and sound, select the picture and place the playhead inside it. Choose <strong>Split</strong>. Each side keeps its own sound, so trimming or removing one side leaves the other pair together. One Undo restores the edit.</li>
-<li><kbd>Command-click</kbd> clips to add or remove them from a selection, then move, trim or delete the group as one edit.</li>
+<li><kbd>Command-click</kbd> on Mac or <kbd>Ctrl-click</kbd> on Windows and Ubuntu to add or remove clips from a selection.</li>
 <li>Press <kbd>Delete</kbd> to remove the selection in one edit, including linked members when link selection is enabled.</li>
 <li><kbd>Option-drag</kbd> to suppress snapping and place a clip freely. Press <kbd>Escape</kbd> to cancel a drag.</li>
 <li>Step through history with <kbd>Command-Z</kbd> and <kbd>Shift-Command-Z</kbd>.</li>
-<li>Press <kbd>Command-Option-L</kbd> to open the keyboard clip list.</li>
+<li>On Mac, press <kbd>Command-Option-L</kbd> to open the keyboard clip list. On Windows and Ubuntu, choose <strong>Accessible List</strong> above the tracks.</li>
 </ol>
+<h3 id="selection">Select or deselect clips</h3>
+<p>Click the middle of one timeline clip without dragging. Its outline shows that you have selected it. Hold Command on Mac or Ctrl on Windows and Ubuntu and click other clips to add them to the selection.</p>
+<p>Hold the same key and click a selected clip again to deselect it. Repeat until no clips are selected. Deselecting leaves your footage in place.</p>
+<h3 id="cut-middle">Cut out the middle of a clip</h3>
+<ol>
+<li>Select the shot. Put the playhead on the first unwanted frame and click <strong>Split</strong>. Click the new piece on the right.</li>
+<li>Move the playhead to the first frame you want to keep after the unwanted section and click <strong>Split</strong> again. Look for three pieces.</li>
+<li>Select just the middle piece. Check the linked sound. Choose <strong>Ripple</strong> to close up or <strong>Place</strong> to leave a gap. Press Delete on Mac or click Remove on Windows and Ubuntu. Play through the join. Undo restores the removed section.</li>
+</ol>
+<h3 id="manage-effects">Add or remove an effect</h3>
+<p data-editor="mac">On Mac, select the clip and open <strong>Inspector</strong>. Choose <strong>+ Add FX</strong> to add an effect. To remove one, use the trash icon beside its name in the Inspector.</p>
+<p data-editor="portable">On Windows and Ubuntu, select the clip and open <strong>Inspector → Effects</strong>. Choose the effect and click <strong>+ Add</strong>. To remove an effect, click <strong>Remove</strong> on its card.</p>
+<p>Check that you have the correct effect and clip first. Removing an effect also removes its keyframes. Use <strong>Undo</strong> to bring them back.</p>
+<h3 id="move-clip">Move a clip or change tracks</h3>
+<p>Drag the middle of the clip along the timeline to move it. On Mac the edges trim it. Check that the destination is unlocked and has room for the clip and its linked sound. Hold Option on Mac or Alt on Windows and Ubuntu to ignore snapping.</p>
+<p data-editor="mac">On Mac, drag the picture of a linked pair to move both with Linked Selection on. To move it to the start, drag the middle left until the edge reaches <strong>00:00:00:00</strong>. If the Inspector already shows a start of 0, the picture is on the first frame. You can also drag an unlinked clip up or down to a track of the same kind.</p>
+<p data-editor="portable">On Windows and Ubuntu, dragging changes time on the same track. To shorten a shot, use Trim Tail -12f. To place a source take on another track, open <strong>Source</strong>, choose the destination and mark the range again. This places a new copy. Check the result before removing the old one.</p>
+<h3 id="black-gap">Leave a black pause between two shots</h3>
+<p>For a hard cut to black, leave an empty space between shots on every visible picture track. Try it with the last two shots on a practice cut. Drag the middle of the last picture strip a little to the right into free space. Leave room for linked sound and check that it moves with the picture.</p>
+<p>Play across the gap. Other audio can keep playing. A title, caption or overlay may still be visible. If you want a gradual change, try a <a href="#fade-picture">fade to black</a>. If the picture went black unexpectedly, <a href="#missing-picture">check the video tracks</a>.</p>
+<p>For a black ending, use a solid black PNG. Import the picture and open it in Source. Set its duration and place it after the last shot. Empty space beyond the end of all clips won’t extend the movie.</p>
+<h3 id="remove-clip">Delete a clip from the timeline</h3>
+<p>Select only the clip you want to remove. Check its linked sound. <strong>Delete</strong> removes the selection and can remove linked clips together. Use <a href="#mute">mute or disable</a> if you only want to silence a recording.</p>
+<p>Use <strong>Place</strong> to leave a gap or <strong>Ripple</strong> to shift later material. Check sync after the change. <a href="#undo">Undo</a> restores the edit.</p>
+<h3 id="undo">Undo or redo my last edit</h3>
+<p>Use <strong>Undo</strong> or press <strong>Command-Z</strong> on Mac or <strong>Ctrl-Z</strong> on Windows and Ubuntu. Add Shift to the same shortcut to redo. Return focus to the timeline first if you are typing in a text field.</p>
+<p>Studio keeps independent agent work when undoing your edit. If a later edit depends on yours, inspect the change in <strong>History</strong>. To undo work by an agent, <a href="#agent-recovery">review its task</a> and choose what to keep.</p>
+<h3 id="tracks">Add an audio or video track</h3>
+<p data-editor="mac">On Mac, choose <strong>Sequence → Add Audio Track (48 kHz)</strong> or <strong>Sequence → Add Video Track</strong>. In Source, choose the new track before placing your take.</p>
+<p data-editor="portable">On Windows and Ubuntu, choose an existing unlocked track in <strong>Source</strong>. If you need an extra track, a <a href="#review">connected editing agent</a> can add a video or audio track. Ask it to add one empty track and leave existing clips in place.</p>
+<h3 id="track-lock">Lock or unlock a track</h3>
+<p data-editor="mac">On Mac, find the padlock to the left of the track. Click it to lock or unlock the whole row. A closed red padlock means edits are blocked.</p>
+<p data-editor="portable">On Windows and Ubuntu, choose <strong>Tracks</strong> above the timeline. Click <strong>Lock</strong> to protect a row or the red <strong>Locked</strong> button to unlock it.</p>
+<p>Locks protect clips from changes while still allowing playback. If a linked move or trim is blocked, check both the picture and sound rows. Keep a finished track locked if you want it to stay put.</p>
+<h3 id="linked-sound">Separate picture and sound</h3>
+<p>To keep the picture, select the sound strip and switch <strong>Enabled</strong> to <strong>Disabled</strong> in Inspector. To keep the sound, do the same on the picture strip. To keep both, leave both enabled. Deleting a linked clip can remove both parts.</p>
+<p data-editor="mac">On Mac, use <strong>Picture</strong> or <strong>Sound</strong> in Source to take a single stream. For a linked pair already on the timeline, turn off the chain button, <strong>Linked Selection</strong>, and click only the strip to change. To trim just the picture, select the picture strip and leave the sound alone. Turn linking back on for linked edits. Check sync before continuing.</p>
+<p data-editor="portable">On Windows and Ubuntu, open the take in Source. Choose <strong>Video only</strong> or <strong>Audio only</strong> and place the streams separately. Moving, trimming, splitting or deleting an existing linked clip also affects its partner.</p>
+<h3 id="hide-picture">Hide the picture and keep the sound</h3>
+<p>Play the shot and check that you can hear its sound on a separate audio strip. Pause. Click just the picture strip on a video row like V1. In Inspector, switch <strong>Enabled</strong> to <strong>Disabled</strong>. The sound clip stays in place. Deleting a linked clip can remove both parts.</p>
+<p>Play it again. You should hear the same sound over any other picture at that point. A black viewer is normal if there’s no other picture there. To bring the shot back, select its picture strip and switch <strong>Disabled</strong> to <strong>Enabled</strong>.</p>
+<h3 id="playhead">What is a playhead?</h3>
+<p>The playhead is the vertical line on the timeline. It marks the moment you see in the viewer. Click the row of time numbers above a clip to move the line there. Press Space to play or pause. While paused, use the single right or left arrow in the playback controls to step one frame at a time. Look for <strong>1f</strong> on Windows and Ubuntu. Moving the line leaves your edit unchanged.</p>
+<p>The timeline is a map of your movie, read from left to right. Each horizontal row is a track. A clip is one piece of a recording on a track. The pictures and the sound from the same recording can appear on separate rows.</p>
+<p>If the viewer is black, check that the line crosses a picture clip. A gap or a sound clip alone has no picture. The Source viewer has a separate playhead for choosing part of the original recording.</p>
+<h3 id="trim-choices">Which part should you keep?</h3>
+<p>To keep a short section in a new file, <a href="#range-export">export a range</a>. Set In on the first picture you want and Out on the last. This leaves your timeline intact.</p>
+<p>To change the edit itself, choose the part to <strong>remove</strong>. Trim the <a href="#trim-start">left edge for the beginning</a> or the <a href="#shorten">right edge for the end</a>. To <a href="#cut-middle">remove the middle</a>, split twice and check the piece between the cuts. To <a href="#remove-clip">remove one whole clip</a>, select it and check its linked sound first.</p>
+<h3 id="trim-start">Trim the start of a shot</h3>
+<p>Find the first picture to keep. Click the time numbers above the clip so the playhead sits on that picture. Check which sound goes with the shot.</p>
+<p data-editor="mac">On Mac, drag the <strong>left edge</strong> of the clip to the right toward the playhead. The left edge changes the beginning. Dragging the middle moves the entire shot.</p>
+<p data-editor="portable">On Windows and Ubuntu, select the shot and choose <strong>Split at Playhead</strong>. Confirm that you see two pieces. Select only the unwanted piece on the left, check the linked sound, then choose <strong>Remove</strong>. Ripple brings later material forward. Place leaves a gap.</p>
+<p>Watch the new start before closing a gap. If you need to close up, select the clip after the empty space. In Tools choose Close gap before on Mac or Close previous gap on Windows and Ubuntu. Check the other tracks. Undo if anything slipped out of sync.</p>
+<h3 id="shorten">Shorten a clip</h3>
+<p data-editor="mac">On Mac, drag the right edge of the timeline clip left to end earlier, or the left edge right to start later. Use <strong>Place</strong> to keep later shots where they are. Use <strong>Ripple</strong> to move later shots up when trimming the end. Check the linked audio before you let go.</p>
+<p data-editor="mac">For a precise Mac trim, select a picture clip. In <strong>Inspector → Timing</strong> enter its new <strong>Length</strong> in frames and press Return. At 24 frames per second, 48 frames last two seconds.</p>
+<p data-editor="portable">On Windows and Ubuntu, select the clip and choose <strong>Trim Tail -12f</strong> to shorten the end by 12 frames. For a precise trim, move the playhead to the first unwanted frame and choose <strong>Split at Playhead</strong>. Select just the unwanted piece and click <strong>Remove</strong>.</p>
+<h3 id="timeline-zoom">Zoom the timeline in or out</h3>
+<p>On Mac, use the magnifying glasses in the bottom bar or drag the <strong>Timeline zoom</strong> slider. On Windows and Ubuntu, choose <strong>Tracks</strong> and use the <strong>Zoom</strong> slider above the timeline. Drag left to see more of the cut or right to see more detail. Zoom changes your view and leaves every edit in place.</p>
 <h3 id="trim-tools">Choose the right trim</h3>
+<p>To ripple trim a shot, choose <strong>Ripple</strong> in the top toolbar on Mac or <strong>Mode: Ripple</strong> above the timeline on Windows and Ubuntu. On Mac, drag the right edge left. On Windows and Ubuntu, select a clip and click Trim Tail -12f. Shortening it shifts later clips on that track earlier by the same amount. For a linked edit, check the sound track too. Switch to <strong>Place</strong> to leave later clips where they are.</p>
 <p>In <strong>Tools</strong>, select a clip, set the frame increment and use the minus or plus control. Try one frame at a time. Check that the source has enough extra material at the edge you want to extend.</p>
 <ul>
 <li><strong>Slip</strong> changes which source frames play inside the same timeline interval.</li>
@@ -153,10 +308,18 @@
 <h3 id="groups">Edit a group without changing every copy</h3>
 <p>Select picture layers and choose <strong>Group picture</strong> to nest them in a sequence. Linked sound stays on its own tracks and follows the group. Expand the group in Tools to adjust a child clip or edit a title. The group keeps its duration.</p>
 <p>Duplicating a group makes another instance of the same nested sequence. Choose <strong>Make this instance independent</strong> before changing just one copy, or explicitly choose to edit all linked instances. Use <strong>Unpack</strong> on a supported group to work with the individual layers again.</p>
+<h3 id="snapping">Turn snapping on or off</h3>
+<p>Snapping pulls the edge of a clip to a nearby cut as you drag. Press <kbd>S</kbd> to switch it on or off with the default shortcuts. On Mac, use the button beside the chain in the toolbar. On Windows and Ubuntu, use <strong>Snap</strong> above the timeline.</p>
+<p>For one free move, hold Option on Mac or Alt on Windows and Ubuntu while dragging. Zoom in afterwards to check for small gaps.</p>
 <h3 id="keys">Keyboard shortcuts</h3>
 <p>Press <kbd>B</kbd> to split at the playhead, <kbd>F</kbd> to match a frame, <kbd>M</kbd> to add or edit a marker and <kbd>S</kbd> to toggle snapping. Use <kbd>Command-D</kbd> to duplicate the selection. On Mac, <kbd>T</kbd> selects Trim, <kbd>V</kbd> Select, <kbd>C</kbd> Razor and <kbd>Y</kbd> Slip.</p>
 <p>To change a letter, open <strong>Sequence → Editing Shortcuts…</strong> on Mac or <strong>Tools → Editing shortcuts</strong> on Windows and Ubuntu. Choose a unique letter, save, then export a JSON preset to carry your bindings to another computer. The desktop editor reserves the Mac tool keys when importing a preset.</p>
-<p>Reverse mirrors the picture and its active speed ramp. Freeze holds the same source picture. Both leave linked audio playing forward. On Mac, choose <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
+<p>To cut a video in half, select the clip and use the time ruler to place the playhead at its midpoint. Click Split to make two adjacent clips. To remove a section between two cuts, follow <a href="#cut-middle">Cut out the middle</a>.</p>
+<h3 id="reverse-freeze">Reverse or freeze a picture</h3>
+<p>Select a video clip on the timeline and open <strong>Inspector</strong>. Choose <strong>Reverse Video</strong> to run the picture backwards or park inside the shot and choose <strong>Freeze at Playhead</strong> to hold that frame. Reverse mirrors the picture and its active speed ramp. Both leave linked audio playing forward.</p>
+<p>Use <strong>Play Forward</strong> after reversing or <strong>Resume 1×</strong> after freezing. For an exact return to the previous playback settings, use <strong>Undo</strong>.</p>
+<h3 id="appearance">Switch between dark and light mode on Mac</h3>
+<p>On Mac, choose <strong>Sequence → Appearance</strong> for dark, light and system modes.</p>
 </section>
 <section id="cameras">
 <h2>Beat edits and camera angles</h2>
@@ -179,6 +342,50 @@
 <li>Choose <strong>Apply switches</strong> to create ordinary clips in one undoable edit, or <strong>Discard</strong> to leave the timeline alone. Stop before seeking, changing offsets or starting another pass.</li>
 </ol>
 </section>
+<section id="color">
+<h2>Color grading</h2>
+<p data-editor="mac">On Mac, click the picture clip on the timeline. Click the time ruler above it so the red line crosses the clip. Choose <strong>Color</strong> at the top. The controls open below the timeline. Check the clip ID above the wheels if clips overlap.</p>
+<p data-editor="portable">On Windows or Ubuntu, select a video clip and click the time ruler above it. Open <strong>Inspector → Effects</strong>. If <code>color.grade</code> is missing, choose it and click <strong>+ Add</strong>.</p>
+<ol>
+<li>Look at something you know is white or gray. Does it look natural? Leave <strong>Temp</strong> and <strong>Tint</strong> alone. Otherwise, <a href="#white-balance">correct the color of the whites</a> first.</li>
+<li>For an easy first change, watch a colorful object and move <strong>Saturation</strong> a little left. Its color fades. Move right for stronger color. The original strength is 1.00.</li>
+<li>Move <strong>Contrast</strong> right to make lights and darks stand out more. Move left for a softer picture. Watch for details disappearing in faces or shadows.</li>
+</ol>
+<p data-editor="mac">For more control, use Lift for shadows, Gamma for midtones and Gain for highlights. Drag a wheel’s center to add color or use its slider for brightness. Releasing saves your change. Command-Z undoes the last edit. <strong>Reset Grade</strong> clears the grade settings and keeps a separate LUT.</p>
+<p data-editor="portable">For more control, use the lift, gamma and gain settings for shadows, midtones and highlights. Use the sliders for small adjustments or type exact values.</p>
+<h3 id="white-balance">What is white balance and where is it?</h3>
+<p>White balance corrects an unwanted color across the picture. Look at white paper, a gray wall or another object you know should be neutral. If it already looks right, skip this step. A sunset can stay warm.</p>
+<p data-editor="mac">On Mac, select your video clip, put the red line over it and click <strong>Color</strong> at the top. Look at the bottom center between the wheels and the graphs. Under <strong>White Balance</strong>, the first two sliders are <strong>Temp</strong> and <strong>Tint</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the picture clip and open <strong>Inspector → Effects → color.grade</strong>. Choose <code>color.grade</code> and click <strong>+ Add</strong> if needed. Look for <strong>temp</strong> and <strong>tint</strong>.</p>
+<ol>
+<li><strong>Temp</strong> changes warmth. If white looks too blue, move Temp a little right. If it looks too yellow or orange, move it left.</li>
+<li><strong>Tint</strong> corrects green or pink. If white looks green, move Tint a little right. If it looks pink, move it left. Stop when the object looks natural.</li>
+</ol>
+<p>Both sliders start at 0.00 on a new grade. If your clip is already graded, note the current values before experimenting.</p>
+<h3 id="close-color">Hide the grading panel and keep your changes</h3>
+<p data-editor="mac">Click <strong>Edit</strong> at the top left beside <strong>Color</strong>, or click <strong>Close</strong> at the top right of the color panel. This hides the panel and keeps your adjustments. Click <strong>Color</strong> to reopen it.</p>
+<p data-editor="mac"><strong>Done</strong> ends a guided step. <strong>Reset Grade</strong> changes the picture. To get more timeline space, choose <strong>Edit</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, the grading controls are in <strong>Inspector</strong>. Switch to another tab to hide the controls. Leave the <code>color.grade</code> effect in place to keep the look.</p>
+<h3 id="exposure">Brighten or darken a shot</h3>
+<p data-editor="mac">On Mac, select a video clip and look for <code>color.exposure</code> in <strong>Inspector</strong>. To add it, right-click the clip and choose <strong>Add Linear Exposure Grade</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, select a video clip and open <strong>Inspector → Effects</strong>. If <code>color.exposure</code> is missing, choose it in the list and click <strong>+ Add</strong>.</p>
+<p>Increase <strong>stops</strong> to brighten the whole shot or decrease it to darken it. Try a small change such as 0.25. For dark shadows with bright highlights, use <a href="#color">Lift</a> instead.</p>
+<h3 id="color-lut">Apply a 3D LUT</h3>
+<p data-editor="mac">On Mac, select the shot, move the playhead over it and choose <strong>Color → Load .cube LUT…</strong>. Pick a .cube file. If a LUT is already present, click its filename to replace it.</p>
+<p data-editor="mac">Lower <strong>LUT Mix</strong> to soften the look. Use <strong>Remove 3D LUT</strong> to keep the grade without the LUT.</p>
+<p data-editor="portable">On Windows and Ubuntu, adjust <strong>intensity</strong> on an existing <code>color.lut</code> in Inspector. The .cube file picker and <strong>LUT Mix</strong> control are available on Mac.</p>
+<h3 id="color-scopes">Read the video scopes</h3>
+<p data-editor="mac">On Mac, choose <strong>Color</strong> and look at <strong>GPU Video Scopes</strong> on the right of the grading controls. Choose <strong>Luma</strong> to see dark and bright areas. A trace pressed flat against the top or bottom can indicate lost detail.</p>
+<p data-editor="mac">Choose <strong>RGB Parade</strong> to compare red, green and blue in a neutral area. Choose <strong>Vectorscope</strong> to check hue and saturation. More saturated colors reach farther from the center.</p>
+<p data-editor="portable">The GPU video scopes are available in the Mac Color workspace. On Windows and Ubuntu, use the <a href="#color-match">reference wipe</a> in Tools to compare two shots.</p>
+<h3 id="color-match">Match the color of two shots</h3>
+<ol>
+<li>Open <strong>Tools → Compare shots and draw a mask</strong>. Park on the shot whose look you want to keep and choose <strong>Pin reference</strong>.</li>
+<li>Select the shot to adjust, move the playhead over it and choose <strong>Grab current</strong>. Move the wipe to compare the two frames.</li>
+<li>Adjust <a href="#color">the grade</a> to match brightness, white balance and saturation. Grab the current frame again to compare the result.</li>
+</ol>
+</section>
+
 <section id="finishing">
 <h2>Finish a shot</h2>
 <h3 id="scenes">Recover cuts from a flattened movie</h3>
@@ -194,11 +401,39 @@
 <p>Studio checks the picture against the current cut during playback. It renders changed frames live and reuses the rest. If the panel says <strong>stale</strong>, render the same range again to refresh it. <strong>Cancel preview</strong> keeps finished frames. <strong>Clear previews</strong> frees all ranges for the current sequence in this cut.</p>
 <p>Playback previews use original media at up to 1280 × 720. Pause to inspect the frame at the viewer’s usual resolution. Exports and comparison views always render independently.</p>
 <p>All cuts in an open project share 1 GiB of temporary storage, enough for 291 frames at that size. Studio keeps up to 32 ranges and up to 1,800 frames in each range, subject to the storage limit. If other cuts or sequences have reserved space, choose <strong>Clear all project previews</strong> to discard every range and stop any preview render in this project. Your edits and media stay intact. Closing the project also discards the previews.</p>
+<h3 id="speed">Change clip speed or make slow motion</h3>
+<p data-editor="mac">On Mac, select the video clip and open <strong>Inspector → + Add FX → core.timewarp</strong>. If it already has that effect, use the existing controls.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the video clip and open <strong>Inspector → Effects</strong>. If <code>core.timewarp</code> is missing, choose it and click <strong>+ Add</strong>.</p>
+<p>Set <strong>rate</strong> to 0.5 for half speed or 2 for double speed on a normal clip. The timeline length stays fixed. A faster rate needs more source frames, so shorten the clip first if it runs past the end of the take. Check the sound separately. This changes the picture.</p>
+<p>In Tools, compare <strong>Sample</strong>, <strong>Blend</strong> and <strong>Optical flow</strong> under Retimed frames to control how Studio fills the gaps between recorded frames.</p>
+<h3 id="transform">Zoom, scale, rotate or reposition a picture</h3>
+<p data-editor="mac">On Mac, select the video clip. If <code>core.transform</code> is missing, choose <strong>Inspector → + Add FX → core.transform</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the video clip and open <strong>Inspector → Effects</strong>. If <code>core.transform</code> is missing, choose it and click <strong>+ Add</strong>.</p>
+<p>Increase <strong>scale</strong> above 1 to zoom into the image or reduce it to show more. Adjust <strong>x</strong> and <strong>y</strong> to center the subject. Set <strong>rotation</strong> in degrees, for example 90 for a quarter turn. Check the corners for empty space. <a href="#timeline-zoom">Timeline zoom</a> only changes your editing view.</p>
+<h3 id="crop">Crop the edges of a video</h3>
+<p data-editor="mac">On Mac, right-click the video clip and choose <strong>Crop Overlay on Monitor</strong>. To enter exact amounts, use <strong>Inspector → + Add FX → core.crop</strong> if the effect is missing.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the video clip and open <strong>Inspector → Effects</strong>. If <code>core.crop</code> is missing, choose it and click <strong>+ Add</strong>.</p>
+<p>Set <strong>left</strong>, <strong>right</strong>, <strong>top</strong> and <strong>bottom</strong> as fractions of the source. For example, 0.1 on the left removes ten percent of the width. Use <a href="#transform">scale and position</a> to fill the frame or <a href="#portrait">make a separate portrait cut</a> for a vertical screen.</p>
+<h3 id="watermark">Put a logo or watermark on a video</h3>
+<p>Import your logo as a PNG with a transparent background. In Source, place the image on an empty overlay track above the picture and set its duration. Keep the original shot on its own track.</p>
+<p>Select the logo clip and open <strong>Inspector</strong>. Add <code>core.transform</code> if needed. Reduce <strong>scale</strong> and adjust <strong>x</strong> and <strong>y</strong> to move the logo into a corner. Play the end of the shot to check that the logo lasts as long as you want.</p>
+<h3 id="overlay-video">Layer two videos or make picture in picture</h3>
+<ol>
+<li>Place the main shot on a lower video track. Park the playhead where the overlay should start.</li>
+<li>Open the second take in <strong>Source</strong>. Mark its range, choose picture only and select an empty video track above the main shot. Use <strong>Overwrite</strong> on that track. For B-roll, leave the top shot full size so the interview continues underneath.</li>
+<li>For picture in picture, select the top clip. In <strong>Inspector</strong>, add <code>core.transform</code> if needed. Lower <strong>scale</strong> to about 0.35, then move <strong>x</strong> and <strong>y</strong> until the inset sits where you want it.</li>
+</ol>
+<h3 id="keyframe">Set a keyframe</h3>
+<p>In <strong>Motion</strong>, select a picture layer with a numeric effect control. Park at the first frame of the clip, enter a value and click the diamond beside that control. Move later in the clip, enter a different value and click its diamond again. Play the range to see the change.</p>
+<p>For a title, try animating its position. To change how quickly the values move between keys, open <a href="#custom-easing">Tools → Titles and animation → Easing</a>.</p>
+<h3 id="fade-picture">Fade a picture in from black or out to black</h3>
+<p>Use a video clip with no visible picture underneath. In <strong>Motion</strong>, add the <strong>Layer blend</strong> effect if needed and leave its mode at <strong>normal</strong>. A fade reveals whatever is below the clip.</p>
+<p>For a fade in, go to the clip’s first frame, set <strong>mix</strong> to 0 and click its diamond. Move forward, set mix to 1 and click the diamond again. For a fade out, key mix at 1 where the fade begins and 0 on the last visible frame. To blend two neighboring clips, use a <a href="#transitions">dissolve</a>.</p>
 <h3 id="stabilize">Stabilize and retime</h3>
 <p>For a shaky shot, start with modest <strong>Stabilize</strong> strength. Check the reported crop, scrub the corners and inspect the resulting transform keys. Studio leaves an existing transform alone. Try a different strength on an alternate or undo the previous correction first.</p>
 <p>For a slow or retimed shot, compare <strong>Sample</strong> (hold a recorded frame), <strong>Blend</strong> (mix adjacent frames) and <strong>Optical flow</strong> (estimate motion on the CPU). Inspect fast edges and objects passing in front of each other. Changing interpolation keeps the audio and cut timing in place.</p>
 <h3 id="transitions">Add a transition</h3>
-<p>Select the outgoing picture clip. The next shot must touch it on the same track. Open <strong>Transitions</strong>, choose dissolve, dip, wipe, push or zoom, enter 2–600 frames and choose <strong>Apply at end of shot</strong>.</p>
+<p>To crossfade two video clips, select the outgoing picture clip. The next shot must touch it on the same track. Open <strong>Transitions</strong>, choose <strong>Dissolve</strong> for a crossfade or select dip, wipe, push or zoom, enter 2–600 frames and choose <strong>Apply at end of shot</strong>.</p>
 <p>Both sources need spare frames called handles. A 12-frame transition needs six frames after the outgoing shot’s last used frame and six before the incoming shot’s first. If it fails, shorten the transition or trim the shots to leave more material.</p>
 <h3 id="media-transitions">Use your own still or movie as a transition</h3>
 <p>Import a grayscale image or movie into Media. Select the outgoing shot and open <strong>Transitions → Mask</strong>. Choose the media and set the transition length. Studio centers the mask and crops its edges to fill the frame without stretching it. Transparent areas use a normal dissolve. Partly transparent areas blend the mask with that dissolve. For a still, dark areas reveal the next shot first. A black-to-white gradient makes a wipe. Flip it to change direction, invert the brightness to swap light and dark, or increase softness to feather the edge.<img class="guide-shot control-shot" src="../assets/mask.webp" width="676" height="612" alt="Mask transition using Wipe.mov at 100% softness over 12 frames" loading="lazy"></p>
@@ -206,7 +441,7 @@
 <p>Keep the mask with the project. Use a build that supports media masks to open the edit. For other editors, send a rendered reference and the mask file. OTIO substitutes a dissolve and FCPXML carries generic timing on the primary storyline.</p>
 <h3 id="templates">Reuse a title or animate a control</h3>
 <ol>
-<li>Open <strong>Titles and animation</strong>. Pick Lower third, Intro or End card. Enter the text, brand color and duration, then add the title at the playhead.</li>
+<li>Open <strong>Tools → Titles and animation</strong>. Pick Lower third, Intro or End card. Enter the text, brand color and duration, then add the title at the playhead. For text on black, choose an empty stretch of the timeline long enough for the entire title, with no other visible picture underneath.</li>
 <li>Select a title, generated layer or still and choose <strong>Save layer…</strong> to write a JSON preset with its effects. To reuse it, enter replacement text or select a still on the timeline, then choose <strong>Load layer</strong>. Install the same fonts and shader packages on another machine.</li>
 <li>Set at least two numeric keys on one control in <a href="#motion">Motion</a>. In <strong>Easing</strong>, inspect the value graph, choose a preset and select <strong>Apply easing</strong>.</li>
 </ol>
@@ -216,6 +451,12 @@
 <h3 id="copy-keys">Copy a keyframe or a range</h3>
 <p>In <strong>Titles and animation</strong>, choose a property and set the first and last key. Use the same key twice to copy one value. Choose <strong>Copy</strong>, select the receiving clip and property, then position the playhead inside that clip and choose <strong>Paste at playhead</strong>.</p>
 <p>Studio places the first key at the playhead and keeps the timing between keys. Picture keys use local frames and audio keys use local samples. Keys at matching times are replaced. When several easing samples land on one frame, Studio keeps the closest sample. A key you set takes priority. If two keys you set land on the same frame, the paste stops so you can adjust their timing. A range that runs past the clip or has values outside the destination control’s limits is rejected as a whole. Undo removes the entire paste.</p>
+<h3 id="remove-background">Remove a green screen or isolate a subject</h3>
+<p>Select the foreground shot above the new background. In <strong>Tools → Compare shots and draw a mask</strong>, choose <strong>Grab current</strong>, click <strong>Pick color</strong> and sample the screen in the captured picture. Choose <strong>Key out</strong>. Check hair and edges on several frames.</p>
+<p>Without a solid screen, use <a href="#masks">a Cutout mask</a> or try <strong>Motion → Picture analysis → Subject mask</strong> with <a href="#vision">local Vision</a>.</p>
+<h3 id="hide-face">Cover a face in a video</h3>
+<p>To hide a face, add an opaque graphic above the footage in <strong>Motion</strong>. Choose <strong>badge</strong>, set progress to 1, increase its width and height to cover the face, and <a href="#keyframe">keyframe its position</a> as the person moves. Check every frame of the exported result before sharing.</p>
+<p><strong>Follow face</strong> is a reframing tool. It does not blur or conceal faces. The editor has no automatic face blur control.</p>
 <h3 id="masks">Compare frames and draw a mask</h3>
 <ol>
 <li>Open <strong>Compare shots and draw a mask</strong>. Park on a reference frame and choose <strong>Pin reference</strong>. Select the shot to adjust, choose <strong>Grab current</strong> and move the wipe to compare the two.</li>
@@ -226,8 +467,16 @@
 </section>
 <section id="captions">
 <h2>Captions and dialogue edits</h2>
-<p>Open <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu for timeline subtitles. For a line in an unedited take, use <a href="#source-dialogue">Source</a>.</p>
-<h3 id="practice-captions">Try three captions in North Atlantic</h3>
+<p>Open <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu for timeline subtitles. Click <strong>Import</strong> and choose your timed subtitle file. Click a line under <strong>Cues</strong> to see where it appears. For a line in an unedited take, use <a href="#source-dialogue">Source</a>.</p>
+<h3 id="add-subtitles">Add subtitles to a movie</h3>
+<p>Start with a timed subtitle file such as SRT or WebVTT. Open <strong>CC → Import…</strong> on Mac or <strong>Captions → Import</strong> on Windows and Ubuntu. Choose the file to create a caption track. Check the first and last lines against the sound and <a href="#cue-edit">correct the timing</a>.</p>
+<p>To burn in subtitles, leave the caption track visible when you export. Burn-in makes the letters part of the picture, so viewers cannot turn them off. To deliver a separate file, export the subtitles and hide the track before rendering. For a single caption without a subtitle file, use <a href="#templates">a title</a>.</p>
+<h3 id="transcribe">Transcribe spoken words</h3>
+<p data-editor="mac">On Mac, open <strong>Script → Transcribe</strong> to analyze the current sequence mix with on-device US English speech recognition. Allow speech recognition when prompted. Use <strong>Filter words…</strong> to find a line. You can also load an existing transcript with <strong>.SRT/.VTT</strong>.</p>
+<p data-editor="portable">On Windows and Ubuntu, use a timed transcript made outside Studio. For picture subtitles, import SRT or WebVTT under <strong>Captions</strong>. The on-device <strong>Transcribe</strong> button is available on Mac.</p>
+<p>Searching spoken words and displaying subtitles are separate workflows. To put timed lines on screen, <a href="#add-subtitles">import them into a caption track</a>.</p>
+<h3 id="practice-captions">Import subtitles from an SRT file</h3>
+<p>To load your own SRT, open <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu. Choose <strong>Import</strong>, select the file and check the first cue against the picture. For practice, try the following steps with the sample project.</p>
 <ol>
 <li>Open the untrimmed <a href="../assets/north-atlantic.zip" download>North Atlantic project</a> and save <a href="../spec/examples/north-atlantic.srt" download="north-atlantic.srt">the practice SRT</a>. These short descriptions follow the three shots. They are separate from the soundtrack.</li>
 <li>In the caption panel, choose <strong>Import</strong> and select the SRT. Click the second cue. At 24 fps its start is frame 96 and its end is frame 168. Frame 168 belongs to the next cue.</li>
@@ -235,18 +484,40 @@
 <li>Select SRT or VTT and choose <strong>Export track</strong>. Keep this separate subtitle file with a clean video export.</li>
 </ol>
 <h3 id="cue-edit">Correct timing, style and language</h3>
+<p>A <strong>cue</strong> is one subtitle with a start and end time. Click its line under <strong>Cues</strong>. To fix a word, change the text in <strong>Correct cue</strong> and click <strong>Apply correction</strong>. This keeps the recording intact.</p>
+<p>To remove captions from the picture, select the subtitle track and click <strong>Hide track</strong>. Click <strong>Show track</strong> to bring it back. This affects the whole track and keeps the words and timing. For a version viewers can switch on and off, export the subtitle file separately and supply it with a clean movie to a player that supports it. If someone already burned text into the original video, the letters are part of the picture. You need a clean original to turn them off. Leave <strong>Preview passage removal</strong> alone when fixing subtitles. It prepares a cut across all tracks.</p>
 <p>Set Language and Label before importing to create a named track. Use <strong>Import into track</strong> to add cues to an existing one. Give each translation its own track, label and language. Show the language you want to burn into a movie and hide the others. Hide all caption tracks for a clean master.</p>
 <p>For delivery you can also import and export UTF-8 TTML, SCC and MCC. Leave Language blank to use the language from TTML. Overlapping TTML lines follow their order in the file. Studio warns you if it has to use timing order instead. Check the conversion warnings and review the exported cues in the receiving editor. SCC and MCC exports use 29.97 drop-frame timing and may replace unsupported characters. If you see a timing warning, check the first cue and any rapid changes. Shorten long lines or leave more time between cues before exporting again.</p>
 <p>For SCC and MCC, a first caption between 01:00 and 01:05 (hours and minutes) usually indicates a one-hour programme clock. Studio removes that hour on import and in source search. Select <strong>Keep timecodes</strong> to preserve it. Live roll-up text is grouped as it appears.</p>
 <p>Studio reads SRT and WebVTT as plain text. It removes inline styling, decodes common entities and keeps line breaks. Each SRT timing line starts a cue, even when the separator is missing. Studio removes the cue number immediately above the timing line. Text after a blank line stays with the current cue until the next timing line. Check the import report for empty cues and cues too short to fit a free frame. One Undo removes the whole import, including long subtitle files.</p>
-<p>Enter whole frames for <strong>Start</strong> and <strong>End</strong>. End is the first frame after the cue. Move both fields to shift a cue later. Choose <strong>Split at playhead</strong> inside a cue or <strong>Merge with next</strong> to join adjacent lines. The correction fields update to show the selected cue’s new text and times. Save any changes you have typed with <strong>Apply correction</strong> before merging or splitting.</p>
-<p>Choose Classic, Lower, Center or Highlight for the track. Highlight estimates word timing. Very short cues stay plain. Reapply the style after corrections. SRT and VTT exports carry text and timing without the animated appearance.</p>
+<p>Enter whole frames for <strong>Start</strong> and <strong>End</strong>. End is the first frame after the cue. If subtitles are late, subtract the same amount from both numbers. If they are early, add to both. At 24 frames per second, six frames move a line by a quarter of a second. Click <strong>Apply correction</strong> and play across the join. Choose <strong>Split at playhead</strong> inside a cue or <strong>Merge with next</strong> to join adjacent lines. The correction fields update to show the selected cue’s new text and times. Save any changes you have typed with <strong>Apply correction</strong> before merging or splitting.</p>
+<p>Choose Classic, Lower, Center or Highlight for the track. The caption panel uses preset styles and has no separate font size control. For a short label with a size you choose, use a title in Motion. Highlight estimates word timing. Very short cues stay plain. Reapply the style after corrections. SRT and VTT exports carry text and timing without the animated appearance.</p>
 <h3 id="passage">Remove a spoken passage from the film</h3>
 <p><strong>Preview passage removal affects all tracks, including music.</strong> Try it on an <a href="#cuts">alternate cut</a> first. Select a cue, adjust Start and End to cover the unwanted time and choose <strong>Preview passage removal</strong>. Check the affected tracks and the two sides of the join. Cancel to keep editing or apply to remove that time and close the gap.</p>
 <p>Picture, sound, overlays, captions, beats and marker ranges follow the edit. A lock on an affected track stops the operation. To fix a spelling mistake, use <strong>Apply correction</strong>.</p>
 </section>
 <section id="sound">
 <h2>Record and sync sound</h2>
+<h3 id="audio-balance">How do you want to balance the voice and music?</h3>
+<p>These choices need separate sound strips. If both sounds are already mixed into one recording, the volume control changes both together. Use separate recordings if you have them.</p>
+<p>Play a few seconds where you hear both. Listen to the words, then to a pause. Choose how long the change should last.</p>
+<ul>
+<li><strong>One clip.</strong> If one recording stays too loud or quiet, select its sound strip. Adjust <a href="#volume">clip volume</a> a little and play it again.</li>
+<li><strong>A whole track.</strong> If every clip on one row needs the same change, try the <a href="#mix">mixer</a>. Start by lowering the louder row a little.</li>
+<li><strong>Only during speech.</strong> If you want the music to dip while someone talks and return in the pauses, choose <a href="#ducking">ducking</a>. Select the music first. It’s the sound that will get quieter.</li>
+</ul>
+<h3 id="volume">Adjust clip volume or track gain</h3>
+<p data-editor="mac">On Mac, select the sound clip. In <strong>Inspector</strong> use the existing <code>audio.gain</code> effect or choose <strong>+ Add FX → audio.gain</strong>.</p>
+<p data-editor="portable">On Windows or Ubuntu, select the sound clip. In <strong>Inspector → Effects</strong>, choose <code>audio.gain</code> and click <strong>+ Add</strong> if it is missing.</p>
+<p>Raise <strong>db</strong> for more volume or lower it for less. Try +3 dB on a quiet voiceover. Play the loudest part and check the meter. For a whole track, open <strong>Tools → Mixer and delivery</strong> and adjust its gain. For speech that changes level, try <a href="#dynamic-loudness">dynamic loudness</a>.</p>
+<h3 id="mute">Mute a clip or an entire audio track</h3>
+<p>Select the audio clip, open <strong>Inspector</strong> and click <strong>Enabled</strong> so it reads <strong>Disabled</strong>. Its picture stays on the timeline. Click again to restore the sound.</p>
+<p>To silence a whole track, open <strong>Tools → Mixer and delivery</strong>. Find the track and select <strong>Mute</strong>. Choose <strong>Unmute</strong> to hear it again.</p>
+<h3 id="fade-audio">Fade music or dialogue in or out</h3>
+<p data-editor="mac">On Mac, select the audio clip and open <strong>Inspector</strong>. Add <code>audio.gain</code> with <strong>+ Add FX</strong> if needed. For a fade out, park where the fade should begin. Click the empty diamond beside <strong>db</strong> to keep the current volume. Move to the end of the clip and lower db toward −96. Stay inside the clip.</p>
+<p data-editor="mac">For a fade in, set db to −96 at the beginning, click the diamond and raise db to the desired level at the end of the fade. Changing a keyed control sets the value at the playhead. Play through both edges to check the result.</p>
+<p data-editor="portable">On Windows and Ubuntu, a <a href="#review">connected editing agent</a> can apply a clip fade. In its chat, ask it to fade out the selected music clip over the final two seconds, leaving other tracks untouched. Review the proposed change or its alternate cut. Inspector’s <code>audio.gain</code> slider alone sets a constant level.</p>
+<p>To lower the music only under dialogue, use <a href="#ducking">ducking</a>.</p>
 <h3 id="voiceover">Record a voiceover</h3>
 <ol>
 <li>Choose the cut and park the playhead where the narration should begin. Select your microphone in the system sound settings. Use headphones to keep the speakers out of the recording.</li>
@@ -415,9 +686,14 @@
 <p>You can move an opening shot while your agent grades a separate ending on the same cut. Studio checks the edit again when the agent saves. If you moved the shot being graded, changed a linked partner or put another clip in the way, Studio can stop the whole edit. Ask the agent to inspect the current cut and revise its plan. You can keep your move.</p>
 <p>For a large rearrangement or a new frame rate, give the agent a separate cut. If you already have a proposal open when the timeline changes, refresh it and check the updated preview before approving.</p>
 <h3 id="agent-recovery">Review and undo agent work</h3>
-<p>Open <strong>History</strong> on the cut you want to change. Choose <strong>Undo last agent edit</strong> or find the agent’s revision. On Mac, open its <strong>History</strong> menu. You can undo one revision or <strong>Revert task</strong> to remove the remaining edits from that run. <strong>Revert mix</strong> removes separate audio track mix, clip effect and fade edits. A single edit that combines picture and mix changes stays together.</p>
-<p>Check the preview before confirming. Independent changes stay. If another edit depends on the one you selected, review the blocking revision first. You can keep both, undo the dependent edit first, or restore an earlier revision. If anyone saves while you are reviewing, open a fresh preview.</p>
-<p><strong>Compare task</strong> shows changes from the start of the task through its last save, including other people’s edits in that interval. Older tasks use the revision before the first save. <strong>Restore checkpoint</strong> returns the whole cut to that starting point. It rolls back everyone’s later changes on this cut. You can undo the restore.</p>
+<p>Open <strong>History</strong> on the cut you want to change. On Mac, open the revision’s <strong>History</strong> menu. Choose which changes you want to review.</p>
+<p><strong>Keep picture edits and undo the mix</strong> — Find the agent’s task and preview <strong>Revert mix</strong>. This removes separate audio track mix, clip effect and fade edits. A single edit that combines picture and mix changes stays together.</p>
+<p><strong>Keep the sound and undo a picture edit</strong> — Preview undoing the individual picture revision. A single revision that also changed the mix stays together. If the preview would remove audio work, cancel it.</p>
+<p><strong>Undo one agent edit</strong> — Choose <strong>Undo last agent edit</strong> or find the agent’s revision and preview undoing that one change.</p>
+<p><strong>Undo an entire agent task</strong> — Preview <strong>Revert task</strong> to remove the remaining edits from that run, including both picture and sound changes.</p>
+<p><strong>Compare without undoing</strong> — <strong>Compare task</strong> shows changes from the start of the task through its last save, including other people’s edits in that interval. Older tasks use the revision before the first save.</p>
+<p><strong>Restore the whole cut</strong> — <strong>Restore checkpoint</strong> returns this cut to the start of the task. It rolls back everyone’s later changes on this cut. You can undo the restore.</p>
+<p>Check the preview before confirming. Independent changes stay when undoing an agent edit or task. If another edit depends on the one you selected, review the blocking revision first. You can keep both or undo the dependent edit first. If anyone saves while you are reviewing, open a fresh preview.</p>
 <h3 id="agent-first-cut">Try Agent Review with North Atlantic</h3>
 <p>Open a fresh copy of <a href="#first-pass">North Atlantic</a>. Connect your agent and try this request in its chat.</p>
 <p><em>“Find the first picture cut. Propose a note called ‘Check transition’ exactly on that cut. Keep all clips and audio untouched and wait for my review.”</em></p>
@@ -444,11 +720,21 @@
 <h3 id="range-export">Export a range or the whole film</h3>
 <ol>
 <li>Confirm the active cut. Hide all caption tracks for a clean picture and <a href="#captions">export the subtitle file</a> separately. Leave a language visible to burn it into the movie.</li>
-<li>For a short review, set timeline In and Out on the first and last frames to include. At 24 fps use frames 96 through 167 for the second shot of North Atlantic.</li>
+<li>To keep only part of a movie in a new file, set timeline In and Out on the first and last frames to include. The timeline stays intact. For the first ten seconds at 24 fps, use frames 0 through 239. At 24 fps use frames 96 through 167 for the second shot of North Atlantic.</li>
 <li>On Mac, choose <strong>File → Export Checked Master…</strong> or <kbd>Shift-Command-E</kbd>. On Windows and Ubuntu, open <strong>Export Master…</strong>. Enable <strong>Export In to Out</strong> on Mac or <strong>Render In to Out</strong> on Windows and Ubuntu for a range. Leave it off for the whole film.</li>
 <li>Choose a preset and review preflight. If media is offline, reconnect its drive or <a href="#relink">relink the original</a>. Give the export its own filename.</li>
 <li>On Mac, choose <strong>Render Checked Master</strong>. On Windows and Ubuntu, choose <strong>Save master as…</strong> and confirm the destination, or choose <strong>Browse…</strong> and then <strong>Render master</strong>. Wait for verification and play the result before sharing.</li>
 </ol>
+<h3 id="mov">Export a QuickTime movie</h3>
+<p data-editor="mac">On Mac, choose <strong>File → Export Checked Master…</strong>. Choose <strong>Apple ProRes 422 HQ Mezzanine</strong>, use <strong>Choose…</strong> to pick a <strong>.mov</strong> destination, then choose <strong>Render Checked Master</strong>.</p>
+<p data-editor="portable">On Windows and Ubuntu, open <strong>Export Master…</strong>. Choose <strong>Apple ProRes 422 HQ Mezzanine</strong>, then <strong>Save master as…</strong> and give the file a <strong>.mov</strong> extension.</p>
+<p>ProRes creates a large file for further editing. For a smaller viewing copy, <a href="#mp4">export an H.264 MP4</a>.</p>
+<h3 id="mp4">Export an MP4 movie</h3>
+<p data-editor="mac">On Mac, choose <strong>File → Export Checked Master…</strong>. Choose an H.264 preset, then <strong>Choose…</strong> and give the movie a filename ending in <strong>.mp4</strong>. Confirm the destination and choose <strong>Render Checked Master</strong>.</p>
+<p data-editor="portable">On Windows and Ubuntu, choose <strong>Export Master…</strong>. Pick an H.264 preset, choose <strong>Save master as…</strong> and enter a filename ending in <strong>.mp4</strong>. Confirm the destination.</p>
+<p>Use <strong>Share</strong> for up to 1080p or <strong>Review</strong> for a smaller file. ProRes and lossless PNG require a MOV file. Wait for verification and play the exported movie.</p>
+<h3 id="still-frame">Export a single frame</h3>
+<p>Pause at the frame you want in the active cut. Open <strong>Tools → Mixer and delivery</strong>, choose <strong>Still PNG…</strong> and pick a filename. Studio saves the timeline picture at the playhead. You don’t need to set In or Out.</p>
 <h3 id="presets">Pick a delivery preset</h3>
 <ul>
 <li><strong>Review</strong> fits the picture within 1280 × 720 at 3 Mbps H.264. Use it to collect <a href="#feedback">time-specific notes</a>.</li>
@@ -457,7 +743,7 @@
 </ul>
 <h3 id="queue">Queue movies and audio together</h3>
 <p>Choose a preset, range and unique destination for each movie, then <strong>Add to Queue</strong>. To include a full mix, track, bus or music and effects file, choose <strong>Queue full WAV</strong>. WAV jobs cover the full timeline even when you marked a short movie range.</p>
-<p>Each job remembers its cut and revision. Video jobs also keep their marked range. Choose <strong>Run Queue</strong> to start pending jobs. Use <strong>Retry</strong> for a failed job. The queue stays on this device for this project folder. After reopening the project, check each destination in Export before resuming. An interrupted job starts again from the beginning.</p>
+<p>Each job remembers its cut and revision. Video jobs also keep their marked range. Choose <strong>Run Queue</strong> to start pending jobs. Use <strong>Retry</strong> for a failed job. The queue stays on this device for this project folder. After restarting Studio, reopen the project and check each destination in Export before resuming. An interrupted job starts again from the beginning.</p>
 <p>Studio protects the project and source files, including media used in other cuts and restorable edits. Remove a queued job before reusing its destination for a direct export. Declining Replace on a direct export leaves the queue unchanged. Cancelling a render keeps the prior output intact.</p>
 <h3 id="interchange">Move the timeline to another editor</h3>
 <p>Open <strong>Tools → Check interchange</strong>, choose OTIO, FCPXML, EDL or AAF manifest and select <strong>Preview losses</strong>. Read the issue counts before sending anything. Include a reference movie, a clean mix and separate subtitles when exact reproduction matters.</p>
@@ -467,7 +753,8 @@
 <li><strong>CMX 3600 EDL</strong> lists source ranges. Rebuild speed changes manually.</li>
 <li><strong>AAF</strong> has separate options for a linked composition and a JSON manifest. If the recipient wants a linked AAF, include access to the media it references.</li>
 </ul>
-<p>On Mac, use <strong>File → Timeline Interchange</strong> to export or to import linked AAF, OpenTimelineIO or Final Cut Pro XML. For a Premiere Pro project, choose <strong>Import Premiere Pro Project</strong> on Mac or use <code>ovp interchange import cut.prproj --out Cut.ovp</code>. Studio opens the first populated top-level sequence when available and places overlapping clips on extra tracks. Relink the offline clips to restore their source trims. Check the loss report for effects, transitions and nested material that need rebuilding. The Windows and Ubuntu panels preview losses. With the command-line tools installed, run <code>ovp interchange export --help</code> for file export options.</p>
+<p>On Mac, use <strong>File → Timeline Interchange</strong> to export or to import linked AAF, OpenTimelineIO or Final Cut Pro XML. For a Premiere Pro project, choose <strong>Import Premiere Pro Project</strong> on Mac or use <code>ovp interchange import cut.prproj --out Cut.ovp</code>. Studio opens the first populated top-level sequence when available and places overlapping clips on extra tracks. Relink the offline clips to restore their source trims. Check the loss report for effects, transitions and nested material that need rebuilding.</p>
+<p>On Windows and Ubuntu, open <strong>Export Master… → Editorial interchange</strong>. Select the same format you checked and use the Export button beside it. Save a new file and check the loss count. The AAF option here writes a JSON manifest. To see the command-line options, run <code>ovp interchange export --help</code>.</p>
 <h3 id="handoff">Send a clip or frame to another editor on Mac</h3>
 <p>On the Original Cut, open the <strong>Suite</strong> menu. Studio reveals the handoff folder in Finder. Keep <code>handoff.json</code> and <code>context.sha256</code> with the working file.</p>
 <ul>
@@ -491,6 +778,9 @@
 <p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in @studio_version@</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
+<h3 id="restore-revision">Restore an earlier revision</h3>
+<p>Open <strong>History</strong> for the cut you want to change. Find the first edit you want to roll back. On Mac open the row’s <strong>History…</strong> menu. Look for <strong>Restore r…</strong> with the number of the revision immediately before that edit. On Windows and Ubuntu the action is on the row itself. Inherited entries belong to another cut.</p>
+<p>Check the preview and the revision number before confirming. Restoring returns the whole cut to that revision, including other people’s edits. To keep independent edits, try <a href="#agent-recovery">undoing just the agent’s change</a>.</p>
 <h3 id="restore">A project looks different after reopening</h3>
 <p>If the cut looks different after you reopen a project, check the source files and the local history before replacing anything.</p>
 <ol>
@@ -517,5 +807,6 @@
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
+<p>The development build uses llama.cpp and ggml for offline help. Liquid AI, Inc. provides the optional LFM3-1.7B download under the <a href="#help-license">LFM Open License v1.0</a>. The app includes runtime notices. The model is downloaded separately.</p>
 <p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/@studio_version@">@studio_version@ source and notice index</a> for build instructions and component records.</p>
 </section>

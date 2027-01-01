@@ -138,35 +138,8 @@ fn ensure_renderer<'a>(guard: &'a mut Option<SceneRenderer>) -> OvpResult<&'a mu
 
 #[tauri::command]
 fn inspector_registry() -> Result<Value, String> {
-    let mut reg: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON)
-        .map_err(|e| err_str(OvpError::new(ErrorCode::IoFailure, e.to_string())))?;
-    if let Some(obj) = reg.as_object_mut() {
-        obj.entry("color.grade").or_insert_with(|| {
-            json!({
-                "version": "1.0.0",
-                "target": "video",
-                "controls": {
-                    "lift": { "min": -0.5, "max": 0.5, "default": 0.0, "step": 0.01, "unit": "offset" },
-                    "gamma": { "min": 0.25, "max": 4.0, "default": 1.0, "step": 0.01, "unit": "gamma" },
-                    "gain": { "min": 0.0, "max": 4.0, "default": 1.0, "step": 0.02, "unit": "gain" },
-                    "saturation": { "min": 0.0, "max": 3.0, "default": 1.0, "step": 0.02, "unit": "ratio" },
-                    "temperature": { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.02, "unit": "warmth" },
-                    "tint": { "min": -1.0, "max": 1.0, "default": 0.0, "step": 0.02, "unit": "magenta" },
-                    "contrast": { "min": 0.25, "max": 2.5, "default": 1.0, "step": 0.02, "unit": "ratio" }
-                }
-            })
-        });
-        obj.entry("color.lut").or_insert_with(|| {
-            json!({
-                "version": "1.0.0",
-                "target": "video",
-                "controls": {
-                    "intensity": { "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.02, "unit": "ratio" }
-                }
-            })
-        });
-    }
-    Ok(reg)
+    serde_json::from_str(INSPECTOR_REGISTRY_JSON)
+        .map_err(|e| err_str(OvpError::new(ErrorCode::IoFailure, e.to_string())))
 }
 
 #[tauri::command]
@@ -1504,6 +1477,15 @@ fn open_studio_link(link: &str) -> Result<(), String> {
     open_document(studio_link(link)?)
 }
 
+// Help stays separate from studio_request and all project state. Inference
+// and file operations must not block playback or delivery of a cancel request.
+#[tauri::command]
+async fn help_request(request: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || ovp_help::request(&request))
+        .await
+        .map_err(|_| "The help worker stopped.".to_owned())?
+}
+
 #[tauri::command]
 fn open_editor_help() -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -2292,6 +2274,7 @@ pub fn run() {
             audio_summary,
             preview_configure,
             open_editor_help,
+            help_request,
             open_studio_link,
             preview_detach,
             preview_render_frame,
@@ -2312,13 +2295,29 @@ pub fn run() {
             pairing_create_grant,
             pairing_revoke_grant,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running OVP Studio desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building OVP Studio desktop application")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                ovp_help::cancel();
+            }
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_is_standalone() {
+        let ask = r#"{"action":"ask","question":{"text":"How do I split a clip?"}}"#;
+        let answer = tauri::async_runtime::block_on(help_request(ask.to_owned())).unwrap();
+        assert_eq!(answer["source"]["id"], "keys");
+        assert!(
+            tauri::async_runtime::block_on(help_request(r#"{"action":"commit"}"#.to_owned()))
+                .is_err()
+        );
+    }
 
     #[test]
     fn about_links_are_limited_to_the_bundled_credits() {
@@ -2335,7 +2334,28 @@ mod tests {
     }
 
     #[test]
-    fn bundled_inspector_registry_parses_all_five_effects() {
+    fn grade_controls_match_the_parameters_accepted_by_the_editor() {
+        let registry = inspector_registry().unwrap();
+        let grade = &registry["color.grade"];
+        let controls = grade["controls"].as_object().unwrap();
+        let keys = ovp_domain::builtin_param_keys("color.grade").unwrap();
+        assert_eq!(controls.len(), keys.len());
+        for &key in keys {
+            let spec = &controls[key];
+            let (min, max) = ovp_domain::param_spec("color.grade", key).unwrap();
+            assert_eq!(spec["min"].as_f64(), Some(min), "{key}");
+            assert_eq!(spec["max"].as_f64(), Some(max), "{key}");
+            let neutral = if key.starts_with("lift") || matches!(key, "temp" | "tint") {
+                0.0
+            } else {
+                1.0
+            };
+            assert_eq!(spec["default"].as_f64(), Some(neutral), "{key}");
+        }
+    }
+
+    #[test]
+    fn bundled_inspector_registry_parses_core_effects() {
         let v: Value = serde_json::from_str(INSPECTOR_REGISTRY_JSON).unwrap();
         let obj = v.as_object().unwrap();
         for fx in [

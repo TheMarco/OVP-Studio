@@ -1,0 +1,316 @@
+{
+  "group": "Titles and animation",
+  "lessons": [
+    {
+      "id": "templates",
+      "label": "Put text on a video",
+      "question": "How do I add a title?",
+      "panel": "Tools",
+      "control": "titles",
+      "steps": [
+        {
+          "label": "Choose a design",
+          "instruction": "Click the time ruler where the text should appear. In Titles and animation, choose Lower third, Intro or End card.",
+          "detail": "A lower third is a name or short label near the bottom. Use it to introduce a speaker. Intro opens a video and End card finishes it. For text on black, choose a space with no other picture underneath for the whole title.",
+          "control": "titles",
+          "panel": "Tools"
+        },
+        {
+          "label": "Write a short line",
+          "instruction": "Enter a name or a few words in Title. Choose a color that stands out from the picture. Set how long it stays, in frames.",
+          "detail": "At 24 frames per second, 72 frames give the viewer three seconds to read. Say the words aloud once. Leave a little longer so a first-time viewer can finish.",
+          "control": "template-text",
+          "panel": "Tools"
+        },
+        {
+          "label": "Add the title",
+          "instruction": "Click Add title at playhead once. Look for a new strip on the timeline. Click the ruler a little way into it to see the design.",
+          "detail": "Some designs reveal the words over time. An empty first frame can be normal. Play from before the title and check how long it stays readable.",
+          "control": "template-add",
+          "panel": "Tools",
+          "editor": "mac"
+        },
+        {
+          "label": "Add the title",
+          "instruction": "Click Add title once. Look for a new strip on the timeline. Click the ruler a little way into it to see the design.",
+          "detail": "Some designs reveal the words over time. An empty first frame can be normal. Play from before the title and check how long it stays readable.",
+          "control": "template-add",
+          "panel": "Tools",
+          "editor": "portable"
+        },
+        {
+          "label": "Change the words",
+          "instruction": "Select the text strip on the timeline. Change the words in Edit title and click Update text. Watch the words change in the viewer.",
+          "detail": "Use the field by Update text for an existing title. Add title at the top creates another layer. Click the time ruler over this one so you can see it.",
+          "control": "motion-edit",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Choose the lettering",
+          "instruction": "Under New layer at playhead, set the font family and size. For a first try, use OVP Manrope and 72. Leave the color at #FFFFFFFF for white.",
+          "detail": "The color is four pairs of numbers and letters. The last pair is opacity. FF is solid and 00 is invisible. OVP Manrope ships with Studio, so this choice travels with the project.",
+          "control": "motion-font",
+          "panel": "Motion"
+        },
+        {
+          "label": "Dress the existing title",
+          "instruction": "Select your title on the timeline and click Use font settings. Look at the whole line, especially the first and last letters.",
+          "detail": "If letters run off the picture, use a smaller size or fewer words and apply again. A missing custom font falls back to the included font. Check any font warning before sharing.",
+          "control": "motion-font-apply",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Save the design",
+          "instruction": "Optional. Select the title strip and click Save layer. Choose where to keep its JSON file. This saves the design with its timing and effects.",
+          "detail": "A preset lets you use this look again. You can also save a graphic or still layer. On another computer, install the same custom fonts and any shader packages before loading it.",
+          "control": "template-file",
+          "panel": "Tools",
+          "need": "picture"
+        },
+        {
+          "label": "Use a saved design",
+          "instruction": "Click the ruler where the layer should start. Enter replacement words in Title or leave it empty to keep the old words. Use Load layer to choose the saved file.",
+          "detail": "For a title, you can start in a new empty project. For a preset with a picture slot, select a still image on the timeline first. Check the new strip at the red line and play the result.",
+          "control": "template-load",
+          "panel": "Tools"
+        }
+      ]
+    },
+    {
+      "id": "keyframe",
+      "label": "Make a title move",
+      "question": "How do I add a keyframe?",
+      "panel": "Motion",
+      "control": "motion-title",
+      "steps": [
+        {
+          "label": "Try a short title",
+          "instruction": "In Title or lyric, type two or three words and click Add title. If you have a title already, click it on the timeline instead.",
+          "detail": "A title is an editable layer over the picture. You can change the words, color or timing later without changing the video underneath.",
+          "control": "motion-title",
+          "panel": "Motion"
+        },
+        {
+          "label": "Find the starting picture",
+          "instruction": "Click the new title strip. Click the ruler just inside its left edge. Find x in Animated title. It moves the words from side to side.",
+          "detail": "A keyframe is a remembered value at one time. Studio fills the gap between two different values. Start with a fresh title so you can practice without changing an existing animation.",
+          "control": "motion:motion.type:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Remember one position",
+          "instruction": "In x, enter 0.35 and click the diamond beside that number. The title should sit a little left of center.",
+          "detail": "The left edge is 0, the middle is 0.5 and the right edge is 1. The diamond fills once a control has keys. It can stay filled even between keys.",
+          "control": "motion:motion.type:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Move forward in time",
+          "instruction": "Click the ruler farther right, still over the same title. In x, enter 0.65 and click the diamond. The title should move right.",
+          "detail": "If the red line stays still, the second value replaces the first. Two different times create a move. Use y instead for height. Smaller y values move the words up.",
+          "control": "motion:motion.type:x",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Click the ruler before the first position and press Play. Watch the title move across the picture.",
+          "detail": "For a slower move, leave more time between keys. If it starts and stops too sharply, ask “How do I ease the animation?” to round off the change.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "custom-easing",
+      "label": "Smooth the start and stop",
+      "question": "How do I adjust a Bézier curve?",
+      "panel": "Tools",
+      "control": "ease",
+      "steps": [
+        {
+          "label": "Pick an animated control",
+          "instruction": "Click the moving clip. In Titles and animation, choose a property with two keys, such as x for a moving title. Look for the graph.",
+          "detail": "A key records a value at a time. The graph reads from left to right. A steep line means the value changes quickly. The curve changes the pace between your keys.",
+          "control": "animation-keys",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Choose the pace",
+          "instruction": "In Easing, try Ease both for a gentle start and stop. Try Linear for a steady pace. To draw your own curve, choose Custom Bézier.",
+          "detail": "Ease in starts slowly. Ease out finishes slowly. A hold keeps one value until the next key. Smoothing leaves that sudden change intact.",
+          "control": "animation-ease",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Shape your own curve",
+          "instruction": "For Custom Bézier, drag the first handle to adjust the start and the second for the finish. Try 0.42, 0, 0.58, 1 in the four boxes.",
+          "detail": "Left to right is time. Bottom to top is progress toward the next value. A flat start means little change at first. A flat finish brings the movement to rest gradually.",
+          "control": "animation-ease",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Apply and compare",
+          "instruction": "Click Apply easing. Click the ruler before the motion and play it. If the movement is still abrupt, check the property and the spacing of the keys.",
+          "detail": "You can apply another curve using your original keys. If you edit a point that Studio filled in between them, that point becomes one of your own keys. Undo also lets you compare.",
+          "control": "animation-ease",
+          "panel": "Tools",
+          "need": "clip"
+        }
+      ]
+    },
+    {
+      "id": "copy-keys",
+      "label": "Reuse a movement",
+      "question": "How can I copy and paste keyframes?",
+      "panel": "Tools",
+      "control": "key-copy",
+      "steps": [
+        {
+          "label": "Choose what to copy",
+          "instruction": "Click the clip with the movement. Under Titles and animation, choose the property that moves. Look for the first and last key menus.",
+          "detail": "A property is one control, such as the horizontal position x. The menu pairs the effect name with that control. Copy x and y separately to reproduce a two-direction move.",
+          "control": "animation-keys",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Choose the first and last",
+          "instruction": "Pick the first and last saved values in the range you want. Choose the same key twice for one value. Click Copy beside these menus.",
+          "detail": "The times count from the beginning of this clip, in pictures for video or samples for sound. Copy here remembers the movement. The Copy button by the clip editing tools copies a clip.",
+          "control": "animation-copy",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Pick a destination",
+          "instruction": "Select the receiving clip. Choose the same kind of property. Click the time ruler inside this clip where the move should start.",
+          "detail": "If the control is missing, add the same effect to the new clip. Leave enough time for the full movement. Copying between controls also requires values within the new control’s limits.",
+          "control": "animation-destination",
+          "panel": "Tools",
+          "need": "clip"
+        },
+        {
+          "label": "Check before pasting",
+          "instruction": "Keys already at the same times will be replaced. Click Paste at playhead once. Play the result. Undo if you meant to use another control.",
+          "detail": "The first key goes at the red line. Others keep their timing. If two keys you set would share one picture, adjust their spacing before copying. Studio can combine extra points from smoothing.",
+          "control": "animation-paste",
+          "panel": "Tools",
+          "need": "clip"
+        }
+      ]
+    },
+    {
+      "id": "fade-picture",
+      "label": "Fade a picture in or out",
+      "question": "How do I fade out to black?",
+      "panel": "Motion",
+      "control": "motion-effects",
+      "steps": [
+        {
+          "label": "Choose what fades",
+          "instruction": "Click the picture clip. For a fade out, click the time ruler over its last second. For a fade in, click the ruler at its first picture.",
+          "detail": "A fade makes this picture see-through. An empty space underneath looks black. If there is a second layer underneath you will see it. To blend two touching shots, try a dissolve.",
+          "control": "motion-effects",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Check Layer blend",
+          "instruction": "Look at mode in Layer blend. For an ordinary fade, use normal. Check that you can see the shot before changing mix.",
+          "detail": "Mix says how much of this layer you see. Two saved values tell Studio how fast to change. Try on a clip without an existing animation first.",
+          "control": "motion:motion.blend:mode",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Set the starting value",
+          "instruction": "For a fade out, enter 1 for mix. For a fade in, enter 0. Click the diamond beside the number to remember it at the red line.",
+          "detail": "At 1 you see the whole picture. At 0 you see through it. The saved value at this time is a keyframe. A filled diamond means the control has keys.",
+          "control": "motion:motion.blend:mix",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Finish the fade",
+          "instruction": "Move the red line forward, still inside the clip. For a fade out, enter 0 for mix. For a fade in, enter 1. Click the diamond again.",
+          "detail": "For a fade out, finish just inside the right edge of the clip. For a fade in, finish a little way in from the left. Two keys at the same frame update one value, so move the red line between them.",
+          "control": "motion:motion.blend:mix",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Click the ruler before the fade and press Play. The picture should change gradually. If the sound keeps playing, ask how to fade the audio too.",
+          "detail": "More time between the two values makes a slower fade. Undo the last key and set it at another frame. This affects the selected picture, including any effects already on it.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "karaoke",
+      "label": "Highlight words in time",
+      "question": "How do I make karaoke lyrics?",
+      "panel": "Motion",
+      "control": "motion-title",
+      "steps": [
+        {
+          "label": "Pick the starting frame",
+          "instruction": "Click the time ruler where the line should start. Under New layer at playhead, set Duration in frames. Try 96 for a first test.",
+          "detail": "The red line is the playhead. One frame is one picture. At 24 pictures per second, 96 frames last four seconds. For a different frame rate, multiply it by the seconds you want.",
+          "control": "motion-duration",
+          "panel": "Motion"
+        },
+        {
+          "label": "Try a short title",
+          "instruction": "In Title or lyric, type two or three words and click Add title. If you have a title already, click it on the timeline instead.",
+          "detail": "A title is an editable layer over the picture. You can change the words, color or timing later without changing the video underneath.",
+          "control": "motion-title",
+          "panel": "Motion"
+        },
+        {
+          "label": "Change the words",
+          "instruction": "Select the text strip on the timeline. Change the words in Edit title and click Update text. Watch the words change in the viewer.",
+          "detail": "Use the field by Update text for an existing title. Add title at the top creates another layer. Click the time ruler over this one so you can see it.",
+          "control": "motion-edit",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Time the words",
+          "instruction": "Select the title. Click Time words to beats. Play it and see whether each word lights up as you expect.",
+          "detail": "Studio uses marked beats inside the title if there are enough. Otherwise it spreads the words evenly. This uses the words you typed. It cannot hear the words in a song.",
+          "control": "motion-karaoke",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Refine exact timing",
+          "instruction": "Optional. In Animated title, look for words. For a two-word title lasting at least 24 frames, try [[0,12],[12,24]] and press Return or Enter.",
+          "detail": "Each pair gives the first frame to include and the first to leave out, counted from the start of this title. The first word lights up on frames 0 through 11. Use one pair per word and keep them inside the title.",
+          "control": "motion:motion.type:words",
+          "panel": "Motion",
+          "need": "picture"
+        },
+        {
+          "label": "Watch it play",
+          "instruction": "Play from the start of the line. Shorten a long lyric into separate titles if reading it takes too much of the viewer’s attention.",
+          "detail": "If you change the words or the beat markers, check the timing again and use Time words to beats if you want a new even or beat-based pass. That replaces the previous intervals.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    }
+  ]
+}

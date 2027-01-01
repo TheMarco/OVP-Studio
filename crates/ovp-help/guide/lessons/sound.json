@@ -1,0 +1,537 @@
+{
+  "group": "Voices, music and mixing",
+  "lessons": [
+    {
+      "id": "volume",
+      "label": "Turn a clip up or down",
+      "question": "How do I adjust clip volume?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Choose one sound clip",
+          "instruction": "In Inspector, look for audio.gain. If you have no plain gain control, choose + Add FX, then audio.gain.",
+          "detail": "Gain means a volume adjustment. Use your own gain control for this clip. Leveling and ducking can each add their own gain curve. Leave those in place and add a separate plain gain for the overall volume.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose one sound clip",
+          "instruction": "In Inspector, find Effects. If you have no plain audio.gain, choose audio.gain in the list and click + Add.",
+          "detail": "Gain means a volume adjustment. Leave existing leveling or ducking curves in place and add a separate plain gain for overall volume. Select only one clip so you do not change several together.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "portable"
+        },
+        {
+          "label": "Try a small change",
+          "instruction": "Find db. For quiet speech try +3. For something too loud try −3. Listen to the loudest words and watch the meter.",
+          "detail": "dB stands for decibels. At 0 the level is unchanged. Positive numbers turn it up and negative numbers turn it down. Use a small change first. If you hear harsh crackling, back off.",
+          "control": "fx:audio.gain:db",
+          "panel": "Inspector",
+          "need": "audio"
+        },
+        {
+          "label": "Play it back",
+          "instruction": "Play a quiet line and a louder line. Check that you understand both without reaching for the volume control.",
+          "detail": "If every clip on this track needs the same adjustment, undo your test and continue to the track control. If this clip sounds right, choose Done.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Change a whole track",
+          "instruction": "For a whole row instead, open Mixer and delivery. Find the track by name and move its gain a little. Play more than one shot on that row.",
+          "detail": "A track adjustment affects all the clips on that row. If the quietest and loudest parts of one speaker vary a lot, try the Dynamic loudness guide before turning up the entire track.",
+          "control": "mixer",
+          "panel": "Tools"
+        }
+      ]
+    },
+    {
+      "id": "mute",
+      "label": "Silence a clip or track",
+      "question": "How do I mute an audio clip?",
+      "panel": "Inspector",
+      "control": "clip-enable",
+      "steps": [
+        {
+          "label": "Mute one clip",
+          "instruction": "Select the sound strip, leaving the picture alone. In Inspector click Enabled once so it says Disabled. If it already says Disabled, leave it.",
+          "detail": "Enabled is the current state. Clicking changes it. Disabling the sound clip keeps it in place so you can bring it back later. Check that the Inspector is showing audio.",
+          "control": "clip-enable",
+          "panel": "Inspector",
+          "need": "audio"
+        },
+        {
+          "label": "Play it back",
+          "instruction": "Play across the clip. The picture should continue. Click Disabled in Inspector to bring that sound back if needed.",
+          "detail": "You may hear the same voice twice if a second recorder is on another track. Watch which sound strips the playhead crosses.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Silence a whole row",
+          "instruction": "For the entire track, find its name under Mixer and delivery. Click Mute. Choose Unmute to restore it.",
+          "detail": "This affects every clip on that row, including ones outside the current view. Use a clip control for just one moment. Check the full mix before exporting.",
+          "control": "mixer",
+          "panel": "Tools"
+        }
+      ]
+    },
+    {
+      "id": "hide-picture",
+      "label": "Hide the picture and keep the sound",
+      "question": "How do I hide the picture?",
+      "panel": "Inspector",
+      "control": "hide-picture",
+      "steps": [
+        {
+          "label": "Check the sound",
+          "instruction": "Play the shot. Look for a separate sound strip on a row like A1. Pause where you can hear the sound you want to keep.",
+          "detail": "The picture and sound can move together as a linked pair. Deleting one can remove both. Hiding just the picture leaves their timing intact.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Hide just the picture",
+          "instruction": "Click the picture strip on a row like V1. In Inspector, click Enabled once so it reads Disabled. If it already reads Disabled, leave it.",
+          "detail": "Check the track name first. You want to hide the video clip, leaving its audio clip enabled. This hides the entire selected picture clip. Another picture underneath it can now show through.",
+          "control": "clip-enable",
+          "need": "picture"
+        },
+        {
+          "label": "Listen and check",
+          "instruction": "Play that spot. You should hear the same sound. If no other picture covers this time, the viewer will be black.",
+          "detail": "To bring the picture back, select the same picture strip and click Disabled in Inspector. To show a different image over this sound, place it on an available picture track.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "fade-audio",
+      "label": "Fade music in or out",
+      "question": "How do I fade out music?",
+      "panel": "Inspector",
+      "control": "effects",
+      "steps": [
+        {
+          "label": "Choose one sound clip",
+          "instruction": "In Inspector, look for audio.gain. If you have no plain gain control, choose + Add FX, then audio.gain.",
+          "detail": "Gain means a volume adjustment. Use your own gain control for this clip. Leveling and ducking can each add their own gain curve. Leave those in place and add a separate plain gain for the overall volume.",
+          "control": "effects",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Choose a fade out",
+          "instruction": "For a fade out, click the ruler where the music should start getting quieter, inside the clip. Click the empty diamond by db once.",
+          "detail": "A diamond marks a saved value at this instant, called a keyframe. A filled diamond means a key already exists. Leave it there. For a fade in instead, jump to the fade in step.",
+          "control": "key:audio.gain:db",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Set the quiet end",
+          "instruction": "Move to the last moment inside the sound clip and lower db toward −96. Look for a filled diamond at the new time. Play across the fade.",
+          "detail": "With a key already present, changing the value at another time creates a second key. Studio changes the level gradually between them. For a slower fade, allow more time between the keys.",
+          "control": "key:audio.gain:db",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Or fade in",
+          "instruction": "On a fresh gain control set db to −96 at the clip start. Click the empty diamond. Move ahead inside the clip and bring db up to 0.",
+          "detail": "Use this as an alternative to fading out. Check that a filled diamond appears at each end. Try one second first and listen with the surrounding clips.",
+          "control": "key:audio.gain:db",
+          "panel": "Inspector",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Pick the music",
+          "instruction": "Select the music strip. Note the clip name and where it ends. This editor needs a connected editing agent to create the volume fade.",
+          "detail": "The regular db control sets a single level. A fade needs values at two different times. You can prepare the request here without connecting or sharing anything.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "audio",
+          "editor": "portable"
+        },
+        {
+          "label": "Ask for a specific fade",
+          "instruction": "In your connected agent’s chat, ask it to propose a two-second fade to silence at the end of this music clip, leaving every other clip alone.",
+          "detail": "Use the clip name and track to identify it. For a fade in, specify the first two seconds and a rise from silence. Ask Studio explains how. Sending the request and reviewing the edit are up to you.",
+          "control": "connect",
+          "panel": "Toolbar",
+          "editor": "portable"
+        },
+        {
+          "label": "Check the proposal",
+          "instruction": "Check which clip changes. After applying only the edit you want, play the last few seconds. Make sure the voice never fades with the music.",
+          "detail": "If the wrong track is affected, use the agent task in History to review the change. Personal Undo is for your own edits.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "voiceover",
+      "label": "Record a voiceover",
+      "question": "How do I record a voiceover?",
+      "panel": "Tools",
+      "control": "voiceover",
+      "steps": [
+        {
+          "label": "Choose the start",
+          "instruction": "Click the timeline ruler where your first word should land. Check the cut name. Choose the computer’s microphone input and put on headphones.",
+          "detail": "A voiceover is narration recorded over the pictures. Headphones keep the soundtrack from leaking into the microphone. A short practice take is easier to check than a whole scene.",
+          "control": "voiceover",
+          "panel": "Tools"
+        },
+        {
+          "label": "Make a test recording",
+          "instruction": "Choose Record voiceover when ready. Allow microphone access if prompted. Wait for the countdown, then say one short line and watch the meter.",
+          "detail": "The meter should move while you speak. If it barely moves, check the selected input. If it stays at the top, lower the microphone input or move back. The guide never starts recording.",
+          "control": "voiceover",
+          "panel": "Tools"
+        },
+        {
+          "label": "Keep your take",
+          "instruction": "Choose Stop & keep take. Look under Takes for Placed and check for a new sound clip at the frame where you started.",
+          "detail": "Studio saves a mono WAV file in the project’s Voiceover folder and tries to place it. If placement fails, the take is kept. Check the cut and available track space before choosing Use take.",
+          "control": "voiceover",
+          "panel": "Tools",
+          "editor": "mac"
+        },
+        {
+          "label": "Keep your take",
+          "instruction": "Choose Stop & keep take. Listen under Takes. Choose Use take to put it on the timeline and wait for Placed.",
+          "detail": "Keeping the recording lets you check it first. Use take places it at the original frame. If that position is occupied, check the cut and track space before trying again.",
+          "control": "voiceover",
+          "panel": "Tools",
+          "editor": "portable"
+        },
+        {
+          "label": "Play it back",
+          "instruction": "Move the playhead just before the new clip. Click Play. Check that the first word is complete and the voice is clear above the music.",
+          "detail": "If a take did not land, return to the recording panel before trying another. Ask “Where is my voiceover?” for recovery steps.",
+          "control": "play",
+          "panel": "Timeline",
+          "need": "timeline"
+        }
+      ]
+    },
+    {
+      "id": "missing-take",
+      "label": "Find a missing voiceover",
+      "question": "Where is my missing voiceover take?",
+      "panel": "Tools",
+      "control": "voiceover",
+      "steps": [
+        {
+          "label": "Find the right recording",
+          "instruction": "Return to the project and cut where you recorded. Open Takes in the voiceover controls. Find your start frame or listen to the candidate.",
+          "detail": "Placed means Studio already added it. Look for the sound clip near the original frame. Avoid adding a second copy of the same voice.",
+          "control": "voiceover",
+          "panel": "Tools"
+        },
+        {
+          "label": "Check the saved file",
+          "instruction": "If the take is waiting, check for free track space and choose Use take. Also check the project’s Voiceover folder for a WAV file.",
+          "detail": "Wait for any placement to finish. Keep the file if you may need it again. Discard can delete an unused recording. If the microphone never started, check permission and try a short line.",
+          "editor": "mac"
+        },
+        {
+          "label": "Try placement again",
+          "instruction": "If a recording is waiting, check for space on an audio track, then choose Use take. Wait for Placed before closing the project.",
+          "detail": "Keep the project open while looking for an unplaced take. If no recording started, check microphone permission and the system input, then make a short test recording.",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "dynamic-loudness",
+      "label": "Even out quiet and loud words",
+      "question": "How do I use dynamic loudness?",
+      "panel": "Tools",
+      "control": "level",
+      "steps": [
+        {
+          "label": "Pick one speaker",
+          "instruction": "Select the recorded voice clip. In Dynamic loudness, try a target of −18 LUFS and Max gain of 9 dB.",
+          "detail": "LUFS describes how loud audio sounds over time. The target is a goal. Max gain limits how much quiet sound can be raised. Try a clip under ten minutes with a pause and both soft and loud words.",
+          "control": "level",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Check before changing",
+          "instruction": "Click Check gain. Compare the estimated adjustment with the maximum. A quiet line may need more gain than you have allowed.",
+          "detail": "For example, −31 LUFS plus 9 dB reaches about −22 LUFS. A higher cap may help but can also bring up room noise. Protection against sharp peaks can limit the change.",
+          "control": "level-check",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Apply and listen",
+          "instruction": "Choose Apply leveling or Update leveling. Play across a pause and the loudest phrase. Check whether the room noise became too noticeable.",
+          "detail": "Leveling adjusts a separate volume curve. If it sounds unnatural, reduce Max gain and update, or choose Remove leveling. A steady clip may need only a small volume change.",
+          "control": "level-apply",
+          "panel": "Tools",
+          "need": "audio"
+        }
+      ]
+    },
+    {
+      "id": "ducking",
+      "label": "Lower music during speech",
+      "question": "How do I duck background music?",
+      "panel": "Tools",
+      "control": "reference",
+      "steps": [
+        {
+          "label": "Choose the voice",
+          "instruction": "Select the music strip, then choose the speaking clip in the reference list. The two sounds must overlap on different tracks.",
+          "detail": "The music is the part that changes. The reference tells Studio when someone speaks. If you select the voice instead, the voice could get quieter under the music.",
+          "control": "reference",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Try a small dip",
+          "instruction": "Set the music reduction to about 6 dB. For the first pass, leave Attack and Release at their current values.",
+          "detail": "Ducking means dipping the music while a voice is present. A reduction of 6 dB turns music down by that amount while the words come through.",
+          "control": "duck-amount",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Look for the dip",
+          "instruction": "Click Preview gain curve. Compare where the line drops with the voice. Adjust Attack and Release and preview again if needed.",
+          "detail": "Attack is how quickly the music falls. Release is how gradually it returns. The numbers are in milliseconds. A thousand milliseconds is one second.",
+          "control": "duck-preview",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Listen to the edges",
+          "instruction": "Choose Duck music by the amount shown. Play the first and last words. Shorten Attack if the first word is buried. Adjust and apply again.",
+          "detail": "A longer release can keep the music from surging between phrases. Updating the same music and voice pair replaces the previous dip. Another voice can add a second reduction.",
+          "control": "duck-apply",
+          "panel": "Tools",
+          "need": "audio",
+          "editor": "mac"
+        },
+        {
+          "label": "Listen to the edges",
+          "instruction": "Choose Duck by the amount shown. Play the first and last words. Shorten Attack if the first word is buried. Adjust and apply again.",
+          "detail": "A longer release can keep the music from surging between phrases. Updating the same music and voice pair replaces the previous dip. Another voice can add a second reduction.",
+          "control": "duck-apply",
+          "panel": "Tools",
+          "need": "audio",
+          "editor": "portable"
+        }
+      ]
+    },
+    {
+      "id": "sync",
+      "label": "Line up two recordings",
+      "question": "How do I sync two audio clips?",
+      "panel": "Tools",
+      "control": "reference",
+      "steps": [
+        {
+          "label": "Choose what can move",
+          "instruction": "Put the two recordings on different audio tracks. Select the take you want to move. In the reference list choose the one that should stay put.",
+          "detail": "Sync means making the same instant line up on two recordings. Use a clap or an obvious word both microphones heard. Leave room for the selected take and any linked picture to shift.",
+          "control": "reference",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Choose how to compare",
+          "instruction": "Use Waveform for the same sound on both recordings. Choose Timecode only if the devices recorded matching clocks.",
+          "detail": "Waveform compares the recorded sounds. A single clear clap is easier to identify than repeated beats. Timecode uses timing information stored by the recorders.",
+          "control": "sync-method",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Check the change",
+          "instruction": "Click Check sync. Read the proposed shift, confidence and warnings. If it looks wrong or uncertain, skip Align and use the next step.",
+          "detail": "For a good match choose Align once. It can move the linked picture too. Play a visible sound at the beginning and end. A growing delay means the recordings drift and a single shift cannot fix it.",
+          "control": "sync-check",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Or line up a clap",
+          "instruction": "Open Align by hand. Enter the clap time from the start of each clip in milliseconds. Choose Align claps only if the two times are correct.",
+          "detail": "For example, a clap one second into the reference and half a second into the take means 1000 and 500. Check that the clap and the hand movement coincide after alignment.",
+          "control": "sync-hand",
+          "panel": "Tools",
+          "need": "audio"
+        }
+      ]
+    },
+    {
+      "id": "clean",
+      "label": "Compare a cleaner voice",
+      "question": "How do I clean up a voice recording?",
+      "panel": "Tools",
+      "control": "clean",
+      "steps": [
+        {
+          "label": "Find a useful phrase",
+          "instruction": "Select the voice clip. Move the playhead inside it to a phrase with some rumble or quiet background sound.",
+          "detail": "Choose a bit with a pause as well as words. That makes a change to the background easier to hear. Keep the same listening volume for both versions.",
+          "control": "clean",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Compare the same words",
+          "instruction": "Play Original, then Clean. Listen to the same five seconds. Check consonants and low voices as well as the background.",
+          "detail": "Clean rolls off very low frequencies, levels the excerpt and limits peaks. It can reduce rumble but cannot isolate a speaker from every other sound.",
+          "control": "clean",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Keep a separate copy",
+          "instruction": "If you prefer it, choose Save cleaned voice WAV and give it a new filename. Listen to the full file before using it.",
+          "detail": "The WAV is a separate recording. The timeline keeps playing the original. Import the new file onto a separate track and check the timing before muting the original voice.",
+          "control": "clean-save",
+          "panel": "Tools",
+          "need": "audio"
+        }
+      ]
+    },
+    {
+      "id": "music-fit",
+      "label": "Fit music to the length of a scene",
+      "question": "How do I fit music to length?",
+      "panel": "Tools",
+      "control": "remix",
+      "steps": [
+        {
+          "label": "Choose clean music",
+          "instruction": "Select a separate music clip at normal speed without effects or transitions. In Fit music to length, enter the target duration in frames.",
+          "detail": "Try an unlinked song before adding fades or ducking. At 24 frames per second, 30 seconds is 720 frames. Both your original and target can be up to ten minutes.",
+          "control": "remix",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Check the nearest fit",
+          "instruction": "Choose Check fit. Read the proposed frame count and number of joins. Decide whether the new ending is close enough.",
+          "detail": "Studio looks for similar beats where it can join parts of the song. A perfect frame count is not always possible. If no useful join is offered, change the target or choose a different take.",
+          "control": "remix-check",
+          "panel": "Tools",
+          "need": "audio"
+        },
+        {
+          "label": "Check for audible jumps",
+          "instruction": "Choose Apply fit if the proposed duration works. Listen at each join, especially through lyrics or a strong beat. Undo if a jump sounds obvious.",
+          "detail": "These are editable cuts with short crossfades. You can change the timing later. The original music file stays intact.",
+          "control": "remix-apply",
+          "panel": "Tools",
+          "need": "audio"
+        }
+      ]
+    },
+    {
+      "id": "mix",
+      "label": "Balance a whole soundtrack",
+      "question": "How do I mix audio tracks?",
+      "panel": "Tools",
+      "control": "mixer",
+      "steps": [
+        {
+          "label": "Find each sound",
+          "instruction": "In Mixer and delivery, match each track name to its row on the timeline. Play a part where voices, music and effects overlap.",
+          "detail": "A mix is the balance between all the sounds. Listen for the words first, then bring the music and other sounds in around them. Be careful with Solo. It mutes the other tracks until you restore the mix.",
+          "control": "mixer",
+          "panel": "Tools"
+        },
+        {
+          "label": "Change a whole track",
+          "instruction": "For a whole row instead, open Mixer and delivery. Find the track by name and move its gain a little. Play more than one shot on that row.",
+          "detail": "A track adjustment affects all the clips on that row. If the quietest and loudest parts of one speaker vary a lot, try the Dynamic loudness guide before turning up the entire track.",
+          "control": "mixer",
+          "panel": "Tools"
+        },
+        {
+          "label": "Group related sounds",
+          "instruction": "Open Buses and outputs. Add dialogue, music and effects as needed. Choose which bus each track feeds. Check that each bus reaches master.",
+          "detail": "A bus gathers several tracks into one adjustable group. The master is the final mix. Keep voices separate from music if you plan to deliver a version without speech. Unlock the tracks you intend to reroute first.",
+          "control": "buses",
+          "panel": "Tools"
+        },
+        {
+          "label": "Check a loud moment",
+          "instruction": "Move the playhead to a loud section. Click Meter for a track or bus to read its next second. Lower the level if the peaks run too high.",
+          "detail": "A peak is a momentary high point. The two readings are left and right. Leave a little room below 0 dBFS for loud sounds. A peak reading alone cannot tell you how easy a voice is to understand.",
+          "control": "buses",
+          "panel": "Tools"
+        },
+        {
+          "label": "Check the complete mix",
+          "instruction": "Play a quiet moment and a loud one. Check that each voice is clear, music stays in balance and any track you need is audible.",
+          "detail": "If only a few lines are too quiet, work on that clip separately. If the score competes with speech only in some passages, try ducking instead of reducing it everywhere.",
+          "control": "mixer",
+          "panel": "Tools"
+        }
+      ]
+    },
+    {
+      "id": "stems",
+      "label": "Save separate sound files",
+      "question": "How do I export stems?",
+      "panel": "Tools",
+      "control": "mixer",
+      "steps": [
+        {
+          "label": "Decide what to deliver",
+          "instruction": "For one row use its WAV button. For everything together choose Full mix WAV. For separate groups of tracks, continue to Buses and outputs.",
+          "detail": "A stem is a file containing one group, such as all the dialogue. A WAV keeps the sound separate from the picture. Choose a new name for each file to avoid overwriting earlier versions.",
+          "control": "mixer",
+          "panel": "Tools"
+        },
+        {
+          "label": "Group related sounds",
+          "instruction": "Open Buses and outputs. Add dialogue, music and effects as needed. Choose which bus each track feeds. Check that each bus reaches master.",
+          "detail": "A bus gathers several tracks into one adjustable group. The master is the final mix. Keep voices separate from music if you plan to deliver a version without speech. Unlock the tracks you intend to reroute first.",
+          "control": "buses",
+          "panel": "Tools"
+        },
+        {
+          "label": "Export one group",
+          "instruction": "For a grouped output choose Stem WAV beside its bus. For a version without dialogue use Music and effects WAV after checking the routes.",
+          "detail": "Stem WAV stops at the chosen bus. Music and effects includes master processing. If you can hear words in a version meant for dubbing, check which bus each microphone feeds.",
+          "control": "buses",
+          "panel": "Tools"
+        },
+        {
+          "label": "Check the starting point",
+          "instruction": "Line up the exported files at zero in the receiving editor. Play a few seconds at both ends and check each file on its own.",
+          "detail": "Stems include the silence before the first sound and share the full mix duration. Trimming that silence before handing them off would move sounds out of sync.",
+          "control": "mixer",
+          "panel": "Tools"
+        }
+      ]
+    }
+  ]
+}

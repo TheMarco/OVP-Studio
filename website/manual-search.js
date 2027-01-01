@@ -8,7 +8,7 @@
   const entries = Array.from(document.querySelectorAll('section[id] > :is(h2, h3)'), heading => {
     const id = heading.id || heading.parentElement.id;
     const title = heading.textContent.trim();
-    let body = '';
+    let body = ' ' + (heading.dataset.search || '');
     for (let next = heading.nextElementSibling; next && !next.matches('h2,h3'); next = next.nextElementSibling) {
       body += ' ' + next.textContent;
     }
@@ -29,7 +29,7 @@
     results.hidden = !query;
     if (!query) return;
     const words = query.split(/\s+/);
-    const score = entry => Number(entry.heading.includes(query)) * 4 +
+    const score = entry => Number(entry.heading === query) * 8 + Number(entry.heading.includes(query)) * 4 +
       Number(words.every(word => entry.heading.includes(word))) * 2 +
       Number(entry.text.includes(query));
     const matches = entries.filter(entry => words.every(word => entry.text.includes(word)))

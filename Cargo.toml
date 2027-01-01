@@ -4,6 +4,7 @@ members = [
     "OVP-Developer-Kit-v5",
     "crates/ovp-time",
     "crates/ovp-format",
+    "crates/ovp-help",
     "crates/ovp-domain",
     "crates/ovp-store",
     "crates/ovp-session",

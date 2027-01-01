@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatRationalSeconds } from '../timecode';
 import type { Clip, InspectorRegistry, Sequence } from '../types';
 
@@ -15,6 +15,38 @@ interface InspectorProps {
   onRoute?: (track:string, changes:{output?:string;layout?:string;matrix?:number[][]}) => void;
   onRenameClip: (clipId: string, name: string) => void;
   onToggleEnable: (clipId: string, enabled: boolean) => void;
+}
+
+function EffectNumber({id,min,max,step,mixed,value,source,commit}:{
+  source:string; id:string; min:number; max:number; step:number; mixed:boolean; value:number; commit:(n:number)=>void;
+}) {
+  const [draft,setDraft]=useState<{source:string; text:string}>();
+  // If the underlying selection changes while typing, discard the old draft.
+  useEffect(()=>setDraft(undefined),[source]);
+  const shown=mixed ? '' : String(Number(value.toFixed(3)));
+  return <input id={id} type="number" className="text-input mono effect-number"
+    min={min} max={max} step={step} placeholder={mixed?'Mixed':undefined}
+    value={draft?.source===source ? draft.text : shown}
+    onChange={e=>setDraft({source,text:e.currentTarget.value})}
+    onKeyDown={e=>{
+      if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+        e.preventDefault();
+        const input=e.currentTarget;
+        if(e.key==='ArrowUp') input.stepUp(); else input.stepDown();
+        setDraft(undefined);
+        const n=input.valueAsNumber;
+        if(Number.isFinite(n) && n>=min && n<=max && (mixed || n!==Number(shown)))commit(n);
+      } else if(e.key==='Enter' || e.key==='Escape'){
+        e.preventDefault();
+        if(e.key==='Escape') e.currentTarget.value=shown;
+        e.currentTarget.blur();
+      }
+    }}
+    onBlur={e=>{
+      const n=e.currentTarget.valueAsNumber;
+      setDraft(undefined);
+      if(draft?.source===source && Number.isFinite(n) && n>=min && n<=max && (mixed || n!==Number(shown)))commit(n);
+    }}/>;
 }
 
 export function Inspector({
@@ -48,8 +80,18 @@ export function Inspector({
 
   const track = sequence.tracks[clip.trackId];
   const isAudio = track?.kind === 'audio';
-  const eligibleEffects = Object.entries(registry).filter(([, spec]) =>
-    isAudio ? spec.target === 'audio' : spec.target === 'video'
+  // Numeric inputs in this editor replace a curve. Keep the guide on
+  // ordinary controls, away from automation and multi-clip edits.
+  const multiple = selection.includes(clipId) && selection.length > 1;
+  const grade = clip.effectOrder.find(id => {
+    const effect = clip.effects[id];
+    return effect?.type === 'color.grade' && effect.enabled !== false &&
+      !Object.values(effect.params).some(x=>x !== null && typeof x === 'object');
+  });
+  // The portable inspector can adjust an existing LUT. Creating one also
+  // requires a .cube path, which the generic numeric form cannot supply.
+  const eligibleEffects = Object.entries(registry).filter(([kind, spec]) =>
+    kind !== 'color.lut' && spec.target === (isAudio ? 'audio' : 'video')
   );
   const addType = selectedAddFx && eligibleEffects.some(([k]) => k === selectedAddFx)
     ? selectedAddFx
@@ -101,11 +143,11 @@ export function Inspector({
           <span className="meta-val">{clip.linkGroup ?? 'unlinked'}</span>
         </div>
         {onPlayback && track?.kind === 'video' && ['asset','sequence'].includes(clip.source.kind) &&
-          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-            <button className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,false)}>
+          <div data-help="playback-speed" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+            <button data-help="reverse" className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,false)}>
               {clip.speed.n === 0 ? 'Resume 1×' : clip.speed.n < 0 ? 'Play forward' : 'Reverse video'}
             </button>
-            <button className="btn btn-sm" type="button" onClick={() => onPlayback(clipId,true)}>Freeze at playhead</button>
+            <button className="btn btn-sm" type="button" data-help="freeze" onClick={() => onPlayback(clipId,true)}>Freeze at playhead</button>
           </div>}
         {onRoute && isAudio && <select aria-label="Track routing" className="btn btn-sm" value="" onChange={event => {
           const value = event.target.value;
@@ -123,7 +165,7 @@ export function Inspector({
           <button
             type="button"
             className={`btn btn-sm ${clip.enabled ? 'btn-primary' : ''}`}
-            onClick={() => onToggleEnable(clipId, !clip.enabled)}
+            data-help="clip-enable" onClick={() => onToggleEnable(clipId, !clip.enabled)}
           >
             {clip.enabled ? 'Enabled' : 'Disabled'}
           </button>
@@ -136,12 +178,12 @@ export function Inspector({
       </div>
 
       <div className="card">
-        <div className="card-title-row">
+        <div data-help={multiple ? "effects-many" : "effects"} className="card-title-row">
           <span className="panel-title">Effects (schemas/inspector.json)</span>
           <span className="pill">{clip.effectOrder.length} active</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+        <div data-help={!multiple && !isAudio && !grade ? 'grade-add' : undefined} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
           <label htmlFor="add-effect-select" className="sr-only">
             Choose effect to add
           </label>
@@ -177,7 +219,7 @@ export function Inspector({
             if (!fx) return null;
             const spec = registry[fx.type];
             return (
-              <div key={fxId} className="card" style={{ background: 'var(--bg-surface)' }}>
+              <div key={fxId} data-help={grade === fxId ? 'color' : undefined} className="card" style={{ background: 'var(--bg-surface)' }}>
                 <div className="card-title-row">
                   <strong className="mono" style={{ fontSize: '12px' }}>
                     {fx.type}
@@ -201,12 +243,16 @@ export function Inspector({
                     });
                     const mixed = new Set(values).size > 1;
                     const rawVal = fx.params[paramKey];
+                    const plain = !multiple && fx.enabled !== false && fxId !== 'ovp_level' && !fxId.startsWith('duck_') &&
+                      (rawVal === undefined || typeof rawVal === 'number');
                     const numeric = typeof rawVal === 'number' ? rawVal : ctrl.default;
                     const inputId = `fx-${fxId}-${paramKey}`;
                     const sliderMin = Math.max(ctrl.min, paramKey === 'stops' ? -4 : paramKey === 'scale' ? 0.1 : paramKey === 'rotation' ? -180 : ctrl.min);
                     const sliderMax = Math.min(ctrl.max, paramKey === 'stops' ? 4 : paramKey === 'scale' ? 3 : paramKey === 'rotation' ? 180 : ctrl.max);
                     return (
-                      <div key={paramKey} className="control-row">
+                      <div key={paramKey} className="control-row"
+                        data-help={!plain ? undefined : grade === fxId && ['temp','tint','saturation','contrast','liftR','gammaR','gainR'].includes(paramKey)
+                          ? 'grade-' + paramKey.replace(/R$/,'') : 'fx:' + fx.type + ':' + paramKey}>
                         <div className="control-head">
                           <label htmlFor={inputId} style={{ color: 'var(--text-secondary)' }}>
                             {paramKey}{mixed ? ' · Mixed' : ''}{values.length > 1 ? ' × ' + values.length : ''}
@@ -225,17 +271,10 @@ export function Inspector({
                             value={numeric}
                             onChange={(e) => onUpdateParam(clipId, fxId, paramKey, Number(e.target.value))}
                           />
-                          <input
-                            id={inputId}
-                            type="number"
-                            className="text-input mono"
-                            min={ctrl.min}
-                            max={ctrl.max}
-                            step={ctrl.step}
-                            placeholder={mixed ? 'Mixed' : undefined}
-                            value={mixed ? '' : Number(numeric.toFixed(3))}
-                            onChange={(e) => onUpdateParam(clipId, fxId, paramKey, Number(e.target.value))}
-                          />
+                          <EffectNumber source={JSON.stringify([clipId,selection,numeric,values])}
+                            id={inputId} min={ctrl.min} max={ctrl.max} step={ctrl.step}
+                            mixed={mixed} value={numeric}
+                            commit={n=>onUpdateParam(clipId,fxId,paramKey,n)}/>
                         </div>
                       </div>
                     );

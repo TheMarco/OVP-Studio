@@ -136,7 +136,7 @@ export function CollaborationBar({ participants, onControl, showPreviews, onTogg
 
   return (
     <section
-      aria-label="Live agent presence"
+      data-help="agent-live" aria-label="Live agent presence"
       title={`${participants.length} active agent${participants.length === 1 ? '' : 's'}`}
       style={{
         display: 'flex',

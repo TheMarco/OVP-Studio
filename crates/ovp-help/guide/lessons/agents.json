@@ -1,0 +1,306 @@
+{
+  "group": "Editing with an agent",
+  "lessons": [
+    {
+      "id": "review",
+      "label": "Connect an editing agent",
+      "question": "How do I connect Claude?",
+      "panel": "Toolbar",
+      "control": "connect",
+      "steps": [
+        {
+          "label": "Check the project",
+          "instruction": "Open the project you want to share. Click Connect Agent. This shows the setup page and any connections with access to this project.",
+          "detail": "Ask Studio explains controls. To have an agent edit, use a separate app such as Claude, Cursor or Codex. Its own chat receives your instructions and has its own data practices.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Install the connection",
+          "instruction": "Find your agent in the list. Click Install once, then restart that agent or start a new session. Keep Studio and your project open.",
+          "detail": "This sets up the connection in your agent app. Reinstall is useful if you moved Studio. If you did not expect an access request, decline it.",
+          "control": "pair-install",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Try a small request",
+          "instruction": "In your agent’s chat, try “Inspect the open project. Suggest one change and wait for my review.” Copy Prompt is a different request for a reel and export.",
+          "detail": "A small request lets you check the connection. The agent should name the project before you hand it a larger task. It can read or edit only within the access you grant.",
+          "control": "pair-prompt",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Choose how much to allow",
+          "instruction": "When asked, verify the app and project. For a first test, choose Supervised and a short time. Decline requests you didn’t start. Open Why for other modes.",
+          "detail": "All modes allow previews and separate cuts. Supervised asks before edits to Original, imports, shader installs and exports. Trusted can install validated shaders and export movies. Autonomous can also edit Original directly.",
+          "control": "pair-prompt",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Limit shared media",
+          "instruction": "For Trusted or Autonomous, leave the folder unset to review imports, or choose just a folder of footage for this job. Check the time limit before allowing.",
+          "detail": "A folder grant includes subfolders. Outside that folder Studio asks about each import batch. Allow & Remember keeps access until revoked. A new project needs its own permission.",
+          "control": "pair-prompt",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Check or end access",
+          "instruction": "Look for your agent under Access. To stop its access on every cut of this project, choose Revoke. To change permissions, revoke and reconnect.",
+          "detail": "Saved work stays in the project. Use History to review it. End guide closes these tips. Close the setup window when finished.",
+          "control": "pair-access",
+          "panel": "Toolbar"
+        }
+      ]
+    },
+    {
+      "id": "agent-same-cut",
+      "label": "Edit alongside an agent",
+      "question": "Can I edit at the same time as my agent?",
+      "panel": "Toolbar",
+      "control": "connect",
+      "steps": [
+        {
+          "label": "Decide where to work",
+          "instruction": "On a practice project, check access in Connect Agent. Trusted can edit a separate cut. Choose Autonomous only for direct changes to Original.",
+          "detail": "For a first test, use a fresh copy of North Atlantic. To review a suggestion before accepting, try a Supervised connection and ask for a proposal. Changing cuts ends this guide.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Ask for one independent edit",
+          "instruction": "In the agent’s chat, try “Announce your task. Lower the Sea & wind track by 6 dB as one mix edit. Leave the picture alone.”",
+          "detail": "Use this example with North Atlantic and direct edit access. Elsewhere, replace Sea & wind with the exact name of your audio track. Studio does not take spoken edit commands.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Read a live task",
+          "instruction": "Above the viewer, check the agent name and task. Its color marks the clips or frames involved. A dashed outline shows a possible edit.",
+          "detail": "The outline is a preview and does not affect export. Reserved asks other agents to stay clear. You can still edit. Targets changed means the agent should check its inputs again.",
+          "control": "agent-live",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Pause or end work",
+          "instruction": "Choose Pause to block new edits on this cut. Resume allows them again. Cancel ends the task and keeps edits paused.",
+          "detail": "These choices leave saved work in place. To remove access to all cuts, choose Disconnect for that connection or use Revoke in Connect Agent. Review saved edits in History.",
+          "control": "agent-live",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Try a separate trim",
+          "instruction": "With the agent working on sound, drag the right edge of the opening picture slightly left and release. On the demo, that shot is Black sand.",
+          "detail": "If an agent is editing the same shot or linked sound, it may need to inspect the new revision and plan again. Editing different parts of the project avoids this conflict.",
+          "control": "timeline",
+          "panel": "Timeline",
+          "need": "timeline"
+        },
+        {
+          "label": "Check both results",
+          "instruction": "Play the beginning and listen for the quieter track. In History, look for your trim and the agent’s mix as separate saved edits.",
+          "detail": "If you want to undo one change, check the preview before confirming. Ask “How do I undo just the agent’s mix?” to compare recovery choices.",
+          "control": "history",
+          "panel": "History"
+        }
+      ]
+    },
+    {
+      "id": "agent-first-cut",
+      "label": "Review a proposed edit",
+      "question": "How do I try Agent Review?",
+      "panel": "Agent Review",
+      "control": "review",
+      "steps": [
+        {
+          "label": "Try a practice project",
+          "instruction": "On a fresh North Atlantic demo, use Connect Agent to set up a Supervised connection. Keep Original Cut open.",
+          "detail": "You can follow this guide with an existing proposal instead. Start at Inspect the suggestion. A playable draft in Cuts is different from a proposal waiting for approval.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Request one note",
+          "instruction": "In the agent’s chat, try “Propose one note called Check transition at the first picture cut. Leave all clips and sound alone. Wait for my review.”",
+          "detail": "On the original demo, the first cut is at frame 96, four seconds in. Check that the proposal adds only one marker. A proposal should appear in Agent Review on Original Cut.",
+          "control": "review",
+          "panel": "Agent Review"
+        },
+        {
+          "label": "Inspect the suggestion",
+          "instruction": "On Original Cut, find the pending proposal in Agent Review. Click Inspect & Review. Check the affected items, revision and any warnings.",
+          "detail": "A proposal is a suggestion. Inspecting it does not accept it. If the project has changed, use Refresh Rebase or Re-check. Read the updated proposal before deciding.",
+          "control": "review",
+          "panel": "Agent Review",
+          "editor": "mac"
+        },
+        {
+          "label": "Inspect the suggestion",
+          "instruction": "On Original Cut, find the pending proposal in Agent Review. Click Review & Inspect. Check the affected items, revision and any warnings.",
+          "detail": "A proposal is a suggestion. Inspecting it does not accept it. If the project changed, refresh the review and check the new version before deciding.",
+          "control": "review",
+          "panel": "Agent Review",
+          "editor": "portable"
+        },
+        {
+          "label": "Watch a proposal",
+          "instruction": "Optional. Preview on Timeline opens a separate cut. Switching cuts ends this guide. In Agent Review, use Review on Original Cut to return.",
+          "detail": "The proposal stays pending. Scrub over a changed picture and listen to both sides of each join. If you need help again, reopen the guide on Original.",
+          "control": "review",
+          "panel": "Agent Review"
+        },
+        {
+          "label": "Make your decision",
+          "instruction": "Choose Approve & Commit only if you want all the proposed changes. Choose Reject to decline. You can also leave it pending and ask for a revision.",
+          "detail": "Approval changes Original. If there is a conflict or an unexpected edit, stop and ask the agent to inspect the current cut and submit an updated proposal.",
+          "control": "review",
+          "panel": "Agent Review"
+        },
+        {
+          "label": "Verify what changed",
+          "instruction": "After approval, check the new revision in History. For the demo exercise, look in Tools under Markers for Check transition at frame 96.",
+          "detail": "If you have done no other work since, Undo should remove the accepted demo change. To review a specific saved change, ask about undoing an agent edit.",
+          "control": "history",
+          "panel": "History"
+        }
+      ]
+    },
+    {
+      "id": "agent-prompt",
+      "label": "Ask for an edit you can check",
+      "question": "What should I ask my agent?",
+      "panel": "Toolbar",
+      "control": "connect",
+      "steps": [
+        {
+          "label": "Give it a goal",
+          "instruction": "Use your agent’s own chat. Name the cut and one result. For example, “On Original Cut, propose a cutaway over the interview.” Use your cut’s name.",
+          "detail": "A cutaway briefly shows a different picture while the original sound keeps playing. Ask Studio can explain the steps. It does not send the request to an agent.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Name the material",
+          "instruction": "Give the recording name, the exact spoken phrase or a time range, and the picture to use. Say “Use a free picture track and keep the interview sound intact.”",
+          "detail": "If you refer to a transcript, make sure the agent has the right file and it is timed to that recording. Check file access before sharing private material.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Choose the stopping point",
+          "instruction": "Add “Stop after proposing the change. Tell me what changed and wait for review.” Choose Supervised access if approval of edits to Original is important.",
+          "detail": "A chat request states your intention. Check permissions in Connect Agent. The next steps cover proposals on Original. For an alternate cut, review the draft directly by playing it.",
+          "control": "connect",
+          "panel": "Toolbar"
+        },
+        {
+          "label": "Inspect the suggestion",
+          "instruction": "On Original Cut, find the pending proposal in Agent Review. Click Inspect & Review. Check the affected items, revision and any warnings.",
+          "detail": "A proposal is a suggestion. Inspecting it does not accept it. If the project has changed, use Refresh Rebase or Re-check. Read the updated proposal before deciding.",
+          "control": "review",
+          "panel": "Agent Review",
+          "editor": "mac"
+        },
+        {
+          "label": "Inspect the suggestion",
+          "instruction": "On Original Cut, find the pending proposal in Agent Review. Click Review & Inspect. Check the affected items, revision and any warnings.",
+          "detail": "A proposal is a suggestion. Inspecting it does not accept it. If the project changed, refresh the review and check the new version before deciding.",
+          "control": "review",
+          "panel": "Agent Review",
+          "editor": "portable"
+        },
+        {
+          "label": "Watch a proposal",
+          "instruction": "Optional. Preview on Timeline opens a separate cut. Switching cuts ends this guide. In Agent Review, use Review on Original Cut to return.",
+          "detail": "The proposal stays pending. Scrub over a changed picture and listen to both sides of each join. If you need help again, reopen the guide on Original.",
+          "control": "review",
+          "panel": "Agent Review"
+        },
+        {
+          "label": "Make your decision",
+          "instruction": "Choose Approve & Commit only if you want all the proposed changes. Choose Reject to decline. You can also leave it pending and ask for a revision.",
+          "detail": "Approval changes Original. If there is a conflict or an unexpected edit, stop and ask the agent to inspect the current cut and submit an updated proposal.",
+          "control": "review",
+          "panel": "Agent Review"
+        }
+      ]
+    },
+    {
+      "id": "agent-recovery",
+      "label": "Review saved agent work",
+      "question": "How do I undo an agent edit?",
+      "panel": "History",
+      "control": "history",
+      "steps": [
+        {
+          "label": "Check the cut and author",
+          "instruction": "Check the cut name and revision author. Use Back to answer (the speech bubble on Mac) to compare what each recovery option will keep.",
+          "detail": "A revision records a saved change. A task may include several revisions. An inherited entry belongs to another cut. Pause an active task first if you want a stable comparison.",
+          "control": "history",
+          "panel": "History"
+        },
+        {
+          "label": "Read the menu first",
+          "instruction": "Open History on the matching row. Read the choices without confirming. A single edit, a whole task and a checkpoint can affect different work.",
+          "detail": "Use the recovery choices in your answer to compare the scope. A checkpoint can roll back everyone’s later changes on the cut. Cancel if the proposed result includes work you want to keep.",
+          "control": "history-options",
+          "panel": "History",
+          "editor": "mac"
+        },
+        {
+          "label": "Read the row first",
+          "instruction": "Look at the buttons on the matching row. For task choices, find the latest save in that task. A single edit and a whole task can affect different work.",
+          "detail": "Use the recovery choices in your answer to compare the scope. A checkpoint can roll back everyone’s later changes on the cut. Cancel if the proposed result includes work you want to keep.",
+          "control": "history-options",
+          "panel": "History",
+          "editor": "portable"
+        },
+        {
+          "label": "Verify before confirming",
+          "instruction": "Read the preview for the action you chose. Check who made each change and what will remain. Cancel if you cannot tell.",
+          "detail": "Independent edits can stay when undoing agent work. A mixed revision may contain both sound and picture. A later dependent edit can prevent a safe undo.",
+          "control": "history",
+          "panel": "History"
+        }
+      ]
+    },
+    {
+      "id": "restore-revision",
+      "label": "Review an earlier revision",
+      "question": "How do I restore an earlier revision?",
+      "panel": "History",
+      "control": "history",
+      "steps": [
+        {
+          "label": "Check the cut",
+          "instruction": "Read the cut name at the top of History. Find the first edit you want to roll back. Note its revision number and who made it.",
+          "detail": "Restoring changes the whole cut, including other people’s later edits. For just one agent edit, ask how to undo that agent’s change.",
+          "control": "history",
+          "panel": "History"
+        },
+        {
+          "label": "Check the earlier number",
+          "instruction": "Open the row’s History menu. Restore r… names the revision immediately before the edit on that row. Check the number before opening the preview.",
+          "detail": "An inherited entry belongs to another cut. Be especially careful when two edits have similar labels. Revisions are saved states of the cut.",
+          "control": "history-options",
+          "panel": "History",
+          "editor": "mac"
+        },
+        {
+          "label": "Check the earlier number",
+          "instruction": "Look for Restore r… on the row. It names the revision immediately before the edit on that row. Check the number before opening the preview.",
+          "detail": "An inherited entry belongs to another cut. Be especially careful when two edits have similar labels. Revisions are saved states of the cut.",
+          "control": "history-options",
+          "panel": "History",
+          "editor": "portable"
+        },
+        {
+          "label": "Decide in the preview",
+          "instruction": "Inspect the changes. Cancel to keep the current state. Confirm only if you want the whole cut to return to that earlier revision.",
+          "detail": "After a restore, play the affected section to check picture, sound and captions. You can undo the restore if the result was unexpected.",
+          "control": "history",
+          "panel": "History"
+        }
+      ]
+    }
+  ]
+}

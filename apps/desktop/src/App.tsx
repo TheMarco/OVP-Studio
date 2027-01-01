@@ -1,3 +1,5 @@
+import type { HelpPanel } from './components/AskStudio';
+import { HelpHost } from './components/GuidedHelp';
 import {queueKey} from './deliveryQueue';
 import { useCollaboration } from './useCollaboration';
 import { CollaborationBar } from './components/CollaborationBar';
@@ -9,7 +11,7 @@ import { cutName, formatOperation, messageFor, sameRate } from './projectFormat'
 import { ProjectWorkspace, type EditorProps, type Panel } from './components/ProjectWorkspace';
 import { CutsPanel, HistoryPanel, type RecoveryAction } from './components/CutsPanel';
 import { ProjectSettings } from './components/ProjectSettings';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { choosePackageHistory } from './api';
 import { AboutDialog, studioIcon } from './components/AboutDialog';
 import { AgentDialogs } from './components/AgentDialogs';
@@ -54,7 +56,7 @@ export function App() {
   return <ProjectWorkspace Editor={Editor}/>;
 }
 
-function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
+function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, onCut, resetDemo}: EditorProps) {
   const {client, opened, tab} = session;
   const invoke = useProjectInvoke();
   const {view,dir: projectDir} = tab;
@@ -141,6 +143,8 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   useEffect(() => { onCut(activeBranch); },[activeBranch,onCut]);
   useEffect(() => { if (settings) setPlaying(false); }, [settings]);
   const sequence = project ? project.sequences[project.mainSequenceId] : null;
+  const hasMedia = useMemo(()=>!!project?.assets && Object.keys(project.assets).length>0,[project?.assets]);
+  const hasClips = useMemo(()=>!!sequence?.clips && Object.keys(sequence.clips).length>0,[sequence?.clips]);
   const displayedRate = useRef(sequence?.fps);
   const totalFrames = sequence ? sequenceTotalFrames(sequence) : 360;
 
@@ -962,6 +966,21 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
 
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const selectedClip = sequence && selectedClipId ? sequence.clips[selectedClipId] ?? null : null;
+  const selectedStream = selectedClip?.source.kind==='asset'
+    ? project?.assets[selectedClip.source.assetId]?.streams[selectedClip.source.streamId] : undefined;
+  const selectedTrack = selectedClip ? sequence?.tracks[selectedClip.trackId] : undefined;
+  const helpTab = useRef<((tab:'Media'|'Tools'|'Captions'|'Source')=>void)|null>(null);
+  function openHelpPanel(panel:HelpPanel) {
+    switch(panel){
+      case 'Toolbar': case 'Timeline': break;
+      case 'Color': case 'Inspector': setRightTab('inspector'); break;
+      case 'Agent Review': setRightTab('review'); break;
+      case 'History': setRightTab('history'); break;
+      case 'Cuts': setRightTab('cuts'); break;
+      case 'Motion': setRightTab('motion'); break;
+      case 'Source': case 'Media': case 'Tools': case 'Captions': helpTab.current?.(panel);break;
+    }
+  }
   const isUnderlay = client.isTauri && hostMode === 'underlay';
 
   const library = (matches:(id:string)=>boolean,openSource:(id:string)=>void) => <>
@@ -1005,12 +1024,12 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
                         </div>
                       ))}
                     </div>
-                    {client.isTauri && <button className="btn btn-sm" type="button" onClick={()=>openSource(aid)}>Source</button>}
+                    {client.isTauri && <button className="btn btn-sm" type="button" data-help="open-source" onClick={()=>openSource(aid)}>Source</button>}
                     <button
                       type="button"
                       className="btn btn-sm"
                       aria-label={`Append ${asset.name} (${aid}) to timeline`}
-                      onClick={() => void handlePlaceAsset(aid)}
+                      data-help="append" onClick={() => void handlePlaceAsset(aid)}
                     >
                       + Append to Timeline
                     </button>
@@ -1046,6 +1065,16 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   </>;
 
   return (
+    <>
+      <HelpHost key={activeBranch} open={askOpen} onOpen={openHelp} onClose={closeSettings} onReveal={openHelpPanel}
+        timeline={sequence ? {sequence,selected:selectedClipId,selection,frame,inFrame,outFrame,playing,
+          isVideo:selectedStream?.kind==='video',isStill:selectedStream?.kind==='still'
+        } : undefined} context={{
+        projectOpen: !!project, hasMedia, hasClips, onOriginal: activeBranch === 'main',
+        selection: selectedTrack ? (selectedTrack.kind==='audio'?'audio':'picture') : 'none',
+        locked: !!selectedTrack?.locked,
+        taskActive: live.participants.some(p=>!p.cancelled && !p.paused),
+      }}/>
     <div className={`studio-shell ${isUnderlay ? 'underlay-active' : ''} ${live.participants.length ? 'with-presence' : ''}`}>
       {/* Header Top Bar */}
       <header className="topbar">
@@ -1057,7 +1086,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           <h1 className="sr-only">{tab.name}</h1>
           <span className="pill pill-committed mono">rev r{project?.revision ?? 0}</span>
           <button className="btn btn-sm cut-open" aria-controls="editing-panel" onClick={() => setRightTab('cuts')}>Cuts</button>
-          <select aria-label="Current cut" className="select-input active-cut" value={activeBranch}
+          <select data-help="current-cut" aria-label="Current cut" className="select-input active-cut" value={activeBranch}
             disabled={changingCut || merging} onChange={e => void switchBranch(e.target.value)}>
             {(inspectInfo?.branches ?? ['main']).map(b => <option key={b} value={b}>{cutName(b)}</option>)}
           </select>
@@ -1072,7 +1101,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
               notify('ok', path ? 'History archive saved at ' + path : 'History retained locally');
             } catch (e) { notify('err', String(e)); }
           }}>Choose storage</button>}
-          {client.isTauri && !!inspectInfo?.offlineAssets?.length && <button className="btn btn-sm" onClick={async () => {
+          {client.isTauri && !!inspectInfo?.offlineAssets?.length && <button data-help="relink" className="btn btn-sm" onClick={async () => {
             try {
               const folder = await open({directory: true, multiple: false, title: "Find matching media"});
               if (typeof folder !== 'string' || !project) return;
@@ -1089,12 +1118,12 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
             className="btn btn-sm"
             disabled={history.length === 0}
             onClick={() => void handleUndo()}
-            aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
+            data-help="undo" aria-label="Undo" title="Undo (Ctrl+Z or Command+Z)"
           >
             ↶ Undo
           </button>
           <button type="button" className="btn btn-sm" disabled={!history.length}
-            onClick={() => void handleUndo(true)} aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
+            onClick={() => void handleUndo(true)} data-help="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z or Command+Shift+Z)">↷ Redo</button>
           <button
             type="button"
             className={`btn btn-sm ${pendingCount > 0 ? 'btn-pending' : ''}`}
@@ -1104,7 +1133,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           </button>
           {client.isTauri && <>
             <button type="button" className="btn btn-sm" disabled={!project || activeBranch !== 'main' || exporting}
-              title="Collect Project and Media for sharing or backup" onClick={async () => {
+              data-help="collect" title="Collect Project and Media for sharing or backup" onClick={async () => {
                 try {
                   const out = await chooseProjectPath('Collect Project and Media', 'Project Copy.ovp');
                   if (!out) return;
@@ -1116,17 +1145,17 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
               }}>Collect Media…</button>
           </>}
           <button type="button" className="btn btn-sm" disabled={!project || exporting || importProgress !== null}
-            title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
+            data-help="import" title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
           {client.isTauri && <details className="hub-menu"><summary className="btn btn-sm">Neural Hub</summary>
             <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(false)}>Create in Neural Hub…</button>
             <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(true)}>Import from Neural Hub…</button>
           </details>}
-          {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
+          {client.isTauri && <button className="btn btn-sm" data-help="connect" onClick={() => setPairOpen(true)}>
             Connect Agent
           </button>}
-          <button type="button" className="btn btn-sm btn-primary" disabled={!project || exporting} onClick={() => setExportOpen(true)}>
+          <button type="button" className="btn btn-sm btn-primary" disabled={!project || exporting} data-help="export" onClick={() => setExportOpen(true)}>
             Export Master…
           </button>
           <button type="button" className="btn btn-sm" aria-label="Editor help" title="Open the editor manual" onClick={() => {
@@ -1145,7 +1174,7 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
       <main className="workspace-upper">
         {/* Left: Media Library & BS.1770 Loudness */}
         <section className="panel" aria-label="Media Library">
-          {project && client.isTauri ? <EditDesk directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
+          {project && client.isTauri ? <EditDesk helpTab={helpTab} directory={projectDir} key={JSON.stringify([projectDir,project.projectId,activeBranch,project.mainSequenceId])}
             project={project} branch={activeBranch} frame={frame} inFrame={inFrame} out={outFrame} selected={selectedClipId} selection={selection}
             revealUse={async use=>{
               if(changingCut||merging||requestedBranch.current!==activeBranch)return;
@@ -1233,7 +1262,8 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'cuts'} onClick={() => setRightTab('cuts')}>Cuts</button>
             <button type="button" role="tab" className="tab-btn" aria-selected={rightTab === 'history'} onClick={() => setRightTab('history')}>History</button>
           </div>
-          <div className="panel-scroll" id="editing-panel" key={rightTab}>
+          <div data-guide-host="right"/>
+          <div className="panel-scroll" id="editing-panel" key={rightTab} data-help={rightTab}>
             {rightTab === 'motion' && project && sequence ? (
               <MotionPanel project={project} frame={frame} branch={activeBranch} selected={selectedClipId}
                 onSelect={id=>{setSelectedClipId(id);setSelection([id])}} onSeek={setFrame}
@@ -1536,5 +1566,6 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
           await refreshState(activeBranch).catch(e => notify('err',messageFor(e)));
         }}/>}
     </div>
+    </>
   );
 }

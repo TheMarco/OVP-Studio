@@ -35,7 +35,7 @@ struct SourceTranscript: View {
     } catch { message = error.localizedDescription }
   }
   var body: some View {
-    DisclosureGroup("Find a line in this take") {
+    HelpDisclosure("Find a line in this take", "source-text") {
       VStack(alignment: .leading) {
         Button("Open source captions…") { read() }
         if ["scc", "mcc"].contains(format) {

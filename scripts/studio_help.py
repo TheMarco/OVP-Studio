@@ -4,6 +4,8 @@ from base64 import b64encode
 import re
 from pathlib import Path
 from check_versions import workspace_version
+from help_index import index
+from guide_content import glossary
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "OVP-Developer-Kit-v5/Studio-Help.html"
@@ -23,6 +25,7 @@ def manual():
     search = (ROOT / "website/manual-search.js").read_text(encoding="utf-8")
     source = source.replace('../assets/', 'https://themarco.github.io/OVP-Studio/assets/')
     source = source.replace('../files/', 'https://themarco.github.io/OVP-Studio/files/')
+    source += "\n" + glossary(source)
     chapters = re.findall(r'<section id="([\w-]+)">\s*<h2>([^<]+)</h2>', source)
     if len(chapters) != source.count("<section") or not any(k == "motion" for k, _ in chapters):
         raise ValueError("Check offline help chapter titles")
@@ -57,8 +60,12 @@ p,li{{overflow-wrap:anywhere}}
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
-    if parser.parse_args().check:
-        if GUIDE.read_text(encoding="utf-8") != manual():
-            raise SystemExit("Refresh the offline manual with python3 scripts/studio_help.py")
-    else:
-        GUIDE.write_text(manual(), encoding="utf-8")
+    check = parser.parse_args().check
+    html = manual()
+    passages = ROOT / "crates/ovp-help/guide/manual.json"
+    for path, content in [(GUIDE, html), (passages, index(html))]:
+        if check:
+            if not path.exists() or path.read_text(encoding="utf-8") != content:
+                raise SystemExit(f"Refresh {path.name} with python3 scripts/studio_help.py")
+        else:
+            path.write_text(content, encoding="utf-8", newline="\n")

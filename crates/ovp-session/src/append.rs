@@ -2,6 +2,22 @@ use super::*;
 use ovp_format::{ClipSource, EditMode, Operation, Stream};
 
 pub(super) fn transaction(project: &Project, branch: &str, aid: &str) -> OvpResult<Transaction> {
+    build(project, branch, aid, Origin::End)
+}
+
+// Prepared once per drag. Both placement and append use the same first
+// streams, still duration, linked IDs, source offsets and sample rounding.
+pub(super) fn template(project: &Project, branch: &str, aid: &str) -> OvpResult<Transaction> {
+    build(project, branch, aid, Origin::Zero)
+}
+
+#[derive(Clone, Copy)]
+enum Origin {
+    End,
+    Zero,
+}
+
+fn build(project: &Project, branch: &str, aid: &str, origin: Origin) -> OvpResult<Transaction> {
     let seq = &project.sequences[&project.main_sequence_id];
     let asset = project
         .assets
@@ -56,6 +72,9 @@ pub(super) fn transaction(project: &Project, branch: &str, aid: &str) -> OvpResu
     let video = lane(TrackKind::Video);
     let audio = lane(TrackKind::Audio);
     let end = |track: Option<&String>| {
+        if matches!(origin, Origin::Zero) {
+            return 0;
+        }
         seq.clips
             .values()
             .filter(|c| Some(&c.track_id) == track)
@@ -100,7 +119,10 @@ pub(super) fn transaction(project: &Project, branch: &str, aid: &str) -> OvpResu
         let track_id = track.ok_or_else(|| {
             OvpError::new(
                 ErrorCode::TrackKind,
-                "Add a matching track before appending media",
+                match origin {
+                    Origin::End => "Add a matching track before appending media",
+                    Origin::Zero => "Add a matching track before placing this media",
+                },
             )
         })?;
         if length < 1 {
@@ -133,13 +155,23 @@ pub(super) fn transaction(project: &Project, branch: &str, aid: &str) -> OvpResu
             },
         });
     }
+    if operations.is_empty() {
+        return Err(OvpError::new(
+            ErrorCode::InvalidInput,
+            "This asset has no usable streams",
+        ));
+    }
     Ok(Transaction {
         api_version: project.schema_version.clone(),
         project_id: project.project_id.clone(),
         branch_id: branch.into(),
         base_revision: project.revision,
         transaction_id: format!("append_{token}"),
-        description: "Append media".into(),
+        description: match origin {
+            Origin::End => "Append media",
+            Origin::Zero => "Place media",
+        }
+        .into(),
         operations,
     })
 }
@@ -164,6 +196,31 @@ fn append_uses_both_lane_ends_and_container_offsets() {
     streams["sound"] = json!({"kind":"audio","index":1,"sampleRate":48000,"channels":2,"layout":"stereo",
         "startOffset":{"n":1,"d":2},"timeBase":{"n":1,"d":48000},"duration":{"n":10,"d":1}});
     let project: Project = serde_json::from_value(doc).unwrap();
+    let placement = template(&project, "main", "roll").unwrap();
+    let inserts: Vec<_> = placement
+        .operations
+        .iter()
+        .map(|op| {
+            let Operation::ClipInsert {
+                clip,
+                mode: EditMode::Place,
+                ..
+            } = op
+            else {
+                panic!("Drop can only add clips")
+            };
+            clip
+        })
+        .collect();
+    assert_eq!(inserts.len(), 2);
+    assert_eq!((inserts[0].start, inserts[0].length), (0, 240));
+    assert_eq!((inserts[1].start, inserts[1].length), (24_000, 480_000));
+    assert_eq!(inserts[0].link_group, inserts[1].link_group);
+    // A template is never a license to overwrite an occupied interval.
+    let mut check = ovp_domain::ProjectReducer::new(project.clone(), "main").unwrap();
+    let error = check.submit(&placement, "human", false, None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Overlap);
+    assert_eq!(check.project, project);
     let tx = transaction(&project, "main", "roll").unwrap();
     let mut reducer = ovp_domain::ProjectReducer::new(project, "main").unwrap();
     reducer.submit(&tx, "human", false, None).unwrap();

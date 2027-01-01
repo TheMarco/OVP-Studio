@@ -28,13 +28,15 @@ git diff --check
 git status --short
 ```
 
-This regenerates `OVP-Developer-Kit-v5/Studio-Help.html` and `OVP-Developer-Kit-v5.zip`, builds `website/dist/` and checks the pages and downloads. Commit the two generated files with the updated sources. The site output stays untracked. Inspect the site on desktop and mobile, then try manual search, the changed instructions, sample downloads and the offline Help menu.
+This regenerates `OVP-Developer-Kit-v5/Studio-Help.html` and `OVP-Developer-Kit-v5.zip`, builds `website/dist/` and checks the pages and downloads. Commit the generated help and SDK ZIP plus `crates/ovp-help/guide/manual.json` with their sources. Run `cargo test --locked -p ovp-help --tests` after manual changes. The site output stays untracked. Inspect the site on desktop and mobile, then try manual search, the changed instructions, sample downloads and the offline Help menu.
 
 Run `python3 scripts/release_docs.py` from the candidate checkout. It checks the existing files without regenerating tracked content. It compares the three release summaries with the preceding reachable version tag, ignoring changes to version numbers and HTML tags. Check the printed tag. If your checkout is shallow or the previous public tag differs, fetch the right tag and pass `--previous vX.Y.Z` to both commands. If no tag is available, the local check reports that the comparison was skipped. Resolve that before release.
 
 Run the [platform checks](.github/workflows/ci.yml) and [notice checks](licenses/README.md). Package from the checked commit. Verify that installed Help and the MCP guide match the candidate on Mac, Windows and Ubuntu. Check the Mac quick start, signatures, installer names, extracted archives, checksums and matching source.
 
 ## 3. Publish and verify
+
+For builds with Ask Studio, verify the packaged `ovp-help-model` on each platform and the `licenses/ask-studio/` directory beside the other notices. Confirm the model is absent on first launch, the manual works offline, and the optional model requires explicit license acceptance. Test installing, cancelling, removing and asking a question in an isolated profile on supported hardware. When updating either pin, review [the source and model licenses](licenses/ask-studio/README.md) and rerun the real-model checks. The original llama.cpp archive staged at `target/help-runtime-source/llama.cpp-<commit>.tar.gz` must accompany releases with the helper. Include its SHA-256 in `SHA256SUMS`. The publication check compares the uploaded digest to the runtime pin.
 
 For an authorized release, keep the tag, GitHub release notes and binaries on the verified revision. Attach the three installers, matching source archive, `SHA256SUMS`, the MCP guide, both sample ZIPs, offline help, developer kit and shader SDK from the candidate. Use the [Pages instructions](website/README.md#github-pages) to set all three installer URLs, deploy the default branch and wait for the deployment to finish.
 

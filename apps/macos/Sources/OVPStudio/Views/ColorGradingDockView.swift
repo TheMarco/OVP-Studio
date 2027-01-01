@@ -62,6 +62,7 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-lift")
 
                         ColorWheelControl(
                             title: "GAMMA (MIDS)",
@@ -77,6 +78,7 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-gamma")
 
                         ColorWheelControl(
                             title: "GAIN (HIGHS)",
@@ -92,9 +94,11 @@ struct ColorGradingDockView: View {
                             },
                             onCommit: { commitGrade(clipId: target.id) }
                         )
+                        .helpSpotlight("grade-gain")
                     }
                     .frame(maxWidth: .infinity)
                 }
+                .helpSpotlight("grade-wheels")
                 .padding(10)
                 .frame(minWidth: 420, maxWidth: 500)
 
@@ -102,7 +106,7 @@ struct ColorGradingDockView: View {
 
                 // 2. Primaries Sliders + .cube 3D LUT Loader
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("PRIMARIES & .CUBE 3D LUT")
+                    Text("WHITE BALANCE")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(StudioTheme.textMuted)
                         .tracking(0.6)
@@ -111,21 +115,35 @@ struct ColorGradingDockView: View {
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.temp = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left for cooler whites or right for warmer whites.")
+                    .helpSpotlight("grade-temp")
 
                     gradeSlider(label: "Tint", value: g.tint, range: -1.0...1.0, tint: Color.purple) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.tint = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left to reduce pink or right to reduce green.")
+                    .helpSpotlight("grade-tint")
+
+                    Text("COLOR & CONTRAST")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(StudioTheme.textMuted)
+                        .tracking(0.6)
+                        .padding(.top, 3)
 
                     gradeSlider(label: "Saturation", value: g.saturation, range: 0.0...2.5, tint: StudioTheme.studioCyan) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.saturation = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left to soften colors or right to strengthen them. The default is 1.00.")
+                    .helpSpotlight("grade-saturation")
 
                     gradeSlider(label: "Contrast", value: g.contrast, range: 0.2...2.5, tint: StudioTheme.studioBlue) { v in
                         var next = draftGrade ?? baseGrade(for: target.clip)
                         next.contrast = v; draftGrade = next; pushLive(clipId: target.id, grade: next)
                     } onCommit: { commitGrade(clipId: target.id) }
+                    .help("Move left for a softer picture or right for more separation between light and dark.")
+                    .helpSpotlight("grade-contrast")
 
                     Divider().overlay(StudioTheme.borderSubtle)
 
@@ -140,6 +158,7 @@ struct ColorGradingDockView: View {
                         .buttonStyle(.bordered)
                         .tint(lutInfo.path.isEmpty ? nil : StudioTheme.studioCyan)
                         .controlSize(.small)
+                        .helpSpotlight("grade-lut")
 
                         if let fxId = lutInfo.effectId {
                             Button {
@@ -187,7 +206,7 @@ struct ColorGradingDockView: View {
                     Image(systemName: "circle.lefthalf.filled")
                         .font(.system(size: 22))
                         .foregroundStyle(StudioTheme.textMuted)
-                    Text("Position playhead over a video clip to grade in linear Rec.709.")
+                    Text("Click a video clip, then click the time ruler above it to see the picture.")
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.textSecondary)
                 }
@@ -199,6 +218,7 @@ struct ColorGradingDockView: View {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Text("GPU VIDEO SCOPES")
+                        .lineLimit(1)
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(StudioTheme.studioCyan)
                         .tracking(0.6)
@@ -208,9 +228,21 @@ struct ColorGradingDockView: View {
                             Text(m.rawValue).tag(m)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .controlSize(.mini)
                     .frame(width: 204)
+                    .helpSpotlight("grade-scopes")
+
+                    Button {
+                        store.workspaceMode = .edit
+                    } label: {
+                        Label("Close", systemImage: "xmark")
+                    }
+                    .controlSize(.small).fixedSize()
+                    .help("Close Color and return to Edit. Your adjustments are kept.")
+                    .accessibilityLabel("Close Color and return to Edit")
+                    .helpSpotlight("grade-close")
                 }
 
                 MetalScopeCanvasView(scopes: store.videoScopes, mode: store.activeScopeMode)
@@ -249,6 +281,7 @@ struct ColorGradingDockView: View {
                 }
             )
             .controlSize(.small)
+            .accessibilityLabel(label)
             .tint(tint)
             Text(String(format: "%+.2f", value))
                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
@@ -294,14 +327,9 @@ private struct ColorWheelControl: View {
     private let wheelSize: CGFloat = 114
 
     var body: some View {
-        // Compute current luma mean & chroma offset vector (dx, dy) from RGB
         let luma = (r + g + b) / 3.0
-        let dr = r - luma
-        let dg = g - luma
-        let db = b - luma
-        // Inverse 3-axis projection onto 2D color wheel
-        let cxNorm = max(-1.0, min(1.0, (dr - 0.5 * dg - 0.5 * db) / max(0.1, range * 0.6)))
-        let cyNorm = max(-1.0, min(1.0, (0.866 * (dg - db)) / max(0.1, range * 0.6)))
+        let wheel = ColorWheel(range: range)
+        let position = wheel.position(r: r, g: g, b: b)
         let radius = wheelSize * 0.44
 
         return VStack(spacing: 5) {
@@ -342,23 +370,17 @@ private struct ColorWheelControl: View {
                     .overlay(Circle().stroke(StudioTheme.studioCyan, lineWidth: 2))
                     .frame(width: 11, height: 11)
                     .shadow(color: .black.opacity(0.75), radius: 2)
-                    .offset(x: CGFloat(cxNorm) * radius, y: CGFloat(-cyNorm) * radius)
+                    .offset(x: position.x * radius, y: position.y * radius)
             }
             .frame(width: wheelSize, height: wheelSize)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { val in
-                        let localX = (val.location.x - wheelSize * 0.5) / radius
-                        let localY = -(val.location.y - wheelSize * 0.5) / radius
-                        let mag = hypot(localX, localY)
-                        let clampedX = mag > 1.0 ? localX / mag : localX
-                        let clampedY = mag > 1.0 ? localY / mag : localY
-                        let scale = range * 0.55
-                        let offR = Double(clampedX) * scale
-                        let offG = Double(-0.5 * clampedX + 0.866 * clampedY) * scale
-                        let offB = Double(-0.5 * clampedX - 0.866 * clampedY) * scale
-                        onChange(luma + offR, luma + offG, luma + offB)
+                        let point = CGPoint(x: (val.location.x - wheelSize * 0.5) / radius,
+                                            y: (val.location.y - wheelSize * 0.5) / radius)
+                        let color = wheel.channels(at: point, mean: luma)
+                        onChange(color.r, color.g, color.b)
                     }
                     .onEnded { _ in onCommit() }
             )

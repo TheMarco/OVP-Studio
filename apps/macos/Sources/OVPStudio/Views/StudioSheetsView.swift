@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 struct ExportStudioSheetView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar?
     @Environment(\.dismiss) private var dismiss
     @State private var preset: String = "master-sdr"
     @State private var marked = false
@@ -25,6 +26,53 @@ struct ExportStudioSheetView: View {
                     .keyboardShortcut(.cancelAction)
             }
 
+            if let guideBar { guideBar.card(inSheet: true) }
+            ScrollViewReader { reader in
+                ScrollView {
+                    options(incompatible: incompatible)
+                        .padding(5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .helpViewport()
+                .onChange(of: store.exportReport?.outputPath) { _, path in
+                    if path != nil { reader.scrollTo("export-verified", anchor: .bottom) }
+                }
+            }
+
+            HStack {
+                if store.isExporting {
+                    ProgressView(value: Double(store.exportProgress), total: 100).frame(width: 100)
+                    Button("Cancel export") { store.cancelExport() }
+                    Text(store.exportProgress == 100 ? "Verifying…" : "\(store.exportProgress)%")
+                        .font(.system(size: 11))
+                        .foregroundStyle(StudioTheme.textSecondary)
+                }
+                Spacer()
+                Button("Add to Queue") {
+                    store.runExport(preset: preset, outPath: outPath, marked: marked, queueOnly: true)
+                }.disabled(store.preflight == nil || incompatible || store.isExporting)
+                .helpSpotlight("delivery-add")
+                let waiting = store.deliveries.contains(where: { $0.status == "Queued" })
+                if waiting || guideBar?.guide.step.control == "delivery-run" {
+                    Button("Run Queue") { store.startDeliveries() }.disabled(store.isExporting || !waiting)
+                        .helpSpotlight("delivery-run")
+                }
+                Button("Render Checked Master") {
+                    store.runExport(preset: preset, outPath: outPath, marked: marked)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(StudioTheme.studioBlue)
+                .disabled(store.isExporting || store.preflight == nil || incompatible)
+                .helpSpotlight("delivery-render")
+            }
+        }
+        .padding(18)
+        .frame(width: 540, height: min(630, max(420, (NSScreen.main?.visibleFrame.height ?? 768) - 120)))
+        .background(StudioTheme.bgPanel)
+    }
+
+    private func options(incompatible: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             if let pf = store.preflight {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -52,6 +100,11 @@ struct ExportStudioSheetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(StudioTheme.bgVoid, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(StudioTheme.studioCyan.opacity(0.45), lineWidth: 1))
+            } else if let error = store.exportCheckFailure {
+                Text(error).foregroundStyle(StudioTheme.pendingAmber).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Checking the timeline and source files…").font(.callout)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -67,6 +120,8 @@ struct ExportStudioSheetView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
+                .helpSpotlight("delivery-preset")
+                .padding(.vertical, 3)
                 if let pf=store.preflight,let seq=store.sequence,["review-720","share-1080"].contains(preset) {
                     let count = marked ? Double((store.outFrame ?? 0)-(store.inFrame ?? 0)+1) : Double(pf.totalFrames)
                     let bitrate = (preset=="review-720" ? 3.0 : 8.0) + (pf.totalAudioSamples>0 ? 0.256 : 0)
@@ -94,12 +149,16 @@ struct ExportStudioSheetView: View {
                         if panel.runModal() == .OK, let u = panel.url {
                             outPath = u.path
                         }
-                    }
+                    }.helpSpotlight("delivery-file")
                 }
             }
 
             if let lo = store.inFrame, let hi = store.outFrame, hi >= lo {
                 Toggle("Export In to Out · frames \(lo)–\(hi) inclusive", isOn: $marked)
+                    .helpSpotlight("delivery-range")
+            } else if guideBar?.guide.step.control == "delivery-range" {
+                Text("No range set. Close Export to mark In and Out.").font(.callout)
+                    .helpSpotlight("delivery-range")
             }
             HStack {
                 Menu("Queue full WAV…") {
@@ -120,7 +179,7 @@ struct ExportStudioSheetView: View {
                     }
                 }.fixedSize().disabled(store.isExporting)
                 Text("WAV files use the full cut. Video uses your range settings.").font(.caption)
-            }
+            }.helpSpotlight("delivery-audio")
             if !store.deliveries.isEmpty {
                 ScrollView {
                     ForEach(store.deliveries) { job in
@@ -139,7 +198,9 @@ struct ExportStudioSheetView: View {
                             }
                         }.font(.caption).controlSize(.small)
                     }
-                }.frame(maxHeight: 88)
+                }.frame(maxHeight: 88).helpSpotlight("delivery-jobs")
+            } else if guideBar?.guide.step.control == "delivery-jobs" {
+                Text("No jobs in this project’s queue yet.").font(.callout).helpSpotlight("delivery-jobs")
             }
             if let rep = store.exportReport {
                 VStack(alignment: .leading, spacing: 5) {
@@ -162,36 +223,9 @@ struct ExportStudioSheetView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(StudioTheme.meterGreen.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-            }
-
-            Spacer(minLength: 4)
-
-            HStack {
-                if store.isExporting {
-                    ProgressView(value: Double(store.exportProgress), total: 100).frame(width: 100)
-                    Button("Cancel export") { store.cancelExport() }
-                    Text(store.exportProgress == 100 ? "Verifying…" : "\(store.exportProgress)%")
-                        .font(.system(size: 11))
-                        .foregroundStyle(StudioTheme.textSecondary)
-                }
-                Spacer()
-                Button("Add to Queue") {
-                    store.runExport(preset: preset, outPath: outPath, marked: marked, queueOnly: true)
-                }.disabled(store.preflight == nil || incompatible || store.isExporting)
-                if store.deliveries.contains(where: { $0.status == "Queued" }) {
-                    Button("Run Queue") { store.startDeliveries() }.disabled(store.isExporting)
-                }
-                Button("Render Checked Master") {
-                    store.runExport(preset: preset, outPath: outPath, marked: marked)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(StudioTheme.studioBlue)
-                .disabled(store.isExporting || store.preflight == nil || incompatible)
+                .id("export-verified")
             }
         }
-        .padding(18)
-        .frame(width: 540).frame(minHeight: 470)
-        .background(StudioTheme.bgPanel)
     }
 }
 
@@ -201,6 +235,7 @@ struct ExportStudioSheetView: View {
 
 struct PairingSheetView: View {
     @Bindable var store: StudioStore
+    var guideBar: HelpGuideBar? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var minutes = 0
     @State private var accessMode: AgentAccessMode = .trusted
@@ -230,6 +265,17 @@ struct PairingSheetView: View {
                 approval(request)
                     .id(request.id)
                     .onAppear { minutes = 0; accessMode = .trusted; mediaFolder = nil }
+            } else if let guideBar {
+                // Permission requests above never host a tour or change a
+                // default. Only the user-opened setup page can show help.
+                setupHeader
+                guideBar.card(inSheet: true, prerequisite: store.bridgeError == nil ? nil : "Check the connection error and choose Try Again before installing.")
+                ScrollView {
+                    setup.padding(4)
+                }
+                .frame(height: 360)
+                .helpViewport()
+                .environment(\.helpSpot, guideBar.guide.step.control)
             } else {
                 setup
             }
@@ -382,15 +428,19 @@ struct PairingSheetView: View {
         .frame(height: 470)
     }
 
+    private var setupHeader: some View {
+        HStack {
+            Label("Connect an agent", systemImage: "link")
+                .font(.title2.bold())
+            Spacer()
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
     private var setup: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label("Connect an agent", systemImage: "link")
-                    .font(.title2.bold())
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
+            if guideBar == nil { setupHeader }
             if let error = store.bridgeError {
                 Text(error).foregroundStyle(StudioTheme.pendingAmber)
                 Button("Try Again") { store.startAgentBridge() }
@@ -407,6 +457,8 @@ struct PairingSheetView: View {
                 .padding(.horizontal, 12)
                 .background(StudioTheme.bgElevated, in: RoundedRectangle(cornerRadius: 9))
 
+                .helpSpotlight("pair-install")
+
                 if let feedback = store.agentFeedback {
                     Text(feedback)
                         .font(.callout.weight(.medium))
@@ -417,7 +469,7 @@ struct PairingSheetView: View {
                         .foregroundStyle(StudioTheme.studioCyan)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Restart your agent and paste the prompt below into its chat. Click Allow in Studio when asked.")
+                    Text("Restart your agent and send a request in its chat. Check the agent, project and permissions before allowing access.")
                         .foregroundStyle(StudioTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -430,6 +482,7 @@ struct PairingSheetView: View {
                         copied = NSPasteboard.general.setString(firstPrompt, forType: .string)
                     }
                 }
+                .helpSpotlight("pair-prompt")
                 Text(firstPrompt)
                     .font(.callout)
                     .textSelection(.enabled)
@@ -437,7 +490,7 @@ struct PairingSheetView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if !store.grants.isEmpty {
                     Divider()
-                    Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1)
+                    Text("Access to \(store.agentProjectName)").font(.headline).lineLimit(1).helpSpotlight("pair-access")
                     Text("To change settings, revoke access and reconnect — the next request will ask again.")
                         .font(.caption).foregroundStyle(StudioTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -447,6 +500,8 @@ struct PairingSheetView: View {
                         }
                     }
                     .frame(height: min(94, CGFloat(store.grants.count) * 34))
+                } else if guideBar != nil {
+                    Text("No agents connected to this project yet.").helpSpotlight("pair-access")
                 }
             }
         }

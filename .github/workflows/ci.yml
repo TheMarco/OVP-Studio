@@ -48,7 +48,7 @@ jobs:
 
       - name: Install FFmpeg & Node
         run: |
-          brew install ffmpeg pkg-config opencolorio
+          brew install ffmpeg pkg-config opencolorio cmake ninja
           node --version
           swift --version
 
@@ -110,6 +110,7 @@ jobs:
           python3 scripts/verify_long_audio.py --seconds 61
           python3 scripts/verify_large_edit.py
           bash apps/macos/scripts/verify_ui_scale.sh --branch-import
+          bash apps/macos/scripts/verify_ui_scale.sh --ask-studio
           OVP_TEST_LIB="$PWD/target/release" bash apps/macos/scripts/verify_live_events.sh
           swiftc -O apps/macos/Sources/OVPStudio/Models/{StudioModels,TimelineIndex}.swift apps/macos/scripts/verify_timeline_scale.swift -o "$RUNNER_TEMP/ovp-scale"
           "$RUNNER_TEMP/ovp-scale"
@@ -124,7 +125,7 @@ jobs:
       - name: Install FFmpeg, ALSA & Node
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-venv xvfb xauth xdotool dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-webkit2-4.1 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y cmake ninja-build python3-venv xvfb xauth xdotool dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-webkit2-4.1 dpkg-dev libvulkan1 mesa-vulkan-drivers ffmpeg pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libopencolorio-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -133,7 +134,7 @@ jobs:
 
       - name: Test core Rust crates, Suite/IO & portable wgpu compile check
         run: |
-          cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
           cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           cargo check --locked -p ovp-media -p ovp-plan -p ovp-suite -p ovp-viewer -p ovp-mcp -p ovp-cli
@@ -224,6 +225,8 @@ jobs:
             zip
             mingw-w64-ucrt-x86_64-rust
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-ffmpeg
             mingw-w64-ucrt-x86_64-opencolorio
@@ -231,7 +234,7 @@ jobs:
         shell: msys2 {0}
         run: |
           set -e
-          cargo test --locked -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
+          cargo test --locked -p ovp-help -p ovp-time -p ovp-format -p ovp-domain -p ovp-store -p ovp-session -p ovp-audio -p ovp-metal -p ovp-io -p ovp-suite -p ovp-cli
           cargo test --release --locked -p ovp-domain --lib sequence_time_10000_clips_performance -- --ignored --test-threads=1
           cargo check --locked -p ovp-metal --features wgpu-gpu
           bash scripts/package_windows.sh

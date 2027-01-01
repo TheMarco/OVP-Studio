@@ -8,6 +8,8 @@ import re
 import subprocess
 import tomllib
 
+import help_runtime
+
 ROOT = Path(__file__).resolve().parents[1]
 NONE = "NOASSERTION"
 CARGO_TEXTS = ROOT / "licenses/cargo"
@@ -101,8 +103,11 @@ def build(bundle=None, check=False):
         raise SystemExit(f"Missing metadata for locked packages: {sorted(missing)}")
     if bundle or check:
         notices = cargo_notices(known)
+    help_runtime.check_source_notices()
     if bundle:
         resources = bundle / "Contents/Resources"
+        help_runtime.verify(bundle / "Contents/MacOS", resources)
+        help_runtime.reject_weights(bundle / "Contents")
         origins = json.loads((resources/"NativeOrigins.json").read_text())
         output = resources / "CargoNotices.txt"
         if check:
@@ -155,6 +160,10 @@ def build(bundle=None, check=False):
     wheel = ROOT/"crates/ovp-io/vendor/pyaaf2-1.7.1-py2.py3-none-any.whl"
     edges.add((root, "CONTAINS", add("Python","pyaaf2","1.7.1","MIT",
               "https://pypi.org/project/pyaaf2/1.7.1/",digest(wheel.read_bytes()))))
+    engine = help_runtime.RUNTIME
+    edges.add((root, "CONTAINS", add("Native", "llama.cpp", engine["version"], "MIT",
+              engine["source"], engine["sha256"],
+              "Source for llama.cpp and ggml statically linked into ovp-help-model. No model weights included.")))
     # Only a built bundle fixes a specific version of the external FFmpeg tools.
     ver = subprocess.check_output([bundle/"Contents/MacOS/ffmpeg", "-version"],text=True).split()[2] if bundle else NONE
     ff_license = origins.get("ffmpeg",{}).get("license") if bundle else NONE
@@ -162,12 +171,12 @@ def build(bundle=None, check=False):
               comment="Review the build configuration and corresponding sources before distribution.")))
     if bundle:
         files = sorted((bundle/"Contents/Frameworks").glob("*.dylib"))
-        files += [bundle/"Contents/MacOS"/name for name in ("ovp","ovp-check","ovp-mcp","ffmpeg","ffprobe")]
+        files += [bundle/"Contents/MacOS"/name for name in ("ovp","ovp-check","ovp-mcp","ovp-help-model","ffmpeg","ffprobe")]
         for f in files:
             if f.name == "ovp-check":
                 sdk = next(p for p in meta["packages"] if p["name"] == "ovp-sdk")
                 version, license, note = sdk["version"], sdk["license"], "OVP SDK validator."
-            elif f.name in ("ovp", "ovp-mcp", "libovp_engine.dylib"):
+            elif f.name in ("ovp", "ovp-mcp", "ovp-help-model", "libovp_engine.dylib"):
                 version, license, note = release, "GPL-3.0-or-later", "OVP component."
             else:
                 origin = origins.get(f.name, {})

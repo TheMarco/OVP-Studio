@@ -29,7 +29,7 @@ struct BusMixer: View {
     let graph = routing
     let buses = (graph.buses ?? [:]).keys.sorted()
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    DisclosureGroup("Buses and outputs") {
+    HelpDisclosure("Buses and outputs", "buses") {
       Text("Route tracks through buses. Meter reads peaks over the next second.")
       HStack {
         TextField("Bus name", text: $name)
