@@ -2280,6 +2280,8 @@ pub fn run() {
             proxy_generate,
             proxy_mode,
             proxy_status,
+            hub_receive,
+            hub_import,
             media_import,
             voiceover_import,
             save_original_take,
@@ -2388,4 +2390,56 @@ mod tests {
             .unwrap();
         assert!(aud.integrated_lufs.is_some());
     }
+}
+
+mod neural_hub;
+
+struct HubMedia {
+    session: u64, branch: String, revision: i64, path: std::path::PathBuf, id: String,
+}
+static HUB_MEDIA: std::sync::Mutex<Option<HubMedia>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+async fn hub_receive(window: tauri::WebviewWindow, state: EditorState<'_>, existing: bool,
+                     branch: String, revision: i64) -> Result<Value,String> {
+    neural_hub::check(&window)?;
+    let item = neural_hub::compose("image.png.v1,audio.wav.v1",existing).await?;
+    let path = std::path::PathBuf::from(item["path"].as_str().ok_or("Missing result")?);
+    let id = item["id"].as_str().ok_or("Missing offer")?.to_string();
+    state.check()?;
+    let preview = json!({"offer":id,"media":item["output"]});
+    *HUB_MEDIA.lock().map_err(|_| "Review unavailable")? = Some(HubMedia {
+        session:state.session, branch, revision, path, id,
+    });
+    Ok(preview)
+}
+
+#[tauri::command]
+async fn hub_import(window: tauri::WebviewWindow, state: EditorState<'_>, offer: String,
+                    branch: String, revision: i64) -> Result<Value,String> {
+    neural_hub::check(&window)?;
+    neural_hub::intake(offer.clone(), None).await?;
+    state.check()?;
+    let result = {
+        let mut lock = HUB_MEDIA.lock().map_err(|_| "Review unavailable")?;
+        let item = lock.as_ref().filter(|i| i.session == state.session && i.branch == branch
+            && i.revision == revision && i.id == offer).ok_or("This offer no longer matches the open cut.")?;
+        let result = with_ws(&state, |ws| {
+            let p = ws.host.snapshot(&ws.human, None, &branch)?;
+            if p.revision != revision {
+                return Err(OvpError::new(ErrorCode::InvalidInput, "The cut changed. Review the asset again."));
+            }
+            let asset_id = format!("hub_{}", item.id);
+            if p.assets.contains_key(&asset_id) { return Ok(json!({"assetId":asset_id,"replayed":true})); }
+            ovp_suite::media_import::import_media_on_branch(&ws.host,&ws.human,&branch,&ws.dir,
+                &item.path,&asset_id,true,|_|{})
+        })?;
+        lock.take();
+        result
+    };
+    let transaction = result["receipt"]["transactionId"].as_str()
+        .or_else(|| result["assetId"].as_str()).ok_or("Missing local import receipt")?;
+    let mut result = result.clone();
+    result["acknowledged"] = json!(neural_hub::intake(offer, Some(transaction.to_owned())).await.is_ok());
+    Ok(result)
 }

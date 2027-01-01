@@ -30,7 +30,7 @@ A matching Apple Silicon validator is included in the Mac application under `Con
 
 ## Compatibility with Studio builds
 
-Studio 0.9.0 adds live collaboration to the local MCP bridge. The V5 project schema version is unchanged. Use the installed server’s `tools/list` and `available_actions` to check what a particular build and cut allow. The [0.9.0 guide](Studio-Help.html#whats-new) shows the editor controls.
+Studio 0.9.0 adds live collaboration to the local MCP bridge. The V5 project schema version is unchanged. Use the installed server’s `tools/list` and `available_actions` to check what a particular build and cut allow. The [0.10.0 guide](Studio-Help.html#whats-new) shows the editor controls.
 
 - For shared edits, read the [MCP guide](MCP-GUIDE.md). Inspect the cut, announce the task and retain the returned run ID. An agent’s reservation yields to a human drag. Preserve the exact transaction ID across retries. A lost reply can follow a successful save.
 - Live presence and previews belong to a Studio session. Do not write them into project JSON. Reconnect to the bridge to recover missed events and refresh your view when instructed.
@@ -41,6 +41,12 @@ Studio 0.9.0 adds live collaboration to the local MCP bridge. The V5 project sch
 - [Clip usage](Studio-Help.html#clip-usage) and [background previews](Studio-Help.html#background-preview) return reports. No saved operation or preview media needs to travel with the document.
 
 The four Rust crates use [Apache-2.0](../LICENSE-APACHE). The bundled [Shader SDK](../OVP-Shader-SDK/README.md#license) has its own GPL-3.0-or-later license. See [project credits](Studio-Help.html#credits) for component acknowledgements and the projects that inspired these workflows.
+
+### Neural Hub intake in development builds
+
+The separate Mac pilot installer requires Neural Hub. **OVP Studio → Manage Hub Connections…** opens the shared provider list. Importing media remains optional.
+
+External creation runs in a companion app. Both shells import approved files with the normal V5 branch media importer. Media approval can advance the revision without adding a clip. Inspect the destination cut again before editing. Project files contain local assets, with no Hub dependency or provider credential. No new V5 command or agent grant is required.
 
 ## Using the SDK
 

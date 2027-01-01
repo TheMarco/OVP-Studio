@@ -1,5 +1,8 @@
 import SwiftUI
 import AppKit
+#if canImport(NeuralHub)
+import NeuralHub
+#endif
 
 final class OvpStudioAppDelegate: NSObject, NSApplicationDelegate {
     var onTerminate: (() -> Void)?
@@ -153,6 +156,9 @@ struct OVPStudioApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1460, height: 900)
         .commands {
+            #if canImport(NeuralHub)
+            HubConnectionCommands()
+            #endif
             CommandGroup(replacing: .appInfo) {
                 Button("About OVP Studio") { AboutStudioPanel.shared.present() }
             }
@@ -200,6 +206,17 @@ struct OVPStudioApp: App {
                 Button("Import Media Files…") { store.importMediaPanel() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(workspace.active == nil)
+                Button("Create in Neural Hub…") {
+                    let target = store
+                    target.receiveHub(existing: false) { workspace.active === target }
+                }.disabled(workspace.active == nil)
+                Button("Import from Neural Hub…") {
+                    let target = store
+                    target.receiveHub(existing: true) { workspace.active === target }
+                }.disabled(workspace.active == nil)
+                #if canImport(NeuralHub)
+                HubConnectionsButton()
+                #endif
                 Button("Export Checked Master…") { store.openExportSheet() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(workspace.active == nil)

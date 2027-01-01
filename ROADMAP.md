@@ -8,9 +8,12 @@ The most important test comes after the first cut.
 
 An editor should be able to make that request without describing the timeline from scratch, exporting a reference movie or surrendering their own changes.
 
-## Where we are in 0.9.0
+## Where we are in 0.10.0
 
-Studio 0.9.0 lets you and a connected agent work on one timeline. Both editors show announced tasks, protect active drags and let you review or undo agent work in History. The [source and notice index](licenses/releases/0.9.0/README.md) explains the records included on each platform.
+The source preview adds a reviewed handoff for PNG and WAV files. The Mac installer verifies a shared Neural Hub before installing Studio. The editor controls import and placement. Next comes shared provider sign-in, verification of the desktop installers and recovery tests on all platforms.
+
+
+Studio 0.9.0 lets you and a connected agent work on one timeline. Both editors show announced tasks, protect active drags and let you review or undo agent work in History. The [source and notice index](licenses/releases/0.10.0/README.md) explains the records included on each platform.
 
 Studio connects to external agents through a local [Model Context Protocol bridge](OVP-Developer-Kit-v5/MCP-GUIDE.md). Trusted agents can import named files from a chosen folder, create a playable alternate cut, install validated shaders and export a review movie. Autonomous access also allows direct edits to Original. Proposals can be watched on a separate timeline before approval. Manual editing and local export work without an agent or a provider account.
 

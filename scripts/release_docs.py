@@ -32,12 +32,19 @@ def older(tag, version):
 
 # Only current release claims. Older project requirements, screenshot captions,
 # previous source supplements and the V5 schema have independent versions.
-def source_errors(root, version):
+def source_errors(root, version, *, published=False):
     v = version
     index = f"licenses/releases/{v}"
+    release_links = [f"[Download {v}](https://github.com/TheMarco/OVP-Studio/releases/tag/v{v})"]
+    readme = root / "README.md"
+    if not published and readme.is_file() and "[Source preview " in readme.read_text(encoding="utf-8"):
+        release_links = [
+            f"[Source preview {v}](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub-preview)",
+            "[Download 0.9.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0)",
+        ]
     required = {
         "README.md": [
-            f"[Download {v}](https://github.com/TheMarco/OVP-Studio/releases/tag/v{v})",
+            *release_links,
             f"[What’s new in {v}](", f"[{v} source index]({index}/README.md)",
             f"ovp-studio_{v}-1_amd64.deb",
         ],
@@ -118,7 +125,7 @@ def main():
         if not older(args.previous, version):
             parser.error(f"--previous must precede v{version}")
     failed = check_versions.main()
-    errors = list(source_errors(ROOT, version))
+    errors = list(source_errors(ROOT, version, published=args.published))
     if not errors:
         errors.extend(review_errors(ROOT, args.previous))
     if failed or errors:

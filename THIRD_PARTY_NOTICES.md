@@ -4,7 +4,7 @@ OVP Studio uses [GPL-3.0-or-later](LICENSE). The ovp-time, ovp-format, ovp-domai
 
 ## Finding the source for a build
 
-For Studio 0.9.0, use the matching Studio source archive and the [platform source and notice index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.9.0). The packages include the records that identify their native libraries and helpers.
+For Studio 0.10.0, use the matching Studio source archive and the [platform source and notice index](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub-preview/licenses/releases/0.10.0). The packages include the records that identify their native libraries and helpers.
 
 The [release archive](https://github.com/TheMarco/OVP-Studio/releases) links Studio source by tag. See the [0.8.0 index](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.8.0) and the [0.6.1 source index and supplemental notices](https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.6.1) for the original downloads. The SPDX inventory lists source URLs and hashes for locked registry crates. Unmodified MPL-covered crate sources are available at the versioned download URLs in that inventory.
 

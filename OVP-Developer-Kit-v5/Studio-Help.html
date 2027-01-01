@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVP Studio 0.9.0 · Editor manual</title>
+<title>OVP Studio 0.10.0 · Editor manual</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark;background:#13171e;color:#edf2ff}
 body{font:17px/1.6 system-ui,sans-serif;margin:3em auto;padding:0 5%;max-width:940px}
@@ -15,7 +15,7 @@ p,li{overflow-wrap:anywhere}
 #manual-search [role=status]:not(:empty){margin:.6em 0}
 @media print{html,body,h2,a{background:white;color:black}#manual-search{display:none}}
 </style>
-<h1>OVP Studio 0.9.0</h1><p>Editor manual · Available offline</p>
+<h1>OVP Studio 0.10.0</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
 <a href="#cuts">Projects and alternate cuts</a>
@@ -38,24 +38,29 @@ p,li{overflow-wrap:anywhere}
 <a href="MCP-GUIDE.md">Open the local MCP guide</a>.</p>
 <main><section id="start">
 <h2>Start a project</h2>
-<p>This manual covers Studio <a href="#whats-new">0.9.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
+<p>This manual covers Studio <a href="#whats-new">0.10.0</a> for Mac, Windows and Ubuntu. Try <a href="#music-fit">fitting music to a cut</a>, <a href="#captions">exchanging broadcast captions</a> or <a href="#interchange">bringing in a Premiere Pro project</a>. Check your app version under <strong>About OVP Studio</strong>. V5 describes the project format.</p>
 <p>Studio opens on <strong>Recent Projects</strong>. Choose <strong>New Project</strong>, <strong>Open Project</strong> or <strong>Open Demo</strong>. To explore the sample, unzip the download and open <strong>North Atlantic.ovp</strong>. To work with your own footage, create a project first. On Windows and Ubuntu, use Ctrl for Command and Alt for Option in the shortcuts below.</p>
 <p>Once the project opens, look in the left sidebar. Use <strong>Media</strong> to choose a take, <strong>Tools</strong> for timeline and audio controls, and <strong>CC</strong> on Mac or <strong>Captions</strong> on Windows and Ubuntu to work on subtitles. Selecting a clip on the timeline changes which controls appear in Tools.</p>
 <h3 id="install">Install OVP Studio</h3>
+<p>For the 0.10.0 Mac preview, open <strong>Install OVP Studio</strong>. Choose <strong>Install Both</strong> if prompted. The installer verifies Neural Hub before installing Studio. Canceling leaves the new editor uninstalled. The current bundled media tools require an Apple silicon Mac running macOS 27. Use copies of projects and keep your previous app.</p>
+<p>The following instructions apply to standalone downloads. Use the exact version shown with your download.</p>
 <ul>
 <li><strong>Mac</strong> · On an Apple silicon Mac with macOS 14 or later, open the signed and notarized DMG and drag OVP Studio to Applications.</li>
 <li><strong>Windows</strong> · Extract the entire x64 ZIP to a permanent folder and run <code>ovp-desktop.exe</code>. This preview is unsigned and requires WebView2.</li>
-<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.9.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
+<li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.10.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
-<h3 id="whats-new">What’s new in 0.9.0?</h3>
-<p>In Studio 0.9.0 you can trim a picture while a connected agent adjusts the sound on the same timeline. You can also open the agent’s draft and watch it work. Both editors support these workflows.</p>
+<h3 id="whats-new">What’s new in 0.10.0?</h3>
+<p>Studio can receive a PNG color card or a WAV reference tone from Neural Hub. Open <strong>OVP Studio → Manage Hub Connections…</strong> on Mac for provider setup. To <a href="#neural-hub-pilot">review a file</a>, open the intended project and cut first. Accepting copies it into the library. Add it to the timeline separately.</p>
+<p>Hub installation does not sign you into a provider or grant an agent permission to edit. If Hub is removed, you can still edit and export. Run the Mac preview installer again to restore the companion.</p>
+<h3 id="collaboration-release">Collaboration introduced in 0.9.0</h3>
+<p>In Studio 0.9.0 and later you can trim a picture while a connected agent adjusts the sound on the same timeline. You can also open the agent’s draft and watch it work. Both editors support these workflows.</p>
 <ul>
 <li><a href="#review">Connect an agent</a> and choose whether it can propose edits, work on a draft or save directly to Original.</li>
 <li><a href="#agent-same-cut">Try a sound mix during a trim</a>. Follow the task above the viewer, check its colored clip markers and pause it if you need to.</li>
 <li><a href="#agent-recovery">Undo one agent edit, a task or its separate mix edits</a>. Preview what will change before confirming.</li>
 </ul>
 <p>Studio protects the clip you’re dragging. If you change a clip the agent was measuring, it may need to inspect your new edit and try again.</p>
-<h3 id="upgrade">Upgrade to 0.9.0</h3>
+<h3 id="upgrade">Upgrade to 0.10.0</h3>
 <p>Back up important projects before using a preview. To keep alternate cuts with a portable copy, <a href="#collect">collect the project and media</a> with history included. Existing V5 projects open without conversion. Update every computer that shares the project to 0.8.0 or later before using mask transitions. Readers from 0.6.1 and earlier cannot open cuts with those transitions. Versions before 0.6.0 may also be unable to replay automatic audio sync or ducking edits that depend on a reference clip.</p>
 <p>Quit Studio before replacing it. On Windows, extract the whole ZIP into a new folder. If the app changed location, choose <strong>Connect Agent → Reinstall</strong> beside your agent. Restart the agent after upgrading and ask it to confirm the open project before editing.</p>
 <p>Upgrading keeps your existing agent permissions. Connections from before 0.5.0 stay Supervised. For unattended editing, choose <strong>Connect Agent → Revoke</strong>, ask your agent to inspect the project again and select <strong>Trusted</strong> or <strong>Autonomous</strong>. <a href="#review">Choose how your agent edits</a>.</p>
@@ -109,6 +114,10 @@ p,li{overflow-wrap:anywhere}
 </section>
 <section id="media">
 <h2>Import and organize media</h2>
+<h3 id="neural-hub-pilot">Review Neural Hub media in a development build</h3>
+<p>The separate Mac pilot installer includes a required copy of Neural Hub. Use <strong>OVP Studio → Manage Hub Connections…</strong> for provider setup. To import media, open the destination project and select the cut. Choose <strong>Create in Neural Hub…</strong> for a color card or reference tone. To receive a file sent from Hub Activity, choose <strong>Import from Neural Hub…</strong> within ten minutes. Check the media type, project and cut, then select <strong>Import Media</strong>. If the destination changes, review the offer again.</p>
+<p>Studio copies the media into the project. Drag the new asset to the timeline when ready. You can keep working with local media while the companion is offline. These controls are specific to the development pilot.</p>
+
 <h3 id="import-files">Bring in a batch</h3>
 <ul>
 <li><strong>Mac</strong> · Choose <strong>File → Import Media Files…</strong> and select one or more files. Leave <strong>Also append to the timeline</strong> off to sort your takes first. Opening a movie directly from Finder also places it on the timeline.</li>
@@ -517,7 +526,7 @@ p,li{overflow-wrap:anywhere}
 <section id="recovery">
 <h2>Recover when things go wrong</h2>
 <h3 id="missing-tools">I can’t find a tool</h3>
-<p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in 0.9.0</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
+<p>Check your version in About OVP Studio. See <a href="#whats-new">what changed in 0.10.0</a> and check the instructions for your platform. Open the relevant project and cut. For audio controls, select an audio clip. For shot controls, select a picture clip. If keyboard commands are going to Source, return to the timeline and move focus out of any text field. Check <a href="#keys">custom shortcuts</a> for reassigned keys.</p>
 <h3 id="missing-take">I can’t find my voiceover</h3>
 <p>Return to the project and cut where you began recording. Open <a href="#voiceover">the voiceover controls</a> in Tools. Look for the original frame in Takes. On Mac, also look in the project’s Voiceover folder. If the microphone never started, check the system input and microphone permissions, then try a short recording before the full take.</p>
 <h3 id="restore">A project looks different after reopening</h3>
@@ -546,7 +555,7 @@ p,li{overflow-wrap:anywhere}
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
-<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.9.0">0.9.0 source and notice index</a> for build instructions and component records.</p>
+<p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/main/licenses/releases/0.10.0">0.10.0 source and notice index</a> for build instructions and component records.</p>
 </section>
 </main>
 <script>// The packaged manual runs this same script from a local file, without a server.

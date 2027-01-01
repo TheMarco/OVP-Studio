@@ -5,6 +5,7 @@ import Foundation
 let releaseDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../target/release").standardizedFileURL.path
 
+let hubSDK = ProcessInfo.processInfo.environment["NEURAL_HUB_SDK"]
 let package = Package(
     name: "OVPStudio",
     platforms: [
@@ -22,7 +23,8 @@ let package = Package(
             name: "OVPStudio",
             dependencies: ["COvpEngine"],
             path: "Sources/OVPStudio",
-            linkerSettings: [
+            swiftSettings: hubSDK.map { [.unsafeFlags(["-I", $0])] } ?? [],
+            linkerSettings: (hubSDK.map { [.unsafeFlags(["-L", $0, "-lNeuralHub", "-lhub_client", "-framework", "Security"])] } ?? []) + [
                 .unsafeFlags([
                     "-L" + releaseDir,
                     "-lovp_engine",

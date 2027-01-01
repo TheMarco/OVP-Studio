@@ -65,6 +65,28 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
   const [registry, setRegistry] = useState<InspectorRegistry>({});
   const [agentAccess,setAgentAccess]=useState(initialCut==='main');
   const [activeBranch, setActiveBranch] = useState<string>(initialCut);
+  const [hubBusy, setHubBusy] = useState(false);
+  const hubTarget = useRef({activeBranch, project});
+  hubTarget.current = {activeBranch, project};
+  async function receiveHub(existing: boolean) {
+    if (!project || hubBusy) return;
+    const target = {branch: activeBranch, revision: project.revision};
+    const current = () => hubTarget.current.activeBranch === activeBranch &&
+      hubTarget.current.project?.projectId === project.projectId &&
+      hubTarget.current.project.revision === target.revision;
+    setHubBusy(true);
+    try {
+      const result = await invoke<{offer:string,media:{message:string}}>('hub_receive', {...target,existing});
+      if (!current()) throw Error('The cut changed. The received file was kept separately.');
+      if (!window.confirm('Import from Neural Hub?\n' + result.media.message + ' → ' + project.name +
+        ' / ' + cutName(activeBranch) + '\nCopy to project media without adding a clip.')) return;
+      if (!current()) throw Error('The cut changed. No media was imported.');
+      const imported = await invoke<{acknowledged:boolean}>('hub_import', {...target,offer:result.offer});
+      await refreshState(activeBranch);
+      notify('ok', imported.acknowledged ? 'Added to project media. Choose placement separately.' : 'Imported successfully. Hub will reconcile the receipt on the next review.');
+    } catch (e) { notify('err',String(e)); }
+    finally { setHubBusy(false); }
+  }
   const [frame, setFrame] = useState<number>(view.frame ?? 0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [rate, setRate] = useState<number>(1);
@@ -1097,6 +1119,10 @@ function Editor({session, settings, closeSettings, onBusy, onCut, resetDemo}: Ed
             title={'Import media into ' + cutName(activeBranch)} onClick={() => setImportOpen(true)}>
             Import Media
           </button>
+          {client.isTauri && <details className="hub-menu"><summary className="btn btn-sm">Neural Hub</summary>
+            <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(false)}>Create in Neural Hub…</button>
+            <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(true)}>Import from Neural Hub…</button>
+          </details>}
           {client.isTauri && <button className="btn btn-sm" onClick={() => setPairOpen(true)}>
             Connect Agent
           </button>}

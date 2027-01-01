@@ -167,14 +167,15 @@
     <a href="manual/index.html#export"><strong>Queue deliveries {{arrow-up-right}}</strong>Export review copies, full-resolution masters and WAV stems.</a>
   </div>
   <div id="whats-new" class="release-notes">
-    <p class="kicker">New in Studio 0.9.0</p>
-    <h3>Edit alongside an agent</h3>
-    <p>On Mac, Windows and Ubuntu, <a href="manual/index.html#review">choose how your agent can work</a>. Give it a separate draft, review proposals or let it save directly to Original.</p>
+    <p class="kicker">New in Studio 0.10.0</p>
+    <h3>Bring sound and images into the cut</h3>
+    <p>In the Neural Creative Suite preview, send a reference tone from Audacity Studio or a color card from NeuralChroma. <a href="manual/index.html#neural-hub-pilot">Review the handoff</a> before it enters your project.</p>
     <div class="release-tools">
-      <div><strong>See what’s happening</strong><p>Match the task above the viewer to the colored marks on the timeline. Watch an agent <a href="manual/index.html#cuts">build its own cut</a> without switching away from yours automatically.</p></div>
-      <div><strong>Keep trimming</strong><p><a href="manual/index.html#agent-same-cut">Your drag takes priority</a>. Unrelated edits can land while you work. If the inputs change, Studio asks the agent to check them again.</p></div>
-      <div><strong>Choose what stays</strong><p>Pause a task or disconnect an agent. In <a href="manual/index.html#agent-recovery">History</a>, preview undoing a single edit, a task or its separate mix changes.</p></div>
+      <div><strong>Set up once on Mac</strong><p>The preview installer includes Neural Hub and reuses a compatible copy across all four editors.</p></div>
+      <div><strong>Check the destination</strong><p>Open the intended project and cut. Choose File → Import from Neural Hub… and confirm the file.</p></div>
+      <div><strong>Place it yourself</strong><p>Accepted media appears in the library. Drag it to the timeline when you’re ready. Adding a file grants no agent access.</p></div>
     </div>
+    <p>This is a source preview. The <a href="https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0">published Studio 0.9.0 downloads</a> remain available.</p>
   </div>
   <div id="credits" class="workflow-credits">
     <h3>Open-source credits</h3>
@@ -211,7 +212,7 @@
     <details><summary>Which computers can run it? {{plus}}</summary><p>The preview runs on Apple silicon Macs with macOS 14 or later, Windows x64 and Ubuntu 24.04 (x86_64). All three share the V5 editor core and Connect Agent. Apple has notarized the signed Mac app. Windows and Linux use the Tauri editor. The Windows portable ZIP is unsigned and requires WebView2.</p></details>
     <details><summary>Do I need an AI account? {{plus}}</summary><p>No. All the editing tools work independently. To collaborate with an agent, choose Connect Agent in Studio. Your agent manages its own account and credentials.</p></details>
     <details><summary>What happens to my footage? {{plus}}</summary><p>Studio works with local media. For a portable copy, choose <strong>File → Collect Project and Media…</strong> on Mac or <strong>Collect Media…</strong> on Windows and Ubuntu. Including history also includes private branches and their media. <a href="manual/index.html#export">See the sharing guide.</a></p></details>
-    <details><summary>What’s new in 0.9.0? {{plus}}</summary><p>Work on one timeline with a connected agent. See its task, protect your trim and undo only the edits you choose when they’re independent. <a href="manual/index.html#whats-new">Learn about live collaboration.</a></p></details>
+    <details><summary>What’s new in 0.10.0? {{plus}}</summary><p>The source preview adds import from Neural Hub. Mac setup includes the shared companion. Existing projects open independently. <a href="manual/index.html#whats-new">Read the preview guide</a>.</p></details>
     <details><summary>Can I keep two versions of a film? {{plus}}</summary><p>Yes. Project tabs switch between separate folders. Open <a href="manual/index.html#cuts">Cuts</a> to create an alternate edit inside one project. You can compare it with the Original Cut and review a merge before accepting it.</p></details>
     <details><summary>What can I export? {{plus}}</summary><p>Choose H.264, ProRes 422 HQ or lossless PNG in MOV. Studio also exports <a href="manual/index.html#export">queued review movies and WAV stems</a>, plus <a href="manual/index.html#captions">SRT and WebVTT subtitles</a>. For another editor, <a href="manual/index.html#interchange">check what transfers</a> in OTIO, FCPXML, EDL or linked AAF.</p></details>
     <details><summary>Can I build a tool around OVP? {{plus}}</summary><p>Yes. The <a href="format/index.html#tools">standalone developer kit</a> includes JSON schemas, Rust libraries, sample media and a validator. You can inspect, edit and compare projects without running Studio.</p></details>

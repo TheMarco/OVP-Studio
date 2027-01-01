@@ -186,6 +186,9 @@ fi
 
 # Use the supplied multi-resolution icon unchanged.
 cp "${MACOS_DIR}/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+if [[ -n "${NEURAL_HUB_SDK:-}" ]]; then
+    cp "$NEURAL_HUB_SDK/NeuralHubHelp.html" "${APP_BUNDLE}/Contents/Resources/"
+fi
 
 # Write macOS Info.plist
 cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
@@ -212,9 +215,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.0</string>
+    <string>0.10.0</string>
     <key>CFBundleVersion</key>
-    <string>14</string>
+    <string>15</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

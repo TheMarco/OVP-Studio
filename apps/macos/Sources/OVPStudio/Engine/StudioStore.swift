@@ -2529,11 +2529,11 @@ final class StudioStore {
         }
     }
 
-    func importMediaURL(_ url: URL, autoAppend: Bool, copy: Bool = true, voice: VoiceoverTake? = nil) {
+    func importMediaURL(_ url: URL, autoAppend: Bool, copy: Bool = true, voice: VoiceoverTake? = nil, hubOffer: String? = nil) {
         guard let eng = engine else { return }
         let base = url.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
-        let aid = "a_\(base.prefix(20))_\(UUID().uuidString)"
+        let aid = hubOffer.map { "hub_" + $0 } ?? "a_\(base.prefix(20))_\(UUID().uuidString)"
         let address = UInt(bitPattern: eng)
         fileTasks += 1
         statusMessage = "Importing and verifying \(url.lastPathComponent)…"
@@ -2554,6 +2554,13 @@ final class StudioStore {
             let engine = OpaquePointer(bitPattern: address)
             let raw = Self.takeCString(ovp_media_import_on_branch_json(engine, branch, url.path, aid, copy))
             let result = Self.decodeFfiStatic(raw, as: MediaImport.self)
+            #if canImport(NeuralHub)
+            if let hubOffer, case .success(let imported) = result {
+                Task {
+                    _ = await NeuralHub.recordImport(hubOffer, transaction: imported.receipt.transactionId)
+                }
+            }
+            #endif
             // Queue placement with its import. A branch switch or a second file
             // must not redirect this edit or change its expected revision.
             let placement: Result<ReceiptModel, StudioError>?
@@ -3663,5 +3670,53 @@ final class StudioStore {
                 }
             }
         }
+    }
+}
+
+#if canImport(NeuralHub)
+import NeuralHub
+#endif
+
+extension StudioStore {
+    func receiveHub(existing: Bool, stillActive: @escaping @MainActor () -> Bool) {
+        #if canImport(NeuralHub)
+        guard let target = project, let session = engine else { return }
+        let branch = activeBranch, directory = projectDir
+        Task { @MainActor in
+            do {
+                let item = try await NeuralHub.create(["image.png.v1", "audio.wav.v1"], existing: existing)
+                guard let file = item.file, ["png","wav"].contains(file.pathExtension) else { return }
+                @MainActor func unchanged() -> Bool {
+                    stillActive() && self.engine == session && self.projectDir == directory &&
+                    self.project?.projectId == target.projectId && self.project?.revision == target.revision &&
+                    self.activeBranch == branch
+                }
+                guard unchanged() else { errorMessage = "The project or cut changed. The received file was kept separately."; return }
+                if target.assets["hub_" + item.id] != nil {
+                    _ = await NeuralHub.recordImport(item.id, transaction: "hub_" + item.id)
+                    statusMessage = "This asset is already in the project."
+                    return
+                }
+                let info = try JSONSerialization.jsonObject(with: item.output) as? [String: Any]
+                var description = info?["message"] as? String ?? file.pathExtension.uppercased()
+                if let samples = info?["samples"] as? Int, let rate = info?["rate"] as? Int, rate > 0 {
+                    description += String(format: " · %.2f seconds", Double(samples) / Double(rate))
+                }
+                let alert = NSAlert()
+                alert.messageText = "Import from Neural Hub?"
+                alert.informativeText = "Copy \(description) to \(target.name) / \(CutName.display(branch)). No clip will be added."
+                alert.addButton(withTitle: "Import Media")
+                alert.addButton(withTitle: "Cancel")
+                guard alert.runModal() == .alertFirstButtonReturn, unchanged() else { return }
+                guard await NeuralHub.validateImport(item.id), unchanged() else {
+                    errorMessage = "The offer or destination changed. Review the asset again."
+                    return
+                }
+                importMediaURL(file, autoAppend: false, copy: true, hubOffer: item.id)
+            } catch { errorMessage = error.localizedDescription }
+        }
+        #else
+        errorMessage = "Install a Neural Hub enabled build of OVP Studio to continue."
+        #endif
     }
 }
