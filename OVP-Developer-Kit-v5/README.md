@@ -44,7 +44,7 @@ The four Rust crates use [Apache-2.0](../LICENSE-APACHE). The bundled [Shader SD
 
 ### Neural Hub intake in development builds
 
-The separate Mac pilot installer requires Neural Hub. **OVP Studio → Manage Hub Connections…** opens the shared provider list. Importing media remains optional.
+The Mac installer requires Neural Hub. **OVP Studio → Manage Hub Connections…** opens the shared provider list. Importing media remains optional.
 
 External creation runs in a companion app. Both shells import approved files with the normal V5 branch media importer. Media approval can advance the revision without adding a clip. Inspect the destination cut again before editing. Project files contain local assets, with no Hub dependency or provider credential. No new V5 command or agent grant is required.
 

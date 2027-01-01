@@ -164,9 +164,13 @@ struct OVPStudioApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("OVP Studio Help") {
+                    #if canImport(NeuralHub)
+                    HubManual.ovp.open()
+                    #else
                     let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
                         ?? URL(string: "https://themarco.github.io/OVP-Studio/manual/")!
                     NSWorkspace.shared.open(url)
+                    #endif
                 }
                 .keyboardShortcut("?", modifiers: .command)
                 Button("MCP Editing Guide") {

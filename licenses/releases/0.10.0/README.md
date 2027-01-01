@@ -1,6 +1,6 @@
 # OVP Studio 0.10.0 source and notices
 
-For this preview use the [Studio source branch](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub-preview) and [Neural Hub source](https://github.com/TheMarco/Neural-Hub). No 0.10.0 installers are published. Build from the project root with the pinned Rust toolchain, `Cargo.lock` and `apps/desktop/package-lock.json`. See the [build instructions](../../../README.md#build-on-apple-silicon) and [platform jobs](../../../.github/workflows/ci.yml) for prerequisites and commands.
+For Studio 0.10.0 use the [Studio source branch](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) and [Neural Hub source](https://github.com/TheMarco/NeuralCreativeSuite). No 0.10.0 installers are published. Build from the project root with the pinned Rust toolchain, `Cargo.lock` and `apps/desktop/package-lock.json`. See the [build instructions](../../../README.md#build-on-apple-silicon) and [platform jobs](../../../.github/workflows/ci.yml) for prerequisites and commands.
 
 ## Shared components
 
@@ -16,6 +16,6 @@ For this preview use the [Studio source branch](https://github.com/TheMarco/OVP-
 
 The [0.9.0 release](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) includes the corresponding Studio source, installer checksums, offline manual, MCP guide and SDKs. The collaboration tools use the existing local bridge. They ship without an LLM, model weights or an account with an AI provider.
 
-Hub has a separate broker and SwiftUI application. The pilot links the Hub SDK. Its bundled Lucide artwork retains the [Lucide license](https://github.com/TheMarco/Neural-Hub/blob/main/catalog/LICENSE-lucide).
+Hub has a separate broker and SwiftUI application. Studio links the Hub SDK. Its bundled Lucide artwork retains the [Lucide license](https://github.com/TheMarco/NeuralCreativeSuite/blob/main/catalog/LICENSE-lucide).
 
 For earlier builds, see the [0.8.0 index](../0.8.0/README.md) and the [0.6.1 supplement](../0.6.1/README.md).

@@ -10,7 +10,7 @@ An editor should be able to make that request without describing the timeline fr
 
 ## Where we are in 0.10.0
 
-The source preview adds a reviewed handoff for PNG and WAV files. The Mac installer verifies a shared Neural Hub before installing Studio. The editor controls import and placement. Next comes shared provider sign-in, verification of the desktop installers and recovery tests on all platforms.
+Studio 0.10.0 adds a reviewed handoff for PNG and WAV files. The Mac installer verifies a shared Neural Hub before installing Studio. The editor controls import and placement. Next comes shared provider sign-in, verification of the desktop installers and recovery tests on all platforms.
 
 
 Studio 0.9.0 lets you and a connected agent work on one timeline. Both editors show announced tasks, protect active drags and let you review or undo agent work in History. The [source and notice index](licenses/releases/0.10.0/README.md) explains the records included on each platform.

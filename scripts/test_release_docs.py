@@ -47,7 +47,7 @@ class ReleaseDocs(unittest.TestCase):
             self.assertEqual(readme_errors(), [])
             path.write_text(text.replace(f"ovp-studio_{version}-", "ovp-studio_0.1.0-"), encoding="utf-8")
             self.assertTrue(readme_errors())
-            path.write_text(text.replace("releases/tag/v0.9.0" if "[Source preview " in text else f"releases/tag/v{version}", "releases/tag/v0.1.0"), encoding="utf-8")
+            path.write_text(text.replace("releases/tag/v0.9.0" if "[Source " in text else f"releases/tag/v{version}", "releases/tag/v0.1.0"), encoding="utf-8")
             self.assertTrue(readme_errors())
 
     def test_guide_comparison_checks_zip_contents_not_compressor(self):

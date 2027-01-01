@@ -1,6 +1,6 @@
 # OVP Studio
 
-[Source preview 0.10.0](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub-preview) · [Website](https://themarco.github.io/OVP-Studio/) · [Download 0.9.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
+[Source 0.10.0](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) · [Website](https://themarco.github.io/OVP-Studio/) · [Download 0.9.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
 
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
@@ -8,11 +8,11 @@ Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in
 
 **[What’s new in 0.10.0](#neural-hub-development-builds)** · [Watch the 32-second demo](https://themarco.github.io/OVP-Studio/#collaboration) · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
-The 0.10.0 source preview connects OVP Studio to [Neural Hub](https://github.com/TheMarco/Neural-Hub). Open **OVP Studio → Manage Hub Connections…** on Mac. Create a color card or a reference tone and review the file on the selected cut. Media enters the project library only after you accept it. Your V5 project stays portable.
+OVP Studio 0.10.0 connects to [Neural Hub](https://github.com/TheMarco/NeuralCreativeSuite). Open **OVP Studio → Manage Hub Connections…** on Mac. Create a color card or a reference tone and review the file on the selected cut. Media enters the project library only after you accept it. Your V5 project stays portable.
 
-The public downloads above still install Studio 0.9.0. The separate Mac preview installer includes Hub and requires it during setup. Keep a backup of your project and close other pilot copies first.
+The public downloads above still install Studio 0.9.0. The 0.10.0 Mac installer includes Hub and requires it during setup. Keep a backup of your project and close other copies of Studio first.
 
-[Preview release notes, Mac setup and rollback](NEURAL-HUB-PREVIEW.md)
+[Release notes, Mac setup and rollback](NEURAL-HUB.md)
 
 Trim a shot while a connected agent lowers the surf. See what it’s working on, pause its edits and undo just the mix while keeping your trim. Studio checks for conflicts at save time. You can also watch an agent work on an alternate cut without giving it access to Original.
 
@@ -24,7 +24,7 @@ Studio opens on **Recent Projects**. Keep multiple projects open in tabs, try al
 
 Try the **Motion** panel with [Afterglow](https://themarco.github.io/OVP-Studio/assets/Afterglow.zip). Unzip and open the project, select **Words** and change the karaoke timing. The [four-second preview](https://themarco.github.io/OVP-Studio/assets/Afterglow-preview.mp4) is silent. For offline help choose **Help → OVP Studio Help** on Mac or **?** in the desktop toolbar on Windows and Linux.
 
-Back up important projects before using a preview. Update every computer sharing a project to 0.8.0 or later before adding mask transitions. Earlier builds cannot read those transitions. Since 0.6.0, sync and ducking edits can use `clip.require` to check the reference clip. Update custom transaction readers with the V5 kit. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use motion layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
+Back up important projects before updating Studio. Update every computer sharing a project to 0.8.0 or later before adding mask transitions. Earlier builds cannot read those transitions. Since 0.6.0, sync and ducking edits can use `clip.require` to check the reference clip. Update custom transaction readers with the V5 kit. Restart your agent after replacing the app. If you moved the app or extracted the Windows ZIP to a new folder, choose **Connect Agent → Reinstall** first. Projects that use motion layers require a reader that supports `studio.motion`. Existing V5 projects need no conversion.
 
 | System | Installation |
 | --- | --- |
@@ -32,7 +32,7 @@ Back up important projects before using a preview. Update every computer sharing
 | Windows x64 | Extract the entire unsigned portable ZIP to a permanent folder. Run `ovp-desktop.exe` with WebView2 installed. |
 | Ubuntu 24.04 x86-64 | Use the actual downloaded file name with `sudo apt install ./ovp-studio_*.deb` in a directory containing only that package. Open OVP Studio from Applications. |
 
-The three previews share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
+All three editions share V5 projects, agent approvals, media import, proposal review and the rendering engine. The native Mac interface uses SwiftUI and Metal. Windows and Linux use the Tauri editor with [automatic playback acceleration](#playback-acceleration) and an optional detached monitor. The [v0.1.2 verification report](reports/desktop-0.1.2.md) covers the original desktop packages and agent approvals. See the [V5 review follow-up](reports/v5-hardening.md) and [Mac acceptance report](reports/v0.1-acceptance.md) for earlier coverage.
 
 ## Create and save a project
 
@@ -70,7 +70,7 @@ apps/macos/scripts/package_dmg.sh
 open "apps/macos/dist/OVP Studio.app"
 ```
 
-The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local builds use ad hoc signing by default. For repeated Mac previews, set `OVP_PREVIEW_SIGNING_IDENTITY` to the same Apple signing identity on each build so Keychain can recognize the app across rebuilds. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
+The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local builds use ad hoc signing by default. For repeated Mac builds, set `OVP_PREVIEW_SIGNING_IDENTITY` to the same Apple signing identity on each build so Keychain can recognize the app across rebuilds. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
 
 ## Build the desktop packages
 
@@ -96,7 +96,7 @@ On Windows, use `python` in the UCRT64 shell. Add `--require-hardware` to the Py
 
 ## Editing a rough cut
 
-The 0.9.0 preview includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
+The 0.9.0 includes these tools on Mac, Windows and Ubuntu. The [editor manual](OVP-Developer-Kit-v5/Studio-Help.html) includes offline search. To follow along, unzip [North Atlantic](website/assets/north-atlantic.zip) and import the [practice SRT](OVP-Developer-Kit-v5/examples/north-atlantic.srt) in **CC** on Mac or **Captions** on Windows and Ubuntu. The second cue starts on the cut at frame 96.
 
 Import files to **Media**, search by name, bin or tag and open a take in **Source**. Use J, K and L to skim, I and O to mark a range, then Insert or Overwrite. Choose picture only to leave a locked song alone. Press F on a timeline shot to return to the source frame. **Preview edits before applying** shows both edges for supported edits. Undo and redo work independently in each cut.
 
@@ -165,7 +165,7 @@ When a file changes outside Studio, use **File → Review Project File…**. Ins
 
 A build linked with the Neural Hub SDK can request a PNG color card or WAV reference tone. On Mac choose **Create in Neural Hub…** from the File menu. On Windows and Linux use **Neural Hub**. To receive a pending offer, choose **Import from Neural Hub…**. Review the destination project and cut before accepting. The editor copies the media into the project. Place it on the timeline separately.
 
-The Mac pilot installer requires Neural Hub and automatically registers this editor. Use **OVP Studio → Manage Hub Connections…** to open the shared provider list. This pilot is separate from published downloads. Studio opens, edits and exports local projects with Hub unavailable. The pilot preserves V5 project files, agent pairing and cut permissions.
+The Mac installer requires Neural Hub and automatically registers this editor. Use **OVP Studio → Manage Hub Connections…** to open the shared provider list. The published downloads still install Studio 0.9.0. Studio opens, edits and exports local projects with Hub unavailable. V5 project files, agent pairing and cut permissions stay intact.
 
 ## Pair an agent
 
@@ -272,7 +272,7 @@ On Mac, open **OCIO Color, Local Analysis & Verified Plugins** and choose **Anal
 
 ## Verify a build
 
-For every patch, preview and release, follow the [release checklist](RELEASING.md). Update the README, website, help and developer guides before packaging. Run `python3 scripts/release_docs.py` to check them together.
+For every patch and release, follow the [release checklist](RELEASING.md). Update the README, website, help and developer guides before packaging. Run `python3 scripts/release_docs.py` to check them together.
 
 The following commands exercise the packaged Mac tools in temporary workspaces. The acceptance test uses Keychain, Metal and real codecs. By default it launches the standalone `ovp-mcp` executable. macOS may ask whether that executable can read the test pairing created by `ovp`. To exercise the CLI’s own paired stdio server instead, run `OVP_TEST_MCP_TRANSPORT=cli python3 scripts/verify_v01_acceptance.py`. The report identifies the server used. The evaluation harness runs the kit scorer and deterministic local MCP tasks. It does not contact a model provider.
 
