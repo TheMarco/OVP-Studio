@@ -16,6 +16,6 @@ For this preview use the [Studio source branch](https://github.com/TheMarco/OVP-
 
 The [0.9.0 release](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) includes the corresponding Studio source, installer checksums, offline manual, MCP guide and SDKs. The collaboration tools use the existing local bridge. They ship without an LLM, model weights or an account with an AI provider.
 
-Hub has a separate broker and SwiftUI application. The pilot links the Hub SDK. Its bundled Lucide artwork retains the [Lucide license](https://github.com/TheMarco/Neural-Hub/blob/main/catalog/LICENSE-lucide).
+The shared help work is a local development preview on `codex/shared-help` in both source trees. Use the matching checkouts to build it. Studio ships [offline retrieval](../../../crates/neural-help/LICENSE), manual and guides. Neural Hub carries the optional local inference helper, source references and model terms. No weights ship with either app. Hub has a separate broker and SwiftUI application. The pilot links the Hub SDK. Its bundled Lucide artwork retains the [Lucide license](https://github.com/TheMarco/Neural-Hub/blob/main/catalog/LICENSE-lucide).
 
 For earlier builds, see the [0.8.0 index](../0.8.0/README.md) and the [0.6.1 supplement](../0.6.1/README.md).

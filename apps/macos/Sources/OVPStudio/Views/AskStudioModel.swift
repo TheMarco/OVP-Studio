@@ -1,3 +1,6 @@
+#if canImport(NeuralHub)
+import NeuralHub
+#endif
 import Foundation
 import Observation
 import COvpEngine
@@ -39,22 +42,7 @@ struct HelpContext: Encodable, Equatable, Sendable {
     }
 }
 
-struct HelpStatus: Decodable, Sendable {
-    struct Progress: Decodable, Sendable {
-        let stage: String
-        let bytes: Int
-    }
-    let installed: Bool
-    let incomplete: Bool
-    let unavailable: String?
-    var work: Progress?
-}
-
 struct HelpInfo: Decodable, Sendable {
-    struct Model: Decodable, Sendable {
-        let name, license, summary, licenseSha256, licensor: String
-        let bytes: Int
-    }
     struct Lesson: Decodable, Sendable, Identifiable {
         let id, group, label, question: String
         let count: Int
@@ -66,9 +54,6 @@ struct HelpInfo: Decodable, Sendable {
     }
     let glossary: [Entry]
     let lessons: [Lesson]
-    let model: Model
-    let licenseText: String
-    var status: HelpStatus
 }
 
 struct HelpAnswer: Decodable, Sendable {
@@ -97,13 +82,16 @@ struct HelpAnswer: Decodable, Sendable {
     struct Scope: Decodable, Sendable {
         let label, instructions: String
     }
-    let mode: String
+    #if canImport(NeuralHub)
+    var selection: HubHelpClient.Selection?
+    #endif
+    var mode: String
     let source: Topic?
     let destinations: [HelpDestination]
     let scopes: [Scope]
     let excerpts: [String]
     let passageIds: [Int]
-    let highlight: Int?
+    var highlight: Int?
     let related: [Topic]
     let hint, notice, panel: String?
 }
@@ -112,7 +100,7 @@ struct HelpTurn: Identifiable {
     let id = UUID()
     let text: String
     let context: HelpContext
-    let answer: HelpAnswer
+    var answer: HelpAnswer
 }
 
 private struct HelpRequest: Encodable, Sendable {
@@ -139,7 +127,6 @@ private struct HelpRequest: Encodable, Sendable {
     }
 
     let action: String
-    var licenseSha256: String?
     var question: Question?
 
     private struct Envelope<T: Decodable>: Decodable {
@@ -167,12 +154,6 @@ private struct HelpRequest: Encodable, Sendable {
             return data
         }.value
     }
-
-    func perform() async throws {
-        try await Task.detached(priority: .utility) { _ = try execute(Bool.self) }.value
-    }
-
-    static func cancel() { _ = try? HelpRequest(action: "cancel").execute(Bool.self) }
 }
 
 @MainActor @Observable
@@ -180,25 +161,22 @@ final class AskStudioModel {
     private(set) var info: HelpInfo?
     private(set) var turns: [HelpTurn] = []
     private(set) var busy: String?
-    private(set) var stopping = false
     private(set) var pending = ""
     var text = ""
     var problem: String?
     var setup = false
-    var accepted = false
-    var confirmRemoval = false
-    var manualOnly = false
+    #if canImport(NeuralHub)
+    let local = LocalHelp()
+    var useModel: Bool { local.enabled }
+    #else
+    var useModel: Bool { false }
+    #endif
     var inviteDismissed = false
     private(set) var bookmark: (target: HelpDestination, index: Int)?
     private var resumedAfter: UUID?
 
-    var modelLabel: String {
-        if useModel { return "LFM3 · On device" }
-        if info?.status.installed == true { return "LFM3 · Off" }
-        if info?.status.unavailable != nil { return "Model details" }
-        return info?.status.incomplete == true ? "Download options" : "Add local AI…"
-    }
     private var generation = 0
+    private var localRevision = 0
     private var closed = false
 
     init(resuming guide: GuidedHelp? = nil) {
@@ -207,34 +185,34 @@ final class AskStudioModel {
         turns = guide.turns
         resumedAfter = turns.last?.id
         text = guide.draft
-        manualOnly = guide.manualOnly
         inviteDismissed = guide.inviteDismissed
     }
 
-    var useModel: Bool {
-        info?.status.installed == true && info?.status.unavailable == nil && !manualOnly
-    }
-
     func load() async {
-        let ticket = generation
         do {
             let value = try await HelpRequest(action: "info").read(HelpInfo.self)
-            if !closed && ticket == generation { info = value }
+            if !closed { info = value }
         } catch {
-            if !closed { problem = "Model settings are unavailable. You can still ask the manual." }
+            if !closed { problem = "Couldn’t load the guide list. You can still search the manual." }
         }
+        #if canImport(NeuralHub)
+        if !closed { await local.refresh() }
+        #endif
     }
 
     func toggleSetup() {
         guard busy == nil else { return }
         inviteDismissed = true
         setup.toggle()
-        accepted = false
-        confirmRemoval = false
+        stop()
         problem = nil
     }
 
     func clear() {
+        generation += 1
+        stop()
+        busy = nil
+        pending = ""
         bookmark = nil
         resumedAfter = nil
         turns = []
@@ -244,18 +222,15 @@ final class AskStudioModel {
 
     func close() {
         closed = true
-        stop()
         clear()
-        accepted = false
     }
 
     func stop() {
-        guard let busy, busy != "remove" else { return }
-        stopping = true
-        HelpRequest.cancel()
+        localRevision += 1
+        #if canImport(NeuralHub)
+        local.cancel()
+        #endif
     }
-
-    nonisolated static func cancelOnExit() { HelpRequest.cancel() }
 
     func ask(_ input: String, context: HelpContext, aboutGuide: Bool = false, preparation: String? = nil) async {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -271,64 +246,50 @@ final class AskStudioModel {
         }
         let question = HelpRequest.Question(step: step, text: value, previousTopic: previous?.source?.id,
             previousPassages: previous?.passageIds ?? [], useModel: useModel, context: context)
-        pending = value
-        await run(HelpRequest(action: "ask", question: question), preparation: preparation, keepDraft: aboutGuide)
-    }
-
-    func install() async {
-        guard let info, accepted, !info.status.installed, info.status.unavailable == nil else { return }
-        await run(HelpRequest(action: "install", licenseSha256: info.model.licenseSha256))
-    }
-
-    func remove() async {
-        guard confirmRemoval else { return }
-        await run(HelpRequest(action: "remove"))
-    }
-
-    private func monitor(_ ticket: Int) async {
-        while ticket == generation && busy != nil && !Task.isCancelled {
-            if let status = try? await HelpRequest(action: "status").read(HelpStatus.self),
-               ticket == generation && busy != nil && !Task.isCancelled {
-                if stopping && status.work != nil { HelpRequest.cancel() }
-                if !closed { info?.status = status }
-            }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-    }
-
-    private func run(_ request: HelpRequest, preparation: String? = nil, keepDraft: Bool = false) async {
-        guard !closed, busy == nil else { return }
+        stop()
         generation += 1
         let ticket = generation
-        busy = request.action
-        stopping = false
+        #if canImport(NeuralHub)
+        let revision = localRevision
+        #endif
+        pending = value
+        busy = "ask"
         problem = nil
-        let progress = Task { await monitor(ticket) }
-        do {
-            if let question = request.question {
-                var answer = try await request.read(HelpAnswer.self)
-                if answer.stepReply?.waiting == true { answer.localHint = preparation }
-                if !closed && !stopping {
-                    if turns.count == 10 { turns.removeFirst() }
-                    turns.append(HelpTurn(text: question.text, context: question.context, answer: answer))
-                    if !keepDraft { text = "" }
-                }
-            } else {
-                try await request.perform()
-                manualOnly = false
-            }
-        } catch {
-            if !closed && !stopping {
-                problem = (error as? StudioError)?.message ?? "Studio could not complete this request. Try the manual."
+        defer {
+            if ticket == generation {
+                pending = ""
+                busy = nil
             }
         }
-        progress.cancel()
-        if !closed && (request.question == nil || info == nil) { await load() }
-        info?.status.work = nil
-        accepted = false
-        confirmRemoval = false
-        pending = ""
-        busy = nil
+        do {
+            var answer = try await HelpRequest(action: "ask", question: question).read(HelpAnswer.self)
+            guard !closed, ticket == generation else { return }
+            if answer.stepReply?.waiting == true { answer.localHint = preparation }
+            #if canImport(NeuralHub)
+            let selection = answer.selection
+            answer.selection = nil
+            #endif
+            let turn = HelpTurn(text: value, context: context, answer: answer)
+            if turns.count == 10 { turns.removeFirst() }
+            turns.append(turn)
+            if !aboutGuide { text = "" }
+            #if canImport(NeuralHub)
+            if revision == localRevision, let selection, selection.question == value, selection.candidates == answer.excerpts {
+                let id = turn.id
+                local.choose(selection) { [weak self] index in
+                    guard let self, !self.closed, self.generation == ticket,
+                          let last = self.turns.indices.last, self.turns[last].id == id,
+                          self.turns[last].answer.excerpts.indices.contains(index) else { return }
+                    self.turns[last].answer.highlight = index
+                    self.turns[last].answer.mode = "local"
+                }
+            }
+            #endif
+        } catch {
+            if !closed && ticket == generation {
+                problem = (error as? StudioError)?.message ?? "Studio couldn’t answer. Try the manual."
+            }
+        }
     }
 
     @discardableResult

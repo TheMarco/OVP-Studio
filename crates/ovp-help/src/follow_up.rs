@@ -129,6 +129,7 @@ pub(crate) fn respond(text: &str, place: &Place, editor: Editor) -> Option<Answe
         lines.push(&step.instruction);
     }
     Some(Answer {
+        selection: None,
         definition: None,
         step_reply: Some(StepReply {
             title: format!("Step {} of {total} · {}", index + 1, step.label),

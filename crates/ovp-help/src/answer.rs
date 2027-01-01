@@ -1,9 +1,6 @@
 //! Extractive RAG. The optional model picks a passage within one retrieved
 //! manual section. Only the application's own text ever reaches a reader.
-use crate::{
-    model,
-    search::{search, words, Editor, Topic},
-};
+use crate::search::{search, words, Editor, Topic};
 use neural_help::Selection as Passages;
 use serde::{Deserialize, Serialize};
 
@@ -51,9 +48,13 @@ pub struct Scope {
     pub instructions: &'static str,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
+    /// When requested, only these manual excerpts can be highlighted. The
+    /// editor presents the whole answer before connecting to Neural Hub.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Passages>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub definition: Option<&'static crate::glossary::Definition>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,21 +75,7 @@ pub struct Answer {
 }
 
 pub fn ask(question: Question) -> Result<Answer, String> {
-    let runtime = question.use_model.then(model::local);
-    respond(question, runtime)
-}
-
-pub(crate) fn respond(
-    question: Question,
-    runtime: Option<Result<&model::Runtime, String>>,
-) -> Result<Answer, String> {
-    match runtime {
-        Some(runtime) => ask_with(
-            question,
-            Some(&mut |input| select(runtime.as_ref().map_err(Clone::clone)?, input)),
-        ),
-        None => ask_with(question, None),
-    }
+    ask_with(question, None)
 }
 
 /// A selector can only pick an entry within a single visible manual section.
@@ -116,7 +103,7 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
     let hits = search(text, question.previous_topic.as_deref());
     let Some(first) = hits.first() else {
         return Ok(Answer {
-            definition: None, step_reply: None, mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
+            selection: None, definition: None, step_reply: None, mode: "unknown", destinations: vec![], passage_ids: vec![], scopes: vec![], source: None, highlight: None, excerpts: vec![], related: vec![], panel: None, hint: None,
             notice: Some("I couldn’t find that in the Studio manual. Try describing what you see or what you want to change, like “My voice is too quiet.”".into())
         });
     };
@@ -148,7 +135,7 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
             },
         )
         .collect();
-    let mut focus = if visible.contains(&first.focus) {
+    let focus = if visible.contains(&first.focus) {
         first.focus
     } else {
         visible[0]
@@ -171,24 +158,6 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
         && !prior.is_empty()
         && prior.windows(2).all(|pair| pair[0] < pair[1])
         && prior.iter().all(|i| *i < topic.passages.len());
-    if let Some(choose) = selector.filter(|_| !recovery && !first.continuation) {
-        let input = Passages::new(
-            text.to_owned(),
-            visible.iter().map(|&i| topic.passages[i].clone()).collect(),
-        );
-        match input.map_err(str::to_owned).and_then(|input| {
-            input
-                .choice(choose(&input)?)
-                .ok_or_else(|| "The model could not select a passage.".into())
-        }) {
-            Ok(choice) => {
-                focus = visible[choice];
-                mode = "local";
-            }
-            Err(e) if e == model::CANCELLED => return Err(e),
-            Err(e) => notice = Some(format!("{e} Showing the manual match.")),
-        }
-    }
     let mut target = can_navigate
         .then(|| match definition {
             Some(term) => term.destination(native),
@@ -352,10 +321,35 @@ pub fn ask_with(question: Question, selector: Option<&mut Selector<'_>>) -> Resu
         .enumerate()
         .filter_map(|(i, p)| excerpts.contains(&p.as_str()).then_some(i))
         .collect();
-    let highlight = (excerpts.len() > 1 && !recovery && !replay)
+    let mut highlight = (excerpts.len() > 1 && !recovery && !replay)
         .then(|| excerpts.iter().position(|p| p == &topic.passages[focus]))
         .flatten();
+    // Narrow to the instructions on screen first. Even a valid but poor
+    // selection can never displace a prerequisite, warning or control.
+    let mut selection = None;
+    if !recovery
+        && !first.continuation
+        && excerpts.len() > 1
+        && (question.use_model || selector.is_some())
+    {
+        if let Ok(input) = Passages::new(
+            question.text.trim().into(),
+            excerpts.iter().map(|p| (*p).to_owned()).collect(),
+        ) {
+            if let Some(choose) = selector {
+                if let Some(index) = choose(&input).ok().and_then(|i| input.choice(i)) {
+                    mode = "local";
+                    highlight = Some(index);
+                } else {
+                    notice = Some("Showing the manual match.".into());
+                }
+            } else {
+                selection = Some(input);
+            }
+        }
+    }
     Ok(Answer {
+        selection,
         definition,
         step_reply: None,
         mode,
@@ -473,6 +467,7 @@ fn playback_choices(primary: &'static Topic, text: &str, c: &Context) -> Option<
         }
     }
     Some(Answer {
+        selection: None,
         definition: None,
         step_reply: None,
         mode: "guide",
@@ -531,20 +526,6 @@ fn template_actions(text: &str) -> Vec<(&'static str, &'static str)> {
     }
 }
 
-fn select(runtime: &model::Runtime, input: &Passages) -> Result<usize, String> {
-    let status = runtime.status();
-    if let Some(reason) = status.unavailable {
-        return Err(reason.into());
-    }
-    if !status.installed {
-        return Err("The optional help model is not installed.".into());
-    }
-    let label = runtime.complete(neural_help::SYSTEM, &input.prompt(), input.count())?;
-    input
-        .decode(&label)
-        .ok_or_else(|| "The model could not select a passage.".into())
-}
-
 /// Selecting a rollback scope requires the reader's explicit choice.
 fn scope(line: &'static str) -> Option<Scope> {
     line.split_once(" — ").map(|(label, instructions)| Scope {
@@ -567,6 +548,20 @@ fn passages(topic: &'static Topic, text: &str, focus: usize) -> Vec<&'static str
     // that cover several independent actions.
     let chosen = match topic.id.as_str() {
         "help-privacy" => return all,
+        "remove-model"
+            if has(&[
+                "old",
+                "older",
+                "previous",
+                "legacy",
+                "duplicate",
+                "original",
+                "copies",
+            ]) =>
+        {
+            return all
+        }
+        "remove-model" => with(&["turn off", "To recover disk space"]),
         "file-choices" => topic.passages.iter().map(String::as_str).collect(),
         "cue-edit" => match crate::search::cue_focus(text, &terms) {
             "cue-visible" => with(&["To remove captions from the picture"]),

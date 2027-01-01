@@ -2,38 +2,28 @@
 import hashlib
 from pathlib import Path
 import tempfile
-import shutil
 import unittest
 from unittest.mock import patch
 
 import generate_inventory
-import help_runtime
+import check_editor_payload
 import windows_sources as win
 
 
 class ReleaseNotices(unittest.TestCase):
-    def test_help_runtime_needs_the_full_notices_and_no_weights(self):
+    def test_editors_must_not_bundle_the_shared_runtime_or_model(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            binary = root / help_runtime.BINARY
-            binary.write_bytes(b"test binary")
-            binary.chmod(0o755)
-            notices = root / "licenses/ask-studio"
-            shutil.copytree(help_runtime.NOTICES, notices)
-            help_runtime.verify(root, root)
-            model = root / "nested/model.GGUF.part"
-            model.parent.mkdir()
-            model.touch()
-            with self.assertRaisesRegex(ValueError, "model files"):
-                help_runtime.verify(root, root)
-            model.unlink()
-            (notices / help_runtime.TERMS).write_bytes(b"summary")
-            with self.assertRaisesRegex(ValueError, help_runtime.TERMS):
-                help_runtime.verify(root, root)
-            (notices / "llama.cpp-MIT.txt").unlink()
-            shutil.copyfile(help_runtime.NOTICES / help_runtime.TERMS, notices / help_runtime.TERMS)
-            with self.assertRaisesRegex(ValueError, "llama.cpp-MIT"):
-                help_runtime.verify(root, root)
+            nested = root / "MacOS"
+            nested.mkdir()
+            (nested / "OVPStudio").touch()
+            check_editor_payload.verify(root)
+            for name in ["model.GGUF.part", "model.gguf", "ovp-help-model.exe", "neural-help-model"]:
+                file = nested / name
+                file.touch()
+                with self.assertRaises(ValueError):
+                    check_editor_payload.verify(root)
+                file.unlink()
 
     def test_split_packages_and_tilde_versions(self):
         combinations = [

@@ -1480,6 +1480,12 @@ fn open_studio_link(link: &str) -> Result<(), String> {
 // Help stays separate from studio_request and all project state. Inference
 // and file operations must not block playback or delivery of a cancel request.
 #[tauri::command]
+async fn hub_help(window: tauri::WebviewWindow, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    neural_hub::check(&window)?;
+    neural_hub::help(request).await
+}
+
+#[tauri::command]
 async fn help_request(request: String) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || ovp_help::request(&request))
         .await
@@ -2275,6 +2281,7 @@ pub fn run() {
             preview_configure,
             open_editor_help,
             help_request,
+            hub_help,
             open_studio_link,
             preview_detach,
             preview_render_frame,
@@ -2295,13 +2302,8 @@ pub fn run() {
             pairing_create_grant,
             pairing_revoke_grant,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building OVP Studio desktop application")
-        .run(|_, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                ovp_help::cancel();
-            }
-        });
+        .run(tauri::generate_context!())
+        .expect("error while running OVP Studio desktop application");
 }
 
 #[cfg(test)]

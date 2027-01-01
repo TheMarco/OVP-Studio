@@ -1,3 +1,6 @@
+#if canImport(NeuralHub)
+import NeuralHub
+#endif
 import SwiftUI
 
 @MainActor
@@ -21,8 +24,12 @@ struct AskStudioView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if session.setup, let info = session.info {
-                ScrollView { modelSetup(info).padding(.horizontal, 24).padding(.vertical, 16) }
+            if session.setup {
+                #if canImport(NeuralHub)
+                ScrollView {
+                    LocalHelpControls(session.local, editor: "OVP Studio").padding(24)
+                }
+                #endif
             } else if browsing, let info = session.info {
                 LessonBrowser(lessons: info.lessons, glossary: info.glossary, projectOpen: context.projectOpen) { question in
                     browsing = false
@@ -64,7 +71,17 @@ struct AskStudioView: View {
                 Text(problem).foregroundStyle(StudioTheme.pendingAmber)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }
-            if let busy = session.busy { progress(busy) }
+            if session.busy != nil { ProgressView("Searching the manual…").controlSize(.small).padding(8) }
+            #if canImport(NeuralHub)
+            if session.local.choosing {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Finding the best step on this Mac…")
+                    Spacer()
+                    Button("Stop") { session.stop() }
+                }.padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            #endif
             Divider()
             footer
         }
@@ -79,6 +96,14 @@ struct AskStudioView: View {
         .onChange(of: browsing) { _, open in writing = !open }
         .onChange(of: session.setup) { if !session.setup { writing = true } }
         .onChange(of: session.busy) { if session.busy == nil && !session.setup { writing = true } }
+        #if canImport(NeuralHub)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await session.local.refresh() }
+        }
+        #endif
+        .onChange(of: context) { session.stop() }
+        .onChange(of: store?.project?.projectId) { session.clear() }
+        .onChange(of: store?.activeBranch) { session.clear() }
         .onDisappear { session.close() }
     }
 
@@ -95,11 +120,13 @@ struct AskStudioView: View {
                 .disabled(session.busy != nil || session.info?.lessons.isEmpty != false)
                 .help("Browse step-by-step guides")
             }
+            #if canImport(NeuralHub)
             if !session.setup && !browsing {
-                Button(session.modelLabel) { session.toggleSetup() }
+                Button(session.local.title) { session.toggleSetup() }
                     .foregroundStyle(StudioTheme.studioCyan)
                     .disabled(session.busy != nil || session.info == nil)
             }
+            #endif
             Button("Manual ↗") {
                 let url = Bundle.main.url(forResource: "Studio-Help", withExtension: "html")
                     ?? URL(string: "https://themarco.github.io/OVP-Studio/manual/")!
@@ -136,11 +163,12 @@ struct AskStudioView: View {
                         }.id(turn.id)
                     }
                     if !session.pending.isEmpty { question(session.pending).id("pending") }
-                    if let info = session.info, !info.status.installed, !info.status.incomplete,
-                       info.status.unavailable == nil, !session.inviteDismissed,
+                    #if canImport(NeuralHub)
+                    if session.local.invite, !session.inviteDismissed,
                        session.busy == nil, session.turns.count <= 1 {
-                        invitation(info)
+                        invitation
                     }
+                    #endif
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(24)
             }
@@ -188,14 +216,13 @@ struct AskStudioView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func invitation(_ info: HelpInfo) -> some View {
-        let size = String(format: "%.2f GB", Double(info.model.bytes) / 1e9)
+    private var invitation: some View {
         return VStack(alignment: .leading, spacing: 7) {
             Text("Let AI help find the right step").font(.body.weight(.semibold))
-            Text("Manual search already works offline. Add LFM3 to pick a passage that fits your question, right on this device.")
+            Text("Neural Hub can highlight a relevant step in longer answers. Your question stays on this Mac.")
                 .foregroundStyle(StudioTheme.textSecondary)
             HStack(spacing: 15) {
-                Button("Explore LFM3 · \(size)") { session.toggleSetup() }
+                Button("Explore local AI…") { session.toggleSetup() }
                 Button("Maybe later") { session.inviteDismissed = true }
                     .buttonStyle(.plain).foregroundStyle(StudioTheme.textSecondary)
             }.padding(.top, 5)
@@ -249,77 +276,6 @@ struct AskStudioView: View {
         .disabled(session.busy != nil)
     }
 
-    private func progress(_ busy: String) -> some View {
-        let work = session.info?.status.work
-        let stage = work?.stage ?? busy
-        let label = ["download": "Downloading model", "verify": "Verifying model",
-                     "answer": "Choosing a passage", "remove": "Removing model",
-                     "install": "Starting download", "ask": "Searching manual"][stage]
-        return HStack(spacing: 12) {
-            Text(session.stopping ? "Stopping…" : (label ?? "Working…"))
-            Spacer()
-            if let work, work.stage != "answer", let model = session.info?.model {
-                ProgressView(value: Double(work.bytes), total: Double(model.bytes))
-                    .frame(width: 175).accessibilityLabel(label ?? "Progress")
-            } else {
-                ProgressView().controlSize(.small)
-            }
-            if busy != "remove" {
-                Button("Cancel") { session.stop() }.keyboardShortcut(.cancelAction).disabled(session.stopping)
-            }
-        }.padding(12).background(StudioTheme.bgHeader)
-    }
-
-    private func modelSetup(_ info: HelpInfo) -> some View {
-        let size = String(format: "%.2f GB", Double(info.model.bytes) / 1e9)
-        return VStack(alignment: .leading, spacing: 11) {
-            Text("OPTIONAL · \(size)").font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(StudioTheme.studioCyan)
-            Text(info.model.name).font(.title2.weight(.semibold))
-            Text("**Already included.** Search the manual offline, with no download.")
-            Text("**What local AI adds.** LFM3 reads your question and picks a step from the matching page. You see the manual’s exact words. The model can pick the wrong step, so check the source if unsure.")
-            Text("Questions stay on this device. LFM3 uses disk space, memory and power. Answers can take longer. You can remove it anytime.")
-            if let message = info.status.unavailable {
-                Text(message).foregroundStyle(StudioTheme.pendingAmber)
-            }
-            if info.status.installed {
-                Toggle("Use LFM3 for this chat", isOn: Binding(
-                    get: { session.useModel }, set: { session.manualOnly = !$0 }))
-                    .disabled(info.status.unavailable != nil)
-                Text("Installed on this computer. Removing the model keeps the manual and your projects.")
-            } else {
-                Text("Download directly from \(info.model.licensor) on Hugging Face. Works offline after setup.")
-            }
-            Text("Who can use it?").font(.headline)
-            Text(info.model.summary).foregroundStyle(StudioTheme.textSecondary).textSelection(.enabled)
-            DisclosureGroup(info.model.license + " · Full terms") {
-                Text(verbatim: info.licenseText).font(.body).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                    .background(StudioTheme.bgCanvas)
-            }
-            if info.status.incomplete {
-                Text("An interrupted download is on disk. A new download starts from the beginning.")
-            }
-            if !info.status.installed && info.status.unavailable == nil {
-                Toggle("I have read and accept the \(info.model.license) and am eligible to use this model.",
-                       isOn: $session.accepted)
-                Button("Download model · \(size)") { Task { await session.install() } }
-                    .buttonStyle(.borderedProminent).disabled(!session.accepted)
-            }
-            if info.status.installed || info.status.incomplete {
-                HStack {
-                    if session.confirmRemoval {
-                        Button("Keep files") { session.confirmRemoval = false }
-                        Button("Confirm removal", role: .destructive) { Task { await session.remove() } }
-                    } else {
-                        Button(info.status.installed ? "Remove model…" : "Clear partial download…") { session.confirmRemoval = true }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .disabled(session.busy != nil)
-    }
 }
 
 private struct HelpReply: View {

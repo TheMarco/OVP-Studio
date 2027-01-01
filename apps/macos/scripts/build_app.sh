@@ -27,7 +27,6 @@ cp "${REPO_ROOT}/target/release/ovp-mcp" "${APP_BUNDLE}/Contents/MacOS/ovp-mcp"
 cp "${REPO_ROOT}/target/release/ovp" "${APP_BUNDLE}/Contents/MacOS/ovp"
 cp "${REPO_ROOT}/target/release/libovp_engine.dylib" "${APP_BUNDLE}/Contents/Frameworks/libovp_engine.dylib"
 
-python3 "${REPO_ROOT}/scripts/help_runtime.py" --install "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/LICENSE-APACHE" "${REPO_ROOT}/apps/StudioCredits.json" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/website/assets/fonts/Manrope-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/"
 cp "${REPO_ROOT}/licenses/FreeType.txt" "${APP_BUNDLE}/Contents/Resources/"
@@ -118,7 +117,6 @@ def resolve_real(dep):
 queue = [
     os.path.join(macos_dir, "OVPStudio"),
     os.path.join(macos_dir, "ovp-mcp"),
-    os.path.join(macos_dir, "ovp-help-model"),
     os.path.join(macos_dir, "ovp"),
     os.path.join(fw_dir, "libovp_engine.dylib"),
 ]
@@ -350,7 +348,7 @@ echo "==> [5/5] Signing bundled frameworks & OVP Studio.app..."
 for lib in "${APP_BUNDLE}/Contents/Frameworks/"*.dylib; do
     codesign "${sign_args[@]}" "${lib}"
 done
-for helper in ovp ovp-check ovp-mcp ovp-help-model ffmpeg ffprobe; do
+for helper in ovp ovp-check ovp-mcp ffmpeg ffprobe; do
     if [ -f "${APP_BUNDLE}/Contents/MacOS/${helper}" ]; then
         codesign "${sign_args[@]}" "${APP_BUNDLE}/Contents/MacOS/${helper}"
     fi

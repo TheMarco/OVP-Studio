@@ -64,15 +64,13 @@ These changes are in the development build. The public 0.9.0 download still uses
 - **A first color grade** starts with Temp, Tint, Saturation and Contrast, then shows how to adjust shadows, middle tones and highlights and check the whole shot. If whites already look natural, skip Temp and Tint. Use **Next** and **Previous** to move the outline without changing the picture. On Mac, **Close** on the color panel or **Edit** at the top hides the controls and keeps your grade.
 - **Mac Media Pool** opens in Grid and remembers your choice of Grid, List or Details. Drag a thumbnail or filename onto an empty stretch of track. Check both outlines for a take with sound. A blocked drop leaves the existing clips in place. **+** still appends. The beginning of a short timeline now lines up with the zero mark on the ruler.
 
-The built-in search works offline immediately. **Add local AI** offers an optional 1.10 GB download of Liquid AI’s LFM3-1.7B Q4_K_M. It can choose which retrieved passage to emphasize. The answers come from the manual. Running the model costs time, memory and battery, and it can choose the wrong passage. Review the [separate model terms and eligibility](licenses/ask-studio/README.md) before downloading. You can turn the model off or remove it and keep using search.
+The manual works offline immediately. In the shared help preview, choose **Ask Studio → Local AI → Set up in Neural Hub** to add Liquid AI’s optional LFM3-1.7B. Review [the separate terms](OVP-Developer-Kit-v5/Studio-Help.html#help-license) first. Copy an existing Studio download or download about 1.10 GB once. The original stays in place. Return to **Local AI** and switch on **Use local AI in OVP Studio**. Each editor asks separately.
 
-On Windows and Ubuntu x86-64, local AI requires SSE4.2, AVX, AVX2, FMA and F16C. Studio checks the processor before downloading. Manual search remains available on older processors.
-
-The [Ask Studio architecture](docs/ask-studio-architecture.md) traces a beginner’s question from the manual to a highlighted control. It also describes how other apps could share local inference through Neural Hub while keeping their own guides.
+Studio shows the full answer first. The model can then highlight a relevant paragraph. It can pick the wrong one and uses extra memory and battery power. Turn it off in Studio or manage the shared copy in Hub. [Setup, troubleshooting and removal](OVP-Developer-Kit-v5/Studio-Help.html#local-help) and the [Ask Studio architecture](docs/ask-studio-architecture.md) explain how this works.
 
 ## AI and agent scope
 
-Ask Studio is typed, read-only help. Opening a guide does not edit a clip or give an agent project access. The editor can add hints based on your selection and cut. The optional model receives your question and candidate manual text on your device. The download contacts Hugging Face.
+Ask Studio is typed, read-only help. Opening a guide does not edit a clip or give an agent project access. The editor can add hints based on your selection and cut. The optional model receives your question and candidate manual text on your device. Hub contacts Hugging Face only when you request a model download.
 
 Use an external agent such as Claude Code or Codex for AI-assisted editing. [Pair the agent over MCP](#pair-an-agent) to create playable edits in Studio or request a proposal for review. The agent handles model selection, provider credentials, external generation and billing. Studio can import the resulting media and preserve its provenance.
 
@@ -80,7 +78,7 @@ Studio excludes direct AI provider connections, in-app provider accounts and spe
 
 ## Build on Apple Silicon
 
-Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.95 or newer (this checkout pins 1.100.0), Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies. Development builds of Ask Studio also require CMake 3.24 or newer, Ninja and a C++17 compiler. Packaging builds the offline helper from pinned source and leaves the model download to the user.
+Use macOS 14 or newer, Xcode with the Metal toolchain, Rust 1.95 or newer (this checkout pins 1.100.0), Python 3.11 or newer, OpenColorIO 2.1 or newer, pkg-config and FFmpeg with development libraries, FFprobe and the required H.264, HEVC and ProRes encoders. The desktop client and kit checks also use Node and npm. The first build needs access to the locked dependencies. The offline help library builds with Studio. For shared local AI, build the matching Neural Hub SDK and set `NEURAL_HUB_SDK` to its `target/sdk` directory before building the editor.
 
 ```sh
 brew install ffmpeg pkg-config opencolorio cmake ninja
@@ -92,7 +90,7 @@ The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, b
 
 ## Build the desktop packages
 
-Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter. To build the local help helper, install CMake 3.24 or newer, Ninja and a C++17 compiler. Run `python3 scripts/help_runtime.py` to build the helper alone. For an offline rebuild, set `OVP_LLAMA_ARCHIVE` to the [verified source archive](licenses/README.md) before packaging.
+Build from the repository root. The [CI workflow](.github/workflows/ci.yml) lists the native development dependencies for each system. Both packages use the React client and include the CLI and MCP adapter. The optional Hub SDK uses the same `NEURAL_HUB_SDK` setting. Standalone builds include the manual and interactive guides.
 
 - On Debian or Ubuntu, run `bash scripts/package_linux.sh` with Node, npm, Rust and the native dependencies installed. Install the resulting local x86-64 package with `sudo apt install ./apps/desktop/dist-packages/ovp-studio_0.10.0-1_amd64.deb`. The script also accepts an existing binary directory for development builds.
 - On Windows x64, build the frontend with `npm ci && npm run build` in `apps/desktop`. Return to the root and run `bash scripts/package_windows.sh` in MSYS2 UCRT64 with the [Rust](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-rust), [FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) and [OpenColorIO](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-opencolorio) packages listed in CI. It stages the portable archive under `apps/desktop/dist-packages` and checks an export with the compiler tools removed from PATH. The editor requires WebView2 and linked AAF needs Python. Process workers stay disabled where no sandbox is available.
@@ -322,7 +320,7 @@ Open **About OVP Studio → Credits** in either editor. The [0.10.0 source index
 
 ### Libraries and test material
 
-The development build uses llama.cpp and ggml for local inference. Liquid AI supplies the optional LFM3-1.7B download. See the [runtime notices, model terms and source references](licenses/ask-studio/README.md).
+The shared help preview uses Neural Hub’s optional llama.cpp and ggml runtime. Liquid AI supplies the separate LFM3-1.7B download. [Help credits and terms](THIRD_PARTY_NOTICES.md#ask-studio-development-builds) cover both.
 
 Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://github.com/storytold/filmcraft) and [craft-libs](https://github.com/storytold/craft-libs) for sharing their work.
 

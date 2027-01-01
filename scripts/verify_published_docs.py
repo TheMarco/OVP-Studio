@@ -7,7 +7,6 @@ import subprocess
 from urllib.request import urlopen
 from zipfile import ZipFile, BadZipFile
 
-import help_runtime
 
 REPO = "TheMarco/OVP-Studio"
 BASE = "https://themarco.github.io/OVP-Studio"
@@ -25,13 +24,10 @@ def release(version):
     installers = {"mac": f"OVP-Studio-{version}-arm64.dmg",
                   "windows": f"OVP-Studio-{version}-windows-x64.zip",
                   "linux": f"ovp-studio_{version}-1_amd64.deb"}
-    expected = {*installers.values(), help_runtime.SOURCE_NAME, f"OVP-Studio-{version}-source.tar.gz", "SHA256SUMS",
+    expected = {*installers.values(), f"OVP-Studio-{version}-source.tar.gz", "SHA256SUMS",
                 *(Path(path).name for path in DELIVERABLES)}
     if missing := expected - assets.keys():
         raise SystemExit("Missing release assets: " + ", ".join(sorted(missing)))
-    source = assets[help_runtime.SOURCE_NAME]
-    if source.get("digest") != "sha256:" + help_runtime.RUNTIME["sha256"]:
-        raise SystemExit("Missing or incorrect llama.cpp source archive digest")
     options = ["--repository", REPO, "--base", BASE]
     for platform, name in installers.items():
         options.extend([f"--{platform}-url", assets[name]["browser_download_url"]])

@@ -14,7 +14,6 @@ root="$stage/OVP Studio"
 mkdir -p "$root/Notices"
 cp target/release/{ovp,ovp-mcp,ovp-desktop}.exe "$root/"
 cp "$MSYSTEM_PREFIX"/bin/{ffmpeg,ffprobe}.exe "$root/"
-python scripts/help_runtime.py --install "$root" "$root"
 python scripts/npm_notices.py "$root/NpmNotices.txt"
 python scripts/generate_inventory.py --notices "$root/CargoNotices.txt"
 cp LICENSE LICENSE-APACHE SPDX-INVENTORY.json THIRD_PARTY_NOTICES.md crates/ovp-io/vendor/pyaaf2-LICENSE website/assets/fonts/Manrope-LICENSE.txt "$root/"
@@ -72,5 +71,6 @@ cp -R OVP-Developer-Kit-v4/fixture "$stage/edit"
     frames=$(ffprobe.exe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 cut.mov)
     [[ "${frames%$'\r'}" == 144 ]]
 )
+python scripts/check_editor_payload.py "$root"
 (cd "$stage" && zip -q -r studio.zip "OVP Studio")
 mv "$stage/studio.zip" "$out/OVP-Studio-0.10.0-windows-x64.zip"

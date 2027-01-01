@@ -3407,13 +3407,9 @@ dependencies = [
 name = "ovp-help"
 version = "0.10.0"
 dependencies = [
- "dirs",
- "hex",
  "neural-help",
  "serde",
  "serde_json",
- "sha2 0.11.3",
- "tempfile",
 ]
 
 [[package]]

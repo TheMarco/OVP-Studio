@@ -1792,6 +1792,23 @@ pub fn search(question: &str, previous: Option<&str>) -> Vec<Hit> {
                 "trim-choices" | "hide-picture" => true, // Only an explicit request to keep sound or hide picture.
                 "audio-balance" => preferred != Some("audio-balance"),
                 "help-privacy" => !about_help,
+                // A file manager or a disk is not evidence of an LFM request.
+                // Also recognize the wording on Hub controls without a model name.
+                "remove-model" => {
+                    preferred != Some("remove-model")
+                        && !has(&raw, &["lfm3", "llm", "model"])
+                        && !(!named_agent
+                            && has(&raw, &["revoke"])
+                            && has(&raw, &["editor", "editors"]))
+                        && !raw.windows(2).any(|p| {
+                            matches!(p[0].as_str(), "shared" | "studio") && p[1] == "copy"
+                                || p[0] == "all" && p[1] == "editors"
+                        })
+                        && !(has(&raw, &["download"])
+                            && has(&raw, &["cancel", "stop", "clear", "undo"]))
+                        && !(has(&raw, &["ai"]) && has(&raw, &["help", "chat", "local", "ask"]))
+                }
+
                 _ => false,
             }
         {

@@ -143,23 +143,29 @@ async function collaborationTimeline() {
 
 async function askStudio() {
   const saved=window.__TAURI_INTERNALS__;
-  let counter=0, stopped=false, finish;
-  const calls=[];
-  const model={name:'LiquidAI LFM3-1.7B',license:'Test terms',licenseSha256:'current',bytes:1099627808,summary:'Optional'};
+  let counter=0, stopped=false, started=0;
+  const calls=[], hubCalls=[];
   const gamma={term:'Gamma',meaning:'Middle tones.',example:'Watch a face.'};
   const starter={id:'quick-start',label:'Make my first video',question:'How do I make my first video?',count:4,group:'Start here'};
-  const status={installed:false,unavailable:null,incomplete:false,work:null};
+  const status={installed:false,ready:false,available:true,enabled:false,revision:'1'};
   window.__TAURI_INTERNALS__={invoke:async (name,args)=>{
+    if(name==='hub_help'){
+      const req=args.request;
+      hubCalls.push(req);
+      switch(req.action){
+        case 'status':return {...status};
+        case 'access':status.enabled=req.enabled;return {...status};
+        case 'manage':status.ready=true;status.installed=true;return {opened:true};
+        case 'begin':return {ticket:String(++started)};
+        case 'poll':return req.ticket==='1'?{state:'pending'}:{state:'ready',choice:1};
+        case 'cancel':stopped=true;return {state:'cancelled'};
+        default:throw Error('Unexpected Hub action');
+      }
+    }
     if (name!=='help_request') throw Error('Help sent an editor command');
     const req=JSON.parse(args.request);
     calls.push(req);
-    if(req.action==='info') return {model,lessons:[starter],glossary:[{term:gamma.term,aliases:['midtones']}],licenseText:'full test terms',status};
-    if(req.action==='status') return status;
-    if(req.action==='install'){
-      if(req.licenseSha256!=='current') throw Error('Wrong license');
-      return new Promise((_,reject)=>{finish=reject});
-    }
-    if(req.action==='cancel'){stopped=true;finish('Cancelled.');return}
+    if(req.action==='info') return {lessons:[starter],glossary:[{term:gamma.term,aliases:['midtones']}]};
     if(req.action==='ask'){
       if(req.question.text==='Explain “Gamma”')return {mode:'guide',source:{id:'color',title:'Color grading',chapter:'Picture',passages:['Open Color.']},
         definition:gamma,excerpts:['Open Color.'],scopes:[],related:[],passageIds:[0],destinations:[]};
@@ -188,9 +194,10 @@ async function askStudio() {
           passageIds:[0],excerpts:['Choose Voiceover.'],hint:'Original selection',highlight:null,scopes:[],related:[],panel:'Tools',
           destinations:[{panel:'Tools',control:'voiceover',label:'Voiceover',instruction:'Set your start frame.'}]};
       }
-      if(counter++ && (req.question.previousTopic!=='trim-tools' || req.question.previousPassages[0]!==2)) throw Error('Lost follow-up');
+      if(counter++ && (req.question.previousTopic!=='trim-tools' || req.question.previousPassages[1]!==2)) throw Error('Lost follow-up');
       return {mode:'guide',source:{id:'trim-tools',title:'Trim',chapter:'Edit',passages:['First','Roll','Ripple']},
-        passageIds:[2],excerpts:['Ripple'],highlight:null,scopes:[],related:[],panel:'Tools'};
+        passageIds:[1,2],excerpts:['Roll','Ripple'],highlight:null,scopes:[],related:[],panel:'Tools',
+        selection:req.question.useModel?{question:req.question.text,candidates:['Roll','Ripple']}:undefined};
     }
     throw Error('Unexpected request');
   }};
@@ -198,23 +205,39 @@ async function askStudio() {
   try {
     root.render(<AskStudio onClose={()=>{}} onReveal={panel=>{opened=panel}}/>);
     await until(()=>document.querySelector('.ask-invite'),'Local model invitation');
-    if(!document.querySelector('.ask-invite').textContent.includes('1.10 GB'))throw Error('Model size missing');
     await click('Maybe later');
     await until(()=>!document.querySelector('.ask-invite'),'Dismissed model invitation');
-    await click('Add local AI');
-    const download=await until(()=>document.querySelector('.ask-setup .btn-primary'),'License screen');
-    if(!download.disabled || calls.some(q=>q.action!=='info')) throw Error('Download before opt-in');
-    document.querySelector('.ask-setup input').click();
-    await click('Download model');
-    await click('Cancel');
-    await until(()=>stopped&&!document.querySelector('.ask-progress'),'Download cancelled');
-    if(!download.disabled || document.querySelector('.ask-setup input').checked) throw Error('License decision retained');
+    await click('Local AI');
+    await until(()=>document.querySelector('.ask-setup')?.textContent.includes('1.1 GB'),'Hub setup');
+    if(document.querySelector('.ask-setup input') || hubCalls.some(q=>q.action!=='status'))throw Error('Requested access before setup');
+    await click('Set up in Neural Hub');
+    const opt=await until(()=>document.querySelector('.ask-setup input'),'Per-editor opt-in');
+    if(opt.checked || status.enabled)throw Error('Hub setup also enabled Studio');
+    opt.focus();
+    opt.click();
+    await until(()=>status.enabled && document.activeElement?.dataset.local==='access' &&
+      !document.activeElement.disabled,'Keyboard focus retained after per-editor setting');
     await click('Back to chat');
     for(const [i,q] of ['How do I ripple trim?', 'Where is that on Windows?'].entries()){
       type(document.querySelector('.ask-studio form input'),q);
       await click('Ask');
       await until(()=>document.querySelectorAll('.ask-reply h3').length===i+1,'Manual reply');
+      if(i===0){
+        await until(()=>started===1,'Hub model');
+        if(!document.querySelector('.ask-reply').textContent.includes('Ripple'))throw Error('Model blocked manual');
+        await click('Stop');
+        await until(()=>stopped&&!document.querySelector('.ask-progress'),'Model cancelled');
+      } else {
+        await until(()=>document.querySelector('article:last-child .ask-highlight')?.textContent==='Ripple','New highlight');
+        if(document.querySelector('article:first-child .ask-highlight'))throw Error('Rewrote earlier reply');
+      }
     }
+    if(hubCalls.filter(x=>x.action==='begin').some(x=>Object.keys(x.selection).sort().join()!=='candidates,question') ||
+         calls.some(x=>!['info','ask'].includes(x.action)))throw Error('Studio tried to manage its own model or send extra context');
+    await click('Local AI');
+    document.querySelector('.ask-setup input').click();
+    await until(()=>!status.enabled,'Turn off for this editor');
+    await click('Back to chat');
     await click('Open Tools');
     if(opened!=='Tools')throw Error('Wrong help destination');
 

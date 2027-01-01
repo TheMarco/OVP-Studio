@@ -22,7 +22,6 @@ final class OvpStudioAppDelegate: NSObject, NSApplicationDelegate {
             NSEvent.removeMonitor(m)
             keyMonitor = nil
         }
-        AskStudioModel.cancelOnExit()
         onTerminate?()
     }
 }

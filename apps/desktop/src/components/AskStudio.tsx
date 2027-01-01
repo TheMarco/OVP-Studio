@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { LocalHelp, mountLocalHelp, type Selection } from '../neuralHelp/localHelp.js';
 import { invoke } from '@tauri-apps/api/core';
 import type { HelpDestination, HelpWord } from './GuidedHelp';
 import './askStudio.css';
@@ -13,19 +14,15 @@ export interface HelpContext {
   locked: boolean;
   taskActive: boolean;
 }
-type Progress = { stage: 'verify' | 'answer' | 'download'; bytes: number };
-type Status = { installed: boolean; incomplete: boolean; unavailable: string | null; work: Progress | null };
 type Lesson = {id:string; group:string; label:string; question:string; count:number};
 type Entry = {term:string;aliases:string[]};
 type Info = {
   glossary?:Entry[];
   lessons?: Lesson[];
-  status: Status;
-  model: { name: string; bytes: number; license: string; licenseSha256: string; summary: string; licensor: string };
-  licenseText: string;
 };
 type Topic = { id: string; title: string; chapter: string; passages: string[] };
 export type Answer = {
+  selection?: Selection;
   definition?:HelpWord;
   destinations?:HelpDestination[];
   stepReply?:{title:string;button:string;waiting:boolean};
@@ -45,10 +42,13 @@ type Turn = { id: number; text: string; answer: Answer; context: string };
 export interface AskResume {
   turns:Turn[];
   text:string;
-  manual:boolean;
   inviteDismissed:boolean;
 }
-type Busy = 'ask' | 'install' | 'remove';
+function LocalSettings({model}:{model: LocalHelp}) {
+  const root=useRef<HTMLElement>(null);
+  useEffect(()=>mountLocalHelp(root.current!, model, 'OVP Studio'),[model]);
+  return <section className="ask-setup" ref={root}/>;
+}
 
 const request = <T,>(value: object) => invoke<T>('help_request', {request: JSON.stringify(value)});
 const empty: HelpContext = {projectOpen:false, onOriginal:false, selection:'none', locked:false, taskActive:false};
@@ -156,60 +156,40 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const waiting = useRef<Busy|null>(null);
-  const stopping = useRef(false);
+  const waiting = useRef(false);
+  const currentView = useRef(0);
+  const [model] = useState(()=>new LocalHelp(request=>invoke('hub_help',{request})));
+  const ai=useSyncExternalStore(model.subscribe,model.snapshot);
   const nextTurn = useRef((resume?.turns.at(-1)?.id??-1)+1);
   const [info,setInfo] = useState<Info>();
   const [turns,setTurns] = useState<Turn[]>(resume?.turns??[]);
   const [text,setText] = useState(resume?.text??'');
-  const [busy,setBusy] = useState<Busy|null>(null);
-  const [cancelled,setCancelled] = useState(false);
+  const [busy,setBusy] = useState(false);
   const [browsing,setBrowsing] = useState(false);
   const [setup,setSetup] = useState(false);
   const [inviteDismissed,setInviteDismissed] = useState(resume?.inviteDismissed??false);
-  const [accepted,setAccepted] = useState(false);
-  const [remove,setRemove] = useState(false);
-  const [manual,setManual] = useState(resume?.manual??false);
   const [problem,setProblem] = useState('');
   const [pending,setPending] = useState('');
-  const local = !!info?.status.installed && !info.status.unavailable && !manual;
-  const modelLabel = local ? 'LFM3 · On device' : info?.status.installed ? 'LFM3 · Off' :
-    info?.status.unavailable ? 'Model details' : info?.status.incomplete ? 'Download options' : 'Add local AI…';
-  const showInvite = info && !info.status.installed && !info.status.unavailable && !info.status.incomplete &&
-    !inviteDismissed && !busy && turns.length <= 1;
+  const showInvite = ai.status?.available && !ai.status.enabled && !inviteDismissed && !busy && turns.length <= 1;
   const contextKey = JSON.stringify(context);
-  const job = info?.status.work;
-
+  useEffect(()=>model.watch(),[model]);
+  useEffect(()=>{
+    currentView.current++;
+    model.cancel();
+  },[contextKey,model]);
   useEffect(()=>{
     const el=dialog.current!;
     let current=true;
     el.showModal();
     field.current?.focus();
     void request<Info>({action:'info',editor:'portable'}).then(v=>{if(current)setInfo(v)})
-      .catch(()=>{if(current)setProblem('Model settings are unavailable. You can still ask the manual.')});
+      .catch(()=>{if(current)setProblem('Couldn’t load the guide list. You can still search the manual.')});
     return ()=>{
       current=false;
-      if(waiting.current) void request({action:'cancel'}).catch(()=>{});
+      currentView.current++;
       el.close();
     };
   },[]);
-  useEffect(()=>{
-    if (!busy || busy==='remove') return;
-    let done=false;
-    let poll:ReturnType<typeof setTimeout>;
-    async function read() {
-      try {
-        const status=await request<Status>({action:'status'});
-        if(done) return;
-        setInfo(v=>v && {...v,status});
-        // A cancel may arrive before the background worker starts.
-        if(stopping.current && status.work) await request({action:'cancel'});
-      } catch { /* The operation itself reports any error. */ }
-      if(!done) poll=setTimeout(read,250);
-    }
-    void read();
-    return ()=>{done=true; clearTimeout(poll)};
-  },[busy]);
   useEffect(()=>{
     if(setup || browsing) {scroll.current?.scrollTo(0,0);return}
     const el=scroll.current;
@@ -220,16 +200,15 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
         : el.scrollHeight;
     }
     if(!busy) field.current?.focus({preventScroll:true});
-  },[turns,setup,busy,browsing]);
+  },[turns.at(-1)?.id,setup,busy,browsing]);
 
-  async function run(action: Busy, input='', aboutGuide=false) {
-    if (waiting.current || (action==='ask' && !input.trim())) return;
-    if (action==='install' && (!accepted || !info)) return;
-    waiting.current=action;
-    stopping.current=false;
-    setCancelled(false);setProblem('');setBusy(action);
+  async function ask(input:string, aboutGuide=false) {
+    if (waiting.current || !input.trim()) return;
+    waiting.current=true;
+    model.cancel();
+    const view=currentView.current;
+    setProblem('');setBusy(true);
     try {
-      if(action==='ask'){
         const question=input.trim();
         setPending(question);
         const previous=turns.at(-1)?.answer;
@@ -244,51 +223,42 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
           lesson:target.lesson, index:(target.offset??0)+index,
           state:pinned ? bookmark.preparation?'blocked':'guiding' : previous?.stepReply?'guiding':'reading'
         } : undefined;
-        const reply=await request<Answer>({action,question:{text:question,previousTopic,previousPassages,step,useModel:local,context:{...context,editor:'portable'}}});
-        const answer=reply.stepReply?.waiting ? {...reply,localHint:bookmark?.preparation} : reply;
-        if(!stopping.current) {
-          const id=nextTurn.current++;
-          setTurns(history=>[...history.slice(-9),{id,text:question,answer,context:contextKey}]);
-          if(!aboutGuide)setText('');
+        const reply=await request<Answer>({action:'ask',question:{text:question,previousTopic,previousPassages,step,useModel:model.enabled,context:{...context,editor:'portable'}}});
+        const {selection,...manual}=reply;
+        const answer=manual.stepReply?.waiting ? {...manual,localHint:bookmark?.preparation} : manual;
+        if (view!==currentView.current) return;
+        const id=nextTurn.current++;
+        setTurns(history=>[...history.slice(-9),{id,text:question,answer,context:contextKey}]);
+        if(!aboutGuide)setText('');
+        if(selection?.question===question && selection.candidates.length===answer.excerpts.length &&
+           selection.candidates.every((line,i)=>line===answer.excerpts[i])) {
+          model.choose(selection,highlight=>{
+            if(view!==currentView.current)return;
+            setTurns(history=>history.at(-1)?.id!==id ? history : history.map(turn=>turn.id===id ?
+              {...turn,answer:{...turn.answer,highlight,mode:'local'}} : turn));
+          });
         }
-      } else {
-        await request(action==='install'?{action,licenseSha256:info!.model.licenseSha256}:{action});
-        setManual(false);
-      }
     } catch(e) {
-      if(!stopping.current) setProblem(String(e));
+      if(view===currentView.current)setProblem(String(e));
     } finally {
       setPending('');
-      if(action!=='ask'){
-        setAccepted(false);setRemove(false);
-        await request<Info>({action:'info',editor:'portable'}).then(setInfo).catch(()=>setProblem('Reopen Ask Studio to refresh the model status.'));
-      } else {
-        setInfo(v=>v&&{...v,status:{...v.status,work:null}});
-      }
-      waiting.current=null;
-      setBusy(null);
+      waiting.current=false;
+      setBusy(false);
     }
   }
-  function stop(){
-    if(!waiting.current || waiting.current==='remove')return;
-    stopping.current=true;
-    setCancelled(true);
-    void request({action:'cancel'}).catch(e=>setProblem(String(e)));
-  }
   function close(){
-    if(waiting.current && !stopping.current) {stop();return}
+    currentView.current++;
+    model.cancel();
     onClose();
   }
   function toggleSetup(){
-    setInviteDismissed(true);setAccepted(false);setRemove(false);setSetup(!setup);setProblem('');
+    model.cancel();
+    setInviteDismissed(true);setSetup(!setup);setProblem('');
   }
   function reveal(panel:HelpPanel){
     if(waiting.current || !onReveal)return;
-    onReveal(panel);onClose();
+    onReveal(panel);close();
   }
-  const label=job?.stage==='verify'?'Verifying model':job?.stage==='download'?'Downloading model':
-    busy==='remove'?'Removing model':busy==='install'?'Starting download':local?'Choosing a passage':'Searching manual';
-
   return <dialog ref={dialog} className="ask-studio" aria-labelledby="ask-heading"
     onCancel={e=>{e.preventDefault();close()}}
     onClose={e=>{if(dialog.current && !e.currentTarget.open) onClose()}}>
@@ -297,10 +267,10 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
       {!setup && !!info?.lessons?.length && <button type="button" className="ask-link" disabled={!!busy}
         onClick={()=>setBrowsing(!browsing)}>{browsing?'Back to chat':'Guides'}</button>}
       {!setup && !browsing && <button className="ask-model" disabled={!!busy || !info} onClick={toggleSetup}>
-        {modelLabel}
+        {model.title}
       </button>}
       <button className="ask-link" onClick={()=>void invoke('open_editor_help').catch(e=>setProblem(String(e)))}>Manual ↗</button>
-      <button className="ask-close" aria-label="Close help" disabled={!!busy && !cancelled} onClick={close}>×</button>
+      <button className="ask-close" aria-label="Close help" onClick={close}>×</button>
     </header>
     {!browsing && !setup && bookmark && turns.length>0 && onGuide &&
       <div className="ask-resume">
@@ -309,84 +279,56 @@ export function AskStudio({context=empty, onClose, onReveal, onGuide, resume, bo
           {bookmark.target.lesson && <div className="ask-step-questions">
             {['Where is it?', 'Why this step?', 'What’s next?'].map(prompt=>
               <button className="ask-link" type="button" key={prompt} disabled={!!busy}
-                onClick={()=>void run('ask',prompt,true)}>{prompt}</button>)}
+                onClick={()=>void ask(prompt,true)}>{prompt}</button>)}
           </div>}
         </div>
         <button type="button" className="btn btn-sm" disabled={!!busy}
-          onClick={()=>{if(!waiting.current)onGuide(bookmark.target,{turns,text,manual,inviteDismissed},bookmark.index)}}>
+          onClick={()=>{if(!waiting.current)onGuide(bookmark.target,{turns,text,inviteDismissed},bookmark.index)}}>
           Resume guide</button>
       </div>}
     <div className="ask-scroll" ref={scroll}>
       {browsing && info?.lessons ? <Guides lessons={info.lessons} glossary={info.glossary} projectOpen={context.projectOpen}
-        choose={question=>{setBrowsing(false);void run('ask',question)}}/>
-        : setup && info ? <section className="ask-setup">
-        <span className="ask-caption">Optional · {(info.model.bytes/1e9).toFixed(2)} GB</span>
-        <h3>{info.model.name}</h3>
-        <p><strong>Already included.</strong> Search the manual offline, with no download.</p>
-        <p><strong>What local AI adds.</strong> LFM3 reads your question and picks a step from the matching page. You see the manual’s exact words. The model can pick the wrong step, so check the source if unsure.</p>
-        <p>Questions stay on this device. LFM3 uses disk space, memory and power. Answers can take longer. You can remove it anytime.</p>
-        {info.status.unavailable && <p role="status" className="ask-note">{info.status.unavailable}</p>}
-        {info.status.installed ? <>
-          <label><input type="checkbox" disabled={!!busy||!!info.status.unavailable} checked={!manual && !info.status.unavailable} onChange={e=>setManual(!e.target.checked)}/> Use LFM3 for this chat</label>
-          <p>Installed on this computer. Removing the model keeps the manual and your projects.</p>
-        </> : <p>Download directly from {info.model.licensor} on Hugging Face. Works offline after setup.</p>}
-        <h4>Who can use it?</h4>
-        <p>{info.model.summary}</p>
-        <details><summary>{info.model.license} · Full terms</summary>
-          <pre tabIndex={0}>{info.licenseText}</pre>
-        </details>
-        {info.status.incomplete && <p>An interrupted download is on disk. A new download starts from the beginning.</p>}
-        {!info.status.installed && !info.status.unavailable && <>
-          <label><input type="checkbox" checked={accepted} disabled={!!busy} onChange={e=>setAccepted(e.target.checked)}/>
-            I have read and accept the {info.model.license} and am eligible to use this model.</label>
-          <button className="btn btn-primary" disabled={!accepted||!!busy} onClick={()=>void run('install')}>Download model · {(info.model.bytes/1e9).toFixed(2)} GB</button>
-        </>}
-        {(info.status.installed || info.status.incomplete) && <div className="ask-remove">
-          {remove ? <><button className="btn" disabled={!!busy} onClick={()=>setRemove(false)}>Keep files</button>
-            <button className="btn btn-danger" disabled={!!busy} onClick={()=>void run('remove')}>Confirm removal</button></> :
-            <button className="btn" disabled={!!busy} onClick={()=>setRemove(true)}>{info.status.installed?'Remove model…':'Clear partial download…'}</button>}
-        </div>}
-      </section> : <>
+        choose={question=>{setBrowsing(false);void ask(question)}}/>
+        : setup ? <LocalSettings model={model}/> : <>
         {turns.length===0 && !busy && <section className="ask-welcome">
           <span className="ask-caption">Offline help · Read only</span>
           <h3>What would you like to make?</h3>
           <p>Describe what you want to do or browse Guides. Choose Show me in a project to follow along at each control.</p>
-          <div>{suggestions(context).map(q=><button type="button" key={q} onClick={()=>void run('ask',q)}>{q}<span aria-hidden>↗</span></button>)}</div>
+          <div>{suggestions(context).map(q=><button type="button" key={q} onClick={()=>void ask(q)}>{q}<span aria-hidden>↗</span></button>)}</div>
         </section>}
         <div role="log" aria-label="Help conversation" aria-live="polite">
           {turns.map((turn,i)=><article key={turn.id}>
             <p className="ask-question">{turn.text}</p>
             <Reply answer={turn.answer} current={turn.context===contextKey && i===turns.length-1 && !busy &&
               (!turn.answer.stepReply?.waiting || !!turn.answer.localHint && turn.answer.localHint===bookmark?.preparation)}
-              guide={onGuide && context.projectOpen && i===turns.length-1 && !busy ? target=>{if(!waiting.current)onGuide(target,{turns,text,manual,inviteDismissed})}:undefined}
+              guide={onGuide && context.projectOpen && i===turns.length-1 && !busy ? target=>{if(!waiting.current)onGuide(target,{turns,text,inviteDismissed})}:undefined}
               reveal={onReveal?reveal:undefined}/>
           </article>)}
           {pending && <p className="ask-question">{pending}</p>}
         </div>
         {showInvite && <aside className="ask-invite" aria-label="Optional on-device AI">
           <strong>Let AI help find the right step</strong>
-          <p>Manual search already works offline. Add LFM3 to pick a passage that fits your question, right on this device.</p>
+          <p>Neural Hub can highlight a relevant step in longer answers. Your question stays on this computer.</p>
           <div>
-            <button className="btn" onClick={toggleSetup}>Explore LFM3 · {(info.model.bytes/1e9).toFixed(2)} GB</button>
+            <button className="btn" onClick={toggleSetup}>Explore local AI…</button>
             <button className="ask-link" onClick={()=>setInviteDismissed(true)}>Maybe later</button>
           </div>
         </aside>}
       </>}
     </div>
     {problem && <div role="alert" className="ask-error">{problem}</div>}
-    {busy && <div className="ask-progress">
-      <span role="status">{cancelled?'Stopping…':label}</span>
-      {job && job.stage!=='answer' && info && <progress max={info.model.bytes} value={job.bytes} aria-label={label}/>}
-      {busy!=='remove' && <button onClick={stop} disabled={cancelled} className="btn">Cancel</button>}
+    {(busy || ai.choosing) && <div className="ask-progress">
+      <span role="status">{busy?'Searching the manual…':'Finding the best step on this computer…'}</span>
+      {ai.choosing && <button onClick={()=>model.cancel()} className="btn">Stop</button>}
     </div>}
     {browsing?<footer><button type="button" className="btn" onClick={()=>setBrowsing(false)}>Back to chat</button></footer>:setup?<footer><button className="btn" disabled={!!busy} onClick={toggleSetup}>Back to chat</button></footer>:
       <footer>
-        <form onSubmit={e=>{e.preventDefault();void run('ask',text)}}>
+        <form onSubmit={e=>{e.preventDefault();void ask(text)}}>
           <input type="text" autoComplete="off" spellCheck={false} ref={field} maxLength={500} aria-label="Ask a question" placeholder={turns.length?'Ask a follow-up…':'How do I…'} disabled={!!busy} value={text} onChange={e=>setText(e.target.value)}/>
           <button className="btn btn-primary" disabled={!text.trim()||!!busy}>Ask</button>
         </form>
         <div className="ask-meta"><span>Local to this device · Chat clears when closed</span>
-          {!!turns.length && <button disabled={!!busy} className="ask-link" onClick={()=>{setBookmark(undefined);setTurns([]);setText('');setProblem('')}}>Clear chat</button>}</div>
+          {!!turns.length && <button disabled={!!busy} className="ask-link" onClick={()=>{model.cancel();setBookmark(undefined);setTurns([]);setText('');setProblem('')}}>Clear chat</button>}</div>
       </footer>}
   </dialog>;
 }

@@ -649,3 +649,17 @@ range-export	I only want the first half minute
 range-export	I only want ten seconds from the middle
 range-export	I just need ten seconds at the end
 range-export	I only want the first minute or two
+local-help	Can I copy my Studio model into Neural Hub?
+local-help	I already downloaded the model. How do I share it with the other editors?
+local-help	How can I enable local AI in OVP Studio only?
+why-model	Can I use local help if Hub is closed?
+help-privacy	Can other editors see my Ask Studio chat?
+remove-model	What happens to my projects if I remove the shared model?
+clip-usage	Where else does this shot appear?
+remove-model	How do I remove the shared copy?
+remove-model	How do I reclaim space from the old Studio copy?
+remove-model	How do I cancel the download?
+remove-model	How do I stop the download?
+remove-model	Remove for all editors
+remove-model	How do I revoke an editor?
+remove-model	How do I turn off local AI in this editor?

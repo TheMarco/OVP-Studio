@@ -4,9 +4,9 @@ Start with the [0.10.0 source and notice index](releases/0.10.0/README.md) for t
 
 ## Ask Studio development builds
 
-[Runtime notices and model terms](ask-studio/README.md) are separate. The packaged GPL helper statically links MIT-licensed llama.cpp and ggml. The optional model has a separate license and is downloaded directly from Liquid AI on request. All search and reading features work without it. Keep weights, partial downloads and private model directories out of releases.
+Studio builds its [offline help](../crates/neural-help/LICENSE) and interactive guides from source. The separate Neural Hub companion owns model installation, runtime source and inference notices. Run `python3 scripts/test_release_notices.py` and verify each editor staging tree with `scripts/check_editor_payload.py`. Keep weights, partial downloads and both old and new inference helpers out of Studio packages.
 
-Build with `python3 scripts/help_runtime.py`. The matching source asset is the unchanged `llama.cpp-<commit>.tar.gz` in `target/help-runtime-source/`. Its SHA-256 must match [runtime.json](ask-studio/runtime.json). Run `python3 scripts/test_release_notices.py` and check the installed licenses with the platform checks below. Review any new static components and original notices when changing the runtime pin.
+When distributing the Hub-enabled preview, include the exact matching SDK source and its notices. Follow `licenses/help/README.md` in the matching Neural Hub checkout for the separate companion. [Studio’s notices](../THIRD_PARTY_NOTICES.md#ask-studio-development-builds) identify the contributors and optional model terms.
 
 ## Rust
 

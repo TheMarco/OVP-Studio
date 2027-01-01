@@ -8,6 +8,8 @@ This guide covers Studio 0.10.0. The downloadable 0.9.0 builds predate the Hub p
 
 The Mac pilot installer includes a required copy of Neural Hub. **OVP Studio → Manage Hub Connections…** opens the provider list. Installation grants no editing or network permissions.
 
+Ask Studio’s local AI setting is separate from MCP. Enabling it lets the editor ask Hub to highlight a manual passage. It grants agents no access to questions or projects and exposes no new MCP editing tool. A guide can reveal a control. The person using it still makes the edit.
+
 Only the person in Studio can accept an offer. The companion adds no agent tools or permissions. After acceptance, inspect the active grant and branch again and resolve the new asset with `media_list`. Use its asset ID for placement. Do not import it twice. For separately approved local files use the existing `media_import` and `media_import_status` sequence below. Pause, revocation and Original Cut protections still apply.
 
 ## Help and editing requests

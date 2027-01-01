@@ -34,7 +34,6 @@ struct GuidedHelp {
     let target: HelpDestination
     let turns: [HelpTurn]
     let draft: String
-    let manualOnly: Bool
     let inviteDismissed: Bool
 
     private(set) var index = 0
@@ -435,7 +434,6 @@ struct GuidedHelp {
         self.target = target
         turns = chat.turns
         draft = chat.text
-        manualOnly = chat.manualOnly
         inviteDismissed = chat.inviteDismissed
     }
 }

@@ -7,7 +7,6 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
-import help_runtime
 import release_docs as docs
 import verify_published_docs as public
 
@@ -62,22 +61,18 @@ class ReleaseDocs(unittest.TestCase):
         self.assertFalse(public.matches("help.zip", expected, archive("old", ZIP_STORED)))
         self.assertFalse(public.matches("help.zip", expected, b"not a zip"))
 
-    def test_published_runtime_source_must_match_the_package_pin(self):
+    def test_studio_release_needs_editor_source_without_a_separate_runtime(self):
         names = {"OVP-Studio-1.0.0-arm64.dmg", "OVP-Studio-1.0.0-windows-x64.zip",
                  "ovp-studio_1.0.0-1_amd64.deb", "OVP-Studio-1.0.0-source.tar.gz",
                  "SHA256SUMS", *(Path(file).name for file in public.DELIVERABLES)}
         data = dict(tag_name="v1.0.0", draft=False, body="Test",
                     assets=[dict(name=f, size=1, state="uploaded", browser_download_url=f) for f in names])
         with patch("subprocess.check_output", side_effect=lambda *_a, **_k: json.dumps(data)):
-            with self.assertRaisesRegex(SystemExit, "llama.cpp-"):
-                public.release("1.0.0")
-            source = dict(name=help_runtime.SOURCE_NAME, size=1, state="uploaded", digest="wrong")
-            data["assets"].append(source)
-            with self.assertRaisesRegex(SystemExit, "source archive digest"):
-                public.release("1.0.0")
-            source["digest"] = "sha256:" + help_runtime.RUNTIME["sha256"]
             assets, _ = public.release("1.0.0")
-            self.assertIn(help_runtime.SOURCE_NAME, assets)
+            self.assertEqual(assets.keys(), names)
+            data["assets"] = [f for f in data["assets"] if "source.tar.gz" not in f["name"]]
+            with self.assertRaisesRegex(SystemExit, "source.tar.gz"):
+                public.release("1.0.0")
 
     def test_release_needs_notes_and_downloads_even_for_a_preview(self):
         data = dict(tag_name="v1.0.0", draft=False, prerelease=True, body="", assets=[])

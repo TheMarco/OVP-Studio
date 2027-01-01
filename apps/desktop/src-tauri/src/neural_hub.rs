@@ -21,3 +21,8 @@ pub fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
 pub async fn intake(_: String, _: Option<String>) -> Result<(), String> {
     Err("Install a Neural Hub enabled build of this editor to continue.".into())
 }
+
+#[cfg(not(neural_hub))]
+pub async fn help(_: serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("Neural Hub is unavailable in this build. The Studio manual works offline.".into())
+}

@@ -22,15 +22,13 @@ struct VerifyAskStudio {
         }
         let chat = AskStudioModel()
         await chat.load()
-        guard let info = chat.info, !info.status.installed, !chat.useModel,
-              !info.licenseText.isEmpty, !chat.accepted else {
-            throw StudioError(message: chat.problem ?? "Expected an opt-in help model")
+        guard let info = chat.info, !chat.useModel else {
+            throw StudioError(message: chat.problem ?? "Expected offline help without a Hub connection")
         }
         precondition(info.lessons.first?.id == "quick-start")
         chat.toggleSetup()
-        chat.accepted = true
         chat.toggleSetup()
-        precondition(!chat.accepted && !chat.setup)
+        precondition(!chat.setup)
         await chat.ask("How do I ripple trim a shot?", context: HelpContext())
         guard let first = chat.turns.last?.answer, first.mode == "guide",
               first.source?.id == "trim-tools", first.panel == nil else {
@@ -366,7 +364,7 @@ struct VerifyAskStudio {
         chat.text = "Private text"
         chat.close()
         await chat.ask("How do I split a clip?", context: context)
-        precondition(chat.turns.isEmpty && chat.text.isEmpty && !chat.accepted)
-        print("Mac offline help, follow-up, license opt-in, recovery, navigation and dismissal passed")
+        precondition(chat.turns.isEmpty && chat.text.isEmpty)
+        print("Mac offline help, follow-up, recovery, navigation and dismissal passed")
     }
 }

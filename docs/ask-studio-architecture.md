@@ -1,34 +1,32 @@
 # Ask Studio architecture
 
-**Recommendation.** Share the local language model through Neural Hub. Ship a common help library inside each app, alongside the manual, lessons and controls for that version.
+**Shared help preview.** Studio answers from its own manual and lessons. Neural Hub manages the optional Liquid AI LFM3-1.7B model for the four creative editors. The first useful answer never waits for the model.
 
-A beginner asking “How do I do color grading?” needs to know **where to click, what to look for and when to stop**. Studio teaches all three offline. The model helps by picking a passage to emphasize.
+A beginner asking “How do I do color grading?” needs to know **where to click, what to look for and when to stop**. Studio teaches all three offline.
 
 ```text
-Current Studio preview
-  Question + small context  ->  Local search  ->  One manual topic
-                                                      |
-                                    Optional LFM3 passage selection
-                                                      |
-  User chooses Show me      <-  Sourced answer + authored destinations
-           |
-  App checks live state     ->  Highlight the control or a prerequisite
-           |
-  User makes the edit       ->  App checks again
+Question + small context → Local search → Answer and guide
+                                                 │
+                         ┌───────────────────────┴───────────────────────┐
+                     Show me                                  Optional local AI
+                         ↓                                              ↓
+              Check the live selection                      Hub picks an excerpt
+                         ↓                                              ↓
+        Highlight a control or prerequisite                Mark one paragraph
+                         ↓
+                 User makes the edit
 ```
 
-### What exists and what would change
+The two branches are independent. Highlighting a paragraph never changes a destination or moves a guide. Agent permissions stay separate.
 
-| Component | Studio Preview 5 | Proposed across apps |
-| --- | --- | --- |
-| Content | Built into `ovp-help` | Each app ships its own manual and lessons. |
-| Answers | Studio rules in Rust | Shared library with app-specific rules. |
-| Local AI | Studio installs the model and starts a helper. | Hub manages one verified copy per profile and revision, plus a local worker. |
-| Live guidance | SwiftUI and React check their own controls. | Each app owns its controls, prerequisites and edits. |
+| Component | Owner in this preview |
+| --- | --- |
+| Content and live state | Studio ships versioned instructions and checks the current controls. |
+| Retrieval | The [shared library](../crates/neural-help/src/lib.rs) runs inside the editor. [Studio’s adapter](../crates/ovp-help/src/lib.rs) adds video-specific intent and navigation rules. |
+| Installation and inference | Neural Hub verifies one shared copy and runs a local helper. Each editor opts in separately. |
+| Permissions and actions | Authenticated Hub peers can request only the model operations assigned to their role. The user makes each edit in the app. |
 
-**Design rule.** Help reveals controls. The user moves the slider or commits the edit. Agent permissions stay separate. Guides must work even when Hub, the model or the network is unavailable.
-
-**Scope.** [OVP Studio `2f671a9`](https://github.com/TheMarco/OVP-Studio/tree/2f671a95928eeeb98d2e20ce23b9c8df0d2feecc) is a development build after 0.9.0. Neural Hub 0.2.0 is a separate pilot. The shared inference service and SDK changes below are proposals.
+The 0.10.0 shared help work is a development preview. A standalone Studio build can search and guide without the Hub SDK. Earlier builds that kept a local model in Studio have a separate installation. Hub can copy and verify it after a new license decision.
 
 [Walkthrough](#from-a-question-to-a-control) · [Content](#the-content-pipeline) · [Search](#how-search-chooses-an-answer) · [Protocol](#the-studio-protocol) · [LLM](#the-local-language-model) · [UI](#guidance-in-the-editor) · [Hub](#what-belongs-in-neural-hub) · [Interface](#a-local-passage-selection-api) · [Second app](#adopting-help-in-another-app) · [Rollout](#verification-and-rollout)
 
@@ -84,7 +82,7 @@ The required `detail` field supplies **Why?** Here it explains why a white shirt
 
 ## How search chooses an answer
 
-Studio uses **extractive retrieval-augmented generation (RAG)**. The app finds and presents material written for the product. The optional model can narrow the selection. The current implementation uses lexical search and explicit rules, with no vector database or embedding service.
+Studio uses **extractive retrieval-augmented generation (RAG)**. The app finds and presents material written for the product. The optional model can highlight one displayed passage. The current implementation uses lexical search and explicit rules, with no vector database or embedding service.
 
 ### Routing and retrieval
 
@@ -92,7 +90,7 @@ Studio uses **extractive retrieval-augmented generation (RAG)**. The app finds a
 2. **Check the glossary and known intents.** Exact definition requests use the glossary. In an audio context, “What is gain?” can resolve to audio gain. Studio-specific rules also recognize common tasks, ambiguous requests and unsupported operations.
 3. **Rank the remaining questions.** Normalize words, handle selected typos and score the manual with BM25-style term frequency and document length. Titles, aliases, phrases, term rarity and the strongest passage affect the score. Short continuations can favor the previous topic.
 4. **Reject weak evidence.** The ranked path checks how much of the question matched. It returns at most three topics. The first supplies the answer. Up to two others appear as related reading. A miss produces an honest message and no destinations.
-5. **Assemble the answer.** Filter instructions by editor. Keep ordered procedures together where required. A selector can change the excerpt or highlighted passage. Separate rules map the topic and the user’s wording to zero, one or several guides.
+5. **Assemble the answer.** Filter instructions by editor. Keep ordered procedures together where required. A selector can change only the reading highlight. Separate rules map the topic and the user’s wording to zero, one or several guides.
 
 ### When guessing would be costly
 
@@ -145,36 +143,27 @@ The **source** is a manual topic. The **destination** is a path through the UI. 
 
 | Actions | Contract |
 | --- | --- |
-| `info` and `status` | Info returns the model manifest, license, status, lessons and glossary. Status reports availability and current work. |
-| `ask` | Returns evidence, hints, optional definitions and navigation choices. Optional fields include `previousTopic`, `previousPassages` and `step`. |
-| `install`, `remove`, `cancel` | Manage or stop local model work. Installation takes `licenseSha256`. These operations can change local model files. |
+| `info` | Returns lessons and glossary entries for the requested editor. |
+| `ask` | Returns evidence, hints, optional definitions and navigation choices. Optional fields include `previousTopic`, `previousPassages` and `step`. With `useModel` true, an eligible reply includes a bounded `selection` for the separate SDK. |
 
 The request limit is 16,384 bytes. The trimmed question must be nonempty, at most 2,048 bytes and free of NUL characters. The decoder rejects unknown fields. A search miss returns `unknown`. A malformed request returns an error.
 
 ## The local language model
 
-**Liquid AI’s LFM3-1.7B selects evidence.** The [local runtime](../crates/ovp-help/src/model.rs) is opt-in. Its choice can change a short answer or emphasize a line in a procedure. It cannot select another topic, supply instructions or specify a UI action.
-
 ### One constrained decision
 
-1. Rust chooses the topic and eligible passages first. It can answer directly for a step follow-up, a continuation, a recovery choice or a miss. Eligible calls with `useModel` enabled can offer up to 23 passages.
-2. Rust builds a fixed multiple-choice prompt from the question and those passages. A short-lived `ovp-help-model` process reads the verified model path, system instruction and prompt from a private pipe. The model sees the instruction and prompt. The path is used to open the weights.
-3. The C++ helper uses llama.cpp, a 4,096-token context and a grammar restricted to one allowed letter, from A through at most W. Rust independently validates that letter against the current candidates. The reader sees the corresponding authored text.
+1. Studio assembles the complete manual answer. An unknown question, recovery decision, step reply, continuation or single passage needs no model. An eligible `selection` contains the typed question and exactly the visible excerpts in order.
+2. After opt-in, the editor submits those two fields using Neural Hub’s local SDK. There is no project handle, selection metadata, previous chat or UI command in that request. Typed text can contain private information, so the user should leave it out.
+3. The [selection contract](../crates/neural-help/src/selection.rs) constructs a fixed multiple-choice prompt. Hub launches its bundled llama.cpp helper with the verified model. A grammar constrains output to one valid letter. Only a checked zero-based index returns to the editor.
+4. SwiftUI or React checks that the same turn is current before changing the highlight. A stop, new question or closed window discards late work. The original words, order, warnings, source and destinations survive every choice, timeout or failure.
 
-> **Hard limit.** If the right topic never reaches the model, the model cannot rescue the answer. Improve coverage in the manual and search tests before changing the model.
+For example, a poor model choice once hid the instruction to click the row of time numbers when a beginner asked how to move the playhead. The [regression checks](../crates/ovp-help/tests/selector.rs) now require the full instruction to survive a selection.
 
-### Install, run and recover
+### Installation and removal
 
-| Stage | Current Studio behavior |
-| --- | --- |
-| Install | Show the separate license and require explicit acceptance of its current digest. Check CPU support and helper availability. Download the pinned 1.10 GB Q4_K_M GGUF from Hugging Face over HTTPS to a partial file. |
-| Verify | Check size and SHA-256 before renaming the file. Before inference, check the model again and compare the installed license and manifest to the built-in copies. |
-| Run | Serialize work with a process guard and file lock. Each selection starts its own helper. The helper deadline is 75 seconds. Apple builds use Metal and the other supported builds use CPU inference. |
-| Recover | On model errors, show the manual match with a notice. An explicit cancellation stops the work. Removing the model leaves search and walkthroughs intact. |
+Open **Ask Studio → Local AI**. A compatible Hub can download the pinned model or verify a separate copy of the earlier Studio file. Both paths require a current license decision in the manager. Only a new download needs network access. The original file stays in place. Installation leaves each editor disabled until its own switch is turned on. The manager can revoke one editor or remove the shared copy after showing the affected editors.
 
-**Privacy.** Typed questions can contain private text. Inference stays local. Studio adds no media paths, project document or transcript to the prompt. Installation is a separate network operation.
-
-**Reuse review.** [`ovp-help`](../crates/ovp-help/Cargo.toml) and the [helper](../tools/help-runtime/main.cpp) carry GPL-3.0-or-later. Track the [runtime notices and source](../licenses/ask-studio/README.md) and [model terms](../licenses/ask-studio/model.json) separately. Review each app’s distribution plan before reusing code or weights.
+Studio ships the [GPL offline library](../crates/neural-help/LICENSE), UI adapters and guides. Hub owns the inference executable, third-party notices, model provenance and license handling. See the [distribution notes](../licenses/README.md) and [setup guide](../OVP-Developer-Kit-v5/Studio-Help.html#local-help). The model is never bundled in Studio.
 
 ## Guidance in the editor
 
@@ -213,48 +202,28 @@ The editor keeps up to ten turns in memory. To continue it can send a topic, pas
 
 ## What belongs in Neural Hub
 
-**Proposal for the suite.** Download each compatible model once. Keep retrieval in each app so its manual matches the installed controls and answers remain available when Hub is missing, old or busy.
+The broker owns the verified model, machine compatibility checks, per-editor consent, queue, cancellation and cleanup. No project-specific knowledge base goes in Hub. Each editor can ship a different version, retain its manual offline and validate controls without IPC. Keep both source trees at matching SDK revisions for the pilot.
 
-```text
-App A + its own library    <-->   Hub session A   \
-                                                   One local LFM3 worker
-App B + its own library    <-->   Hub session B   /
-```
+**Source map in the Neural Hub checkout**
 
-| Owner | Responsibilities | Boundary |
-| --- | --- | --- |
-| Neural Hub | Model installation, verification, terms, storage, scheduling and inference. | Receives one question and candidate text for a permitted request. Returns one choice. |
-| Shared library in each app | Index construction, ranking, answer structure, bookmarks, glossary matching, lesson validation and test utilities. | Runs offline. The app supplies its vocabulary, workflows and rules for ambiguous requests. |
-| Individual app | Manual, lesson content, native panels, live checks, chat state, undo behavior and accessibility. | Owns the document and all edits. Only this layer knows what is selected and visible right now. |
-
-### What Hub already provides
-
-The 0.2.0 pilot has an on-demand broker for the current user, enrolled app identities, a native client and a manager. The existing Studio pilot can review PNG and WAV offers. The Ask Studio preview is separate. **Neither currently routes help through Hub.**
-
-The pilot advertises `composer`, `stream` and `events` in `session.hello`. Keep OVP excluded from `calls.prepare` and `calls.commit`. Local help needs no provider account, media transfer, payment or agent permission.
-
-### One installation, independent choices
-
-- **Install once.** Hub owns a verified artifact per profile and content digest. Combine matching downloads. Honor Hub’s network setting. Verify the manifest and license for each revision.
-- **Enable per app.** Require acceptance of the pinned terms and a separate choice in each app. An opted-out editor sends no question to Hub. Distinguish “Turn off here” from “Remove for all apps” and name affected apps before removal.
-- **Keep work separate.** Reuse verified weights. Clear question-specific state between requests. Limit work per app and release memory when idle or under pressure.
-
-**Neural Hub sources** include `docs/HANDOFF.md`, `apps/hubd/src/main.rs`, `crates/hub-core/src/rpc.rs` and `crates/hub-client/src/lib.rs`.
+- `docs/Shared Help.md` describes the contract, build and tests.
+- `crates/neural-help` holds local retrieval and bounded selection. `scripts/sync-help.py` and `scripts/sync-web-help.py` check Studio’s pinned sources.
+- `apps/hubd/src/help.rs` and `model.rs` own the broker and runtime. `tools/help-runtime` and `licenses/help` contain the helper and source records.
+- `crates/hub-client/src/help.rs`, `bindings/swift` and `bindings/web` handle editor requests, cancellation and user controls.
 
 ## A local passage selection API
 
-**Proposal.** Advertise `help.select.v1` during setup. The SDK checks for that feature before sending text. Bind jobs to the verified peer and session. Reject caller-supplied app IDs, profile IDs and unknown fields.
+The SDK requires `help.select.v1` and checks `help.status` before sending a question. The authenticated peer determines the app. A request cannot choose a different identity, model file, cloud provider or system prompt.
 
-### Why the operation is asynchronous
-
-Today the Hub client waits up to **10 seconds** for an RPC reply, while Studio gives its model helper **75 seconds**. A synchronous call can time out during cold startup and block cancellation. Show the manual result immediately, hand off inference to a worker and keep the broker responsive.
-
-| Proposed method | Behavior |
+| Method | Behavior |
 | --- | --- |
-| `help.status` | Report readiness, supported revision and limits. Do not download anything. Offer model setup through a separate user action in the manager. |
-| `help.select` | Return a private job handle promptly or report busy. Release the database lock before inference. |
-| `help.result` | Poll by handle. Return pending, ready, cancelled, expired or failed. Set a deadline. Only ready includes a choice. |
-| `help.cancel` | Cancel by handle. Repeat cancellation safely. Discard requests and results on disconnect. |
+| `manager.open` with `view: help` | Open model settings. |
+| `help.status`, `help.access` | Report availability, revision and limits or change this editor’s preference. |
+| `help.select` | Submit one in-memory job and return a private handle promptly. |
+| `help.result`, `help.cancel` | Poll or cancel it on the same session. A ready result carries one choice. |
+| `help.info`, `help.install`, `help.stop`, `help.revoke`, `help.remove` | The manager controls terms, setup, revocation and removal. |
+
+The SDK uses a dedicated connection. Jobs run serially with a deadline. A disconnect retires that session’s work. Editor UI threads stay available for reading, cancelling and new questions. No text goes to the provider queue.
 
 ### Example input to help.select and output from help.result
 
@@ -272,7 +241,7 @@ Today the Hub client waits up to **10 seconds** for an RPC reply, while Studio g
 {"state": "ready", "choice": 1}
 ```
 
-**Hub** accepts a question up to 2,048 bytes and 1 to 23 candidates within the 32,768-byte helper input limit. Replace Studio’s hardcoded product name with a fixed, neutral prompt. Accept no prompt template from apps. Compare selections before and after changing the wording.
+**Hub** accepts a question up to 2,048 bytes and 1 to 23 candidates within the 32,768-byte helper input limit. The fixed prompt is the same across apps. The complete input limit includes the internal model path, delimiters and prompt.
 
 **The app** validates the zero-based choice against the original list. Discard late results if the question, document, guide or content revision changed. Never move the user to a new step on a reply.
 
@@ -280,9 +249,7 @@ Today the Hub client waits up to **10 seconds** for an RPC reply, while Studio g
 
 ## Adopting help in another app
 
-**Proposed first port.** Try one real task in Audacity Studio before extracting every Studio-specific rule. It exercises selection, different meanings of “gain” and a result the user can hear. The audio guide below is illustrative.
-
-> **“How do I make just this loud bit quieter?”** First ask the user to select the loud words and play the selection. If the intended scope is unclear, offer “Just these words” and “The whole track” separately.
+An audio editor illustrates the boundary. A request to “turn just these words down” needs a selection, an explanation of gain and an audible check. It requires no knowledge of video tracks. The example below describes the contract. The editor’s own guide pack is authoritative for labels.
 
 ### What the second app supplies
 
@@ -298,7 +265,7 @@ Today the Hub client waits up to **10 seconds** for an RPC reply, while Studio g
 
 Give the shared library a **content bundle**, **question**, **context flags** and optional **bookmark**. It returns a complete manual answer before calling an optional passage selector. Extract Studio-specific topic rules, such as `trim-choices`, into the Studio adapter. An audio editor should never need to implement video timeline logic.
 
-Give each bundle an app ID, build compatibility range, language, schema version and content revision. Validate every topic, control and prerequisite against each host during the build. Keep bookmarks scoped to the active app, document and content revision. Invalidate them when that scope changes.
+Give each bundle an app ID, exact app version, platform, language, schema version and content revision. Validate every topic, control and prerequisite against each host during the build. Keep bookmarks scoped to the active app, document and content revision. Invalidate them when that scope changes.
 
 **Where to draw the line.** NeuralChroma could teach white balance on an image. Neural Vektor could explain fill versus stroke. Even when the words overlap, each app searches its own content, supplies its own examples and highlights its own controls.
 
@@ -320,13 +287,10 @@ After editing help sources, regenerate with `python3 scripts/release_docs.py --r
 | --- | --- |
 | Search chooses the wrong task | [Retrieval tests](../crates/ovp-help/tests/retrieval.rs) require at least 92% first-choice matches and every expected topic in the first three. Keep [unanswerable questions](../crates/ovp-help/tests/unanswered.txt) separate. |
 | A correct answer opens the wrong control | Run the [answer](../crates/ovp-help/tests/answers.rs) and [follow-up](../crates/ovp-help/tests/follow_up.rs) fixtures. Verify the actual highlights with [SwiftUI](../apps/macos/scripts/verify_ask_studio.swift) and [WebKit](../apps/desktop/tests/webkit.jsx). |
-| The optional model makes help worse | Compare the same questions with and without the model. The [real-model check](../crates/ovp-help/src/model/tests.rs) is opt-in and uses an existing licensed GGUF and helper. Inspect incorrect answers and latency separately. |
+| The optional model makes help worse | Compare the same questions with and without the model. The opt-in `scripts/check-help-macos.sh` in Neural Hub takes `HUB_TEST_STUDIO` and `HUB_TEST_GGUF` and exercises the real Studio engine and licensed model. Inspect incorrect answers and latency separately. |
 
-### Proposed path to the suite
+### Before distributing a build
 
-1. **Separate selection.** Introduce a selector interface around Studio’s current helper. Preserve the manual path. Pin the current response examples as compatibility tests.
-2. **Try Hub with two apps.** Use an isolated profile. Verify one download, two independent opt-ins and no cross-app access to handles. Cancel one request while the other completes. Restart Hub mid-question and confirm both apps keep working.
-3. **Ship only after a usability check.** Give new users unfamiliar tasks without telling them the feature names. Record whether they reach the right control, complete the task and recover from a mistake. Keep new questions unseen until evaluation. Compare time to first useful instruction with and without AI.
-4. **Retain a way back.** Disable Hub selection independently of the content library. Keep the existing Studio installation intact during the pilot. Remove duplicate weights only with the user’s knowledge and agreement.
+Verify a manual answer with Hub stopped, one verified copy shared by all four editor identities, independent opt-ins and revocation, no cross-app access to handles, replacement after cancellation and a restart during a question. Preserve older installations during the trial. Give beginners unfamiliar tasks and check whether they find the control, finish the task and recover from a mistake. A valid highlight alone cannot measure usefulness.
 
 **Maintenance rule.** A changed control, name or workflow needs a matching help change and one realistic question. Known questions catch regressions. Unfamiliar tasks tell us how well we serve new users.

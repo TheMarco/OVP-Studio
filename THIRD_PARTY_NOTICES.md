@@ -20,9 +20,9 @@ The Mac build uses FreeType. Portions of this software are copyright © 2026 The
 
 ## Ask Studio development builds
 
-The optional local help feature is under development after 0.9.0. The `ovp-help-model` helper is GPL-3.0-or-later. It links the MIT-licensed llama.cpp and ggml runtime. [Source and attribution](licenses/ask-studio/README.md) cover the exact revision and the ggllm.cpp and YaRN contributions. Packaged copies include the original MIT notices under `licenses/ask-studio/` and the matching runtime source is a separate release asset.
+Studio includes the [neural-help library](crates/neural-help/LICENSE) and the portable local help controls from Neural Hub under GPL-3.0-or-later. The Hub-enabled preview also links the matching Hub client. Include these sources with any distribution. Neural Hub carries its own GPL helper, matching source information and MIT notices for llama.cpp, ggml, ggllm.cpp and YaRN. Studio packages contain no inference executable or model weights.
 
-Liquid AI, Inc. supplies the optional LFM3-1.7B model directly through [its Hugging Face repository](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF). Studio distributes no model weights. Read the [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE) before downloading. Its commercial terms apply separately from Studio’s GPL. The license and model manifest accompany the downloaded model. The packaged `licenses/ask-studio/` folder contains the same full license, model manifest and license guidance even when the model is absent.
+Liquid AI, Inc. supplies the optional LFM3-1.7B model through [its Hugging Face repository](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF). See the [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE). Its commercial terms apply separately from Studio’s GPL. Neural Hub presents the terms before download or copy and keeps the license and manifest with the shared file.
 
 ## Website demonstration
 
