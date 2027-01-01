@@ -1149,6 +1149,10 @@ function Editor({session, askOpen, openHelp, settings, closeSettings, onBusy, on
             Import Media
           </button>
           {client.isTauri && <details className="hub-menu"><summary className="btn btn-sm">Neural Hub</summary>
+            <button type="button" className="btn btn-sm" disabled={hubBusy}
+              onClick={() => void invoke('hub_connections').catch(error => notify('err', String(error)))}>
+              Manage Hub Connections…
+            </button>
             <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(false)}>Create in Neural Hub…</button>
             <button className="btn btn-sm" disabled={hubBusy || !project || exporting} onClick={() => void receiveHub(true)}>Import from Neural Hub…</button>
           </details>}

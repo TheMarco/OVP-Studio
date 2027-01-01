@@ -2201,6 +2201,7 @@ fn handoff_export(
 }
 
 pub fn run() {
+    neural_hub::check_connection_argument();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
@@ -2268,6 +2269,7 @@ pub fn run() {
             proxy_generate,
             proxy_mode,
             proxy_status,
+            neural_hub::hub_connections,
             hub_receive,
             hub_import,
             media_import,
