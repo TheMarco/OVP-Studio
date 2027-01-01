@@ -18,7 +18,7 @@ p,li{overflow-wrap:anywhere}
 <h1>OVP Studio 0.10.0</h1><p>Editor manual · Available offline</p>
 <div id="manual-search" hidden></div>
 <nav id="manual-topics" aria-label="Manual chapters"><a href="#start">Start a project</a>
-<a href="#ask-studio">Ask Studio in development builds</a>
+<a href="#ask-studio">Ask Studio</a>
 <a href="#cuts">Projects and alternate cuts</a>
 <a href="#media">Import and organize media</a>
 <a href="#creator">Choose a source range</a>
@@ -62,7 +62,7 @@ p,li{overflow-wrap:anywhere}
 <li><strong>Linux</strong> · On Ubuntu 24.04 x86-64, open a terminal in your downloads folder and run <code>sudo apt install ./ovp-studio_0.10.0-1_amd64.deb</code>. Use the exact filename of the package you downloaded.</li>
 </ul>
 <h3 id="whats-new">What’s new in 0.10.0?</h3>
-<p>The shared help preview adds <a href="#local-help">one optional local model in Neural Hub</a> with an independent switch for each editor. Studio can receive a PNG color card or a WAV reference tone from Neural Hub. Open <strong>OVP Studio → Manage Hub Connections…</strong> on Mac for provider setup. To <a href="#neural-hub">review a file</a>, open the intended project and cut first. Accepting copies it into the library. Add it to the timeline separately.</p>
+<p>The Mac suite adds <a href="#local-help">one optional local model in Neural Hub</a> with an independent switch for each editor. Studio can receive a PNG color card or a WAV reference tone from Neural Hub. Open <strong>OVP Studio → Manage Hub Connections…</strong> on Mac for provider setup. To <a href="#neural-hub">review a file</a>, open the intended project and cut first. Accepting copies it into the library. Add it to the timeline separately.</p>
 <p>Hub installation does not sign you into a provider or grant an agent permission to edit. If Hub is removed, you can still edit and export. Run the Mac installer again to restore the companion.</p>
 <h3 id="collaboration-release">Collaboration introduced in 0.9.0</h3>
 <p>In Studio 0.9.0 and later you can trim a picture while a connected agent adjusts the sound on the same timeline. You can also open the agent’s draft and watch it work. Both editors support these workflows.</p>
@@ -134,8 +134,8 @@ p,li{overflow-wrap:anywhere}
 <p>Try a new format on an <a href="#cuts">alternate cut</a> to keep both versions. Unlock locked tracks first. If another sequence uses this timeline, remove that reference first. If a shot would disappear, two keys would collide or media runs short, Studio leaves the edit unchanged.</p>
 </section>
 <section id="ask-studio">
-<h2>Ask Studio in development builds</h2>
-<p>Ask Studio is available in the Mac, Windows and Ubuntu development builds for the next release. In the public 0.9.0 release, open the editor manual and use its search box.</p>
+<h2>Ask Studio</h2>
+<p>Ask Studio comes with Studio 0.10.0 for Mac. If you use Studio 0.9.0, open the editor manual and use its search box.</p>
 <p>Choose <strong>Ask Studio</strong> on Recent Projects or in an open project. Press <strong>Command-J</strong> on Mac or <strong>F1</strong> on Windows and Ubuntu. On Mac you can also use <strong>Help → Ask Studio…</strong>. Type a question and press Return. Try “How do I do color grading?” and then “And on Windows?”</p>
 <p>New to editing? Open a project or choose <strong>Open Demo</strong> to practice. Open Ask Studio, type “I have no idea what to do” and choose <strong>Show me · Make my first video</strong>. If your project is empty, start with Import. If you already have a recording in Media, put it on the timeline. If there’s a clip on the timeline, start by watching it.</p>
 <p>To explore, choose <strong>Guides</strong>. Pick a task or switch to <strong>Glossary</strong> and type a word like “playhead”. Each <a href="#glossary">glossary entry</a> has an example. You can ask about a word directly, too.</p>
@@ -152,7 +152,7 @@ p,li{overflow-wrap:anywhere}
 <p>For example, after adjusting Tint, ask “What’s next?” to try Saturation. <strong>Show me this step</strong> moves the outline there. <strong>Resume guide</strong> takes you back to Tint. If you see <strong>Get ready</strong>, follow that instruction first. Studio can tell when a control needs a clip, but only you can decide how the picture looks.</p>
 <p>Use the numbered menu to jump to another step. <strong>Done</strong> ends the guide and clears the conversation. Switching projects or cuts also clears it. Some answers only have a source or a panel link.</p>
 <h3 id="ai-options">Where Studio uses AI</h3>
-<p>You can edit and export without AI. <a href="#ask-studio">Ask Studio</a> searches the manual locally. In the shared help preview, use the optional LFM3 model in Neural Hub if you want help picking a relevant passage. It cannot edit your project.</p>
+<p>You can edit and export without AI. <a href="#ask-studio">Ask Studio</a> searches the manual locally. On Mac, use the optional LFM3 model in Neural Hub if you want help picking a relevant passage. It cannot edit your project.</p>
 <p>To have an agent work on the timeline, choose <a href="#review">Connect Agent</a> and set access for a separate tool such as Claude or Codex. Review what that service can see before you connect. You don’t need LFM3 to use an editing agent.</p>
 <h3 id="talk-to-studio">Voice commands and typed instructions</h3>
 <p>Studio has no built-in voice commands. In the collaboration demo, the editor types a request in the connected agent’s chat. To edit the timeline that way, <a href="#review">connect your agent</a> and choose its permissions. The microphone in <a href="#voiceover">Voiceover</a> records audio for your film.</p>
@@ -165,10 +165,10 @@ p,li{overflow-wrap:anywhere}
 <p>Downloading the model is optional. Studio searches the manual on your device even if Neural Hub is closed or unavailable. Liquid AI’s LFM3-1.7B can then pick the passage that best fits your wording. It can help with a longer question or a section with several steps. If the manual lacks a topic, downloading a model cannot fill that gap.</p>
 <p>The shared copy uses about 1.10 GB of disk space for all four editors together. Running the model can take more time, memory and battery power. It can pick the wrong step. Check the source and keep using manual search whenever you prefer. <a href="#local-help">Set up LFM3</a> when you’re ready.</p>
 <h3 id="local-help">Set up the optional local model</h3>
-<p>These steps apply to the shared help preview. If your copy has no <strong>Local AI</strong> button, the built-in manual and interactive guides still work. On Windows and Ubuntu x86-64, the optional model needs SSE4.2, AVX, AVX2, FMA and F16C.</p>
+<p>These steps apply to Studio 0.10.0 with Neural Hub. If your copy has no <strong>Local AI</strong> button, the built-in manual and interactive guides still work. On Windows and Ubuntu x86-64, the optional model needs SSE4.2, AVX, AVX2, FMA and F16C.</p>
 <ol>
 <li>Open <strong>Ask Studio → Local AI</strong> and choose <strong>Set up in Neural Hub</strong>. If Hub is closed, open it, choose <strong>Local AI</strong> and return to Studio afterward. If the model is ready, skip to the last step.</li>
-<li>Choose one source. Already downloaded LFM3 in an earlier Studio preview? Choose <strong>Review &amp; copy from Studio</strong> if offered. Hub verifies a separate copy offline. The original stays in place. Allow another 1.10 GB.</li>
+<li>Choose one source. Already downloaded LFM3 in an earlier version of OVP Studio? Choose <strong>Review &amp; copy from Studio</strong> if offered. Hub verifies a separate copy offline. The original stays in place. Allow another 1.10 GB.</li>
 <li>If you need a new download instead, turn off <strong>Offline Mode</strong> in Hub Settings, then choose <strong>Review &amp; download</strong>. Hub gets Liquid AI’s LFM3-1.7B Q4_K_M directly from Hugging Face and verifies the file. You can switch Offline Mode back on after setup.</li>
 <li>For either option, read the full <a href="#help-license">LFM Open License v1.0</a>. If you agree and are eligible, tick the box and confirm the copy or download. This prepares one shared model. It leaves AI off in every editor.</li>
 <li>Return to <strong>Ask Studio → Local AI</strong>. Choose <strong>Check again</strong> if needed, then switch on <strong>Use local AI in OVP Studio</strong>. Choose <strong>Back to chat</strong> and ask a new question. The header shows <strong>Local AI · On</strong>. Your other editors keep their own settings.</li>
@@ -182,7 +182,7 @@ p,li{overflow-wrap:anywhere}
 <h3 id="remove-model">Disable or remove the help model</h3>
 <p>Open <strong>Ask Studio → Local AI</strong> and turn off <strong>Use local AI in OVP Studio</strong>. This keeps the model available to other editors. To revoke an editor from Hub, open <strong>Neural Hub → Local AI</strong> and choose <strong>Turn off</strong> next to its name. To stop a download or copy in progress, choose <strong>Cancel</strong> in <strong>Neural Hub → Local AI</strong>.</p>
 <p>To recover disk space, choose <strong>Remove model</strong> in Hub, review the list of affected editors, then choose <strong>Remove for all editors</strong>. If offered, remove an incomplete copy the same way. Projects, manuals and the earlier Studio download stay in place. After reinstalling the shared copy, enable it separately in each editor.</p>
-<p><strong>Reclaim space from an older Studio preview.</strong> Keep its copy if you still use that version. Otherwise, wait for Hub to finish verifying its copy or skip setup if you no longer want AI. Quit older Studio versions. In your file manager, move only the <code>LFM3-1.7B-Q4_K_M</code> folder below to the Trash or Recycle Bin. Leave the parent folder in place. The old preview will need another download to use local AI again.</p>
+<p><strong>Reclaim space from an older version of OVP Studio.</strong> Keep its copy if you still use that version. Otherwise, wait for Hub to finish verifying its copy or skip setup if you no longer want AI. Quit older Studio versions. In your file manager, move only the <code>LFM3-1.7B-Q4_K_M</code> folder below to the Trash or Recycle Bin. Leave the parent folder in place. The old preview will need another download to use local AI again.</p>
 <ul>
 <li>Mac — In Finder press Shift-Command-G and enter <code>~/Library/Application Support/OVP Studio/Ask Studio/LFM3-1.7B-Q4_K_M</code>.</li>
 <li>Windows — Paste <code>%LOCALAPPDATA%\OVP Studio\Ask Studio\LFM3-1.7B-Q4_K_M</code> into the File Explorer address bar.</li>
@@ -858,7 +858,7 @@ p,li{overflow-wrap:anywhere}
 </ul>
 <h3 id="component-credits">Libraries, fonts and build notices</h3>
 <p>Studio uses FFmpeg for media, OpenColorIO for color management, wgpu for portable rendering, SQLite for project history and Mark Reid’s pyaaf2 for AAF interchange. Thank you to the Manrope Project Authors and the FreeType Project for their typography work.</p>
-<p>In the shared help preview, Neural Hub runs llama.cpp and ggml and carries their notices. Liquid AI, Inc. provides the optional LFM3-1.7B download under the <a href="#help-license">LFM Open License v1.0</a>. Studio ships the offline manual and guides. No model files are bundled.</p>
+<p>On Mac, Neural Hub runs llama.cpp and ggml and carries their notices. Liquid AI, Inc. provides the optional LFM3-1.7B download under the <a href="#help-license">LFM Open License v1.0</a>. Studio ships the offline manual and guides. No model files are bundled.</p>
 <p>Choose <strong>About OVP Studio → Credits</strong> to find the project acknowledgements. See the <a href="https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub/licenses/releases/0.10.0">0.10.0 source and notice index</a> for build instructions and component records.</p>
 </section>
 

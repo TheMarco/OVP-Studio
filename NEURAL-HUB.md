@@ -1,12 +1,12 @@
 # OVP Studio 0.10.0 · Neural Creative Suite
 
-The [Hub integration](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) adds a shared Neural Hub menu and an offline guide. The [published 0.9.0 installers](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) keep their independent setup. The installers for this version are local only.
+The [Hub integration](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) adds a shared Neural Hub menu and an offline guide. The [published 0.9.0 installers](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) keep their independent setup. [Download the Mac installer](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.0/Install-OVP-Studio-0.10.0-macOS-arm64.zip) or open **Neural Hub → Apps** to install OVP Studio.
 
 [Neural Creative Suite](https://themarco.github.io/NeuralCreativeSuite/) · [All five manuals](https://themarco.github.io/NeuralCreativeSuite/#guides)
 
 ## Set up on Mac
 
-1. Back up your project and quit earlier versions. Use an Apple silicon Mac with macOS 27 or later for this local package. It has a development signature. Keep your regular installation.
+1. Back up your project and quit earlier versions. Use an Apple silicon Mac with macOS 27 or later. Apple has notarized the signed Mac installers.
 2. Open **Install OVP Studio**. Choose **Install Both** if Neural Hub is missing. Setup verifies and reuses a compatible Hub. Canceling the required step cancels the editor installation. The apps go in **Home → Applications → Neural Creative Suite**.
 3. In the application menu next to the Apple logo, choose **Manage Hub Connections…**. Pick **Connect…** beside any listed provider or **Add MCP Server** for your own endpoint. Hub starts offline and asks before going online. **Help → Neural Hub Help** opens the connection guide.
 4. Choose **Help → OVP Studio Help** for the editor manual. In the complete Mac kit, **All guides** opens any of the five manuals offline.
@@ -19,7 +19,7 @@ Choose **Help → Ask Studio…**, try “How do I do color grading?” and choo
 
 ## Compatibility and rollback
 
-The Hub keeps sign-ins for the current session. Connecting lets you inspect a provider’s tools. Only compatible actions appear in the editor. Existing accounts and paid actions remain in their original apps. To return to the published version, quit this version, open the regular editor and use your project backup. Leave Hub in place if another editor uses it. Rerun setup to repair a missing Hub.
+The Hub keeps sign-ins for the current session. Connecting lets you inspect a provider’s tools. Only compatible actions appear in the editor. Existing accounts and paid actions remain in their original apps. To return to the earlier version, quit this version, open the regular editor and use your project backup. Leave Hub in place if another editor uses it. Rerun setup to repair a missing Hub.
 
 The desktop source adds Hub media intake. Existing project files, agent permissions and V5 commands keep their current behavior. Windows and Linux require separate native builds. This kit contains Mac installers only.
 

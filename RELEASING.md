@@ -36,7 +36,7 @@ Run the [platform checks](.github/workflows/ci.yml) and [notice checks](licenses
 
 ## 3. Publish and verify
 
-Verify Ask Studio with Hub stopped first. Check a guide, a follow-up and a missed question. For the shared help preview, verify that the editor includes the matching SDK, records its exact source revision and contains no inference helper or model files. Use Neural Hub’s `scripts/check-help-macos.sh` with `HUB_TEST_STUDIO` pointing to this checkout, `HUB_TEST_ENGINE` to the built engine and `HUB_TEST_GGUF` to a separately licensed model. Check consent in one editor, cancellation, removal and continued offline answers. The companion has its own runtime, source and notice checks.
+Verify Ask Studio with Hub stopped first. Check a guide, a follow-up and a missed question. For the Mac suite, verify that the editor includes the matching SDK, records its exact source revision and contains no inference helper or model files. Use Neural Hub’s `scripts/check-help-macos.sh` with `HUB_TEST_STUDIO` pointing to this checkout, `HUB_TEST_ENGINE` to the built engine and `HUB_TEST_GGUF` to a separately licensed model. Check consent in one editor, cancellation, removal and continued offline answers. The companion has its own runtime, source and notice checks.
 
 For an authorized release, keep the tag, GitHub release notes and binaries on the verified revision. Attach the three installers, matching source archive, `SHA256SUMS`, the MCP guide, both sample ZIPs, offline help, developer kit and shader SDK from the candidate. Use the [Pages instructions](website/README.md#github-pages) to set all three installer URLs, deploy the default branch and wait for the deployment to finish.
 

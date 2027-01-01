@@ -6,11 +6,11 @@ OVP Studio saves Open Video Project documents as `.ovp` packages. The native App
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.
 
-**[What’s new in 0.10.0](#neural-hub-development-builds)** · [Watch the 32-second demo](https://themarco.github.io/OVP-Studio/#collaboration) · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
+**[What’s new in 0.10.0](#neural-hub-in-studio-0100)** · [Watch the 32-second demo](https://themarco.github.io/OVP-Studio/#collaboration) · [Motion walkthrough](https://themarco.github.io/OVP-Studio/manual/#motion) · [MCP guide for agents](OVP-Developer-Kit-v5/MCP-GUIDE.md)
 
 OVP Studio 0.10.0 connects to [Neural Hub](https://github.com/TheMarco/NeuralCreativeSuite). Open **OVP Studio → Manage Hub Connections…** on Mac. Create a color card or a reference tone and review the file on the selected cut. Media enters the project library only after you accept it. Your V5 project stays portable.
 
-The public downloads above still install Studio 0.9.0. The 0.10.0 Mac installer includes Hub and requires it during setup. Keep a backup of your project and close other copies of Studio first.
+[Download Studio 0.10.0 for Mac](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.0/Install-OVP-Studio-0.10.0-macOS-arm64.zip). Setup includes Neural Hub and installs it if needed. The earlier standalone downloads above install Studio 0.9.0. Keep a backup of your project and close other copies of Studio first.
 
 [Release notes, Mac setup and rollback](NEURAL-HUB.md)
 
@@ -54,9 +54,9 @@ ovp-check validate --package Film.ovp
 
 For a history transfer, add `--history` to the package command. On the receiving system, run `ovp project restore-package-history Film.ovp` before opening the copy. The [standalone SDK guide](OVP-Developer-Kit-v5/README.md) also covers semantic diff, three-way merge and loading a sequence by ID. A successful save reuses unchanged chunks and removes obsolete chunks after publishing the index. The journal keeps the edit history independently. A full `project.json` remains available for interchange.
 
-## In development after 0.9.0
+## Studio 0.10.0 for Mac
 
-These changes are in the development build. The public 0.9.0 download still uses the searchable editor manual. Existing V5 projects use the same format. Make a backup before trying a development build.
+The Mac suite includes these changes. Studio 0.9.0 still uses the searchable editor manual. Existing V5 projects use the same format. Back up your project before upgrading.
 
 - **New to editing?** Choose **Open Demo** to practice, or open a project and ask “I have no idea what to do.” Choose **Show me · Make my first video**. The guide starts with importing, placing a shot on the timeline or watching the edit, depending on what’s already there. It ends with making a movie you can share.
 - **Ask Studio** opens with Command-J on Mac or F1 on Windows and Ubuntu. Type a question like “How do I do color grading?” and check the source in the [offline manual](OVP-Developer-Kit-v5/Studio-Help.html#ask-studio). Choose **Guides** to browse tasks, or **Show me** in an answer to find the control in your editor. **Ask about this** keeps your place while you ask “Where is it?” or “What’s next?” Choose **Resume guide** to return. **Done** clears the chat and ends the guide.
@@ -64,7 +64,7 @@ These changes are in the development build. The public 0.9.0 download still uses
 - **A first color grade** starts with Temp, Tint, Saturation and Contrast, then shows how to adjust shadows, middle tones and highlights and check the whole shot. If whites already look natural, skip Temp and Tint. Use **Next** and **Previous** to move the outline without changing the picture. On Mac, **Close** on the color panel or **Edit** at the top hides the controls and keeps your grade.
 - **Mac Media Pool** opens in Grid and remembers your choice of Grid, List or Details. Drag a thumbnail or filename onto an empty stretch of track. Check both outlines for a take with sound. A blocked drop leaves the existing clips in place. **+** still appends. The beginning of a short timeline now lines up with the zero mark on the ruler.
 
-The manual works offline immediately. In the shared help preview, choose **Ask Studio → Local AI → Set up in Neural Hub** to add Liquid AI’s optional LFM3-1.7B. Review [the separate terms](OVP-Developer-Kit-v5/Studio-Help.html#help-license) first. Copy an existing Studio download or download about 1.10 GB once. The original stays in place. Return to **Local AI** and switch on **Use local AI in OVP Studio**. Each editor asks separately.
+The manual works offline immediately. On Mac, choose **Ask Studio → Local AI → Set up in Neural Hub** to add Liquid AI’s optional LFM3-1.7B. Review [the separate terms](OVP-Developer-Kit-v5/Studio-Help.html#help-license) first. Copy an existing Studio download or download about 1.10 GB once. The original stays in place. Return to **Local AI** and switch on **Use local AI in OVP Studio**. Each editor asks separately.
 
 While a guide is open, choose **Stuck?** for a check you can make at that control. You can also choose **Ask about this** and type “That didn’t work” without losing your place. Try it on a demo clip before changing a project.
 
@@ -181,11 +181,11 @@ The journal and pairing IDs live in the OS application data directory under `OVP
 
 When a file changes outside Studio, use **File → Review Project File…**. Inspect the changes, apply to the Original Cut, create an alternate cut, restore the journal version or retry a pending save. For CLI-managed projects, inspect external changes with `ovp project external DIR`. For a decision, pass `--action import|branch|restore|retry` plus the reviewed `--digest` and `--revision`. A changed file or head requires a fresh review. A committed edit can have a pending portable save. Check that the file is current before sharing it.
 
-## Neural Hub development builds
+## Neural Hub in Studio 0.10.0
 
 A build linked with the Neural Hub SDK can request a PNG color card or WAV reference tone. On Mac choose **Create in Neural Hub…** from the File menu. On Windows and Linux use **Neural Hub**. To receive a pending offer, choose **Import from Neural Hub…**. Review the destination project and cut before accepting. The editor copies the media into the project. Place it on the timeline separately.
 
-The Mac installer requires Neural Hub and automatically registers this editor. Use **OVP Studio → Manage Hub Connections…** to open the shared provider list. The published downloads still install Studio 0.9.0. Studio opens, edits and exports local projects with Hub unavailable. V5 project files, agent pairing and cut permissions stay intact.
+The Mac installer requires Neural Hub and automatically registers this editor. Use **OVP Studio → Manage Hub Connections…** to open the shared provider list. The standalone installers remain available for Studio 0.9.0. Studio opens, edits and exports local projects with Hub unavailable. V5 project files, agent pairing and cut permissions stay intact.
 
 ## Pair an agent
 
@@ -324,7 +324,7 @@ Open **About OVP Studio → Credits** in either editor. The [0.10.0 source index
 
 ### Libraries and test material
 
-The shared help preview uses Neural Hub’s optional llama.cpp and ggml runtime. Liquid AI supplies the separate LFM3-1.7B download. [Help credits and terms](THIRD_PARTY_NOTICES.md#ask-studio-development-builds) cover both.
+The Mac suite uses Neural Hub’s optional llama.cpp and ggml runtime. Liquid AI supplies the separate LFM3-1.7B download. [Help credits and terms](THIRD_PARTY_NOTICES.md#ask-studio-development-builds) cover both.
 
 Thank you to the ArtCraft Team and the contributors to [FilmCraft](https://github.com/storytold/filmcraft) and [craft-libs](https://github.com/storytold/craft-libs) for sharing their work.
 

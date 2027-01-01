@@ -21,9 +21,9 @@ Agents can check which edits are available, compare rendered frames across cuts 
 
 There are limits. You can watch an agent work in its own draft. Opening a different alternate can pause its access. Studio handles recording. Agents can export new movies only to the project’s Exports folder. Some analysis tools require optional local models. The [editor manual](https://themarco.github.io/OVP-Studio/manual/) covers the controls on each platform.
 
-## In development after 0.9.0
+## Studio 0.10.0 for Mac
 
-Ask Studio finds steps in the bundled manual and can point to a specific control. Try a first grade by moving the highlight from Temp to Tint, Saturation and Contrast. Manual search works offline. In the shared help preview, Neural Hub manages one optional LFM3 installation. Each editor asks independently before using it to highlight a passage. The manual and guides work with Hub stopped. On Mac, the Media Pool now has Grid, List and Details views and can place a take on empty tracks without overwriting existing clips.
+Ask Studio finds steps in the bundled manual and can point to a specific control. Try a first grade by moving the highlight from Temp to Tint, Saturation and Contrast. Manual search works offline. On Mac, Neural Hub manages one optional LFM3 installation. Each editor asks independently before using it to highlight a passage. The manual and guides work with Hub stopped. On Mac, the Media Pool now has Grid, List and Details views and can place a take on empty tracks without overwriting existing clips.
 
 The next release checks include working through a first edit without prior editing vocabulary, trying the same help questions with and without the model and verifying linked media placement on short timelines.
 
