@@ -55,7 +55,7 @@ install_name_tool -add_rpath "@loader_path" "${APP_BUNDLE}/Contents/Frameworks/l
 if [ "${BUNDLE_FFMPEG}" = "1" ]; then
     echo "==> [4/5] Bundling non-system FFmpeg & codec dylibs into Contents/Frameworks..."
     python3 - "${APP_BUNDLE}" << 'PYBUNDLE'
-import json, os, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 app = sys.argv[1]
@@ -63,6 +63,29 @@ fw_dir = os.path.join(app, "Contents", "Frameworks")
 macos_dir = os.path.join(app, "Contents", "MacOS")
 resources = Path(app, "Contents", "Resources")
 provenance = {}
+# Allow exact, locally installed library files when Homebrew's active bottle
+# targets a newer macOS than FFmpeg. Never change the user's Homebrew links.
+overrides = {}
+for value in filter(None, os.getenv("OVP_RUNTIME_LIBRARIES", "").split(os.pathsep)):
+    source = Path(value)
+    if (not source.is_absolute() or not source.is_file() or source.suffix != ".dylib"
+            or source.name in overrides or source.is_symlink()
+            or not any(parent.name == "Cellar" for parent in source.parents)):
+        raise SystemExit(f"Expected a unique Homebrew library file for {source.name}.")
+    overrides[source.name] = str(source)
+
+def check_compatibility(binary, base, selected):
+    def versions(filename):
+        listing = subprocess.check_output(["otool", "-arch", "arm64", "-L", filename], text=True)
+        for entry in listing.splitlines()[1:]:
+            name, _, version = entry.strip().partition(" (compatibility version ")
+            if os.path.basename(name) == base:
+                parts = re.fullmatch(r"([\d.]+), current version ([\d.]+)\)", version)
+                if parts:
+                    return tuple(tuple(map(int, v.split("."))) for v in parts.groups())
+        raise SystemExit(f"Cannot verify the compatibility of {base}.")
+    if versions(binary)[0] > versions(selected)[1]:
+        raise SystemExit(f"{base} is too old for {os.path.basename(binary)}.")
 
 def record_origin(dst, source):
     # Only record package metadata. Never copy local receipt files or build paths.
@@ -143,11 +166,13 @@ while queue:
     for dep in deps:
         base = os.path.basename(dep)
         dst = os.path.join(fw_dir, base)
+        if base in overrides:
+            check_compatibility(cur, base, overrides[base])
         if not os.path.exists(dst):
             source = dep
             if dep.startswith("@rpath/"):
                 source = os.path.join(origins.get(cur, fw_dir), base)
-            real = resolve_real(source)
+            real = resolve_real(overrides.get(base, source))
             if not real:
                 raise SystemExit("Missing library: "+dep)
             origins[dst] = os.path.dirname(real)
@@ -161,6 +186,10 @@ while queue:
         if dep.startswith("@rpath/"):
             continue
         subprocess.run(["install_name_tool", "-change", dep, f"@rpath/{base}", cur], check=True, stderr=subprocess.DEVNULL)
+
+for name in overrides:
+    if os.path.join(fw_dir, name) not in origins:
+        raise SystemExit(f"Unreferenced library override for {name}.")
 
 # Retained absolute runpaths make a bundle depend on the build host.
 def absolute_rpaths(binary):
@@ -217,7 +246,7 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'EOF'
     <key>CFBundleShortVersionString</key>
     <string>0.10.0</string>
     <key>CFBundleVersion</key>
-    <string>15</string>
+    <string>16</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

@@ -86,6 +86,8 @@ apps/macos/scripts/package_dmg.sh
 open "apps/macos/dist/OVP Studio.app"
 ```
 
+Use `OVP_RUNTIME_LIBRARIES` only to select specific compatible Homebrew files when the active libraries target a newer macOS than FFmpeg. Supply absolute paths to the versioned dylib files separated by a colon. The builder checks the requested library versions and records the origins of the selected files with the app’s notices. The system Homebrew configuration stays unchanged.
+
 The script builds the app, CLI, `ovp-check` validator, MCP adapter and engine, bundles FFmpeg and FFprobe, rewrites their library paths, signs the app locally and verifies the disk image. The output is in `apps/macos/dist/`. For the app alone, run `apps/macos/scripts/build_app.sh`. Local builds use ad hoc signing by default. For repeated Mac builds, set `OVP_PREVIEW_SIGNING_IDENTITY` to the same Apple signing identity on each build so Keychain can recognize the app across rebuilds. The separate [notarization script](apps/macos/scripts/notarize_dmg.sh) uses `APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` to sign the nested binaries and submit the app and disk image separately. It staples each ticket and checks Gatekeeper acceptance.
 
 ## Build the desktop packages
