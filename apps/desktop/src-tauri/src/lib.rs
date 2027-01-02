@@ -2216,6 +2216,16 @@ fn handoff_export(
 
 pub fn run() {
     neural_hub::check_connection_argument();
+    #[cfg(neural_hub)]
+    {
+        // The registered editor owns Hub access. The stdio relay stays unprivileged.
+        unsafe extern "C" {
+            fn hub_agent_call(input: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+            fn hub_string_free(reply: *mut std::ffi::c_char);
+            fn hub_intake(id: *const std::ffi::c_char, receipt: *const std::ffi::c_char) -> bool;
+        }
+        unsafe { ovp_mcp::studio::hub::install(hub_agent_call, hub_string_free, hub_intake) }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())

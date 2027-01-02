@@ -2,6 +2,9 @@
 
 [Source 0.10.0](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) · [Website](https://themarco.github.io/OVP-Studio/) · [Download 0.9.0](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) · [Roadmap](ROADMAP.md) · [Manual](https://themarco.github.io/OVP-Studio/manual/) · [OVP format](https://themarco.github.io/OVP-Studio/format/) · [Developer kit](https://themarco.github.io/OVP-Studio/files/OVP-Developer-Kit-v5.zip) · [Credits](#open-source-credits)
 
+**Windows and Linux suite 0.2.7, Studio build 3** · Pair an agent with the open project to request media from connected providers through Neural Hub. Review paid requests in Hub. Verified results import automatically for Trusted and Autonomous agents. Supervised imports require review. [See the workflow](OVP-Developer-Kit-v5/MCP-GUIDE.md#agent-generation-through-neural-hub-suite-027).
+
+
 OVP Studio saves Open Video Project documents as `.ovp` packages. The native Apple Silicon editor, Tauri desktop client, CLI and local MCP adapter share a Rust reducer and SQLite history. See the [format specification](OVP-Developer-Kit-v5/OVP-Architecture-v5.md) for the JSON representation and editing rules.
 
 Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in your browser. To try it in Studio, download the [North Atlantic sample project](https://themarco.github.io/OVP-Studio/assets/north-atlantic.zip), unzip it and open `North Atlantic.ovp`.

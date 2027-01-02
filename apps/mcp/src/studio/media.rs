@@ -1,4 +1,4 @@
-//! Each batch needs either a local decision or a folder the editor approved.
+//! Review local batches outside approved folders. Verified Hub results use the editor access mode.
 use super::*;
 use ovp_format::{media_path, Asset, Operation};
 use std::{collections::BTreeSet, path::Component};
@@ -122,6 +122,7 @@ pub(super) struct Import {
     client: Client,
     branch: String,
     automatic: bool,
+    hub_offer: Option<String>,
     files: Vec<String>,
     deadline: Instant,
     state: State,
@@ -174,6 +175,7 @@ impl ProjectAccess {
         pairing: &str,
         grant: &Grant,
         req: &Value,
+        hub_offer: Option<String>,
     ) -> Option<Value> {
         let params = &req["params"];
         let name = params["name"].as_str()?;
@@ -248,7 +250,10 @@ impl ProjectAccess {
                 .iter()
                 .find(|j| j.pairing == pairing && !matches!(j.state, State::Finished(_)))
             {
-                return if job.files == batch.files && job.branch == batch.branch_id {
+                return if job.files == batch.files
+                    && job.branch == batch.branch_id
+                    && job.hub_offer == hub_offer
+                {
                     Ok(job.status())
                 } else {
                     Err(invalid(
@@ -264,7 +269,7 @@ impl ProjectAccess {
                     .ok_or_else(|| invalid("Too many pending imports."))?;
                 d.imports.remove(pos);
             }
-            let automatic = approved_files(&current, &batch.files);
+            let automatic = automatic_import(&current, &batch.files, hub_offer.as_deref());
             let job = Import {
                 id: format!("import_{}", uuid::Uuid::new_v4().simple()),
                 pairing: pairing.into(),
@@ -272,6 +277,7 @@ impl ProjectAccess {
                 client: client.clone(),
                 branch: batch.branch_id,
                 automatic,
+                hub_offer,
                 files: batch.files,
                 deadline: Instant::now() + Duration::from_secs(300),
                 state: if automatic {
@@ -341,9 +347,18 @@ impl ProjectAccess {
     }
 }
 
-fn approved_files(grant: &Grant, files: &[String]) -> bool {
-    if grant.access_mode() == AccessMode::Supervised {
+fn automatic_import(grant: &Grant, files: &[String], hub_offer: Option<&str>) -> bool {
+    if !matches!(
+        grant.access_mode(),
+        AccessMode::Trusted | AccessMode::Autonomous
+    ) {
         return false;
+    }
+    // Only hub_tool supplies this handle, after validating the job and getting
+    // its single path from the SDK. The worker revalidates it before commit.
+    // A media_import argument or a path inside the inbox never grants access.
+    if let Some(offer) = hub_offer {
+        return files.len() == 1 && !offer.is_empty();
     }
     let Some(folder) = grant
         .access
@@ -481,7 +496,7 @@ pub(super) fn local_folder(root: &Path, name: &str) -> OvpResult<PathBuf> {
 
 impl ProjectAccess {
     fn import_files(&self, host: &ipc::DesktopHost, id: &str) -> OvpResult<Value> {
-        let (pairing, binding, branch, files, automatic, activity) = {
+        let (pairing, binding, branch, files, automatic, activity, hub_offer) = {
             let d = self.decisions.lock().unwrap();
             let job = d.imports.iter().find(|j| j.id == id).ok_or_else(stale)?;
             (
@@ -491,6 +506,7 @@ impl ProjectAccess {
                 job.files.clone(),
                 job.automatic,
                 job.activity.clone(),
+                job.hub_offer.clone(),
             )
         };
         let grant = host
@@ -505,7 +521,7 @@ impl ProjectAccess {
             host.session.check_import(&grant, &activity)
         };
         check_import()?;
-        if automatic && !approved_files(&grant, &files) {
+        if automatic && !automatic_import(&grant, &files, hub_offer.as_deref()) {
             return Err(stale());
         }
         let head = host.session.preview_head(&grant, &branch)?;
@@ -589,6 +605,12 @@ impl ProjectAccess {
             });
         }
         check_import()?;
+        if hub_offer
+            .as_ref()
+            .is_some_and(|offer| !hub::intake(offer, None))
+        {
+            return Err(stale());
+        }
         let added = operations.len();
         for (hash, index) in indices {
             ovp_suite::media_import::publish_index(&root, &hash, &index)?;
@@ -620,8 +642,11 @@ impl ProjectAccess {
             let _ = batch.keep();
             receipt.revision
         };
-        Ok(
-            json!({"status":"complete","projectId":head.project_id,"revision":revision,"branchId":branch,"added":added,"assets":assets}),
-        )
+        drop(d);
+        let mut reply = json!({"status":"complete","projectId":head.project_id,"revision":revision,"branchId":branch,"added":added,"assets":assets});
+        if let Some(offer) = hub_offer {
+            reply["hubAcknowledged"] = json!(hub::intake(&offer, Some(id)));
+        }
+        Ok(reply)
     }
 }
