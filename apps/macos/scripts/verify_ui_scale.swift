@@ -22,6 +22,11 @@ struct StudioUIBench {
     @MainActor
     static func main() {
         do {
+            if CommandLine.arguments.contains("--agent-import") {
+                verifyAgentImport()
+                print("Import dismissal, next-request handling and same-name access rows passed")
+                return
+            }
             if CommandLine.arguments.contains("--collaboration") {
                 // A 1728 pt window leaves a 1512 pt canvas after the track headers.
                 precondition(timelineContentWidth(viewport: 1512, frames: 184, pixelsPerFrame: 3.6) == 1512)
@@ -46,6 +51,39 @@ struct StudioUIBench {
             try run()
         }
         catch { fputs("UI scale check failed: \(error)\n", stderr); exit(1) }
+    }
+
+    @MainActor
+    static func verifyAgentImport() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        let store = StudioStore()
+        let file = AgentRequest(id: "file", name: "Test", launcher: "app", project: "Film", files: ["a.mov"])
+        let next = AgentRequest(id: "next", name: "Test", launcher: "app", project: "Film", files: ["b.mov"])
+        store.updateAgentRequests([file])
+        precondition(store.showPairingSheet)
+        store.updateAgentRequests([next], completingImport: file.id)
+        precondition(store.showPairingSheet && store.agentRequests == [next])
+        store.updateAgentRequests([], completingImport: next.id)
+        precondition(!store.showPairingSheet && store.agentRequests.isEmpty)
+        // A manually opened setup page with no work must stay open.
+        store.showPairingSheet = true
+        store.updateAgentRequests([])
+        precondition(store.showPairingSheet)
+
+        func grant(_ id: String, _ actor: String) -> GrantModel {
+            GrantModel(pairingId: id, pending: false, desktopClient: id, actor: actor,
+                       projectId: "Film", allowedBranches: ["main"], capabilities: [],
+                       expiresAt: "", revoked: false)
+        }
+        let a = grant("abcdef123", "agent_Test_A")
+        let b = grant("abcdef987", "agent_Test_B")
+        let c = grant("123456789", "agent_Other_C")
+        precondition(a.connectionTag(in: [a,b,c]) == "ABCDEF1")
+        precondition(b.connectionTag(in: [b,a,c]) == "ABCDEF9")
+        precondition(c.connectionTag(in: [a,b,c]) == nil)
+        precondition(a.connectionTag(in: [a,c]) == nil)
     }
 
     @MainActor

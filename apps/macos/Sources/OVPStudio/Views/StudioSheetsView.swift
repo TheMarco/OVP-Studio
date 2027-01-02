@@ -367,6 +367,11 @@ struct PairingSheetView: View {
                     Text(accessMode.blurb).font(.caption).foregroundStyle(StudioTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if accessMode != .supervised {
+                        #if canImport(NeuralHub)
+                        Text("Verified Neural Hub results import automatically. Paid requests still need your approval in Hub.")
+                            .font(.caption).foregroundStyle(StudioTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        #endif
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Media folder (optional)").font(.system(size: 11, weight: .semibold)).foregroundStyle(StudioTheme.textSecondary)
                             if let folder = mediaFolder {
@@ -526,11 +531,24 @@ struct PairingSheetView: View {
     }
 
     private func grantRow(_ grant: GrantModel) -> some View {
-        HStack {
+        let tag = grant.connectionTag(in: store.grants)
+        return HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(grant.displayName).fontWeight(.medium).lineLimit(1)
-                Text(grant.accessSummary).font(.caption).foregroundStyle(StudioTheme.textSecondary).lineLimit(1)
-                    .help(grant.effectiveFolder.map { "Media folder: " + $0 } ?? grant.effectiveMode.title)
+                HStack(spacing: 6) {
+                    Text(grant.displayName).fontWeight(.medium).lineLimit(1)
+                    if let tag {
+                        Text(verbatim: tag).font(.caption.monospaced()).fixedSize()
+                            .foregroundStyle(StudioTheme.textSecondary)
+                            .accessibilityLabel("Connection \(tag)")
+                    }
+                }
+                HStack(spacing: 6) {
+                    if tag != nil && store.lastRequestPairingId == grant.id {
+                        Text("Latest request").foregroundStyle(StudioTheme.studioCyan).fixedSize()
+                    }
+                    Text(grant.accessSummary).foregroundStyle(StudioTheme.textSecondary).lineLimit(1)
+                        .help(grant.effectiveFolder.map { "Media folder: " + $0 } ?? grant.effectiveMode.title)
+                }.font(.caption)
             }
             Spacer()
             TimelineView(.periodic(from: .now, by: 30)) { tick in
@@ -549,6 +567,7 @@ struct PairingSheetView: View {
             .font(.caption)
             .foregroundStyle(StudioTheme.textSecondary)
             Button("Revoke", role: .destructive) { store.revokeAgentGrant(pairingId: grant.pairingId) }
+                .accessibilityLabel("Revoke \(grant.displayName) \(tag ?? "")")
         }
     }
 }

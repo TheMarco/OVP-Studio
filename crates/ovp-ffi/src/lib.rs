@@ -1509,6 +1509,18 @@ pub unsafe extern "C" fn ovp_run_revert_on_branch_json(
     })
 }
 
+/// # Safety
+/// The native shell supplies the matching Hub SDK functions for its entire lifetime.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn ovp_mcp_install_hub(
+    call: ovp_mcp::studio::hub::Call,
+    release: ovp_mcp::studio::hub::Free,
+    intake: ovp_mcp::studio::hub::Intake,
+) {
+    unsafe { ovp_mcp::studio::hub::install(call, release, intake) }
+}
+
 /// Start discovery for the native editor. Tools and tests do not opt in.
 ///
 /// # Safety

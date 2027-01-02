@@ -101,6 +101,59 @@ impl Drop for Studio {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[path = "agent_intake.rs"]
+mod agent_intake;
+
+#[test]
+fn supervised_hub_import_requires_review_and_local_paths_cannot_claim_a_hub_offer() {
+    let s = Studio::new(AccessMode::Supervised);
+    let grant = s
+        .host
+        .session
+        .paired_client(&s.pairing, Some(&s.agent.binding))
+        .unwrap();
+    let request = json!({"id":1,"params":{"name":"media_import","arguments":{
+        "projectId":"film","files":[s.source]}}});
+    let reply = s
+        .project
+        .media_tool(
+            &s.host,
+            &s.agent,
+            &s.pairing,
+            &grant,
+            &request,
+            Some("fixture_offer".into()),
+        )
+        .unwrap();
+    let queued = &reply["result"]["structuredContent"];
+    assert_eq!(queued["status"], "awaitingApproval");
+    assert_eq!(s.project.requests().len(), 1);
+    s.project
+        .decide(queued["requestId"].as_str().unwrap(), false, 0)
+        .unwrap();
+    assert_eq!(s.call("media_list", json!({}))["total"], 0);
+    drop(s);
+
+    let trusted = Studio::new(AccessMode::Trusted);
+    let outside = trusted._tmp.path().join("inboxes/Hub Video.mp4");
+    let fake = trusted.call(
+        "media_import",
+        json!({"projectId":"film",
+        "files":[outside],"hubOffer":"fixture_offer"}),
+    );
+    assert_eq!(fake["code"], "INVALID_INPUT");
+    let local = trusted.call(
+        "media_import",
+        json!({"projectId":"film","files":[outside]}),
+    );
+    assert_eq!(local["status"], "awaitingApproval");
+    trusted
+        .project
+        .decide(local["requestId"].as_str().unwrap(), false, 0)
+        .unwrap();
+}
+
 #[test]
 fn trusted_rough_cut_import_commit_export_without_review() {
     let mut s = Studio::new(AccessMode::Trusted);
@@ -532,6 +585,23 @@ fn collaboration_two_agents_and_a_human_share_one_editor() {
         )
         .unwrap();
     let peer_id = s.project.decisions.lock().unwrap().approved[&peer.binding].clone();
+    // Two launchers may report the same display name. Only the binding that
+    // actually sent a paired tool request gets the latest-request indicator.
+    assert_eq!(s.agent.name, peer.name);
+    let last_pairing = || {
+        s.project
+            .decisions
+            .lock()
+            .unwrap()
+            .last_request_pairing
+            .clone()
+    };
+    assert_eq!(last_pairing().as_deref(), Some(s.pairing.as_str()));
+    let inspect =
+        json!({"id":47,"method":"tools/call","params":{"name":"project_inspect","arguments":{}}});
+    let reply = s.project.request(peer.clone(), &inspect);
+    assert_eq!(reply["result"]["isError"], false);
+    assert_eq!(last_pairing().as_deref(), Some(peer_id.as_str()));
     let agent = session
         .paired_client(&peer_id, Some(&peer.binding))
         .unwrap();
@@ -540,6 +610,7 @@ fn collaboration_two_agents_and_a_human_share_one_editor() {
         json!({"projectId":"film","branchId":"main","startFrame":0,"endFrame":8,"task":"Opening"}),
     );
     assert_eq!(reserve["participants"][0]["reserved"], true);
+    assert_eq!(last_pairing().as_deref(), Some(s.pairing.as_str()));
     let claim = json!({"command":"reserve","clipIds":["shot"]});
     assert_eq!(
         session

@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 #if canImport(NeuralHub)
 import NeuralHub
+import NeuralHubC
+import COvpEngine
 #endif
 
 final class OvpStudioAppDelegate: NSObject, NSApplicationDelegate {
@@ -9,6 +11,9 @@ final class OvpStudioAppDelegate: NSObject, NSApplicationDelegate {
     var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if canImport(NeuralHub)
+        ovp_mcp_install_hub(hub_agent_call, hub_string_free, hub_intake)
+        #endif
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }

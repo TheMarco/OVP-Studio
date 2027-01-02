@@ -740,6 +740,17 @@ struct GrantModel: Codable, Identifiable, Equatable {
         guard desktopClient != nil, actor.hasPrefix("agent_") else { return actor }
         return actor.split(separator: "_").dropFirst().dropLast().joined(separator: " ")
     }
+    // Disambiguate identical display names without revealing launcher paths.
+    // Use the smallest unique public ID prefix, with a minimum of six digits.
+    func connectionTag(in grants: [GrantModel]) -> String? {
+        let peers = grants.filter { $0.pairingId != pairingId && $0.displayName == displayName }
+        guard !peers.isEmpty else { return nil }
+        var length = 6
+        while length < pairingId.count && peers.contains(where: { $0.pairingId.hasPrefix(pairingId.prefix(length)) }) {
+            length += 1
+        }
+        return pairingId.prefix(length).uppercased()
+    }
     func active(at date: Date) -> Bool {
         !pending && !revoked && (expiration ?? .distantPast) > date
     }

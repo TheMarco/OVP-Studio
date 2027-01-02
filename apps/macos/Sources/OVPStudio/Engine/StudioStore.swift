@@ -111,7 +111,7 @@ final class StudioStore {
     // Core OVP State
     var projectDir: String = "" {
         didSet {
-            if projectDir != oldValue { transcriptWords = []; transcriptSearch = ""; selectedClipId = nil; agentRequests = []; grants = []; agentFeedback = nil; agentError = nil }
+            if projectDir != oldValue { transcriptWords = []; transcriptSearch = ""; selectedClipId = nil; agentRequests = []; lastRequestPairingId = nil; grants = []; agentFeedback = nil; agentError = nil }
         }
     }
     @ObservationIgnored var mediaDrag: MediaPlacement?
@@ -139,6 +139,7 @@ final class StudioStore {
     var proposals: [ProposalModel] = []
     var grants: [GrantModel] = []
     var agentRequests: [AgentRequest] = []
+    private(set) var lastRequestPairingId: String?
     private(set) var reviewingImport: String?
     var agentFeedback: String?
     var agentError: String?
@@ -1098,6 +1099,7 @@ final class StudioStore {
         transcriptWords = []
         transcriptSearch = ""
         agentRequests = []
+        lastRequestPairingId = nil
         grants = []
         agentFeedback = nil
         agentError = nil
@@ -3142,15 +3144,33 @@ final class StudioStore {
         }
     }
 
-    private func pollAgentRequests() {
+    private func pollAgentRequests(completingImport: String? = nil) {
         guard let engine, bridgeError == nil else { return }
-        struct Inbox: Decodable { let requests: [AgentRequest]; let draft: String? }
+        struct Inbox: Decodable {
+            let requests: [AgentRequest]
+            let draft, lastRequestPairingId: String?
+        }
         let raw = callFfiRaw { ovp_mcp_inbox_json(engine) }
         guard case .success(let inbox) = decodeFfi(raw, as: Inbox.self) else { return }
         if let draft = inbox.draft {
             statusMessage = "Agent draft ready in Cuts · \(CutName.display(draft))"
         }
-        let requests = inbox.requests
+        if lastRequestPairingId != inbox.lastRequestPairingId {
+            lastRequestPairingId = inbox.lastRequestPairingId
+        }
+        updateAgentRequests(inbox.requests, completingImport: completingImport)
+    }
+
+    func updateAgentRequests(_ requests: [AgentRequest], completingImport: String? = nil) {
+        // The timer can see a finished import before the file queue's callback.
+        // Keep the progress view until the callback has processed the result.
+        if let id = reviewingImport, !requests.contains(where: { $0.id == id }) { return }
+        if let id = completingImport, agentRequests.first?.id == id {
+            // Advance directly to the next decision without flashing agent setup.
+            agentRequests = requests
+            if requests.isEmpty { showPairingSheet = false }
+            return
+        }
         guard requests != agentRequests else { return }
         let newRequest = requests.contains { req in !agentRequests.contains { $0.id == req.id } }
         // Keep the current decision in front if another client connects.
@@ -3208,19 +3228,19 @@ final class StudioStore {
             Task { @MainActor [weak self] in
                 guard let self, self.engine != nil else { return }
                 self.fileTasks -= 1
+                guard self.reviewingImport == request.id else { return }
                 self.reviewingImport = nil
                 switch self.decodeFfi(raw, as: Bool.self) {
                 case .success:
                     if allow { self.refreshAll() }
-                    self.agentFeedback = allow
-                        ? "The requested media is ready. \(request.name) can now suggest an edit."
+                    self.statusMessage = allow
+                        ? "Media from \(request.name) is ready in the media pool."
                         : "Import declined. No files were added."
-                    self.statusMessage = self.agentFeedback ?? ""
                 case .failure(let error):
-                    self.agentError = self.agentSetupMessage(error)
+                    self.errorMessage = self.agentSetupMessage(error)
                     self.statusMessage = "Import failed. No changes to the media pool."
                 }
-                self.pollAgentRequests()
+                self.pollAgentRequests(completingImport: request.id)
             }
         }
     }

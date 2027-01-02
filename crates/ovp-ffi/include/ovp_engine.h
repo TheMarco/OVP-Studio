@@ -77,6 +77,9 @@ char *ovp_run_revert_json(OvpEngine *eng, const char *run_id, int64_t expected_r
 char *ovp_run_revert_on_branch_json(OvpEngine *eng, const char *branch, const char *run_id, int64_t expected_rev, bool apply);
 char *ovp_pairing_list_json(OvpEngine *eng);
 #ifdef __APPLE__
+// Register only the native editor SDK, never the separate stdio relay.
+void ovp_mcp_install_hub(char *(*call)(const char *), void (*release)(char *), bool (*intake)(const char *, const char *));
+
 char *ovp_mcp_start_json(OvpEngine *eng);
 // Move the app listener to the foreground tab. A blank engine represents Home.
 char *ovp_mcp_focus_json(OvpEngine *eng, OvpEngine *previous);
