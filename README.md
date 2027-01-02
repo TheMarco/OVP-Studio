@@ -10,7 +10,7 @@ Try the [interactive ripple trim](https://themarco.github.io/OVP-Studio/#try) in
 
 OVP Studio 0.10.0 connects to [Neural Hub](https://github.com/TheMarco/NeuralCreativeSuite). Open **OVP Studio → Manage Hub Connections…** on Mac. Create a color card or a reference tone and review the file on the selected cut. Media enters the project library only after you accept it. Your V5 project stays portable.
 
-[Download Studio 0.10.0 for Mac](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.0/Install-OVP-Studio-0.10.0-macOS-arm64.zip). Setup includes Neural Hub and installs it if needed. The earlier standalone downloads above install Studio 0.9.0. Keep a backup of your project and close other copies of Studio first.
+[Download Studio 0.10.0 for Mac](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.5/Install-OVP-Studio-0.10.0-macOS-arm64.zip). Setup includes Neural Hub and installs it if needed. The earlier standalone downloads above install Studio 0.9.0. Keep a backup of your project and close other copies of Studio first.
 
 [Release notes, Mac setup and rollback](NEURAL-HUB.md)
 
@@ -183,7 +183,7 @@ When a file changes outside Studio, use **File → Review Project File…**. Ins
 
 ## Neural Hub in Studio 0.10.0
 
-A build linked with the Neural Hub SDK can request a PNG color card or WAV reference tone. On Mac choose **Create in Neural Hub…** from the File menu. On Windows and Linux use **Neural Hub**. To receive a pending offer, choose **Import from Neural Hub…**. Review the destination project and cut before accepting. The editor copies the media into the project. Place it on the timeline separately.
+Suite 0.2.5 adds MP4 video, images and audio from compatible connected tools. Choose the account and check the inputs before approving **Run once**. The provider may charge for this request. On Mac choose **Create in Neural Hub…** from the File menu. On Windows and Linux use **Neural Hub**. To receive a pending offer, choose **Import from Neural Hub…**. Review the destination project and cut before accepting. The editor copies the media into the project. Place it on the timeline separately.
 
 The Mac installer requires Neural Hub and automatically registers this editor. Use **OVP Studio → Manage Hub Connections…** to open the shared provider list. The standalone installers remain available for Studio 0.9.0. Studio opens, edits and exports local projects with Hub unavailable. V5 project files, agent pairing and cut permissions stay intact.
 

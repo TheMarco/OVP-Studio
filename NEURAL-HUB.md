@@ -1,6 +1,6 @@
 # OVP Studio 0.10.0 · Neural Creative Suite
 
-The [Hub integration](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) adds a shared Neural Hub menu and an offline guide. The [published 0.9.0 installers](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) keep their independent setup. [Download the Mac installer](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.0/Install-OVP-Studio-0.10.0-macOS-arm64.zip) or open **Neural Hub → Apps** to install OVP Studio.
+The [Hub integration](https://github.com/TheMarco/OVP-Studio/tree/codex/neural-hub) adds a shared Neural Hub menu and an offline guide. The [published 0.9.0 installers](https://github.com/TheMarco/OVP-Studio/releases/tag/v0.9.0) keep their independent setup. [Download the Mac installer](https://github.com/TheMarco/NeuralCreativeSuite/releases/download/v0.2.5/Install-OVP-Studio-0.10.0-macOS-arm64.zip) or open **Neural Hub → Apps** to install OVP Studio.
 
 [Neural Creative Suite](https://themarco.github.io/NeuralCreativeSuite/) · [All five manuals](https://themarco.github.io/NeuralCreativeSuite/#guides)
 

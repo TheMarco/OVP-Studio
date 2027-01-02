@@ -3711,8 +3711,8 @@ extension StudioStore {
         let branch = activeBranch, directory = projectDir
         Task { @MainActor in
             do {
-                let item = try await NeuralHub.create(["image.png.v1", "audio.wav.v1"], existing: existing)
-                guard let file = item.file, ["png","wav"].contains(file.pathExtension) else { return }
+                let item = try await NeuralHub.create(["video.mp4.v1", "image.png.v1", "audio.wav.v1"], existing: existing)
+                guard let file = item.file, ["mp4","png","wav"].contains(file.pathExtension) else { return }
                 @MainActor func unchanged() -> Bool {
                     stillActive() && self.engine == session && self.projectDir == directory &&
                     self.project?.projectId == target.projectId && self.project?.revision == target.revision &&
