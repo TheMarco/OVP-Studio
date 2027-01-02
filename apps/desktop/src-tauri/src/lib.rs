@@ -2453,7 +2453,7 @@ static HUB_MEDIA: std::sync::Mutex<Option<HubMedia>> = std::sync::Mutex::new(Non
 async fn hub_receive(window: tauri::WebviewWindow, state: EditorState<'_>, existing: bool,
                      branch: String, revision: i64) -> Result<Value,String> {
     neural_hub::check(&window)?;
-    let item = neural_hub::compose("image.png.v1,audio.wav.v1",existing).await?;
+    let item = neural_hub::compose("video.mp4.v1,image.png.v1,audio.wav.v1",existing).await?;
     let path = std::path::PathBuf::from(item["path"].as_str().ok_or("Missing result")?);
     let id = item["id"].as_str().ok_or("Missing offer")?.to_string();
     state.check()?;

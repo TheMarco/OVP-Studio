@@ -48,7 +48,9 @@ Studio 0.9.0 adds live collaboration to the local MCP bridge. The V5 project sch
 
 The four Rust crates use [Apache-2.0](../LICENSE-APACHE). The bundled [Shader SDK](../OVP-Shader-SDK/README.md#license) has its own GPL-3.0-or-later license. See [project credits](Studio-Help.html#credits) for component acknowledgements and the projects that inspired these workflows.
 
-### Neural Hub intake in development builds
+### Neural Hub intake in the suite edition
+
+With suite 0.2.5, **Create in Neural Hub…** can return MP4 video, PNG images and WAV audio. The person using Hub selects the tool and account and approves each generation. The editing agent has no spending permission. After an import, refresh the cut and media list before editing. Importing an asset leaves the timeline unchanged.
 
 The Mac installer requires Neural Hub. **OVP Studio → Manage Hub Connections…** opens the shared provider list. Importing media remains optional.
 

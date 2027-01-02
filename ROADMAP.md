@@ -10,6 +10,8 @@ An editor should be able to make that request without describing the timeline fr
 
 ## Where we are in 0.10.0
 
+Suite 0.2.5 adds approval and review for compatible provider video, images and audio. Timeline placement stays in Studio.
+
 Studio 0.10.0 adds a reviewed handoff for PNG and WAV files. The Mac installer verifies a shared Neural Hub before installing Studio. The editor controls import and placement. Next comes shared provider sign-in, verification of the desktop installers and recovery tests on all platforms.
 
 

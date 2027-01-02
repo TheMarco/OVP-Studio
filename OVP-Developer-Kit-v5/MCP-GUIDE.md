@@ -6,6 +6,8 @@ This guide covers Studio 0.10.0. The downloadable 0.9.0 builds predate Neural Hu
 
 ## Neural Hub in the suite edition
 
+With suite 0.2.5, **Create in Neural Hub…** can return MP4 video, PNG images and WAV audio. The person using Hub selects the tool and account and approves each generation. The editing agent has no spending permission. After an import, refresh the cut and media list before editing. Importing an asset leaves the timeline unchanged.
+
 On Windows and Linux, use **Neural Hub → Manage Hub Connections…** in the Studio toolbar. The [suite installer](https://themarco.github.io/NeuralCreativeSuite/#downloads) registers Studio with Hub. This step does not pair an editing agent. Keep the MCP approval process below for editing projects. Reconnecting a service renews that connection only.
 
 The Mac installer includes a required copy of Neural Hub. **OVP Studio → Manage Hub Connections…** opens the provider list. Installation grants no editing or network permissions.
